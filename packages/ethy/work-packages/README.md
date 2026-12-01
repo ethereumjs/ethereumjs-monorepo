@@ -407,6 +407,20 @@ Every Work Package delivers a **runnable, observable, and live-testable incremen
                                           │ WP-16h: Client-Wide Custody Leverage —  │
                                           │         Priority EVM Pool, False-Zero-  │
                                           │         Safe RPC/Tx, Live ENS & UX      │
+                                          └───────────────────┬─────────────────────┘
+                                                              │
+                                                              ▼
+                                          ┌─────────────────────────────────────────┐
+                                          │ WP-16i: Protocol Balance, Fast Bucket   │
+                                          │         Activation, Live Subtree Gossip │
+                                          │         & Cadence Hardening (SCOPING)   │
+                                          └───────────────────┬─────────────────────┘
+                                                              │
+                                                              ▼
+                                          ┌─────────────────────────────────────────┐
+                                          │ WP-16j: Compact 256-Shard Binary Subtree│
+                                          │         Node Store (DiskPathNodeStore v2│
+                                          │         — SCOPING, decoupled storage)   │
                                           └─────────────────────────────────────────┘
 ```
 
