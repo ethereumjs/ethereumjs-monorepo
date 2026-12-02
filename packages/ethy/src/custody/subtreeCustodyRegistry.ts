@@ -10,15 +10,16 @@ import {
   REORG_SAFETY_LAG_BLOCKS,
 } from '../sync/blockCalendar.ts'
 import { applyBalToBucketSubtree } from './balSubtreeApply.ts'
+import { BucketSegmentEngine } from './bucketSegmentEngine.ts'
 import { BucketSubtreeTrie } from './bucketSubtreeTrie.ts'
+import { DiskBackedSlabLeafStore } from './diskBackedSlabLeafStore.ts'
 import {
   type BucketRootCandidates,
   assembleRootBranch,
   encodeRootBranch,
   noteSubtreeRootCandidate,
 } from './rootBranchAssembler.ts'
-import { SlabOverlayLeafStore } from './slabLeafStore.ts'
-import { loadSortedSubtreeSlabRows } from './subtreeSlabBuild.ts'
+import { streamSortedSubtreeSlabRows } from './subtreeSlabBuild.ts'
 
 const MAX_TRACKED_ANCHORS = 16
 
@@ -74,12 +75,14 @@ export class SubtreeCustodyRegistry {
     this._anchorGridBlocks = opts.anchorGridBlocks ?? CANONICAL_PIVOT_GRID_BLOCKS
     this._onByzantinePeers = opts.onByzantinePeers
     for (const b of opts.buckets) {
+      const leaves =
+        opts.snapStore !== undefined ? new DiskBackedSlabLeafStore(opts.snapStore, b) : undefined
       this._tries.set(
         b,
         BucketSubtreeTrie.create({
           bucket: b,
           dataDir: opts.dataDir,
-          leaves: opts.snapStore !== undefined ? new SlabOverlayLeafStore() : undefined,
+          leaves,
         }),
       )
     }
@@ -208,15 +211,17 @@ export class SubtreeCustodyRegistry {
     const store = this._snapStore
     if (store === undefined) return
 
-    const rows = await loadSortedSubtreeSlabRows(store, bucket)
-    const leaves = new SlabOverlayLeafStore(rows)
-
-    const rebuilt = await BucketSubtreeTrie.fromSortedLeaves({
-      bucket,
-      dataDir: this._dataDir,
-      leaves,
-      rows,
-    })
+    const dataDir = this._dataDir
+    const leaves = new DiskBackedSlabLeafStore(store, bucket)
+    const rebuilt =
+      dataDir !== undefined && BucketSegmentEngine.hasSegmentFormat(dataDir, bucket)
+        ? await BucketSubtreeTrie.reopen({ bucket, dataDir, leaves })
+        : await BucketSubtreeTrie.fromSortedLeaves({
+            bucket,
+            dataDir,
+            leaves,
+            rows: streamSortedSubtreeSlabRows(store, bucket),
+          })
     this._tries.set(bucket, rebuilt)
     this._builtFromSlab.add(bucket)
 

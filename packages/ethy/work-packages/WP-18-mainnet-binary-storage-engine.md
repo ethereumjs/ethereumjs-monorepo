@@ -1,6 +1,6 @@
 # WP-18: Mainnet-Scale Binary Storage Engine (`DiskPathNodeStore` v2, Append-Only Indexed Storage & Streaming Subtree Leaf Store)
 
-- **Status:** `PLANNED` *(Renumbered from `WP-16j` per **D-158**; concrete file-by-file plan **D-161**; ready for Composer 2.5)*
+- **Status:** `IN_PROGRESS` *(Renumbered from `WP-16j` per **D-158**; plan **D-161**; Parts A–C landed — see §3)*
 - **Dependencies:** `WP-16e` (`DONE`), `WP-16f` (`DONE`)
 - **Coordinator:** Gemini 4 Neon
 - **Planner:** Grok 4.7 *(complete — **D-161**)*
@@ -169,4 +169,8 @@ Existing `test/subtreeTrieAndRootAssembly.spec.ts` keeps in-memory leaves (no jo
 
 ## 3. Implementation Notes & Deviations (Implementer — Composer 2.5)
 
-*(Pending.)*
+- **D-008 (`devp2p`):** `EthyStorageStore.writeDiskChunk` uses `ETYS` + `.meta`; legacy monolithic `.rlp` kept when an older record must be rewritten in place.
+- **Segment trie:** `BucketSegmentEngine` + dual-header tail truncate; `pickValidHeader` `DataView` offset fix; `resetBucketSegmentEngineCaches()` for tests.
+- **ETY2 storage:** new appends only; cold read via `.idx` (ETY1 shards without sidecar still scanned on lookup).
+- **Slab build:** `loadSortedSubtreeSlabRows` delegates to `streamSortedSubtreeSlabRows`; registry uses `DiskBackedSlabLeafStore` and segment **reopen** when shards exist.
+- **Status:** core paths landed; full `subtreeSlabStream` matrix (100k heap, 2k root oracle) still thin — see §2.5.
