@@ -9,6 +9,13 @@ import {
   equalsBytes,
   intToUnpaddedBytes,
 } from '@ethereumjs/util'
+import {
+  appendChunkFile,
+  chunkFilesExist,
+  loadIndexedChunks,
+  readChunkAccountMeta,
+  writeChunkAccountMeta,
+} from './ethyStorageChunkFiles.ts'
 
 export type EthyStorageEntry = {
   accountHash: Uint8Array
@@ -218,6 +225,23 @@ export class EthyStorageStore {
         if (parsed !== undefined && equalsBytes(parsed.storageRoot, opts.storageRoot)) {
           existing = parsed
         }
+      } else if (chunkFilesExist(storageDir, opts.accountHash)) {
+        const indexed = loadIndexedChunks(storageDir, opts.accountHash)
+        const meta = readChunkAccountMeta(storageDir, opts.accountHash)
+        if (
+          indexed !== undefined &&
+          indexed.length > 0 &&
+          meta !== undefined &&
+          equalsBytes(meta.storageRoot, opts.storageRoot)
+        ) {
+          existing = {
+            accountHash: opts.accountHash,
+            storageRoot: meta.storageRoot,
+            chunkBlockNumber: meta.chunkBlockNumber,
+            complete: meta.complete,
+            chunks: indexed,
+          }
+        }
       }
     } catch {
       existing = undefined
@@ -246,6 +270,20 @@ export class EthyStorageStore {
           : opts.chunkBlockNumber,
       complete: existing?.complete === true,
       chunks,
+    }
+    const mergeComplete = existing?.complete === true || chunks.every((c) => c.hasRight === 0)
+    if (chunkFilesExist(storageDir, opts.accountHash) || existing === undefined) {
+      appendChunkFile(storageDir, opts.accountHash, nextChunk, opts.chunkBlockNumber)
+      const priorMeta = readChunkAccountMeta(storageDir, opts.accountHash)
+      writeChunkAccountMeta(storageDir, opts.accountHash, {
+        storageRoot: opts.storageRoot,
+        chunkBlockNumber:
+          priorMeta !== undefined && priorMeta.chunkBlockNumber > opts.chunkBlockNumber
+            ? priorMeta.chunkBlockNumber
+            : opts.chunkBlockNumber,
+        complete: mergeComplete,
+      })
+      return
     }
     writeAtomic(targetPath, encodeDiskRecord(rec))
   }
@@ -327,6 +365,32 @@ export class EthyStorageStore {
     const filePath = diskFilePath(this._storageDir, accountHash)
     this._readInflight++
     try {
+      if (chunkFilesExist(this._storageDir, accountHash)) {
+        const indexed = loadIndexedChunks(this._storageDir, accountHash)
+        if (indexed !== undefined && indexed.length > 0) {
+          const fromMeta = readChunkAccountMeta(this._storageDir, accountHash)
+          let storageRoot = fromMeta?.storageRoot ?? new Uint8Array(32)
+          let chunkBlockNumber = fromMeta?.chunkBlockNumber ?? 0n
+          let complete = fromMeta?.complete ?? indexed.every((c) => c.hasRight === 0)
+          if (fromMeta === undefined && fs.existsSync(filePath)) {
+            const legacy = decodeDiskRecord(new Uint8Array(fs.readFileSync(filePath)))
+            if (legacy !== undefined) {
+              storageRoot = legacy.storageRoot
+              chunkBlockNumber = legacy.chunkBlockNumber
+              complete = legacy.complete
+            }
+          }
+          const rec: DiskStorageRecord = {
+            accountHash,
+            storageRoot,
+            chunkBlockNumber,
+            complete,
+            chunks: indexed,
+          }
+          this._putDiskCache(key, { mtimeMs: 0, size: 0, record: rec })
+          return rec
+        }
+      }
       if (!fs.existsSync(filePath)) return undefined
       const stat = fs.statSync(filePath)
       const cached = this._diskCache.get(key)
