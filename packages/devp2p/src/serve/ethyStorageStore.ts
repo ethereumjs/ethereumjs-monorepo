@@ -272,6 +272,16 @@ export class EthyStorageStore {
       chunks,
     }
     const mergeComplete = existing?.complete === true || chunks.every((c) => c.hasRight === 0)
+    if (existing !== undefined && !chunkFilesExist(storageDir, opts.accountHash)) {
+      for (const c of existing.chunks) {
+        appendChunkFile(storageDir, opts.accountHash, c, existing.chunkBlockNumber)
+      }
+      writeChunkAccountMeta(storageDir, opts.accountHash, {
+        storageRoot: existing.storageRoot,
+        chunkBlockNumber: existing.chunkBlockNumber,
+        complete: existing.complete,
+      })
+    }
     if (chunkFilesExist(storageDir, opts.accountHash) || existing === undefined) {
       appendChunkFile(storageDir, opts.accountHash, nextChunk, opts.chunkBlockNumber)
       const priorMeta = readChunkAccountMeta(storageDir, opts.accountHash)

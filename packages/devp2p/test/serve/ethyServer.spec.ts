@@ -9,6 +9,7 @@ import {
   accountToBinaryAccount,
   bigIntToUnpaddedBytes,
   binaryAccountToRLP,
+  bytesToUnprefixedHex,
   createAccount,
   equalsBytes,
   intToUnpaddedBytes,
@@ -644,6 +645,79 @@ describe('[Devp2p/ETHY]: worker serving', () => {
 
       // Wrong storageRoot is rejected
       assert.equal(fresh.sliceKind1(acctChunked, rootComplete, s10, 524_288), undefined)
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('EthyStorageStore append-only chunks stay near raw size and migrate legacy RLP', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ethy-chunk-scale-'))
+    try {
+      const acct = new Uint8Array(32).fill(0xcc)
+      const root = new Uint8Array(32).fill(0xdd)
+      const origin = new Uint8Array(32)
+      origin[31] = 0x01
+      const slab = new Uint8Array(64)
+      slab.set(origin, 0)
+      let rawBytes = 0
+      for (let i = 0; i < 50; i++) {
+        const last = new Uint8Array(32)
+        last[31] = i
+        EthyStorageStore.writeDiskChunk(dir, {
+          accountHash: acct,
+          storageRoot: root,
+          chunkBlockNumber: BigInt(i),
+          originSlotHash: origin,
+          lastSlotHash: last,
+          hasRight: i < 49 ? 1 : 0,
+          slotsSlab64B: slab,
+          proofNodes: [new Uint8Array([i & 0xff])],
+        })
+        rawBytes += 64 + 32 + 32 + 1 + 8 + 4 + 5 + 4
+      }
+      const hex = bytesToUnprefixedHex(acct)
+      const bin = path.join(dir, hex.slice(0, 2), `${hex}.chunks.bin`)
+      assert.isTrue(fs.existsSync(bin))
+      const stored = fs.statSync(bin).size
+      assert.isBelow(stored, rawBytes * 1.25)
+
+      const legacyAcct = new Uint8Array(32).fill(0xee)
+      const legacyRoot = new Uint8Array(32).fill(0xfe)
+      EthyStorageStore.writeDiskComplete(dir, {
+        accountHash: legacyAcct,
+        storageRoot: legacyRoot,
+        chunkBlockNumber: 1n,
+        slotsSlab64B: slab,
+      })
+      const legacyPath = path.join(
+        dir,
+        bytesToUnprefixedHex(legacyAcct).slice(0, 2),
+        `${bytesToUnprefixedHex(legacyAcct)}.rlp`,
+      )
+      assert.isTrue(fs.existsSync(legacyPath))
+      const fresh = new EthyStorageStore()
+      fresh.setStorageDir(dir)
+      const sliceLegacy = fresh.sliceKind1(legacyAcct, legacyRoot, origin, 524_288)
+      assert.isDefined(sliceLegacy)
+
+      const s2 = new Uint8Array(32)
+      s2[31] = 0x02
+      EthyStorageStore.writeDiskChunk(dir, {
+        accountHash: legacyAcct,
+        storageRoot: legacyRoot,
+        chunkBlockNumber: 2n,
+        originSlotHash: s2,
+        lastSlotHash: s2,
+        hasRight: 0,
+        slotsSlab64B: slab,
+        proofNodes: [],
+      })
+      const chunkBin = path.join(
+        dir,
+        bytesToUnprefixedHex(legacyAcct).slice(0, 2),
+        `${bytesToUnprefixedHex(legacyAcct)}.chunks.bin`,
+      )
+      assert.isTrue(fs.existsSync(chunkBin))
     } finally {
       fs.rmSync(dir, { recursive: true, force: true })
     }
