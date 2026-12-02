@@ -486,3 +486,11 @@ Each `WP-XX-*.md` file has three structured sections:
    - Grok updates the WP status in [`../PROGRESS.md`](../PROGRESS.md) from `READY_FOR_PLANNING` to `PLANNED` (and logs any new architectural decisions).
 3. **`## 3. Implementation Notes & Deviations (Implementer — Composer 2.5)`:**
    - When the human assigns the planned WP to Composer 2.5, Composer implements the code and tests, verifies `npm run tsc`, `npm test`, and `npm run spellcheck`, fills out this section with what landed (plus any implementation-time refinements and their reasoning), and marks the WP `DONE` in [`../PROGRESS.md`](../PROGRESS.md).
+
+### Mandatory Turn-End Status Banner
+
+To make handoffs unmistakable for the human, **every** Planner and Implementer turn **must** begin on line 1 with an explicit status header (`COMPLETE` vs `INCOMPLETE`), checklist ratio (`X/X`), gate status (`tsc` / `test` / `spellcheck`), and exact next human action (full template in [`../../../.cursor/rules/ethy-workflow.mdc`](../../../.cursor/rules/ethy-workflow.mdc) §4):
+
+- Planner done → `### WP-XX Status: COMPLETE (PLANNED)`
+- Implementer done (all items + all gates green) → `### WP-XX Status: COMPLETE (READY FOR REVIEW)`
+- Anything still open or failing → `### WP-XX Status: INCOMPLETE — DO NOT HAND OFF YET` (list remaining items/failures so the human knows immediately to reply **"continue"** instead of handing off to the Coordinator).
