@@ -421,7 +421,7 @@ Every Work Package delivers a **runnable, observable, and live-testable incremen
                                           │ WP-18: Mainnet-Scale Binary Storage     │
                                           │        Engine (DiskPathNodeStore v2,    │
                                           │        Indexed Storage & Stream Leaves  │
-                                          │        — READY_FOR_PLANNING)            │
+                                          │        — PLANNED, D-161)              │
                                           └───────────────────┬─────────────────────┘
                                                               │
                                                               ▼
