@@ -1,9 +1,9 @@
 # WP-17: Custody Protocol Balance, Fast First-Bucket Activation & Swarm Resilience Hardening
 
-- **Status:** `SCOPING` *(Living work package — collecting actionable findings from post-`WP-16h` protocol-balance & architecture rounds before freezing to `READY_FOR_PLANNING`)*
+- **Status:** `PLANNED` *(Planner pass closed — Grok 4.7 file-by-file plan in §2; implementer executes phases 1–6)*
 - **Dependencies:** `WP-16c` (`DONE`), `WP-16d` (`DONE`), `WP-16f` (`DONE`), `WP-16g` (`DONE`), `WP-16h` (`DONE`)
 - **Coordinator:** Gemini 4 Neon
-- **Planner:** *(unassigned until scoping closes)*
+- **Planner:** Grok 4.7 *(2026-12-02)*
 - **Implementer:** *(unassigned)*
 
 ---
@@ -197,7 +197,60 @@ This work package is intentionally **opened in `SCOPING` mode** so actionable im
 
 ## 2. Concrete Implementation Plan (Planner — Grok 4.7)
 
-*(Pending — will be authored after scoping rounds close and status moves to `READY_FOR_PLANNING`.)*
+**Scope:** Items A–O. Wire stays `ETHY/0` `v0.4`. Zero new deps. Spec contract is [`ETHY-0-SPEC.md`](../../../../protocols/devp2p/ETHY-0-SPEC.md) `v0.4.1` (§2.3, §4.4, §8–§9). WP-18/WP-19 are out of scope.
+
+### Design locks
+
+| Topic | Decision |
+| --- | --- |
+| Execution order | Phase 1 (parent-hash rewind) before gossip/quarantine/macro export |
+| Clocks | `R=4`, `K=32`, `F=64`, `E=256`, `G=1024`; keep `ANCHOR_EPOCH_BLOCKS` for archival tier |
+| Trie trail | `head - R` (or Beacon safe when known, inside `head - 64`); RPC at `head` |
+| Reorg RAM | New `ReorgUndoLog` in ethy — do not use idle `FlatStateManager._deltaStack` frames |
+| Resume | Harden `startupStateMachine.ts` + `SnapPivotStore` — no second `ResumeCoordinator` |
+
+### Phase 1 — Calendar & parent-hash rewind (G constants, L, M)
+
+- `blockCalendar.ts`: export `REORG_SAFETY_LAG_BLOCKS`, `FINALITY_SAFETY_DEPTH_BLOCKS`.
+- New `src/sync/reorgCoordinator.ts`: 64-frame `ReorgUndoLog`; `StatyWriteIndex.snapshotKeys` / `restoreKeys`; rewind on `parentHash` mismatch; replay from `#C+1`.
+- `blockBundle.ts`: require `parentHash === expectedParentHash`.
+- `balSync.ts`: invoke rewind instead of clearing `verifiedTipHash` and advancing blindly.
+- `balTailArchive.ts`: `truncateBalTailFrom`.
+- `@ethereumjs/devp2p` `RollingBlockStore.truncateAbove` + worker IPC (separate commit).
+
+### Phase 2 — Lagged anchors, gossip, assembly (F, G, H, N)
+
+- `SubtreeCustodyRegistry`: trie BAL apply through `head - R`; anchor replace on reorg; retain `K` + `E` anchors.
+- `peerCoordinator` + `subtreeLiveServe`: publish/verify on lagged anchor; reactive `verifyAnchor` on `0x0e` gossip.
+- `devp2p` `host.ts`: broadcast unsolicited `0x0e` after `putEthySubtreeRoots` (dedupe per peer/anchor).
+- `peerCoordinator`: bounded `0x0d` pull fallback (1.5–3 s jitter).
+- `rootBranchAssembler.ts`: majority-first vector before Cartesian fallback.
+- `onByzantinePeers`: hard ban only on finalized anchors; soft cooldown otherwise.
+
+### Phase 3 — Memory & disk fold (I, J)
+
+- `@ethereumjs/mpt` `AnchorSnapshotRing.hasNonEmptyDiff()` (separate commit).
+- `bucketSubtreeTrie.ts`: evict cold storage tries under live anchors when diffs empty.
+- `custodyWitnessFold.ts`: fix `balWindow[0]` = newest; `8192` state-root ring; `balTailArchive` reads.
+
+### Phase 4 — Bucket-first sync & reciprocity (A–E)
+
+- New `custodyActivation.ts` scheduler → `ethySwarmSync.ts` + `ethyCodeStorageSync.ts`.
+- Audit partial serving (BAL/witness/code) with mask `0`; guest cap + mask-lie probe in `devp2p`/`peerCoordinator`.
+- Resume within `BAL_RETENTION_WINDOW_BLOCKS` (`8192`).
+
+### Phase 5 — Streaming macro export (K, N gate)
+
+- Streaming `exportPivotAccountChunks`; worker verify pool; `peerCoordinator` finality-gated staggered `G` export + `2G/4G` stride.
+
+### Phase 6 — Deep reorg (O)
+
+- `consensusTracker` → `ReorgCoordinator` Tier-1/Tier-2 paths + `NoticeBoard` on catastrophic pivot loss.
+
+### Tests & commits
+
+- `test/reorgSafety.spec.ts`, `custodyActivation.spec.ts`, extend assembly/fold/devp2p specs; offline only.
+- Commits: `mpt` → `devp2p` → `ethy` (per phase), logged in `PROGRESS.md` upstream touch queue.
 
 ---
 
