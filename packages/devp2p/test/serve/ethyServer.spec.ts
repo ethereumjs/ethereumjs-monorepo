@@ -648,4 +648,76 @@ describe('[Devp2p/ETHY]: worker serving', () => {
       fs.rmSync(dir, { recursive: true, force: true })
     }
   })
+
+  it('RollingBlockStore.truncateAbove() drops orphaned blocks cleanly and Minute-1 mask-0 serves verified assets', () => {
+    const blocks = new RollingBlockStore(16)
+    for (let i = 10n; i <= 14n; i++) {
+      const hash = new Uint8Array(32)
+      hash[31] = Number(i)
+      blocks.put({
+        number: i,
+        hash,
+        headerRlp: new Uint8Array([0xc0]),
+        bodyRlp: new Uint8Array([0xc0]),
+        receiptsEth69Rlp: new Uint8Array([0xc0]),
+        balRlp: new Uint8Array([0xc1, Number(i)]),
+      })
+    }
+    blocks.truncateAbove(12n)
+    assert.equal(blocks.size, 3)
+    assert.isDefined(blocks.getByNumber(12n))
+    assert.isUndefined(blocks.getByNumber(13n))
+    assert.isUndefined(blocks.getByNumber(14n))
+
+    // Minute-1 partial-asset reciprocity: mask-0 peer still serves verified BAL & code,
+    // and enforces 2 / 10s witness throttle for mask-0 callers (demoted or bootstrap).
+    const codeDisk = new SharedCodeDisk()
+    const codeHash = new Uint8Array(32).fill(0x5a)
+    const bytecode = new Uint8Array([0x60, 0x01, 0x60, 0x00, 0xf3])
+    codeDisk.put(codeHash, bytecode)
+
+    const balReq = RLP.decode(
+      RLP.encode([bigIntToUnpaddedBytes(1n), bigIntToUnpaddedBytes(11n), intToUnpaddedBytes(2)]),
+    )
+    const balServed = tryServeEthyGet(
+      new EthyChunkStore(),
+      blocks,
+      [],
+      new Uint8Array(64),
+      undefined,
+      'GET_BAL_RANGE',
+      balReq,
+      codeDisk,
+      new EthyStorageStore(),
+      {
+        witnessStore: new EthyWitnessStore(),
+        subtreeBook: new EthySubtreeRootBook(),
+        remoteBucketsBitmask: 0,
+        witnessThrottle: { windowStartMs: 0, count: 0 },
+      },
+    )
+    assert.equal(balServed?.metric, 'bal')
+
+    const codeReq = RLP.decode(
+      RLP.encode([bigIntToUnpaddedBytes(2n), intToUnpaddedBytes(0), [codeHash]]),
+    )
+    const codeServed = tryServeEthyGet(
+      new EthyChunkStore(),
+      blocks,
+      [],
+      new Uint8Array(64),
+      undefined,
+      'GET_PROVEN_STORAGE_OR_CODE',
+      codeReq,
+      codeDisk,
+      new EthyStorageStore(),
+      {
+        witnessStore: new EthyWitnessStore(),
+        subtreeBook: new EthySubtreeRootBook(),
+        remoteBucketsBitmask: 0,
+        witnessThrottle: { windowStartMs: 0, count: 0 },
+      },
+    )
+    assert.equal(codeServed?.metric, 'code')
+  })
 })

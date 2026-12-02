@@ -351,6 +351,11 @@ export class Devp2pWorkerClient {
     this._send({ type: 'truncateServableBlocksAbove', blockNumber: blockNumber.toString() })
   }
 
+  /** Demote or restore a peer's ETHY custody QoS tier (WP-17 Item D anti-mask-lie). */
+  setEthyPeerQos(peerIdHex: string, demoted: boolean): void {
+    this._send({ type: 'setEthyPeerQos', peerId: peerIdHex, demoted })
+  }
+
   putServableBlock(block: {
     number: bigint
     hash: Uint8Array

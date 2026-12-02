@@ -210,4 +210,31 @@ describe('[Devp2p/RLPx]: _trimSurplusPeers mask-0 ETHY', () => {
     expect(leechDisconnect).toHaveBeenCalledWith(DISCONNECT_REASON.TOO_MANY_PEERS)
     expect(headSnap.disconnect).not.toHaveBeenCalled()
   })
+
+  it('setEthyPeerDemoted() treats a mask-lying custodian as mask-0 for eviction & guest cap', () => {
+    const rlpx = makeRlpx(4, 2)
+    rlpx['_maxGuestEthyPeers'] = 1
+    const liarId = new Uint8Array(64).fill(0x44)
+    const liarKey = Buffer.from(liarId).toString('hex')
+    const liarDisconnect = vi.fn()
+    const liar = fakePeer(['ETHY'])
+    Object.assign(liar.peer, { getId: () => liarId, disconnect: liarDisconnect })
+    const guest1 = Object.create(Peer.prototype) as Peer
+    Object.assign(guest1, {
+      getId: () => new Uint8Array(64).fill(0x55),
+      getProtocols: () => [new ETHY(0)],
+      disconnect: vi.fn(),
+    })
+    rlpx['_peers'].set(liarKey, liar.peer)
+    rlpx['_peers'].set(KEY_1, guest1)
+
+    // Before demotion, liar reports non-zero bucketsBitmask so guest cap does not reject it
+    rlpx.enforceEthyPeerPolicy(liar.peer)
+    expect(liarDisconnect).not.toHaveBeenCalled()
+
+    // Once demoted (Item D anti-mask-lie), liar is treated as mask-0 and evicted over guest cap
+    rlpx.setEthyPeerDemoted(liarKey, true)
+    rlpx.enforceEthyPeerPolicy(liar.peer)
+    expect(liarDisconnect).toHaveBeenCalledWith(DISCONNECT_REASON.TOO_MANY_PEERS)
+  })
 })
