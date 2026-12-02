@@ -1,6 +1,6 @@
 # WP-24: Data Lifecycle, Crash Recovery, Disk Guardrails & Cross-Platform Ops
 
-- **Status:** `SKETCH` *(Requires dedicated Coordinator audit round to promote `SKETCH` → `SCOPING` → `READY_FOR_PLANNING` before Planner handoff)*
+- **Status:** `SKETCH` *(Requires dedicated Coordinator audit round to promote `SKETCH` → `READY_FOR_PLANNING` before Planner handoff)*
 - **Holistic Domain:** `#10 Data Lifecycle, Packaging, Portability & Ops` ([`HOLISTIC-MATRIX.md`](../HOLISTIC-MATRIX.md))
 - **Dependencies:** `WP-18`, `WP-19`, `WP-22`
 - **Coordinator:** Gemini 4 Neon
@@ -40,7 +40,7 @@ Before `npx @ethereumjs/ethy` is used by hundreds of developers across macOS, Li
 
 ## 2. Concrete Implementation Plan (Planner — Grok 4.7)
 
-*(Blocked until Coordinator promotes status from `SKETCH` → `SCOPING` → `READY_FOR_PLANNING`.)*
+*(Blocked until Coordinator promotes status from `SKETCH` → `READY_FOR_PLANNING`.)*
 
 ---
 

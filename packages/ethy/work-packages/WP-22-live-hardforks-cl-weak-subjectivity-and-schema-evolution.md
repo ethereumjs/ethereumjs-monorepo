@@ -1,6 +1,6 @@
 # WP-22: Live Hardfork Transitions, CL Weak-Subjectivity Recovery & On-Disk Schema Evolution
 
-- **Status:** `SKETCH` *(Requires dedicated Coordinator audit round to promote `SKETCH` → `SCOPING` → `READY_FOR_PLANNING` before Planner handoff)*
+- **Status:** `SKETCH` *(Requires dedicated Coordinator audit round to promote `SKETCH` → `READY_FOR_PLANNING` before Planner handoff)*
 - **Holistic Domain:** `#3 Protocol Evolution & Live Hardforks` ([`HOLISTIC-MATRIX.md`](../HOLISTIC-MATRIX.md))
 - **Dependencies:** `WP-05b` (`DONE`), `WP-16h` (`DONE`), `WP-18`
 - **Coordinator:** Gemini 4 Neon
@@ -38,7 +38,7 @@ Ethy operates cleanly *within* a single active hardfork (Amsterdam on Sepolia), 
 
 ## 2. Concrete Implementation Plan (Planner — Grok 4.7)
 
-*(Blocked until Coordinator promotes status from `SKETCH` → `SCOPING` → `READY_FOR_PLANNING`.)*
+*(Blocked until Coordinator promotes status from `SKETCH` → `READY_FOR_PLANNING`.)*
 
 ---
 

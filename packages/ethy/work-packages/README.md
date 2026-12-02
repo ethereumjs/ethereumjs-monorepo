@@ -421,14 +421,15 @@ Every Work Package delivers a **runnable, observable, and live-testable incremen
                                           │ WP-18: Mainnet-Scale Binary Storage     │
                                           │        Engine (DiskPathNodeStore v2,    │
                                           │        Indexed Storage & Stream Leaves  │
-                                          │        — SCOPING, ex-WP-16j)            │
+                                          │        — READY_FOR_PLANNING)            │
                                           └───────────────────┬─────────────────────┘
                                                               │
                                                               ▼
                                           ┌─────────────────────────────────────────┐
                                           │ WP-19: Mainnet Load, Memory Stability,  │
                                           │        P2P Serving Hardening & 4-Tier   │
-                                          │        Scale Assurance (SCOPING, ex-16k)│
+                                          │        Scale Assurance                  │
+                                          │        (READY_FOR_PLANNING)             │
                                           └───────────────────┬─────────────────────┘
                                                               │
                                                               ▼ (Holistic Pre-Beta / v1 Tracks — SKETCH)
@@ -475,7 +476,7 @@ Every Work Package delivers a **runnable, observable, and live-testable incremen
 
 ## How Planners (Grok 4.7) & Implementers (Composer 2.5) Use These Files
 
-> **Number-Ahead Rule & `SKETCH` Guardrail (D-158):** Foundation packages `WP-00`–`WP-16h` are closed (`DONE`). All new or upcoming work advances monotonically from **`WP-17` onward** (`SKETCH` → `SCOPING` → `READY_FOR_PLANNING` → `PLANNED` → `IN_PROGRESS` → `DONE`, plus recurring release gate `RECURRING_GATE`). Planners **must not** pick up a `SKETCH` package until the Coordinator completes its dedicated scoping round and promotes it to `READY_FOR_PLANNING`.
+> **Number-Ahead Rule & `SKETCH` Guardrail (D-158):** Foundation packages `WP-00`–`WP-16h` are closed (`DONE`). All new or upcoming work advances monotonically from **`WP-17` onward** (`SKETCH` → `READY_FOR_PLANNING` → `PLANNED` → `IN_PROGRESS` → `DONE`, plus recurring release gate `RECURRING_GATE`). Planners **must not** pick up a `SKETCH` package until the Coordinator completes its dedicated scoping round and promotes it to `READY_FOR_PLANNING`.
 
 Each `WP-XX-*.md` file has three structured sections:
 

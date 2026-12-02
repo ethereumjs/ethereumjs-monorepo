@@ -1,9 +1,9 @@
 # WP-18: Mainnet-Scale Binary Storage Engine (`DiskPathNodeStore` v2, Append-Only Indexed Storage & Streaming Subtree Leaf Store)
 
-- **Status:** `SCOPING` *(Renumbered from `WP-16j` per **D-158**; cleanly separated storage-engine package covering on-disk trie nodes, contract storage persistence, and streaming flat-slab subtree hydration; independent of `WP-17` P2P/clock changes)*
+- **Status:** `READY_FOR_PLANNING` *(Renumbered from `WP-16j` per **D-158**; cleanly separated storage-engine package covering on-disk trie nodes, contract storage persistence, and streaming flat-slab subtree hydration; independent of `WP-17` P2P/clock changes)*
 - **Dependencies:** `WP-16e` (`DONE`), `WP-16f` (`DONE`)
 - **Coordinator:** Gemini 4 Neon
-- **Planner:** *(unassigned until scoping closes)*
+- **Planner:** Ready for Grok 4.7
 - **Implementer:** *(unassigned)*
 
 ---
@@ -83,7 +83,7 @@ Live benchmarks measured on this codebase (`@awasm/noble` Keccak-256 = `1.36M H/
 
 ## 2. Concrete Implementation Plan (Planner — Grok 4.7)
 
-*(Pending — will be authored after scoping closes and status moves to `READY_FOR_PLANNING`.)*
+*(Ready for Grok 4.7 — inspect the repo and fill out the concrete file-by-file plan here.)*
 
 ---
 

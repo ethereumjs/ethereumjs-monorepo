@@ -1,9 +1,9 @@
 # WP-19: Mainnet Load, Memory Stability, P2P Serving Hardening & 4-Tier Scale Assurance
 
-- **Status:** `SCOPING` *(Renumbered from `WP-16k` per **D-158**; collects runtime memory/state-safety, P2P serving, cold-miss latency, RPC hot-path, and systematic performance/load testing findings from the Round 5 Mainnet Scalability Audit; pairs cleanly with `WP-17` protocol/reorg hardening and `WP-18` binary storage engine)*
+- **Status:** `READY_FOR_PLANNING` *(Renumbered from `WP-16k` per **D-158**; collects runtime memory/state-safety, P2P serving, cold-miss latency, RPC hot-path, and systematic performance/load testing findings from the Round 5 Mainnet Scalability Audit; pairs cleanly with `WP-17` protocol/reorg hardening and `WP-18` binary storage engine)*
 - **Dependencies:** `WP-16c`–`WP-16h` (`DONE`), `WP-17`, `WP-18`
 - **Coordinator:** Gemini 4 Neon
-- **Planner:** *(unassigned until scoping closes)*
+- **Planner:** Ready for Grok 4.7
 - **Implementer:** *(unassigned)*
 
 ---
@@ -128,7 +128,7 @@ Build a permanent, layered testing pyramid in `@ethereumjs/ethy` so Mainnet regr
 
 ## 2. Concrete Implementation Plan (Planner — Grok 4.7)
 
-*(Pending — will be authored after scoping closes and status moves to `READY_FOR_PLANNING`.)*
+*(Ready for Grok 4.7 — inspect the repo and fill out the concrete file-by-file plan here.)*
 
 ---
 

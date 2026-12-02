@@ -1,6 +1,6 @@
 # WP-21: Real-World NAT Topology, Home-Router Connectivity & Day-0 Mainnet Bootstrap
 
-- **Status:** `SKETCH` *(Absorbs former optional [`WP-09`](./WP-09-optional-ethy0-rendezvous-and-dns-infra.md) per **D-158**; requires dedicated Coordinator audit round to promote `SKETCH` → `SCOPING` → `READY_FOR_PLANNING` before Planner handoff)*
+- **Status:** `SKETCH` *(Absorbs former optional [`WP-09`](./WP-09-optional-ethy0-rendezvous-and-dns-infra.md) per **D-158**; requires dedicated Coordinator audit round to promote `SKETCH` → `READY_FOR_PLANNING` before Planner handoff)*
 - **Holistic Domain:** `#7 Real-World Network Topology, NAT & Day-0 Bootstrap` ([`HOLISTIC-MATRIX.md`](../HOLISTIC-MATRIX.md))
 - **Dependencies:** `WP-16c`–`WP-16g` (`DONE`), `WP-17`
 - **Coordinator:** Gemini 4 Neon
@@ -37,7 +37,7 @@ Loopback and cloud-VPS tests assume symmetric TCP reachability, and Discv4 assum
 
 ## 2. Concrete Implementation Plan (Planner — Grok 4.7)
 
-*(Blocked until Coordinator promotes status from `SKETCH` → `SCOPING` → `READY_FOR_PLANNING`.)*
+*(Blocked until Coordinator promotes status from `SKETCH` → `READY_FOR_PLANNING`.)*
 
 ---
 
