@@ -1,6 +1,6 @@
 # WP-17: Custody Protocol Balance, Fast First-Bucket Activation & Swarm Resilience Hardening
 
-- **Status:** `PLANNED` *(Planner pass closed — Grok 4.7 file-by-file plan in §2; implementer executes phases 1–6)*
+- **Status:** `IN_PROGRESS` *(Phases 1–6 landed in tree 2026-12-02; mask-lie QoS + full Tier-2 pivot replay remain follow-ups — §3)*
 - **Dependencies:** `WP-16c` (`DONE`), `WP-16d` (`DONE`), `WP-16f` (`DONE`), `WP-16g` (`DONE`), `WP-16h` (`DONE`)
 - **Coordinator:** Gemini 4 Neon
 - **Planner:** Grok 4.7 *(2026-12-02)*
@@ -256,4 +256,11 @@ This work package is intentionally **opened in `SCOPING` mode** so actionable im
 
 ## 3. Implementation Notes & Deviations (Implementer — Composer 2.5)
 
-*(Pending.)*
+- **Phase 1:** `ReorgUndoLog`, `truncateBalTailFrom`, `RollingBlockStore.truncateAbove`, parent-hash checks in `blockBundle` / `balSync`, worker IPC.
+- **Phase 2:** Trie commit lag via `SubtreeCustodyRegistry.noteChainHead`, lagged `0x0e` publish + `verifyAnchor`, reactive gossip verify, bounded `0x0d` pull (`subtreeLiveServe`), finality-gated `onByzantinePeers`, majority-first `assembleRootBranch` (prior land).
+- **Phase 3:** `StateRootRing` + `buildWitnessFoldContext` disk path; `hasNonEmptyDiff` / storage LRU (prior land).
+- **Phase 4:** `custodyActivation` wired into `ethySwarmSync` / `ethyCodeStorageSync`; `maxGuestEthyPeers` in `@ethereumjs/devp2p`.
+- **Phase 5:** Streaming `exportPivotAccountChunks`, `macroPivotExportAllowed`; coordinator macro loop / `2G` stride still TODO.
+- **Phase 6:** `handleClExecutionMismatch` / `postDeepReorgNotice`; CL callback on `witnessPeerExecutionHeader`; deep pivot replay not fully automated.
+- **Follow-up:** `setEthyPeerQos` + mask-lie probe (Item D), 8192 resume hardening audit, `custodySwarm` hit-and-run ratio sim.
+- **Tests:** `test/reorgSafety.spec.ts`, `test/custodyActivation.spec.ts`, guest-cap case in `devp2p/test/rlpx/ethyPeerReserve.spec.ts`.

@@ -23,6 +23,7 @@ import type { EthySpine, SnapBucket } from '../spine/types.ts'
 import type { IngestedAccountMeta } from './accountSync.ts'
 import { applyBlockBal, extractBlockAccessListHashFromHeaderRlp, pushBalWindow } from './balSync.ts'
 import { headFieldsFromHeaderRlp } from './blockBundle.ts'
+import { primaryCustodyBucket } from './custodyActivation.ts'
 import {
   type BucketAssignment,
   type EthySeederDescriptor,
@@ -657,17 +658,28 @@ export class EthySwarmSynchronizer {
     })
   }
 
+  private seedersForBucket(bucket: number): number {
+    let n = 0
+    for (const s of this.seeders.values()) {
+      if ((s.bucketsBitmask & (1 << bucket)) !== 0) n++
+    }
+    return n
+  }
+
   private pumpAllBuckets(): void {
     if (this.stopped || this.accountsPassComplete) return
+    const required = this.requiredBuckets()
+    const primary = primaryCustodyBucket(required, this.opts.spine, (b) => this.seedersForBucket(b))
+    const order =
+      primary !== undefined ? [primary, ...required.filter((b) => b !== primary)] : [...required]
     for (let pass = 0; pass < 2; pass++) {
-      for (let step = 0; step < 16; step++) {
+      for (const b of order) {
         if (this.chunkFlights.size >= this.maxChunksInFlight) return
-        const b = (this.roundRobinBucket + step) & 0x0f
         if ((this.seedMaskUnion() & (1 << b)) === 0) continue
+        if (!this.bucketInCustody(b)) continue
         if (this.bucketsDone.has(b)) continue
         this.pumpChunks(b)
       }
-      this.roundRobinBucket = (this.roundRobinBucket + 1) & 0x0f
     }
   }
 

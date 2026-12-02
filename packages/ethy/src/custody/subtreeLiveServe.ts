@@ -1,9 +1,15 @@
-import { type Devp2pWorkerClient, EthyMessageCodes } from '@ethereumjs/devp2p'
+import {
+  type Devp2pWorkerClient,
+  EthyMessageCodes,
+  type WorkerPeerSnapshot,
+} from '@ethereumjs/devp2p'
 import { RLP } from '@ethereumjs/rlp'
-import { bigIntToUnpaddedBytes, bytesToUnprefixedHex } from '@ethereumjs/util'
+import { bigIntToUnpaddedBytes, bytesToUnprefixedHex, intToUnpaddedBytes } from '@ethereumjs/util'
 
+import { peerIdToBytes } from '../net/pivotHeader.ts'
 import type { EthySpine } from '../spine/types.ts'
 import type { StatyMultiProofGroup } from '../staty/multiProofVerify.ts'
+import type { StateRootRing } from '../sync/stateRootRing.ts'
 import type { SubtreeCustodyRegistry } from './subtreeCustodyRegistry.ts'
 import { buildLiveWitnessGroup } from './subtreeProofServer.ts'
 import type { WitnessBuildQuery } from './subtreeProofServer.ts'
@@ -186,6 +192,65 @@ export async function handleInboundLiveGetStateWitness(
   const reply = await answerLiveGetStateWitness(registry, spine, decoded, client)
   if (reply === undefined) return
   client.sendEthyMessage(peerIdToBytes(peerIdHex), EthyMessageCodes.STATE_WITNESS, reply)
+}
+
+export function anchorBlockFromSubtreeGossip(payload: Uint8Array): bigint | undefined {
+  let decoded: unknown
+  try {
+    decoded = RLP.decode(payload)
+  } catch {
+    return undefined
+  }
+  if (!Array.isArray(decoded) || decoded.length < 2) return undefined
+  return fieldToBigInt(decoded[1])
+}
+
+export async function reactiveVerifyAnchorFromGossip(
+  registry: SubtreeCustodyRegistry,
+  ring: StateRootRing,
+  payload: Uint8Array,
+): Promise<void> {
+  const anchor = anchorBlockFromSubtreeGossip(payload)
+  if (anchor === undefined || anchor === 0n) return
+  const root = ring.stateRootAt(Number(anchor))
+  if (root === undefined) return
+  await registry.verifyAnchor(anchor, root)
+}
+
+const pendingPullTimers = new Map<string, ReturnType<typeof setTimeout>>()
+
+export function scheduleSubtreeRootsPull(
+  client: Devp2pWorkerClient,
+  registry: SubtreeCustodyRegistry,
+  anchorBlock: bigint,
+  peers: WorkerPeerSnapshot[],
+  jitterMs = 2000,
+): void {
+  const key = anchorBlock.toString()
+  if (pendingPullTimers.has(key)) return
+  const mask = registry.missingCustodyBucketsAtAnchor(anchorBlock)
+  if (mask === 0) return
+  const timer = setTimeout(
+    () => {
+      pendingPullTimers.delete(key)
+      const reqId = 0n
+      const payload = RLP.encode([
+        bigIntToUnpaddedBytes(reqId),
+        bigIntToUnpaddedBytes(anchorBlock),
+        intToUnpaddedBytes(mask),
+      ] as never)
+      for (const peer of peers) {
+        const claimed = peer.ethyStatus?.trieBucketsBitmask
+        if (claimed === undefined) continue
+        const peerMask = Number.parseInt(claimed, 16)
+        if ((peerMask & mask) === 0) continue
+        client.sendEthyMessage(peerIdToBytes(peer.id), EthyMessageCodes.GET_SUBTREE_ROOTS, payload)
+        break
+      }
+    },
+    jitterMs + Math.floor(Math.random() * 1500),
+  )
+  pendingPullTimers.set(key, timer)
 }
 
 export function noteInboundSubtreeRootsGossip(

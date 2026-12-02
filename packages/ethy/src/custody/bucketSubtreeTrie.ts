@@ -149,11 +149,18 @@ export class BucketSubtreeTrie {
   private _touchStorageCache(hex: string, trie: BinaryPathMPT): void {
     this._storage.delete(hex)
     this._storage.set(hex, trie)
-    // Only evict when disk-backed AND no live anchor snapshots are pinning reverse-diffs in RAM.
-    if (this._storageBaseDir === undefined || this._activeAnchors.length > 0) return
-    while (this._storage.size > MAX_HOT_STORAGE_TRIES) {
+    let guard = 0
+    while (this._storage.size > MAX_HOT_STORAGE_TRIES && guard < this._storage.size + 4) {
+      guard++
       const oldest = this._storage.keys().next().value
       if (oldest === undefined) break
+      const trie = this._storage.get(oldest)
+      if (trie === undefined) break
+      if (trie.hasActiveAnchorDiffs()) {
+        this._storage.delete(oldest)
+        this._storage.set(oldest, trie)
+        continue
+      }
       this._storage.delete(oldest)
     }
   }

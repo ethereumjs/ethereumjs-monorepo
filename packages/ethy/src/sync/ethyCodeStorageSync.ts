@@ -28,6 +28,7 @@ import { peerIdToBytes } from '../net/pivotHeader.ts'
 import type { SnapPivotStore } from '../persist/snapStore.ts'
 import type { EthySpine } from '../spine/types.ts'
 import type { IngestedAccountMeta } from './accountSync.ts'
+import { primaryCustodyBucket } from './custodyActivation.ts'
 import { verifyProvenStorageKind1Job, verifyProvenStorageKind2Slab } from './snapVerifyJob.ts'
 import { incrementKey32 } from './syntheticPeer.ts'
 
@@ -341,10 +342,27 @@ export class EthyCodeStorageSynchronizer {
     this.storageKind1ByBucket.get(bucketHint)?.delete(accountKey)
   }
 
+  private seedersForBucket(bucket: number): number {
+    const peers = this.getPeers()
+    let n = 0
+    for (const p of peers) {
+      const mask = p.ethyStatus?.bucketsBitmask
+      if (mask === undefined) continue
+      const m = Number.parseInt(mask, 16)
+      if ((m & (1 << bucket)) !== 0) n++
+    }
+    return n
+  }
+
   private schedule(): void {
     if (!this.running) return
     const peers = this.getPeers()
-    for (const bucket of this.buckets) {
+    const primary = primaryCustodyBucket(this.buckets, this.spine, (b) => this.seedersForBucket(b))
+    const order =
+      primary !== undefined
+        ? [primary, ...this.buckets.filter((b) => b !== primary)]
+        : [...this.buckets]
+    for (const bucket of order) {
       if (!this.codeInFlight.has(bucket)) {
         const peer = pickEthyCustodianForBucket(peers, bucket, 'code')
         const codes = this.drainCodeBatch(bucket)

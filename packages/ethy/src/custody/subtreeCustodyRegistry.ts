@@ -4,7 +4,11 @@ import { equalsBytes } from '@ethereumjs/util'
 import { ethyKeccak256 } from '../crypto/keccak.ts'
 import type { SnapPivotStore } from '../persist/snapStore.ts'
 import { enqueueProtocol } from '../runtime/lanes.ts'
-import { CANONICAL_PIVOT_GRID_BLOCKS } from '../sync/blockCalendar.ts'
+import {
+  CANONICAL_PIVOT_GRID_BLOCKS,
+  FINALITY_SAFETY_DEPTH_BLOCKS,
+  REORG_SAFETY_LAG_BLOCKS,
+} from '../sync/blockCalendar.ts'
 import { applyBalToBucketSubtree } from './balSubtreeApply.ts'
 import { BucketSubtreeTrie } from './bucketSubtreeTrie.ts'
 import {
@@ -56,6 +60,9 @@ export class SubtreeCustodyRegistry {
   private readonly _onByzantinePeers?: (anchorBlock: bigint, peerIds: string[]) => void
   private _snapRootBranchRlp?: Uint8Array
   private _opChain: Promise<void> = Promise.resolve()
+  private _chainHead?: bigint
+  private _safeHead?: bigint
+  private readonly _pendingLagBal: Array<{ blockNumber: bigint; bal: BALInput }> = []
 
   constructor(opts: SubtreeCustodyRegistryOpts) {
     this._localPeerIdHex = opts.localPeerIdHex
@@ -87,6 +94,25 @@ export class SubtreeCustodyRegistry {
 
   setSnapRootBranchRlp(rlp: Uint8Array | undefined): void {
     this._snapRootBranchRlp = rlp
+  }
+
+  /** Live execution head for trie lag (`head - REORG_SAFETY_LAG`). */
+  noteChainHead(head: bigint, safeHead?: bigint): void {
+    this._chainHead = head
+    this._safeHead = safeHead
+    void this._enqueueOp(async () => {
+      await this._drainLagBalQueue()
+    })
+  }
+
+  missingCustodyBucketsAtAnchor(anchorBlock: bigint): number {
+    const book = this._candidateBook(anchorBlock)
+    let mask = 0
+    for (const b of this._tries.keys()) {
+      const per = book.get(b)
+      if (per === undefined || per.size === 0) mask |= 1 << b
+    }
+    return mask
   }
 
   trie(b: number): BucketSubtreeTrie | undefined {
@@ -165,6 +191,33 @@ export class SubtreeCustodyRegistry {
     }
   }
 
+  private trieCommitThrough(): bigint | undefined {
+    if (this._chainHead === undefined) return undefined
+    let through = this._chainHead - REORG_SAFETY_LAG_BLOCKS
+    if (
+      this._safeHead !== undefined &&
+      this._chainHead - this._safeHead <= FINALITY_SAFETY_DEPTH_BLOCKS
+    ) {
+      through = through < this._safeHead ? through : this._safeHead
+    }
+    return through < 0n ? 0n : through
+  }
+
+  private async _drainLagBalQueue(): Promise<void> {
+    const through = this.trieCommitThrough()
+    if (through === undefined) return
+    const ready = this._pendingLagBal
+      .filter((p) => p.blockNumber <= through)
+      .sort((a, b) => Number(a.blockNumber - b.blockNumber))
+    if (ready.length === 0) return
+    const kept = this._pendingLagBal.filter((p) => p.blockNumber > through)
+    this._pendingLagBal.length = 0
+    this._pendingLagBal.push(...kept)
+    for (const p of ready) {
+      await this._applyVerifiedBalInternal(p.blockNumber, p.bal)
+    }
+  }
+
   private async _applyVerifiedBalInternal(blockNumber: bigint, bal: BALInput): Promise<void> {
     for (const [, trie] of this._tries) {
       await applyBalToBucketSubtree(trie, bal, this._snapStore)
@@ -181,6 +234,11 @@ export class SubtreeCustodyRegistry {
         this._pendingBalQueue.push({ blockNumber, bal })
         return
       }
+      const through = this.trieCommitThrough()
+      if (through !== undefined && blockNumber > through) {
+        this._pendingLagBal.push({ blockNumber, bal })
+        return
+      }
       await this._applyVerifiedBalInternal(blockNumber, bal)
     })
   }
@@ -189,9 +247,15 @@ export class SubtreeCustodyRegistry {
    * Capture reverse-diff snapshots and record local `h_b` candidates for live `anchorBlock`.
    * Must only be called when the tries are at `anchorBlock`.
    */
-  captureLocalAnchor(anchorBlock: bigint): void {
+  captureLocalAnchor(anchorBlock: bigint, replace = false): void {
     const key = anchorBlock.toString()
-    if (this._localSlotByAnchor.has(key)) return
+    if (this._localSlotByAnchor.has(key) && !replace) return
+    if (replace && this._localSlotByAnchor.has(key)) {
+      for (const [, trie] of this._tries) {
+        trie.releaseAnchor(anchorBlock)
+      }
+      this._localSlotByAnchor.delete(key)
+    }
     const book = this._candidateBook(anchorBlock)
     const localSlots = new Map<number, Uint8Array>()
     for (const [b, trie] of this._tries) {
@@ -222,6 +286,10 @@ export class SubtreeCustodyRegistry {
       const existing = this._verified.get(key)
       if (existing !== undefined && equalsBytes(existing.stateRoot, stateRoot)) {
         return existing
+      }
+      if (existing !== undefined && !equalsBytes(existing.stateRoot, stateRoot)) {
+        this._verified.delete(key)
+        this.captureLocalAnchor(anchorBlock, true)
       }
       // If local tries have not yet captured this anchor and no newer anchor exists, capture now.
       if (!this._localSlotByAnchor.has(key)) {

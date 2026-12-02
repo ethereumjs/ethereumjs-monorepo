@@ -7,7 +7,7 @@ import type { Devp2pWorkerClient } from '@ethereumjs/devp2p'
 import { RLP } from '@ethereumjs/rlp'
 
 import type { BALJSONBlockAccessList } from '@ethereumjs/util'
-import { intToUnpaddedBytes } from '@ethereumjs/util'
+import { equalsBytes, intToUnpaddedBytes } from '@ethereumjs/util'
 import {
   EthMessageCodes,
   type ParsedPivotHeader,
@@ -218,11 +218,29 @@ function requestIdMatches(
   return got === expected
 }
 
+export function parentHashFromHeaderRlp(
+  headerRlp: Uint8Array,
+  chain: ChainConfig,
+): Uint8Array | undefined {
+  try {
+    const common = new Common({ chain })
+    const raw = RLP.decode(headerRlp) as never
+    const header = createBlockHeaderFromBytesArray(raw, {
+      common,
+      skipConsensusFormatValidation: true,
+    })
+    return header.parentHash
+  } catch {
+    return undefined
+  }
+}
+
 export function advanceBlockBundleEthMessage(
   chain: ChainConfig,
   bundle: InFlightBlockBundle,
   msg: { peerId: string; code: number; payload: Uint8Array },
   sendEth: (peerId: string, code: number, payload: Uint8Array) => void,
+  expectedParentHash?: Uint8Array,
 ): 'progress' | 'complete' | 'failed' | 'ignore' {
   if (msg.peerId !== bundle.peerId) return 'ignore'
   if (msg.code === EthMessageCodes.BLOCK_HEADERS && bundle.stage === 'headers') {
@@ -238,6 +256,12 @@ export function advanceBlockBundleEthMessage(
     )
     if (headerRlp === null || parsed === null || parsed.number !== bundle.blockNumber) {
       return 'failed'
+    }
+    if (expectedParentHash !== undefined) {
+      const parent = parentHashFromHeaderRlp(headerRlp, chain)
+      if (parent === undefined || !equalsBytes(parent, expectedParentHash)) {
+        return 'failed'
+      }
     }
     bundle.headerRlp = headerRlp
     bundle.hash = parsed.hash

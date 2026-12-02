@@ -15,7 +15,10 @@ import {
 import { ethyKeccak256 } from '../crypto/keccak.ts'
 import { appendProofRecordSync, proofSidecarPathForJournal } from '../persist/proofSidecar.ts'
 import type { StatyMultiProofGroup } from '../staty/multiProofVerify.ts'
-import { MACRO_GENERATION_GRID_BLOCKS } from '../sync/blockCalendar.ts'
+import {
+  FINALITY_SAFETY_DEPTH_BLOCKS,
+  MACRO_GENERATION_GRID_BLOCKS,
+} from '../sync/blockCalendar.ts'
 import type { BucketSubtreeTrie } from './bucketSubtreeTrie.ts'
 import { encodeRootBranch } from './rootBranchAssembler.ts'
 
@@ -139,6 +142,21 @@ export async function buildLiveWitnessGroup(opts: {
 
 const MAX_CHUNK_SLAB_BYTES = 384 * 1024
 
+/** Finality gate for `G = 1024` macro export (WP-17 Item K / N). */
+export function macroPivotExportAllowed(
+  anchorBlock: bigint,
+  head: bigint | undefined,
+  clFinalized: bigint | undefined,
+  p2pOnly: boolean,
+): boolean {
+  if (anchorBlock % MACRO_GENERATION_GRID_BLOCKS !== 0n) return false
+  if (clFinalized !== undefined && anchorBlock <= clFinalized) return true
+  if (p2pOnly || clFinalized === undefined) {
+    return head !== undefined && head >= anchorBlock + FINALITY_SAFETY_DEPTH_BLOCKS
+  }
+  return false
+}
+
 export type PivotChunkExportRow = { key: Uint8Array; value: Uint8Array }
 
 export type PivotChunkExportResult = {
@@ -164,7 +182,9 @@ export async function exportPivotAccountChunks(opts: {
   macroGridBlocks?: bigint
   maxChunkBytes?: number
   anchorId?: string | bigint
+  exportAllowed?: boolean
 }): Promise<PivotChunkExportResult[]> {
+  if (opts.exportAllowed === false) return []
   if (opts.anchorBlock % (opts.macroGridBlocks ?? MACRO_GENERATION_GRID_BLOCKS) !== 0n) {
     return []
   }
@@ -172,21 +192,15 @@ export async function exportPivotAccountChunks(opts: {
     throw new Error('Pivot chunk export: rootNodeRlp does not match anchorStateRoot')
   }
 
-  const rows: PivotChunkExportRow[] = []
-  for await (const row of opts.trie.accountTrie().walkLeaves(opts.anchorId)) {
-    rows.push({ key: new Uint8Array(row.key), value: new Uint8Array(row.value) })
-  }
-  rows.sort((a, b) => compareBytes(a.key, b.key))
-  if (rows.length === 0) return []
-
   const chunkLimit = Math.max(ACCOUNT_SLAB_ROW_BYTES, opts.maxChunkBytes ?? MAX_CHUNK_SLAB_BYTES)
   const out: PivotChunkExportResult[] = []
   let chunkStart = 0
   let slabBytes = 0
+  let chunkRows: PivotChunkExportRow[] = []
 
-  const flushChunk = async (endExclusive: number) => {
-    if (endExclusive <= chunkStart) return
-    const slice = rows.slice(chunkStart, endExclusive)
+  const flushChunk = async (hasMore: boolean) => {
+    if (chunkRows.length === 0) return
+    const slice = chunkRows
     const origin = slice[0]!.key
     const last = slice[slice.length - 1]!.key
     const boundary = await opts.trie
@@ -222,7 +236,7 @@ export async function exportPivotAccountChunks(opts: {
     await fs.mkdir(path.dirname(binPath), { recursive: true })
     await fs.writeFile(binPath, slab)
 
-    const hasRight = endExclusive < rows.length ? 1 : 0
+    const hasRight = hasMore ? 1 : 0
     appendProofRecordSync(proofPath, {
       slabByteOffset: 0,
       slabByteLength: slab.length,
@@ -241,17 +255,20 @@ export async function exportPivotAccountChunks(opts: {
       hasRight,
       accountCount: slice.length,
     })
-    chunkStart = endExclusive
+    chunkStart += slice.length
+    chunkRows = []
     slabBytes = 0
   }
 
-  for (let i = 0; i < rows.length; i++) {
+  for await (const row of opts.trie.accountTrie().walkLeaves(opts.anchorId)) {
     if (slabBytes > 0 && slabBytes + ACCOUNT_SLAB_ROW_BYTES > chunkLimit) {
-      await flushChunk(i)
+      await flushChunk(true)
     }
+    chunkRows.push({ key: new Uint8Array(row.key), value: new Uint8Array(row.value) })
     slabBytes += ACCOUNT_SLAB_ROW_BYTES
   }
-  await flushChunk(rows.length)
+  await flushChunk(false)
+  if (out.length === 0 && chunkStart === 0) return []
   return out
 }
 

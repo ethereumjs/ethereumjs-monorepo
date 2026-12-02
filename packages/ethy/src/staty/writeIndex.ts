@@ -128,6 +128,37 @@ export class StatyWriteIndex {
     return out
   }
 
+  snapshotMaps(): { accounts: Map<string, StatyAccountIndex>; slots: Map<string, number> } {
+    const accounts = new Map<string, StatyAccountIndex>()
+    for (const [k, v] of this._accounts) {
+      accounts.set(k, { ...v })
+    }
+    const slots = new Map<string, number>()
+    for (const [k, v] of this._slots) {
+      slots.set(k, v)
+    }
+    return { accounts, slots }
+  }
+
+  restoreMaps(snap: {
+    accounts: Map<string, StatyAccountIndex>
+    slots: Map<string, number>
+  }): void {
+    this._accounts.clear()
+    for (const [k, v] of snap.accounts) {
+      this._accounts.set(k, { ...v })
+    }
+    this._slots.clear()
+    for (const [k, v] of snap.slots) {
+      this._slots.set(k, v)
+    }
+  }
+
+  clearAll(): void {
+    this._accounts.clear()
+    this._slots.clear()
+  }
+
   loadCheckpoint(data: Uint8Array): boolean {
     if (
       data.length < 9 ||

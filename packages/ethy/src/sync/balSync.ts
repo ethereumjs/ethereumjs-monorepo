@@ -17,6 +17,7 @@ import { compareBytes32 } from '../spine/buckets.ts'
 import { raiseBestPeerHead } from '../spine/chainHead.ts'
 import { setPhase } from '../spine/createSpine.ts'
 import type { EthySpine, SnapBucket } from '../spine/types.ts'
+import type { StatyWriteIndex } from '../staty/writeIndex.ts'
 import type { SnapAccountSynchronizer } from './accountSync.ts'
 import {
   type BalBatchMode,
@@ -53,6 +54,12 @@ import {
 } from './blockBundle.ts'
 import { nextCanonicalPivotBlock } from './canonicalPivotGrid.ts'
 import type { SnapCodeAndStorageSynchronizer } from './codeAndStorageSync.ts'
+import {
+  type ReorgTruncationHooks,
+  type ReorgUndoLog,
+  shouldRecordUndoFrame,
+  truncateAfterRewind,
+} from './reorgCoordinator.ts'
 import { accountHashFromAddress, isAccountHashSynced } from './syncedAccountHash.ts'
 
 export const PIVOT_HEAL_BLOCK_GAP = 64n
@@ -295,6 +302,10 @@ export type HeadFollowerOpts = {
   onDiagnostic?: (severity: 'info' | 'warn' | 'error', message: string, peerId?: string) => void
   economy?: ETHEconomyDataManager
   onRpcBundle?: (note: import('../rpc/types.ts').RpcBundleNote) => void
+  reorgUndoLog?: ReorgUndoLog
+  statyWriteIndex?: StatyWriteIndex
+  reorgTruncationHooks?: ReorgTruncationHooks
+  clFinalizedBlock?: () => bigint | undefined
 }
 
 type ReadyBalBatch = {
@@ -515,6 +526,7 @@ export class BalChainStreamer {
       (peerId, code, payload) => {
         this.opts.sendEthMessage(peerId, code, payload)
       },
+      this.verifiedTipHash,
     )
     if (result === 'ignore') return false
     if (result === 'failed') {
@@ -674,15 +686,27 @@ export class BalChainStreamer {
           ready.blocks.length > 0 &&
           !equalsBytes(ready.blocks[0]!.header.parentHash, this.verifiedTipHash)
         ) {
-          // Cross-batch parentHash mismatch (reorg or inconsistent lookahead peer):
-          // rest peer, clear buffered lookahead, and re-sync cleanly from nextCommitBlock.
+          const mismatchAt = Number(ready.startBlock)
+          const keepThrough = mismatchAt - 1
           restBalCatchUpPeer(this.peerRestUntil, ready.peerId, Date.now(), this.peerFailureStreak)
           this.opts.onDiagnostic?.(
             'warn',
-            `BAL pipeline parentHash mismatch at #${ready.startBlock.toString()} — resetting lookahead`,
+            `BAL pipeline parentHash mismatch at #${ready.startBlock.toString()} — rewinding to #${keepThrough}`,
             ready.peerId,
           )
-          this.verifiedTipHash = undefined
+          if (this.opts.reorgUndoLog !== undefined && this.opts.statyWriteIndex !== undefined) {
+            const tip = await this.opts.reorgUndoLog.rewindTo(
+              keepThrough,
+              this.opts.spine,
+              this.opts.statyWriteIndex,
+              this.opts.stateManager,
+            )
+            this.verifiedTipHash = tip
+            truncateAfterRewind(keepThrough, this.opts.reorgTruncationHooks ?? {})
+          } else {
+            this.verifiedTipHash = undefined
+          }
+          pipe.nextCommitBlock = ready.startBlock
           pipe.inFlight.clear()
           pipe.ready.clear()
           break
@@ -748,7 +772,35 @@ export class BalChainStreamer {
     const balTailBatch: BalTailBatchEntry[] = []
 
     if (!snapStreaming && batchBalRlp.length > 0) {
+      const fin = this.opts.clFinalizedBlock?.()
+      const p2pOnly =
+        this.opts.spine.clStatus === 'p2p_only' || this.opts.spine.clStatus === undefined
+      const head = this.opts.spine.headBlockNumber
+      const undoPrep: Array<{
+        row: VerifiedBalBatchBlock
+        indexSnapshot: ReturnType<StatyWriteIndex['snapshotMaps']>
+      }> = []
+      if (this.opts.reorgUndoLog !== undefined && this.opts.statyWriteIndex !== undefined) {
+        for (const row of blocks) {
+          const n = Number(row.header.number)
+          if (!shouldRecordUndoFrame(n, head, fin, p2pOnly)) continue
+          await this.opts.stateManager.checkpoint()
+          undoPrep.push({ row, indexSnapshot: this.opts.statyWriteIndex.snapshotMaps() })
+        }
+      }
       await this.opts.stateManager.consumeBALBatch(batchBalRlp)
+      if (this.opts.reorgUndoLog !== undefined) {
+        for (const prep of undoPrep) {
+          const n = Number(prep.row.header.number)
+          this.opts.reorgUndoLog.recordFrame(
+            n,
+            prep.row.header.hash,
+            prep.row.header.parentHash,
+            prep.indexSnapshot,
+            true,
+          )
+        }
+      }
     }
 
     for (let i = 0; i < blocks.length; i++) {

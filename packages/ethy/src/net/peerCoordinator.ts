@@ -47,6 +47,8 @@ import {
   handleInboundLiveGetStateWitness,
   noteInboundSubtreeRootsGossip,
   publishLocalSubtreeRoots,
+  reactiveVerifyAnchorFromGossip,
+  scheduleSubtreeRootsPull,
 } from '../custody/subtreeLiveServe.ts'
 import type { ETHEconomyDataManager } from '../economy/economyDataManager.ts'
 import type { NoticeBoard } from '../notify/board.ts'
@@ -55,7 +57,7 @@ import {
   initialP2pLinkState,
   syncP2pLinkNotices,
 } from '../notify/p2pLink.ts'
-import { copyBalTailRange } from '../persist/balTailArchive.ts'
+import { copyBalTailRange, truncateBalTailFrom } from '../persist/balTailArchive.ts'
 import type { BalTailBatchEntry } from '../persist/balTailArchive.ts'
 import { resolveEthyDataDir } from '../persist/ethyDataRoot.ts'
 import {
@@ -91,7 +93,11 @@ import {
   finalizeBlockBundle,
   startBlockBundleByNumber,
 } from '../sync/blockBundle.ts'
-import { CANONICAL_PIVOT_GRID_BLOCKS } from '../sync/blockCalendar.ts'
+import {
+  CANONICAL_PIVOT_GRID_BLOCKS,
+  FINALITY_SAFETY_DEPTH_BLOCKS,
+  REORG_SAFETY_LAG_BLOCKS,
+} from '../sync/blockCalendar.ts'
 import { selectCanonicalSnapPivotTarget } from '../sync/canonicalPivotGrid.ts'
 import { SnapCodeAndStorageSynchronizer } from '../sync/codeAndStorageSync.ts'
 import { pickEthyAnchorForStaleResume } from '../sync/ethyAnchorResume.ts'
@@ -107,6 +113,7 @@ import {
 } from '../sync/machineOrchestrator.ts'
 import { createMinterHeaderBook, noteMinterHeaderVerified } from '../sync/minterHeaderBook.ts'
 import { createMinterLivenessBook, noteMinterEthyServe } from '../sync/minterLiveness.ts'
+import { ReorgUndoLog } from '../sync/reorgCoordinator.ts'
 import { notePivotBridgingProgress, shouldReleaseSnapBridge } from '../sync/resumeCoordinator.ts'
 import {
   type SnapResumeDecision,
@@ -147,6 +154,7 @@ import {
   resolveLiveNetworkHead,
   shouldReenterBalCatchUp,
 } from '../sync/startupStateMachine.ts'
+import { StateRootRing } from '../sync/stateRootRing.ts'
 import { MACRO_GENERATION_GRID_BLOCKS } from '../sync/swarmGenerationPolicy.ts'
 import {
   type GenerationElectionHandle,
@@ -483,6 +491,8 @@ export async function startPeerCoordinator(
   let custodyLiveReached = false
   let custodyOnboardingPivotRequested = false
   const statyWriteIndex = new StatyWriteIndex(ethyKeccak256)
+  const reorgUndoLog = new ReorgUndoLog()
+  const stateRootRing = new StateRootRing()
   let custodyResolver: CustodyStateResolver | undefined
   let custodyCodeSync: EthyCodeStorageSynchronizer | undefined
   let firstEthStatusAtMs = 0
@@ -562,6 +572,15 @@ export async function startPeerCoordinator(
     snapStore,
     snapBootstrap,
     onByzantinePeers: (anchorBlock, peerIds) => {
+      const head = spine.headBlockNumber ?? anchorBlock
+      const finalized = spine.clFinalizedBlockNumber
+      const deepEnough =
+        (finalized !== undefined && anchorBlock <= finalized) ||
+        head - anchorBlock >= FINALITY_SAFETY_DEPTH_BLOCKS
+      if (!deepEnough) {
+        appendAssemblyLog(`#${anchorBlock} soft cooldown (${peerIds.length} disagreeing peers)`)
+        return
+      }
       for (const pid of peerIds) {
         if (pid === localPeerIdHex) continue
         appendAssemblyLog(`#${anchorBlock} quarantined ${pid.slice(0, 12)} (bad h_b)`)
@@ -973,6 +992,20 @@ export async function startPeerCoordinator(
         },
         economy: opts.economy,
         onRpcBundle: opts.onRpcBundle,
+        reorgUndoLog,
+        statyWriteIndex,
+        reorgTruncationHooks: {
+          truncateBalTailFrom: (fromBlock) => {
+            const pivotRoot = snapStore?.activePivotRootDir()
+            if (pivotRoot !== undefined) {
+              truncateBalTailFrom(pivotRoot, fromBlock)
+            }
+          },
+          truncateServableBlocksAbove: (blockNumber) => {
+            clientRef.truncateServableBlocksAbove(blockNumber)
+          },
+        },
+        clFinalizedBlock: () => spine.clFinalizedBlockNumber,
         onPivotStep: (newPivot) => {
           snapStore?.updatePivotHead({
             blockNumber: newPivot.blockNumber,
@@ -1740,23 +1773,41 @@ export async function startPeerCoordinator(
             : spine.pivotBlockNumber === appliedBlock
               ? spine.pivotStateRoot
               : spine.balWindow.find((r) => r.blockNumber === appliedBlock)?.stateRoot)
+        if (blockStateRoot !== undefined) {
+          stateRootRing.note(Number(appliedBlock), blockStateRoot)
+        }
+        const chainHead = spine.headBlockNumber ?? appliedBlock
+        subtreeRegistry.noteChainHead(
+          chainHead,
+          spine.clOptimisticBlockNumber ?? spine.clFinalizedBlockNumber,
+        )
         const applyStartedAt = Date.now()
         void subtreeRegistry
           .applyVerifiedBal(appliedBlock, bal)
           .then(async () => {
             spine.subtreeApplyMs = Math.max(0, Date.now() - applyStartedAt)
-            if (appliedBlock % CANONICAL_PIVOT_GRID_BLOCKS !== 0n) return
-            publishLocalSubtreeRoots(client, subtreeRegistry, appliedBlock)
-            if (blockStateRoot === undefined) return
-            const rec = await subtreeRegistry.verifyAnchor(appliedBlock, blockStateRoot)
-            if (rec === undefined) return
+            const lagAnchor = appliedBlock - REORG_SAFETY_LAG_BLOCKS
+            if (lagAnchor <= 0n || lagAnchor % CANONICAL_PIVOT_GRID_BLOCKS !== 0n) return
+            publishLocalSubtreeRoots(client, subtreeRegistry, lagAnchor)
+            const lagRoot =
+              stateRootRing.stateRootAt(Number(lagAnchor)) ??
+              (spine.pivotBlockNumber === lagAnchor ? spine.pivotStateRoot : undefined)
+            if (lagRoot === undefined) {
+              scheduleSubtreeRootsPull(client, subtreeRegistry, lagAnchor, lastTelemetryPeers)
+              return
+            }
+            const rec = await subtreeRegistry.verifyAnchor(lagAnchor, lagRoot)
+            if (rec === undefined) {
+              scheduleSubtreeRootsPull(client, subtreeRegistry, lagAnchor, lastTelemetryPeers)
+              return
+            }
             spine.custodyLastAssembly = {
-              anchorBlock: appliedBlock.toString(),
+              anchorBlock: lagAnchor.toString(),
               assembled: true,
               viaBootstrap: rec.viaBootstrap,
             }
             appendAssemblyLog(
-              `#${appliedBlock} assembled (${rec.viaBootstrap ? 'bootstrap 530B' : '16/16 h_b'})`,
+              `#${lagAnchor} assembled (${rec.viaBootstrap ? 'bootstrap 530B' : '16/16 h_b'})`,
             )
             refreshEthyWorkerAdvertisement(client, spine, subtreeRegistry)
           })
@@ -2223,7 +2274,11 @@ export async function startPeerCoordinator(
       const pivot = spine.pivotBlockNumber ?? 0n
       return pivot > 0n ? pivot + 1n : 0n
     },
-    foldContext: () => buildWitnessFoldContext(spine, statyWriteIndex),
+    foldContext: () =>
+      buildWitnessFoldContext(spine, statyWriteIndex, {
+        stateRootRing,
+        pivotRootDir: snapStore?.activePivotRootDir(),
+      }),
   })
   if (opts.custodyMissDelegate !== undefined) {
     Object.assign(opts.custodyMissDelegate, createCustodyResolverHooks(custodyResolver))
@@ -3074,6 +3129,9 @@ export async function startPeerCoordinator(
       }
       if (msg.code === EthyMessageCodes.SUBTREE_ROOTS) {
         noteInboundSubtreeRootsGossip(subtreeRegistry, msg.peerId, msg.payload)
+        void reactiveVerifyAnchorFromGossip(subtreeRegistry, stateRootRing, msg.payload).catch(
+          () => undefined,
+        )
       }
       if (
         msg.code === EthyMessageCodes.BUCKET_MANIFEST ||
