@@ -399,7 +399,7 @@ describe('[Ethy/Persist]: snap pivot store', () => {
     assert.equal(bytesToHex(prefixRows[0]!.accountHash), bytesToHex(hashEarly))
   })
 
-  it('lookupStorageByHash reads ETY1-framed storage shards', async () => {
+  it('lookupStorageByHash reads ETY2-framed storage shards', async () => {
     const dir = tempDir()
     const root = new Uint8Array(32)
     root[0] = 0x01
