@@ -13,7 +13,9 @@ import {
   appendChunkFile,
   chunkFilesExist,
   loadIndexedChunks,
+  lookupCoveringIndexedChunk,
   readChunkAccountMeta,
+  resetChunkFiles,
   writeChunkAccountMeta,
 } from './ethyStorageChunkFiles.ts'
 
@@ -217,37 +219,6 @@ export class EthyStorageStore {
     ) {
       return
     }
-    const targetPath = diskFilePath(storageDir, opts.accountHash)
-    let existing: DiskStorageRecord | undefined
-    try {
-      if (fs.existsSync(targetPath)) {
-        const parsed = decodeDiskRecord(new Uint8Array(fs.readFileSync(targetPath)))
-        if (parsed !== undefined && equalsBytes(parsed.storageRoot, opts.storageRoot)) {
-          existing = parsed
-        }
-      } else if (chunkFilesExist(storageDir, opts.accountHash)) {
-        const indexed = loadIndexedChunks(storageDir, opts.accountHash)
-        const meta = readChunkAccountMeta(storageDir, opts.accountHash)
-        if (
-          indexed !== undefined &&
-          indexed.length > 0 &&
-          meta !== undefined &&
-          equalsBytes(meta.storageRoot, opts.storageRoot)
-        ) {
-          existing = {
-            accountHash: opts.accountHash,
-            storageRoot: meta.storageRoot,
-            chunkBlockNumber: meta.chunkBlockNumber,
-            complete: meta.complete,
-            chunks: indexed,
-          }
-        }
-      }
-    } catch {
-      existing = undefined
-    }
-    const chunks: EthyStorageDiskChunk[] = existing !== undefined ? [...existing.chunks] : []
-    const idx = chunks.findIndex((c) => equalsBytes(c.originSlotHash, opts.originSlotHash))
     const nextChunk: EthyStorageDiskChunk = {
       originSlotHash: opts.originSlotHash,
       lastSlotHash: opts.lastSlotHash,
@@ -255,47 +226,88 @@ export class EthyStorageStore {
       slotsSlab64B: opts.slotsSlab64B,
       proofNodes: opts.proofNodes,
     }
-    if (idx >= 0) {
-      chunks[idx] = nextChunk
-    } else {
-      chunks.push(nextChunk)
-    }
-    chunks.sort((a, b) => compareHash(a.originSlotHash, b.originSlotHash))
-    const rec: DiskStorageRecord = {
-      accountHash: opts.accountHash,
-      storageRoot: opts.storageRoot,
-      chunkBlockNumber:
-        existing !== undefined && existing.chunkBlockNumber > opts.chunkBlockNumber
-          ? existing.chunkBlockNumber
-          : opts.chunkBlockNumber,
-      complete: existing?.complete === true,
-      chunks,
-    }
-    const mergeComplete = existing?.complete === true || chunks.every((c) => c.hasRight === 0)
-    if (existing !== undefined && !chunkFilesExist(storageDir, opts.accountHash)) {
-      for (const c of existing.chunks) {
-        appendChunkFile(storageDir, opts.accountHash, c, existing.chunkBlockNumber)
-      }
-      writeChunkAccountMeta(storageDir, opts.accountHash, {
-        storageRoot: existing.storageRoot,
-        chunkBlockNumber: existing.chunkBlockNumber,
-        complete: existing.complete,
-      })
-    }
-    if (chunkFilesExist(storageDir, opts.accountHash) || existing === undefined) {
-      appendChunkFile(storageDir, opts.accountHash, nextChunk, opts.chunkBlockNumber)
+    // Fast O(1) append path when append-only framed chunk files already exist: never read `.chunks.bin`.
+    if (chunkFilesExist(storageDir, opts.accountHash)) {
       const priorMeta = readChunkAccountMeta(storageDir, opts.accountHash)
+      if (priorMeta === undefined || !equalsBytes(priorMeta.storageRoot, opts.storageRoot)) {
+        resetChunkFiles(storageDir, opts.accountHash)
+        const { chunkCount } = appendChunkFile(
+          storageDir,
+          opts.accountHash,
+          nextChunk,
+          opts.chunkBlockNumber,
+        )
+        writeChunkAccountMeta(storageDir, opts.accountHash, {
+          storageRoot: opts.storageRoot,
+          chunkBlockNumber: opts.chunkBlockNumber,
+          complete: chunkCount === 1 && nextChunk.hasRight === 0,
+        })
+        return
+      }
+      const { chunkCount } = appendChunkFile(
+        storageDir,
+        opts.accountHash,
+        nextChunk,
+        opts.chunkBlockNumber,
+      )
       writeChunkAccountMeta(storageDir, opts.accountHash, {
         storageRoot: opts.storageRoot,
         chunkBlockNumber:
-          priorMeta !== undefined && priorMeta.chunkBlockNumber > opts.chunkBlockNumber
+          priorMeta.chunkBlockNumber > opts.chunkBlockNumber
             ? priorMeta.chunkBlockNumber
             : opts.chunkBlockNumber,
-        complete: mergeComplete,
+        complete: priorMeta.complete || (chunkCount === 1 && nextChunk.hasRight === 0),
       })
       return
     }
-    writeAtomic(targetPath, encodeDiskRecord(rec))
+
+    // One-time migration from legacy monolithic `.rlp` to append-only framed chunk files.
+    const targetPath = diskFilePath(storageDir, opts.accountHash)
+    let legacy: DiskStorageRecord | undefined
+    if (fs.existsSync(targetPath)) {
+      try {
+        const parsed = decodeDiskRecord(new Uint8Array(fs.readFileSync(targetPath)))
+        if (parsed !== undefined && equalsBytes(parsed.storageRoot, opts.storageRoot)) {
+          legacy = parsed
+        }
+      } catch {
+        legacy = undefined
+      }
+    }
+    let chunkCount = 0
+    if (legacy !== undefined) {
+      for (const c of legacy.chunks) {
+        if (!equalsBytes(c.originSlotHash, nextChunk.originSlotHash)) {
+          chunkCount = appendChunkFile(
+            storageDir,
+            opts.accountHash,
+            c,
+            legacy.chunkBlockNumber,
+          ).chunkCount
+        }
+      }
+    }
+    chunkCount = appendChunkFile(
+      storageDir,
+      opts.accountHash,
+      nextChunk,
+      opts.chunkBlockNumber,
+    ).chunkCount
+    writeChunkAccountMeta(storageDir, opts.accountHash, {
+      storageRoot: opts.storageRoot,
+      chunkBlockNumber:
+        legacy !== undefined && legacy.chunkBlockNumber > opts.chunkBlockNumber
+          ? legacy.chunkBlockNumber
+          : opts.chunkBlockNumber,
+      complete: legacy?.complete === true || (chunkCount === 1 && nextChunk.hasRight === 0),
+    })
+    if (fs.existsSync(targetPath)) {
+      try {
+        fs.unlinkSync(targetPath)
+      } catch {
+        // ignore
+      }
+    }
   }
 
   setStorageDir(dir: string | undefined): void {
@@ -441,6 +453,47 @@ export class EthyStorageStore {
     const mem = this._entries.get(bytesToUnprefixedHex(accountHash))
     if (mem !== undefined) {
       return this._sliceInMemoryEntry(mem, storageRoot, originSlotHash, maxBytes)
+    }
+    // O(log C) binary search + single-frame positioned read for framed chunk files (WP-18).
+    if (this._storageDir !== undefined && chunkFilesExist(this._storageDir, accountHash)) {
+      if (this._readInflight >= MAX_READ_INFLIGHT) return undefined
+      this._readInflight++
+      try {
+        const meta = readChunkAccountMeta(this._storageDir, accountHash)
+        if (meta === undefined || !equalsBytes(meta.storageRoot, storageRoot)) return undefined
+        const hit = lookupCoveringIndexedChunk(this._storageDir, accountHash, originSlotHash)
+        if (hit === undefined) return undefined
+        const { chunk: picked, chunkCount } = hit
+        if (meta.complete && chunkCount === 1 && picked.proofNodes.length === 0) {
+          return this._sliceInMemoryEntry(
+            {
+              accountHash,
+              storageRoot: meta.storageRoot,
+              chunkBlockNumber: meta.chunkBlockNumber,
+              slotsSlab64B: picked.slotsSlab64B,
+              complete: true,
+              proofNodes: [],
+            },
+            storageRoot,
+            originSlotHash,
+            maxBytes,
+          )
+        }
+        if (picked.slotsSlab64B.length > maxBytes) return undefined
+        return {
+          storageRoot: meta.storageRoot,
+          chunkBlockNumber: meta.chunkBlockNumber,
+          originSlotHash: picked.originSlotHash,
+          lastSlotHash: picked.lastSlotHash,
+          hasRight: picked.hasRight,
+          slotsSlab64B: new Uint8Array(picked.slotsSlab64B),
+          proofNodes: picked.proofNodes,
+        }
+      } catch {
+        return undefined
+      } finally {
+        this._readInflight--
+      }
     }
     const disk = this._readDiskRecord(accountHash)
     if (disk === undefined || !equalsBytes(disk.storageRoot, storageRoot)) return undefined

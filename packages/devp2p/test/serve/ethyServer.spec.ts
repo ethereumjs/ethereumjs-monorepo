@@ -650,58 +650,110 @@ describe('[Devp2p/ETHY]: worker serving', () => {
     }
   })
 
-  it('EthyStorageStore append-only chunks stay near raw size and migrate legacy RLP', () => {
+  it('EthyStorageStore 500 append-only chunks stay <= 1.25x raw size, O(log C) isolated lookup, and legacy RLP migration', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ethy-chunk-scale-'))
     try {
       const acct = new Uint8Array(32).fill(0xcc)
       const root = new Uint8Array(32).fill(0xdd)
-      const origin = new Uint8Array(32)
-      origin[31] = 0x01
-      const slab = new Uint8Array(64)
-      slab.set(origin, 0)
       let rawBytes = 0
-      for (let i = 0; i < 50; i++) {
-        const last = new Uint8Array(32)
-        last[31] = i
+      const makeSlot = (idx: number): Uint8Array => {
+        const s = new Uint8Array(32)
+        s[29] = (idx >> 16) & 0xff
+        s[30] = (idx >> 8) & 0xff
+        s[31] = idx & 0xff
+        return s
+      }
+      for (let i = 1; i <= 500; i++) {
+        const slot = makeSlot(i * 4)
+        const slab = new Uint8Array(64)
+        slab.set(slot, 0)
+        slab[63] = i & 0xff
+        const proof = new Uint8Array(32).fill(i & 0xff)
         EthyStorageStore.writeDiskChunk(dir, {
           accountHash: acct,
           storageRoot: root,
           chunkBlockNumber: BigInt(i),
-          originSlotHash: origin,
-          lastSlotHash: last,
-          hasRight: i < 49 ? 1 : 0,
+          originSlotHash: slot,
+          lastSlotHash: slot,
+          hasRight: i < 500 ? 1 : 0,
           slotsSlab64B: slab,
-          proofNodes: [new Uint8Array([i & 0xff])],
+          proofNodes: [proof],
         })
-        rawBytes += 64 + 32 + 32 + 1 + 8 + 4 + 5 + 4
+        rawBytes += 64 + 32 + 32 + 1 + 8 + 4 + (4 + 32) + 4
       }
       const hex = bytesToUnprefixedHex(acct)
       const bin = path.join(dir, hex.slice(0, 2), `${hex}.chunks.bin`)
+      const idxFile = path.join(dir, hex.slice(0, 2), `${hex}.idx`)
       assert.isTrue(fs.existsSync(bin))
+      assert.isTrue(fs.existsSync(idxFile))
       const stored = fs.statSync(bin).size
       assert.isBelow(stored, rawBytes * 1.25)
 
+      const store = new EthyStorageStore()
+      store.setStorageDir(dir)
+      const hitMid = store.sliceKind1(acct, root, makeSlot(250 * 4), 524_288)
+      assert.isDefined(hitMid)
+      assert.equal(hitMid!.slotsSlab64B[63], 250 & 0xff)
+      const hitLast = store.sliceKind1(acct, root, makeSlot(500 * 4), 524_288)
+      assert.isDefined(hitLast)
+      assert.equal(hitLast!.hasRight, 0)
+
+      // Corrupt chunk #1 bytes in `.chunks.bin` and verify lookup for chunk #250 still succeeds
+      // (proving `sliceKind1` performs a positioned single-frame read, not a full-file scan).
+      const fd = fs.openSync(bin, 'r+')
+      try {
+        fs.writeSync(fd, Buffer.from([0x00, 0x00, 0x00, 0x00]), 0, 4, 0)
+      } finally {
+        fs.closeSync(fd)
+      }
+      const hitMidAfterCorrupt0 = store.sliceKind1(acct, root, makeSlot(250 * 4), 524_288)
+      assert.isDefined(hitMidAfterCorrupt0)
+      assert.equal(hitMidAfterCorrupt0!.slotsSlab64B[63], 250 & 0xff)
+
+      // Storage root rotation cleanly resets prior chunks.
+      const newRoot = new Uint8Array(32).fill(0x99)
+      const newSlot = makeSlot(1)
+      const newSlab = new Uint8Array(64)
+      newSlab.set(newSlot, 0)
+      newSlab[63] = 0x42
+      EthyStorageStore.writeDiskChunk(dir, {
+        accountHash: acct,
+        storageRoot: newRoot,
+        chunkBlockNumber: 900n,
+        originSlotHash: newSlot,
+        lastSlotHash: newSlot,
+        hasRight: 0,
+        slotsSlab64B: newSlab,
+        proofNodes: [],
+      })
+      assert.isUndefined(store.sliceKind1(acct, root, makeSlot(250 * 4), 524_288))
+      const rotatedHit = store.sliceKind1(acct, newRoot, newSlot, 524_288)
+      assert.isDefined(rotatedHit)
+      assert.equal(rotatedHit!.slotsSlab64B[63], 0x42)
+
+      // Legacy `.rlp` reads cleanly, migrates on first append, and unlinks `.rlp`.
       const legacyAcct = new Uint8Array(32).fill(0xee)
       const legacyRoot = new Uint8Array(32).fill(0xfe)
+      const origin = makeSlot(1)
+      const slab = new Uint8Array(64)
+      slab.set(origin, 0)
       EthyStorageStore.writeDiskComplete(dir, {
         accountHash: legacyAcct,
         storageRoot: legacyRoot,
         chunkBlockNumber: 1n,
         slotsSlab64B: slab,
       })
-      const legacyPath = path.join(
-        dir,
-        bytesToUnprefixedHex(legacyAcct).slice(0, 2),
-        `${bytesToUnprefixedHex(legacyAcct)}.rlp`,
-      )
+      const legacyHex = bytesToUnprefixedHex(legacyAcct)
+      const legacyPath = path.join(dir, legacyHex.slice(0, 2), `${legacyHex}.rlp`)
       assert.isTrue(fs.existsSync(legacyPath))
       const fresh = new EthyStorageStore()
       fresh.setStorageDir(dir)
       const sliceLegacy = fresh.sliceKind1(legacyAcct, legacyRoot, origin, 524_288)
       assert.isDefined(sliceLegacy)
 
-      const s2 = new Uint8Array(32)
-      s2[31] = 0x02
+      const s2 = makeSlot(2)
+      const slab2 = new Uint8Array(64)
+      slab2.set(s2, 0)
       EthyStorageStore.writeDiskChunk(dir, {
         accountHash: legacyAcct,
         storageRoot: legacyRoot,
@@ -709,15 +761,13 @@ describe('[Devp2p/ETHY]: worker serving', () => {
         originSlotHash: s2,
         lastSlotHash: s2,
         hasRight: 0,
-        slotsSlab64B: slab,
+        slotsSlab64B: slab2,
         proofNodes: [],
       })
-      const chunkBin = path.join(
-        dir,
-        bytesToUnprefixedHex(legacyAcct).slice(0, 2),
-        `${bytesToUnprefixedHex(legacyAcct)}.chunks.bin`,
-      )
+      const chunkBin = path.join(dir, legacyHex.slice(0, 2), `${legacyHex}.chunks.bin`)
       assert.isTrue(fs.existsSync(chunkBin))
+      assert.isFalse(fs.existsSync(legacyPath))
+      assert.isDefined(fresh.sliceKind1(legacyAcct, legacyRoot, s2, 524_288))
     } finally {
       fs.rmSync(dir, { recursive: true, force: true })
     }
