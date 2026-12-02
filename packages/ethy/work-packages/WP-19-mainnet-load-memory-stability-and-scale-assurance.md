@@ -1,7 +1,7 @@
-# WP-16k: Mainnet Load, Memory Stability, P2P Serving Hardening & 4-Tier Scale Assurance
+# WP-19: Mainnet Load, Memory Stability, P2P Serving Hardening & 4-Tier Scale Assurance
 
-- **Status:** `SCOPING` *(Collects runtime memory/state-safety, P2P serving, cold-miss latency, RPC hot-path, and systematic performance/load testing findings from the Round 5 Mainnet Scalability Audit; pairs cleanly with `WP-16i` protocol/reorg hardening and `WP-16j` binary storage engine)*
-- **Dependencies:** `WP-16c`–`WP-16h` (`DONE`), `WP-16i`, `WP-16j`
+- **Status:** `SCOPING` *(Renumbered from `WP-16k` per **D-158**; collects runtime memory/state-safety, P2P serving, cold-miss latency, RPC hot-path, and systematic performance/load testing findings from the Round 5 Mainnet Scalability Audit; pairs cleanly with `WP-17` protocol/reorg hardening and `WP-18` binary storage engine)*
+- **Dependencies:** `WP-16c`–`WP-16h` (`DONE`), `WP-17`, `WP-18`
 - **Coordinator:** Gemini 4 Neon
 - **Planner:** *(unassigned until scoping closes)*
 - **Implementer:** *(unassigned)*
@@ -29,7 +29,7 @@ Direct profiling proved there is **zero theoretical JS/Node.js wall** — the co
 | Snappy (`384 KiB` chunk compress / uncompress) | **`0.46 ms`** (`816 MB/s`) / **`0.24 ms`** (`1,578 MB/s`) | `~10–30 MB/s` peak | **> 25×** |
 | `@ethereumjs/evm` `runCall` (`2M` gas) | **`48.6 Mgas/s`** (`41.2 ms`) | `< 500 ms` `eth_call` | **> 10×** |
 
-All real Mainnet blockers are localized engineering bugs in state eviction, sync pipelining, manifest sizing, cold-read routing, and long-uptime caches. Storage-engine blockers (disk trie nodes, storage chunk writes, streaming slab build) live in **`WP-16j`**; runtime, P2P, RPC, memory, and scale-assurance tracks live here in **`WP-16k`**.
+All real Mainnet blockers are localized engineering bugs in state eviction, sync pipelining, manifest sizing, cold-read routing, and long-uptime caches. Storage-engine blockers (disk trie nodes, storage chunk writes, streaming slab build) live in **`WP-18`**; runtime, P2P, RPC, memory, and scale-assurance tracks live here in **`WP-19`**.
 
 ---
 

@@ -411,30 +411,71 @@ Every Work Package delivers a **runnable, observable, and live-testable incremen
                                                               │
                                                               ▼
                                           ┌─────────────────────────────────────────┐
-                                          │ WP-16i: Protocol Balance, Fast Bucket   │
-                                          │         Activation, Live Subtree Gossip │
-                                          │         & Cadence Hardening (SCOPING)   │
+                                          │ WP-17: Custody Protocol Balance, Active │
+                                          │        Gossip, Cadences & 2-Tier Reorg  │
+                                          │        Safety (SCOPING, ex-WP-16i)      │
                                           └───────────────────┬─────────────────────┘
                                                               │
                                                               ▼
                                           ┌─────────────────────────────────────────┐
-                                          │ WP-16j: Mainnet-Scale Binary Storage    │
-                                          │         Engine (DiskPathNodeStore v2,   │
-                                          │         Indexed Storage & Stream Leaves │
-                                          │         — SCOPING, decoupled storage)   │
+                                          │ WP-18: Mainnet-Scale Binary Storage     │
+                                          │        Engine (DiskPathNodeStore v2,    │
+                                          │        Indexed Storage & Stream Leaves  │
+                                          │        — SCOPING, ex-WP-16j)            │
                                           └───────────────────┬─────────────────────┘
                                                               │
                                                               ▼
                                           ┌─────────────────────────────────────────┐
-                                          │ WP-16k: Mainnet Load, Memory Stability, │
-                                          │         P2P Serving Hardening & 4-Tier  │
-                                          │         Scale Assurance (SCOPING)       │
+                                          │ WP-19: Mainnet Load, Memory Stability,  │
+                                          │        P2P Serving Hardening & 4-Tier   │
+                                          │        Scale Assurance (SCOPING, ex-16k)│
+                                          └───────────────────┬─────────────────────┘
+                                                              │
+                                                              ▼ (Holistic Pre-Beta / v1 Tracks — SKETCH)
+                                          ┌─────────────────────────────────────────┐
+                                          │ WP-20: Security, Threat Model &         │
+                                          │        Supply-Chain Hardening (SKETCH)  │
+                                          └───────────────────┬─────────────────────┘
+                                                              │
+                                                              ▼
+                                          ┌─────────────────────────────────────────┐
+                                          │ WP-21: Home-Router NAT Topology &       │
+                                          │        Day-0 Mainnet Bootstrap (SKETCH, │
+                                          │        absorbs WP-09)                   │
+                                          └───────────────────┬─────────────────────┘
+                                                              │
+                                                              ▼
+                                          ┌─────────────────────────────────────────┐
+                                          │ WP-22: Live Hardfork Rollover, CL Weak  │
+                                          │        Subjectivity & Schema Versioning │
+                                          │        (SKETCH)                         │
+                                          └───────────────────┬─────────────────────┘
+                                                              │
+                                                              ▼
+                                          ┌─────────────────────────────────────────┐
+                                          │ WP-23: Wallet/Dapp/Dev RPC Ecosystem &  │
+                                          │        Privacy Boundaries (SKETCH)      │
+                                          └───────────────────┬─────────────────────┘
+                                                              │
+                                                              ▼
+                                          ┌─────────────────────────────────────────┐
+                                          │ WP-24: Data Lifecycle, Crash Recovery,  │
+                                          │        Disk Guardrails & Ops (SKETCH)   │
+                                          └───────────────────┬─────────────────────┘
+                                                              │
+                                                              ▼
+                                          ┌─────────────────────────────────────────┐
+                                          │ WP-25: Holistic Release Readiness Gate  │
+                                          │        (RECURRING_GATE — all 10 domains │
+                                          │        in HOLISTIC-MATRIX.md)           │
                                           └─────────────────────────────────────────┘
 ```
 
 ---
 
 ## How Planners (Grok 4.7) & Implementers (Composer 2.5) Use These Files
+
+> **Number-Ahead Rule & `SKETCH` Guardrail (D-158):** Foundation packages `WP-00`–`WP-16h` are closed (`DONE`). All new or upcoming work advances monotonically from **`WP-17` onward** (`SKETCH` → `SCOPING` → `READY_FOR_PLANNING` → `PLANNED` → `IN_PROGRESS` → `DONE`, plus recurring release gate `RECURRING_GATE`). Planners **must not** pick up a `SKETCH` package until the Coordinator completes its dedicated scoping round and promotes it to `READY_FOR_PLANNING`.
 
 Each `WP-XX-*.md` file has three structured sections:
 

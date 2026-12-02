@@ -1,6 +1,6 @@
-# WP-16j: Mainnet-Scale Binary Storage Engine (`DiskPathNodeStore` v2, Append-Only Indexed Storage & Streaming Subtree Leaf Store)
+# WP-18: Mainnet-Scale Binary Storage Engine (`DiskPathNodeStore` v2, Append-Only Indexed Storage & Streaming Subtree Leaf Store)
 
-- **Status:** `SCOPING` *(Cleanly separated storage-engine package covering on-disk trie nodes, contract storage persistence, and streaming flat-slab subtree hydration; independent of `WP-16i` P2P/clock changes)*
+- **Status:** `SCOPING` *(Renumbered from `WP-16j` per **D-158**; cleanly separated storage-engine package covering on-disk trie nodes, contract storage persistence, and streaming flat-slab subtree hydration; independent of `WP-17` P2P/clock changes)*
 - **Dependencies:** `WP-16e` (`DONE`), `WP-16f` (`DONE`)
 - **Coordinator:** Gemini 4 Neon
 - **Planner:** *(unassigned until scoping closes)*
@@ -13,8 +13,8 @@
 ### Goal
 Upgrade Ethy's three disk-storage hot paths so Mainnet-scale `1/16th` custody buckets (`~22M` accounts, `~4.5M–5M` contracts, `~85M` storage slots including `2M–15M`-slot mega-contracts, and `~29M` internal account-trie nodes per bucket; `2×` under default `--custody 2`) build, sync, look up, and follow head in **`< 10 ms/block`** with **zero inode exhaustion**, **zero `O(N^2)` SSD write amplification**, **zero `500 MB` synchronous file reads**, and **strictly bounded RAM (`< 1 GB` V8 heap)**.
 
-### Why This Is Scoped Separately from `WP-16i` and `WP-16k`
-All three bottlenecks live strictly behind clean storage-backend seams (`BinaryPathNodeStore`, `ExternalLeafStore`, `EthyStorageStore`, and `SnapPivotStore` storage shards) with zero wire-protocol or consensus-clock changes. Grouping them in **`WP-16j`** lets Grok 4.7 and Composer 2.5 design one coherent, zero-dependency, framed-binary segmented storage layer (sharing segment framing, crash-recovery tail truncation, offset indexing, and compaction primitives) with dedicated disk-scale benchmarks and crash-recovery gates.
+### Why This Is Scoped Separately from `WP-17` and `WP-19`
+All three bottlenecks live strictly behind clean storage-backend seams (`BinaryPathNodeStore`, `ExternalLeafStore`, `EthyStorageStore`, and `SnapPivotStore` storage shards) with zero wire-protocol or consensus-clock changes. Grouping them in **`WP-18`** lets Grok 4.7 and Composer 2.5 design one coherent, zero-dependency, framed-binary segmented storage layer (sharing segment framing, crash-recovery tail truncation, offset indexing, and compaction primitives) with dedicated disk-scale benchmarks and crash-recovery gates.
 
 ---
 

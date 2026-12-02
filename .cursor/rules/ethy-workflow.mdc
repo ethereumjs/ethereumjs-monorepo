@@ -25,8 +25,11 @@ Whenever you complete a planning pass or an implementation pass in `packages/eth
    - `packages/ethy/PROGRESS.md` (check current phase, recent decisions, and upstream touch queue)
    - Your target `packages/ethy/work-packages/WP-XX-*.md`
 2. **Record what changed and *why*:**
-   - **If you are the Planner (Grok):** Write the concrete file tree, interfaces, data flow, and test cases into `WP-XX-*.md`. If you refine or deviate from `ARCHITECTURE.md`, record the reasoning under `### Design Refinements` in the WP file and add a row to the **Decision Log** in `PROGRESS.md`.
+   - **If you are the Planner (Grok):** Only plan packages in `READY_FOR_PLANNING` (never pick up a `SKETCH` package before the Coordinator's dedicated scoping round finishes). Write the concrete file tree, interfaces, data flow, and test cases into `WP-XX-*.md`. If you refine or deviate from `ARCHITECTURE.md`, record the reasoning under `### Design Refinements` in the WP file and add a row to the **Decision Log** in `PROGRESS.md`.
    - **If you are the Implementer (Composer):** After tests, typecheck, and spellcheck are green, update the WP status checkboxes, document any adjustments made during coding in `WP-XX-*.md`, and append a dated summary entry to the **Chronological Progress Log** in `PROGRESS.md`.
+3. **Number-Ahead Roadmap & Holistic Release Re-Check (`HOLISTIC-MATRIX.md`, D-158):**
+   - **Number-Ahead Rule:** Foundation work `WP-00`–`WP-16h` is closed history (`DONE`). Every new work package takes the next sequential integer (`WP-17+`) — never attach new sub-letters to closed numbers.
+   - **Pre-Release Re-Check (`WP-25`):** Before any public release (or major milestone), run [`WP-25`](../../packages/ethy/work-packages/WP-25-holistic-release-readiness-gate.md) across all 10 domains in [`packages/ethy/HOLISTIC-MATRIX.md`](../../packages/ethy/HOLISTIC-MATRIX.md), append a dated sign-off snapshot, and refresh the public capability matrix in [`packages/ethy/README.md`](../../packages/ethy/README.md).
 
 ## 3. Repository & Dependency Guardrails
 

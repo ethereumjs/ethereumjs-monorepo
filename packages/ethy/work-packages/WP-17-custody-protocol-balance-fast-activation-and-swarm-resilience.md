@@ -1,4 +1,4 @@
-# WP-16i: Custody Protocol Balance, Fast First-Bucket Activation & Swarm Resilience Hardening
+# WP-17: Custody Protocol Balance, Fast First-Bucket Activation & Swarm Resilience Hardening
 
 - **Status:** `SCOPING` *(Living work package — collecting actionable findings from post-`WP-16h` protocol-balance & architecture rounds before freezing to `READY_FOR_PLANNING`)*
 - **Dependencies:** `WP-16c` (`DONE`), `WP-16d` (`DONE`), `WP-16f` (`DONE`), `WP-16g` (`DONE`), `WP-16h` (`DONE`)
@@ -114,7 +114,7 @@ This work package is intentionally **opened in `SCOPING` mode** so actionable im
     2. **Dual-generation grace retention** (`128–256` blocks / `~25–50 min` overlap when disk headroom allows) so joiners downloading `G - 1024` complete cleanly.
     3. **Per-node refresh stride (`2G = 2,048` or `4G = 4,096` blocks with node-ID phase offset):** the swarm as a whole still refreshes every `1,024` blocks, while each individual laptop cuts SSD write amplification by `2×–4×` within the `4,096`-block onboarding BAL window.
 
-*(Note: Finding #7 from Round 3 — replacing one-file-per-node `DiskPathNodeStore` with a compact 256-shard binary segment store — is cleanly scoped into its own dedicated storage-engine package: [`WP-16j`](./WP-16j-sharded-binary-subtree-node-store.md).)*
+*(Note: Finding #7 from Round 3 — replacing one-file-per-node `DiskPathNodeStore` with a compact 256-shard binary segment store — is cleanly scoped into its own dedicated storage-engine package: [`WP-18`](./WP-18-mainnet-binary-storage-engine.md).)*
 
 ---
 
@@ -185,13 +185,13 @@ This work package is intentionally **opened in `SCOPING` mode** so actionable im
 
 ---
 
-### 1.4 Upcoming Analysis Rounds — Open Intake Slots
+### 1.4 Analysis Rounds & Scope Boundary
 
-*(Reserved for actionable findings from any remaining protocol & architecture exploration rounds before moving `WP-16i` from `SCOPING` → `READY_FOR_PLANNING`.)*
+*(Number-ahead renumbered from `WP-16i` → **`WP-17`** per **D-158**. All protocol-balance, cadence, active-gossip, and reorg-safety rounds for `WP-17` are captured; storage and runtime/load findings live in [`WP-18`](./WP-18-mainnet-binary-storage-engine.md) and [`WP-19`](./WP-19-mainnet-load-memory-stability-and-scale-assurance.md), and remaining production domains live in `WP-20`–`WP-25`.)*
 
-- **Round 3:** *Completed 2026-12-01 — Items F–K integrated above; storage-engine item #7 separated into [`WP-16j`](./WP-16j-sharded-binary-subtree-node-store.md).*
+- **Round 3:** *Completed 2026-12-01 — Items F–K integrated above; storage-engine item #7 separated into [`WP-18`](./WP-18-mainnet-binary-storage-engine.md).*
 - **Round 4:** *Completed 2026-12-01 — Reorg safety audit (Items L–O) integrated above and codified into `ETHY-0-SPEC.md` `v0.4.1` (`ethy-protocol-refinements`).*
-- **Round 5:** *(TBD)*
+- **Round 5:** *Completed 2026-12-02 — Mainnet performance, load & memory audit routed into [`WP-18`](./WP-18-mainnet-binary-storage-engine.md) + [`WP-19`](./WP-19-mainnet-load-memory-stability-and-scale-assurance.md) + `ETHY-0-SPEC.md` `v0.4.2`.*
 
 ---
 
