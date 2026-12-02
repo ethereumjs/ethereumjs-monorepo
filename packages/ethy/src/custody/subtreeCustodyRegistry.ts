@@ -160,6 +160,12 @@ export class SubtreeCustodyRegistry {
     return this._tries.get(b)
   }
 
+  /** Wait until all currently scheduled slab builds and queued ops finish (tests / shutdown). */
+  async waitForPending(): Promise<void> {
+    await new Promise<void>((r) => setImmediate(r))
+    await this._opChain
+  }
+
   trieBucketsBitmask(): number {
     return this._trieBitmask
   }
@@ -213,15 +219,16 @@ export class SubtreeCustodyRegistry {
 
     const dataDir = this._dataDir
     const leaves = new DiskBackedSlabLeafStore(store, bucket)
-    const rebuilt =
-      dataDir !== undefined && BucketSegmentEngine.hasSegmentFormat(dataDir, bucket)
-        ? await BucketSubtreeTrie.reopen({ bucket, dataDir, leaves })
-        : await BucketSubtreeTrie.fromSortedLeaves({
-            bucket,
-            dataDir,
-            leaves,
-            rows: streamSortedSubtreeSlabRows(store, bucket),
-          })
+    const canReopen =
+      dataDir !== undefined && (await BucketSegmentEngine.hasPopulatedAccountRoot(dataDir, bucket))
+    const rebuilt = canReopen
+      ? await BucketSubtreeTrie.reopen({ bucket, dataDir, leaves })
+      : await BucketSubtreeTrie.fromSortedLeaves({
+          bucket,
+          dataDir,
+          leaves,
+          rows: streamSortedSubtreeSlabRows(store, bucket),
+        })
     this._tries.set(bucket, rebuilt)
     this._builtFromSlab.add(bucket)
     if (dataDir !== undefined) {

@@ -201,8 +201,8 @@ export async function* streamSortedSubtreeSlabRows(
       }
       for (const t of tied) {
         const src = byIndex.get(t.fileIndex)
-        const nrow = src?.advance()
-        if (nrow !== undefined) heapPush(heap, { fileIndex: t.fileIndex, row: nrow })
+        const nextRow = src?.advance()
+        if (nextRow !== undefined) heapPush(heap, { fileIndex: t.fileIndex, row: nextRow })
       }
       yield winner.row
       emitted++

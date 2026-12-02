@@ -16,7 +16,7 @@ import {
   isBinaryAccountContract,
   isBinaryAccountEmptyStorage,
 } from '@ethereumjs/util'
-import { bytesToHex, unprefixedHexToBytes } from '@ethereumjs/util'
+import { bytesToHex, bytesToUnprefixedHex, unprefixedHexToBytes } from '@ethereumjs/util'
 
 import { ethyKeccak256 } from '../crypto/keccak.ts'
 import {
@@ -70,7 +70,7 @@ import {
   readEty2ShardIndex,
   storageShardIndexPath,
 } from './storageShardEty2.ts'
-import type { StorageEty2ShardIndex } from './storageShardEty2.ts'
+import type { StorageEty2Extent, StorageEty2ShardIndex } from './storageShardEty2.ts'
 
 export const SNAP_STORE_SCHEMA = 2
 
@@ -2874,12 +2874,29 @@ export class SnapPivotStore {
       await fs.promises.mkdir(path.dirname(file), { recursive: true })
       const offset = fs.existsSync(file) ? (await fs.promises.stat(file)).size : 0
       await fs.promises.appendFile(file, batch)
+      const newSize = offset + batch.length
       const extent = extentFromBatch(batch, offset)
       if (extent !== undefined) {
         appendEty2IndexRow(idxPath, accountHash, extent)
+        const existingIdx = this.storageEty2Index.get(file)
+        if (existingIdx !== undefined) {
+          const acctHex = bytesToUnprefixedHex(accountHash).toLowerCase()
+          let list = existingIdx.byAccount.get(acctHex)
+          if (list === undefined) {
+            list = []
+            existingIdx.byAccount.set(acctHex, list)
+          }
+          list.push(extent)
+          existingIdx.fileSize = newSize
+        } else if (offset === 0) {
+          const byAccount = new Map<string, StorageEty2Extent[]>()
+          byAccount.set(bytesToUnprefixedHex(accountHash).toLowerCase(), [extent])
+          this.storageEty2Index.set(file, { fileSize: newSize, byAccount })
+        } else {
+          const loaded = readEty2ShardIndex(idxPath, newSize)
+          if (loaded !== undefined) this.storageEty2Index.set(file, loaded)
+        }
       }
-      this.storageLookupIndex.delete(file)
-      this.storageEty2Index.delete(file)
     })
     this.storageWriteChains.set(file, next)
     const tracked = next.catch(() => {
@@ -3025,31 +3042,24 @@ export class SnapPivotStore {
     const file = this.storageShardFile(accountHash)
     if (file === undefined || !fs.existsSync(file)) return undefined
     const idxPath = storageShardIndexPath(file)
-    const magic = Buffer.alloc(4)
-    const probeFd = fs.openSync(file, 'r')
-    try {
-      fs.readSync(probeFd, magic, 0, 4, 0)
-    } finally {
-      fs.closeSync(probeFd)
-    }
-    if (isEty2StorageShard(magic)) {
-      const stat = fs.statSync(file)
-      let cached = this.storageEty2Index.get(file)
-      if (cached === undefined || cached.fileSize !== stat.size) {
-        const built =
-          fs.existsSync(idxPath) && fs.statSync(idxPath).size > 0
-            ? readEty2ShardIndex(idxPath, stat.size)
-            : ensureEty2ShardIndex(file)
+    const stat = fs.statSync(file)
+    let ety2Cached = this.storageEty2Index.get(file)
+    if (ety2Cached === undefined || ety2Cached.fileSize !== stat.size) {
+      if (fs.existsSync(idxPath) && fs.statSync(idxPath).size > 0) {
+        ety2Cached = readEty2ShardIndex(idxPath, stat.size)
+        if (ety2Cached !== undefined) this.storageEty2Index.set(file, ety2Cached)
+      } else {
+        const built = ensureEty2ShardIndex(file)
         if (built !== undefined) {
-          cached = built
-          this.storageEty2Index.set(file, cached)
+          ety2Cached = built
+          this.storageEty2Index.set(file, ety2Cached)
         }
       }
-      if (cached !== undefined) {
-        return lookupEty2SlotSync(file, cached, accountHash, slotHash)
-      }
     }
-    const stat = fs.statSync(file)
+    if (ety2Cached !== undefined) {
+      const hit = lookupEty2SlotSync(file, ety2Cached, accountHash, slotHash)
+      if (hit !== undefined) return hit
+    }
     let cached = this.storageLookupIndex.get(file)
     if (cached === undefined || cached.fileSize !== stat.size) {
       const batches = this.buildStorageShardBatchIndex(file)
@@ -3096,31 +3106,23 @@ export class SnapPivotStore {
     if (!this.enabled) return undefined
     const file = this.storageShardFile(accountHash)
     if (file === undefined || !fs.existsSync(file)) return undefined
-    const magic = Buffer.alloc(4)
-    const probeFd = await fs.promises.open(file, 'r')
-    try {
-      await probeFd.read(magic, 0, 4, 0)
-    } finally {
-      await probeFd.close()
+    const stat = await fs.promises.stat(file)
+    const idxPath = storageShardIndexPath(file)
+    let cached = this.storageEty2Index.get(file)
+    if (cached === undefined || cached.fileSize !== stat.size) {
+      const idxStat = await fs.promises.stat(idxPath).catch(() => undefined)
+      const built =
+        idxStat !== undefined && idxStat.size > 0
+          ? readEty2ShardIndex(idxPath, stat.size)
+          : ensureEty2ShardIndex(file)
+      if (built !== undefined) {
+        cached = built
+        this.storageEty2Index.set(file, cached)
+      }
     }
-    if (isEty2StorageShard(magic)) {
-      const stat = await fs.promises.stat(file)
-      let cached = this.storageEty2Index.get(file)
-      if (cached === undefined || cached.fileSize !== stat.size) {
-        const idxPath = storageShardIndexPath(file)
-        const built =
-          (await fs.promises.stat(idxPath).catch(() => undefined)) !== undefined &&
-          (await fs.promises.stat(idxPath)).size > 0
-            ? readEty2ShardIndex(idxPath, stat.size)
-            : ensureEty2ShardIndex(file)
-        if (built !== undefined) {
-          cached = built
-          this.storageEty2Index.set(file, cached)
-        }
-      }
-      if (cached !== undefined) {
-        return lookupEty2SlotAsync(file, cached, accountHash, slotHash)
-      }
+    if (cached !== undefined) {
+      const hit = await lookupEty2SlotAsync(file, cached, accountHash, slotHash)
+      if (hit !== undefined) return hit
     }
     return this.lookupStorageByHash(accountHash, slotHash)
   }

@@ -1,10 +1,10 @@
 # WP-18: Mainnet-Scale Binary Storage Engine (`DiskPathNodeStore` v2, Append-Only Indexed Storage & Streaming Subtree Leaf Store)
 
-- **Status:** `READY FOR REVIEW` *(Renumbered from `WP-16j` per **D-158**; **D-161** implemented — see §3)*
+- **Status:** `DONE` *(Renumbered from `WP-16j` per **D-158**; **D-161 / D-162** shipped & review-hardened — see §3)*
 - **Dependencies:** `WP-16e` (`DONE`), `WP-16f` (`DONE`)
 - **Coordinator:** Gemini 4 Neon
 - **Planner:** Grok 4.7 *(complete — **D-161**)*
-- **Implementer:** *(unassigned)*
+- **Implementer:** Composer 2.5 *(initial landing)* · Gemini 4 Neon *(review & hardening — **D-162**)*
 
 ---
 
@@ -177,3 +177,8 @@ Existing `test/subtreeTrieAndRootAssembly.spec.ts` keeps in-memory leaves (no jo
 - **ETY2 index:** `buildEty2IndexFromBin` / `ensureEty2ShardIndex` when `.idx` is missing.
 - **Legacy tries:** `removeLegacyTrieLayout` after slab build; RLP → `ETYS` migration on first append (`devp2p`).
 - **Tests:** §2.5 matrix in `diskSegmentStore`, `subtreeSlabStream`, `snapPersist`, and extended `ethyServer` chunk gate.
+- **Coordinator review & hardening (Gemini 4 Neon, **D-162**):**
+  - **`@ethereumjs/devp2p` (`EthyStorageStore` + `ethyStorageChunkFiles.ts`):** Eliminated `O(N^2)` full-`.chunks.bin` read inside `writeDiskChunk` and `O(N)` full-file read inside `sliceKind1` via `lookupCoveringIndexedChunk` (`O(log C)` `.idx` binary search + single positioned frame read) and `O(1)` sequential `.idx` append; unlinked legacy `.rlp` after migration and reset chunk files on `storageRoot` rotation; upgraded `ethyServer.spec.ts` to 500 distinct sequential chunks + single-frame corruption isolation proof.
+  - **Part A (`segmentFrame.ts` + `bucketSegmentEngine.ts`):** Fixed atomic single-slot dual-header commits (`headerSlotOffset(nextGen)` only writes the inactive 64B slot); eliminated `sXX.idx.delta` so files per bucket stay strictly `<= 512` (`256 sXX.seg + 256 sXX.idx`, created lazily); fixed startup to read only the 128B header (never `readFileSync` on multi-GB `.seg`); added real background dead-space compaction (`> 40%` dead bytes) + parallel shard `applyBatch` + tombstone persistence + `hasPopulatedAccountRoot` so fresh `SubtreeCustodyRegistry` builds never falsely skip `fromSortedLeaves`.
+  - **Part B2 (`storageShardEty2.ts` + `snapStore.ts`):** Fixed critical value-corruption bug (switched from right-pad/strip-trailing-zeros — which corrupted `1e18` / trailing-zero storage slots — to left-pad/strip-leading-zeros per **D-161**); added bounded `< 8 KiB` binary-search row probes in `lookupEty2SlotSync`/`Async`, header+endpoint-only `buildEty2IndexFromBin`, and incremental in-place `storageEty2Index` updates on `appendStorageSlots`.
+  - **Part C (`diskBackedSlabLeafStore.ts` + `subtreeCustodyRegistry.ts` + tests):** Added streaming `DiskBackedSlabLeafStore.iterateSorted()`, wired `hasPopulatedAccountRoot` in `_buildFromSlabs`, and expanded `diskSegmentStore.spec.ts`, `snapPersist.spec.ts`, and `subtreeSlabStream.spec.ts` to test real compaction, dual-header slot recovery, `1e18` trailing-zero preservation, and fresh-vs-reopen `SubtreeCustodyRegistry` with `DiskBackedSlabLeafStore`.

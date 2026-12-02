@@ -3,11 +3,13 @@ import * as path from 'node:path'
 
 import { bytesToUnprefixedHex, compareBytes, equalsBytes } from '@ethereumjs/util'
 
-/** Framed storage shard batch v2 (WP-18) — fixed 64-byte slot rows. */
+/** Framed storage shard batch v2 (WP-18) — fixed 64-byte slot rows (left-padded 32B values). */
 export const STORAGE_BATCH_MAGIC_V2 = new Uint8Array([0x45, 0x54, 0x59, 0x32])
 
 export const STORAGE_ETY2_ROW_BYTES = 64
+export const STORAGE_ETY2_HEADER_BYTES = 8 + 32
 export const STORAGE_ETY2_INDEX_RECORD_BYTES = 32 + 32 + 32 + 8 + 4
+const BINARY_SEARCH_WINDOW_ROWS = 64
 
 export type StorageEty2Extent = {
   firstSlot: Uint8Array
@@ -34,21 +36,28 @@ export function isEty2StorageShard(buf: Uint8Array): boolean {
   return buf.length >= 4 && equalsBytes(buf.subarray(0, 4), STORAGE_BATCH_MAGIC_V2)
 }
 
+function decodePaddedSlotValue(raw32: Uint8Array): Uint8Array {
+  let start = 0
+  while (start < raw32.length && raw32[start] === 0) start++
+  return new Uint8Array(raw32.subarray(start))
+}
+
 export function encodeEty2Batch(
   accountHash: Uint8Array,
   slots: Array<{ slotHash: Uint8Array; value: Uint8Array }>,
 ): Uint8Array {
   const sorted = [...slots].sort((a, b) => compareHash32(a.slotHash, b.slotHash))
-  const batch = new Uint8Array(8 + 32 + sorted.length * STORAGE_ETY2_ROW_BYTES)
+  const batch = new Uint8Array(STORAGE_ETY2_HEADER_BYTES + sorted.length * STORAGE_ETY2_ROW_BYTES)
   batch.set(STORAGE_BATCH_MAGIC_V2, 0)
   new DataView(batch.buffer, batch.byteOffset + 4, 4).setUint32(0, sorted.length, false)
   batch.set(accountHash, 8)
-  let off = 8 + 32
+  let off = STORAGE_ETY2_HEADER_BYTES
   for (const { slotHash, value } of sorted) {
     batch.set(slotHash, off)
-    const padded = new Uint8Array(32)
-    padded.set(value.subarray(0, Math.min(32, value.length)))
-    batch.set(padded, off + 32)
+    // Left-pad big-endian storage slot value into 32 bytes so trailing zero bytes
+    // (e.g. `1e18 = 0x0de0b6b3a7640000`) are preserved losslessly.
+    const val = value.length > 32 ? value.subarray(value.length - 32) : value
+    batch.set(val, off + 32 + (32 - val.length))
     off += STORAGE_ETY2_ROW_BYTES
   }
   return batch
@@ -58,7 +67,7 @@ export function extentFromBatch(batch: Uint8Array, offset: number): StorageEty2E
   if (!isEty2StorageShard(batch)) return undefined
   const slotCount = new DataView(batch.buffer, batch.byteOffset + 4, 4).getUint32(0, false)
   if (slotCount === 0) return undefined
-  const rowOff = 8 + 32
+  const rowOff = STORAGE_ETY2_HEADER_BYTES
   const firstSlot = batch.subarray(rowOff, rowOff + 32)
   const lastSlot = batch.subarray(
     rowOff + (slotCount - 1) * STORAGE_ETY2_ROW_BYTES,
@@ -87,35 +96,42 @@ export function appendEty2IndexRow(
   fs.appendFileSync(idxPath, row)
 }
 
-/** One-time streamed index build (64 KiB read windows) for ETY2 shards missing `.idx`. */
+/**
+ * One-time bounded-I/O index build for ETY2 shards missing `.idx`.
+ * Reads only the 40-byte batch header plus the 32-byte first and last slot hashes per batch.
+ */
 export function buildEty2IndexFromBin(binPath: string): void {
   if (!fs.existsSync(binPath)) return
   const idxPath = storageShardIndexPath(binPath)
   const stat = fs.statSync(binPath)
   const fd = fs.openSync(binPath, 'r')
   const rows: Buffer[] = []
-  const head = Buffer.alloc(8 + 32)
+  const head = Buffer.alloc(STORAGE_ETY2_HEADER_BYTES)
+  const slotBuf = Buffer.alloc(32)
   let offset = 0
   try {
-    while (offset + 40 <= stat.size) {
-      if (fs.readSync(fd, head, 0, 40, offset) < 40) break
+    while (offset + STORAGE_ETY2_HEADER_BYTES <= stat.size) {
+      if (fs.readSync(fd, head, 0, STORAGE_ETY2_HEADER_BYTES, offset) < STORAGE_ETY2_HEADER_BYTES) {
+        break
+      }
       if (!equalsBytes(new Uint8Array(head.subarray(0, 4)), STORAGE_BATCH_MAGIC_V2)) break
       const slotCount = head.readUInt32BE(4)
       const accountHash = head.subarray(8, 40)
-      const frameLen = 8 + 32 + slotCount * STORAGE_ETY2_ROW_BYTES
-      if (frameLen <= 0 || offset + frameLen > stat.size) break
-      const frame = Buffer.alloc(frameLen)
-      if (fs.readSync(fd, frame, 0, frameLen, offset) < frameLen) break
-      const extent = extentFromBatch(new Uint8Array(frame), offset)
-      if (extent !== undefined) {
-        const row = Buffer.alloc(STORAGE_ETY2_INDEX_RECORD_BYTES)
-        row.set(accountHash, 0)
-        row.set(extent.firstSlot, 32)
-        row.set(extent.lastSlot, 64)
-        row.writeBigUInt64BE(BigInt(extent.offset), 96)
-        row.writeUInt32BE(extent.slotCount, 104)
-        rows.push(row)
-      }
+      const frameLen = STORAGE_ETY2_HEADER_BYTES + slotCount * STORAGE_ETY2_ROW_BYTES
+      if (slotCount === 0 || frameLen <= 0 || offset + frameLen > stat.size) break
+      const firstOff = offset + STORAGE_ETY2_HEADER_BYTES
+      const lastOff = firstOff + (slotCount - 1) * STORAGE_ETY2_ROW_BYTES
+      if (fs.readSync(fd, slotBuf, 0, 32, firstOff) < 32) break
+      const firstSlot = new Uint8Array(slotBuf)
+      if (fs.readSync(fd, slotBuf, 0, 32, lastOff) < 32) break
+      const lastSlot = new Uint8Array(slotBuf)
+      const row = Buffer.alloc(STORAGE_ETY2_INDEX_RECORD_BYTES)
+      row.set(accountHash, 0)
+      row.set(firstSlot, 32)
+      row.set(lastSlot, 64)
+      row.writeBigUInt64BE(BigInt(offset), 96)
+      row.writeUInt32BE(slotCount, 104)
+      rows.push(row)
       offset += frameLen
     }
   } finally {
@@ -171,19 +187,21 @@ export function readEty2ShardIndex(
   return { fileSize, byAccount }
 }
 
-function binarySearchSlotRow(window: Buffer, slotHash: Uint8Array): Uint8Array | undefined {
-  const rows = Math.floor(window.length / STORAGE_ETY2_ROW_BYTES)
+function binarySearchSlotWindow(
+  window: Buffer,
+  rowCount: number,
+  slotHash: Uint8Array,
+): Uint8Array | undefined {
   let lo = 0
-  let hi = rows - 1
+  let hi = rowCount - 1
   while (lo <= hi) {
     const mid = (lo + hi) >>> 1
     const off = mid * STORAGE_ETY2_ROW_BYTES
     const cmp = compareHash32(new Uint8Array(window.subarray(off, off + 32)), slotHash)
     if (cmp === 0) {
-      const raw = new Uint8Array(window.subarray(off + 32, off + STORAGE_ETY2_ROW_BYTES))
-      let end = raw.length
-      while (end > 0 && raw[end - 1] === 0) end--
-      return raw.subarray(0, end)
+      return decodePaddedSlotValue(
+        new Uint8Array(window.subarray(off + 32, off + STORAGE_ETY2_ROW_BYTES)),
+      )
     }
     if (cmp < 0) lo = mid + 1
     else hi = mid - 1
@@ -191,6 +209,11 @@ function binarySearchSlotRow(window: Buffer, slotHash: Uint8Array): Uint8Array |
   return undefined
 }
 
+/**
+ * Bounded `< 64 KiB` positioned binary-search lookup inside an ETY2 batch extent (sync).
+ * Narrows large batches with 64-byte row probes until `<= 64` rows remain, then reads
+ * at most one `4 KiB` window — never loads an entire multi-MB batch or shard.
+ */
 export function lookupEty2SlotSync(
   binPath: string,
   index: StorageEty2ShardIndex,
@@ -201,22 +224,39 @@ export function lookupEty2SlotSync(
   const extents = index.byAccount.get(accountHex)
   if (extents === undefined || extents.length === 0) return undefined
   const fd = fs.openSync(binPath, 'r')
-  const scratch = Buffer.alloc(64 * 64)
+  const probeRow = Buffer.alloc(STORAGE_ETY2_ROW_BYTES)
+  const windowBuf = Buffer.alloc(BINARY_SEARCH_WINDOW_ROWS * STORAGE_ETY2_ROW_BYTES)
   try {
     for (let ei = extents.length - 1; ei >= 0; ei--) {
       const extent = extents[ei]!
-      const cmpLo = compareHash32(slotHash, extent.firstSlot)
-      const cmpHi = compareHash32(slotHash, extent.lastSlot)
-      if (cmpLo < 0 || cmpHi > 0) continue
-      const frameHead = Buffer.alloc(8 + 32)
-      if (fs.readSync(fd, frameHead, 0, frameHead.length, extent.offset) < frameHead.length)
-        continue
-      const slotCount = frameHead.readUInt32BE(4)
-      const frameBytes = 8 + 32 + slotCount * STORAGE_ETY2_ROW_BYTES
-      const readBuf = frameBytes > scratch.length ? Buffer.alloc(frameBytes) : scratch
-      if (fs.readSync(fd, readBuf, 0, frameBytes, extent.offset) < frameBytes) continue
-      const body = readBuf.subarray(8 + 32, frameBytes)
-      const hit = binarySearchSlotRow(body, slotHash)
+      if (extent.slotCount === 0) continue
+      if (compareHash32(slotHash, extent.firstSlot) < 0) continue
+      if (compareHash32(slotHash, extent.lastSlot) > 0) continue
+      const rowsBase = extent.offset + STORAGE_ETY2_HEADER_BYTES
+      let lo = 0
+      let hi = extent.slotCount - 1
+      while (hi - lo + 1 > BINARY_SEARCH_WINDOW_ROWS) {
+        const mid = (lo + hi) >>> 1
+        const pos = rowsBase + mid * STORAGE_ETY2_ROW_BYTES
+        if (fs.readSync(fd, probeRow, 0, STORAGE_ETY2_ROW_BYTES, pos) < STORAGE_ETY2_ROW_BYTES) {
+          lo = hi + 1
+          break
+        }
+        const cmp = compareHash32(new Uint8Array(probeRow.subarray(0, 32)), slotHash)
+        if (cmp === 0) {
+          return decodePaddedSlotValue(
+            new Uint8Array(probeRow.subarray(32, STORAGE_ETY2_ROW_BYTES)),
+          )
+        }
+        if (cmp < 0) lo = mid + 1
+        else hi = mid - 1
+      }
+      if (lo > hi) continue
+      const count = hi - lo + 1
+      const byteLen = count * STORAGE_ETY2_ROW_BYTES
+      const pos = rowsBase + lo * STORAGE_ETY2_ROW_BYTES
+      if (fs.readSync(fd, windowBuf, 0, byteLen, pos) < byteLen) continue
+      const hit = binarySearchSlotWindow(windowBuf, count, slotHash)
       if (hit !== undefined) return hit
     }
   } finally {
@@ -225,6 +265,9 @@ export function lookupEty2SlotSync(
   return undefined
 }
 
+/**
+ * Bounded `< 64 KiB` positioned binary-search lookup inside an ETY2 batch extent (async).
+ */
 export async function lookupEty2SlotAsync(
   binPath: string,
   index: StorageEty2ShardIndex,
@@ -235,21 +278,41 @@ export async function lookupEty2SlotAsync(
   const extents = index.byAccount.get(accountHex)
   if (extents === undefined || extents.length === 0) return undefined
   const fh = await fs.promises.open(binPath, 'r')
-  const scratch = Buffer.alloc(64 * 64)
+  const probeRow = Buffer.alloc(STORAGE_ETY2_ROW_BYTES)
+  const windowBuf = Buffer.alloc(BINARY_SEARCH_WINDOW_ROWS * STORAGE_ETY2_ROW_BYTES)
   try {
     for (let ei = extents.length - 1; ei >= 0; ei--) {
       const extent = extents[ei]!
-      const cmpLo = compareHash32(slotHash, extent.firstSlot)
-      const cmpHi = compareHash32(slotHash, extent.lastSlot)
-      if (cmpLo < 0 || cmpHi > 0) continue
-      const frameHead = Buffer.alloc(8 + 32)
-      await fh.read(frameHead, 0, frameHead.length, extent.offset)
-      const slotCount = frameHead.readUInt32BE(4)
-      const frameBytes = 8 + 32 + slotCount * STORAGE_ETY2_ROW_BYTES
-      const readBuf = frameBytes > scratch.length ? Buffer.alloc(frameBytes) : scratch
-      await fh.read(readBuf, 0, frameBytes, extent.offset)
-      const body = readBuf.subarray(8 + 32, frameBytes)
-      const hit = binarySearchSlotRow(body, slotHash)
+      if (extent.slotCount === 0) continue
+      if (compareHash32(slotHash, extent.firstSlot) < 0) continue
+      if (compareHash32(slotHash, extent.lastSlot) > 0) continue
+      const rowsBase = extent.offset + STORAGE_ETY2_HEADER_BYTES
+      let lo = 0
+      let hi = extent.slotCount - 1
+      while (hi - lo + 1 > BINARY_SEARCH_WINDOW_ROWS) {
+        const mid = (lo + hi) >>> 1
+        const pos = rowsBase + mid * STORAGE_ETY2_ROW_BYTES
+        const res = await fh.read(probeRow, 0, STORAGE_ETY2_ROW_BYTES, pos)
+        if (res.bytesRead < STORAGE_ETY2_ROW_BYTES) {
+          lo = hi + 1
+          break
+        }
+        const cmp = compareHash32(new Uint8Array(probeRow.subarray(0, 32)), slotHash)
+        if (cmp === 0) {
+          return decodePaddedSlotValue(
+            new Uint8Array(probeRow.subarray(32, STORAGE_ETY2_ROW_BYTES)),
+          )
+        }
+        if (cmp < 0) lo = mid + 1
+        else hi = mid - 1
+      }
+      if (lo > hi) continue
+      const count = hi - lo + 1
+      const byteLen = count * STORAGE_ETY2_ROW_BYTES
+      const pos = rowsBase + lo * STORAGE_ETY2_ROW_BYTES
+      const res = await fh.read(windowBuf, 0, byteLen, pos)
+      if (res.bytesRead < byteLen) continue
+      const hit = binarySearchSlotWindow(windowBuf, count, slotHash)
       if (hit !== undefined) return hit
     }
   } finally {

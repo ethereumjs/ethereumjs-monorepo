@@ -5,6 +5,7 @@ export const RECORD_FRAME_MAGIC = new Uint8Array([0x45, 0x54, 0x59, 0x52])
 
 export const DUAL_HEADER_BYTES = 128
 export const HEADER_SLOT_BYTES = 64
+export const INDEX_HEADER_BYTES = 12
 export const INDEX_RECORD_BYTES = 48
 
 export type SegmentHeader = {
@@ -20,7 +21,11 @@ export type TrieRecordFrame = {
   payload: Uint8Array
 }
 
-function encodeHeaderSlot(gen: bigint, tail: bigint): Uint8Array {
+export function headerSlotOffset(gen: bigint): number {
+  return (gen & 1n) === 0n ? 0 : HEADER_SLOT_BYTES
+}
+
+export function encodeHeaderSlot(gen: bigint, tail: bigint): Uint8Array {
   const slot = new Uint8Array(HEADER_SLOT_BYTES)
   slot.set(SEGMENT_FILE_MAGIC, 0)
   const view = new DataView(slot.buffer, slot.byteOffset, slot.byteLength)
@@ -52,10 +57,10 @@ export function pickValidHeader(buf: Uint8Array): SegmentHeader | undefined {
   return candidates[candidates.length - 1]
 }
 
+/** Initial 128-byte dual header: writes generation `gen` to its designated slot and zeroes the inactive slot. */
 export function encodeDualHeader(gen: bigint, tail: bigint): Uint8Array {
   const out = new Uint8Array(DUAL_HEADER_BYTES)
-  out.set(encodeHeaderSlot(gen, tail), 0)
-  out.set(encodeHeaderSlot(gen + 1n, tail), HEADER_SLOT_BYTES)
+  out.set(encodeHeaderSlot(gen, tail), headerSlotOffset(gen))
   return out
 }
 
@@ -85,6 +90,7 @@ export function scanRecordFrames(
   buf: Uint8Array,
   payloadStart: number,
   payloadEnd: number,
+  baseOffset = 0,
 ): Array<{ offset: number; length: number; frame: TrieRecordFrame }> {
   const out: Array<{ offset: number; length: number; frame: TrieRecordFrame }> = []
   let pos = payloadStart
@@ -113,7 +119,7 @@ export function scanRecordFrames(
     const pathKey = buf.subarray(bodyStart + 34, bodyStart + 34 + pathLen)
     const payload = buf.subarray(payloadLenOff + 4, payloadLenOff + 4 + payloadLen)
     out.push({
-      offset: pos,
+      offset: baseOffset + pos,
       length: frameEnd - pos,
       frame: {
         nsKind,

@@ -11,12 +11,19 @@ import {
   resetBucketSegmentEngineCaches,
 } from '../src/custody/bucketSegmentEngine.ts'
 import { GlobalNodeCache } from '../src/custody/globalNodeCache.ts'
-import { DUAL_HEADER_BYTES, INDEX_RECORD_BYTES } from '../src/custody/segmentFrame.ts'
+import {
+  DUAL_HEADER_BYTES,
+  HEADER_SLOT_BYTES,
+  INDEX_HEADER_BYTES,
+  INDEX_RECORD_BYTES,
+} from '../src/custody/segmentFrame.ts'
 
 function pathKeyForShard(shard: number, salt: number): Uint8Array {
-  const k = randomBytes(16)
-  k[0] = (k[0]! & 0xf0) | (salt & 0x0f)
+  const k = new Uint8Array(16)
+  k[0] = (salt >> 8) & 0xff
   k[1] = shard
+  k[2] = salt & 0xff
+  k[3] = (salt * 31) & 0xff
   return k
 }
 
@@ -30,66 +37,135 @@ function countFilesUnder(dir: string): number {
 }
 
 describe('WP-18 disk segment store', () => {
-  it('reopen returns the same node bytes after puts', async () => {
+  it('reopen returns the same node bytes after puts and honors deletes', async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ethy-seg-'))
-    const bucket = 3
-    const engine1 = await BucketSegmentEngine.open(root, bucket)
-    const store = engine1.accountStore()
-    const key = pathKeyForShard(7, 2)
-    const val = randomBytes(48)
-    await store.putNode(key, val)
-    const engine2 = await BucketSegmentEngine.open(root, bucket)
-    const got = await engine2.accountStore().getNode(key)
-    assert.isDefined(got)
-    assert.isTrue(equalsBytes(got!, val))
-  })
-
-  it('truncates torn tail garbage on reopen', async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ethy-seg-torn-'))
-    const bucket = 5
-    const engine = await BucketSegmentEngine.open(root, bucket)
-    const key = pathKeyForShard(2, 1)
-    await engine.accountStore().putNode(key, randomBytes(32))
-    const shardsDir = BucketSegmentEngine.shardsDirForBucket(root, bucket)
-    const seg = path.join(shardsDir, 's02.seg')
-    fs.appendFileSync(seg, Buffer.alloc(4096, 0xdd))
-    resetBucketSegmentEngineCaches()
-    const reopened = await BucketSegmentEngine.open(root, bucket)
-    const before = fs.statSync(seg).size
-    const got = await reopened.accountStore().getNode(key)
-    assert.isDefined(got)
-    const sizeAfter = fs.statSync(seg).size
-    assert.isBelow(sizeAfter, before + 4096)
-    assert.isTrue(sizeAfter >= DUAL_HEADER_BYTES + 8)
-  })
-
-  it('latest put wins after overwrite (compaction retains live key)', async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ethy-seg-live-'))
-    const bucket = 9
-    const engine = await BucketSegmentEngine.open(root, bucket)
-    const store = engine.accountStore()
-    const key = pathKeyForShard(11, 3)
-    await store.putNode(key, new Uint8Array([1, 2, 3]))
-    await store.putNode(key, new Uint8Array([9, 8, 7, 6]))
-    const got = await store.getNode(key)
-    assert.isDefined(got)
-    assert.isTrue(equalsBytes(got!, new Uint8Array([9, 8, 7, 6])))
-  })
-
-  it('500 storage namespaces stay within 512 shard files', async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ethy-seg-500-'))
-    const bucket = 1
-    const engine = await BucketSegmentEngine.open(root, bucket)
-    for (let i = 0; i < 500; i++) {
-      const acct = randomBytes(32)
-      acct[0] = bucket
-      const ns = { nsKind: 1, accountHash: acct }
-      const key = pathKeyForShard(i % 256, i)
-      await engine.namespaceStore(ns).putNode(key, randomBytes(24))
+    try {
+      const bucket = 3
+      const engine1 = await BucketSegmentEngine.open(root, bucket)
+      const store = engine1.accountStore()
+      const key1 = pathKeyForShard(7, 2)
+      const key2 = pathKeyForShard(7, 3)
+      const val1 = randomBytes(48)
+      const val2 = randomBytes(48)
+      await store.putNode(key1, val1)
+      await store.putNode(key2, val2)
+      await store.deleteNode(key2)
+      resetBucketSegmentEngineCaches()
+      const engine2 = await BucketSegmentEngine.open(root, bucket)
+      const got1 = await engine2.accountStore().getNode(key1)
+      const got2 = await engine2.accountStore().getNode(key2)
+      assert.isNotNull(got1)
+      assert.isTrue(equalsBytes(got1!, val1))
+      assert.isNull(got2)
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true })
     }
-    await engine.accountStore().putNode(pathKeyForShard(0, 0xff), randomBytes(16))
-    const shardsDir = BucketSegmentEngine.shardsDirForBucket(root, bucket)
-    assert.isAtMost(countFilesUnder(shardsDir), 512)
+  })
+
+  it('truncates torn tail garbage and recovers from a corrupted active dual-header slot', async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ethy-seg-torn-'))
+    try {
+      const bucket = 5
+      const engine = await BucketSegmentEngine.open(root, bucket)
+      const key1 = pathKeyForShard(2, 1)
+      const key2 = pathKeyForShard(2, 2)
+      const val1 = randomBytes(32)
+      const val2 = randomBytes(32)
+      await engine.accountStore().putNode(key1, val1)
+      const shardsDir = BucketSegmentEngine.shardsDirForBucket(root, bucket)
+      const seg = path.join(shardsDir, 's02.seg')
+      const sizeGen1 = fs.statSync(seg).size
+      await engine.accountStore().putNode(key2, val2)
+      const sizeGen2 = fs.statSync(seg).size
+      assert.isAbove(sizeGen2, sizeGen1)
+
+      // Append 4 KiB of torn tail garbage and verify reopen truncates back to sizeGen2.
+      fs.appendFileSync(seg, Buffer.alloc(4096, 0xdd))
+      resetBucketSegmentEngineCaches()
+      const reopened = await BucketSegmentEngine.open(root, bucket)
+      assert.equal(fs.statSync(seg).size, sizeGen2)
+      const got2 = await reopened.accountStore().getNode(key2)
+      assert.isNotNull(got2)
+      assert.isTrue(equalsBytes(got2!, val2))
+
+      // Corrupt active dual-header slot (gen 2 is at offset 0) and verify fallback to valid gen 1 slot (offset 64).
+      const fd = fs.openSync(seg, 'r+')
+      try {
+        fs.writeSync(fd, Buffer.alloc(HEADER_SLOT_BYTES, 0xff), 0, HEADER_SLOT_BYTES, 0)
+      } finally {
+        fs.closeSync(fd)
+      }
+      resetBucketSegmentEngineCaches()
+      const recovered = await BucketSegmentEngine.open(root, bucket)
+      assert.equal(fs.statSync(seg).size, sizeGen1)
+      const got1 = await recovered.accountStore().getNode(key1)
+      assert.isNotNull(got1)
+      assert.isTrue(equalsBytes(got1!, val1))
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it('background dead-space compaction reclaims overwritten frames and retains all live keys across reopen', async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ethy-seg-compact-'))
+    try {
+      const bucket = 9
+      const engine = await BucketSegmentEngine.open(root, bucket, {
+        compactDeadRatio: 0.4,
+        compactMinPayloadBytes: 2048,
+      })
+      const store = engine.accountStore()
+      const shard = 11
+      const keyA = pathKeyForShard(shard, 1)
+      const keyB = pathKeyForShard(shard, 2)
+      const finalA = randomBytes(128)
+      const finalB = randomBytes(128)
+
+      // Overwrite keyA 30 times to generate > 90% dead bytes in s0b.seg.
+      for (let i = 0; i < 30; i++) {
+        await store.putNode(keyA, randomBytes(128))
+      }
+      await store.putNode(keyA, finalA)
+      await store.putNode(keyB, finalB)
+      await engine.flushBackground()
+
+      const seg = path.join(BucketSegmentEngine.shardsDirForBucket(root, bucket), 's0b.seg')
+      const compactedSize = fs.statSync(seg).size
+      // 30 overwrites of ~190B frames exceed 5,700 B before compaction; 2 live frames + 128B header is < 700 B.
+      assert.isBelow(compactedSize, 1024)
+
+      resetBucketSegmentEngineCaches()
+      const reopened = await BucketSegmentEngine.open(root, bucket)
+      const gotA = await reopened.accountStore().getNode(keyA)
+      const gotB = await reopened.accountStore().getNode(keyB)
+      assert.isNotNull(gotA)
+      assert.isNotNull(gotB)
+      assert.isTrue(equalsBytes(gotA!, finalA))
+      assert.isTrue(equalsBytes(gotB!, finalB))
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it('500 storage namespaces across all 256 shards stay strictly within <= 512 files per bucket', async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ethy-seg-500-'))
+    try {
+      const bucket = 1
+      const engine = await BucketSegmentEngine.open(root, bucket)
+      for (let i = 0; i < 500; i++) {
+        const acct = randomBytes(32)
+        acct[0] = bucket
+        const ns = { nsKind: 1, accountHash: acct }
+        const key = pathKeyForShard(i % 256, i)
+        await engine.namespaceStore(ns).putNode(key, randomBytes(24))
+      }
+      await engine.accountStore().putNode(pathKeyForShard(0, 0xff), randomBytes(16))
+      await engine.flushBackground()
+      const shardsDir = BucketSegmentEngine.shardsDirForBucket(root, bucket)
+      assert.isAtMost(countFilesUnder(shardsDir), 512)
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true })
+    }
   })
 
   it('shared GlobalNodeCache enforces byte budget', () => {
@@ -102,38 +178,49 @@ describe('WP-18 disk segment store', () => {
     assert.isDefined(cache.get(cache.cacheKey(0, acct, new Uint8Array([0, 49]))))
   })
 
-  it('1k ops on one shard batch append once per op group', async () => {
+  it('1k ops applyBatch appends cleanly in < 50 ms and returns exact bytes', async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ethy-seg-1k-'))
-    const bucket = 4
-    const engine = await BucketSegmentEngine.open(root, bucket)
-    const store = engine.accountStore()
-    const shard = 19
-    const ops: Array<{ type: 'put'; pathKey: Uint8Array; bytes: Uint8Array }> = []
-    for (let i = 0; i < 1000; i++) {
-      ops.push({ type: 'put', pathKey: pathKeyForShard(shard, i), bytes: randomBytes(20) })
+    try {
+      const bucket = 4
+      const engine = await BucketSegmentEngine.open(root, bucket)
+      const store = engine.accountStore()
+      const shard = 19
+      const ops: Array<{ type: 'put'; pathKey: Uint8Array; bytes: Uint8Array }> = []
+      for (let i = 0; i < 1000; i++) {
+        ops.push({ type: 'put', pathKey: pathKeyForShard(shard, i), bytes: randomBytes(20) })
+      }
+      const shardsDir = BucketSegmentEngine.shardsDirForBucket(root, bucket)
+      const seg = path.join(shardsDir, `s${shard.toString(16).padStart(2, '0')}.seg`)
+      const idx = path.join(shardsDir, `s${shard.toString(16).padStart(2, '0')}.idx`)
+      const t0 = performance.now()
+      await store.applyBatch(ops)
+      const elapsed = performance.now() - t0
+      assert.isTrue(elapsed < 50, `applyBatch took ${elapsed.toFixed(1)} ms`)
+      assert.equal(fs.statSync(idx).size, INDEX_HEADER_BYTES + 1000 * INDEX_RECORD_BYTES)
+      assert.isAbove(fs.statSync(seg).size, DUAL_HEADER_BYTES)
+
+      // Verify exact byte roundtrip from disk (bypassing cache via fresh reopen).
+      resetBucketSegmentEngineCaches()
+      const reopened = await BucketSegmentEngine.open(root, bucket)
+      const sample = await reopened.accountStore().getNode(ops[999]!.pathKey)
+      assert.isNotNull(sample)
+      assert.isTrue(equalsBytes(sample!, ops[999]!.bytes))
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true })
     }
-    const shardsDir = BucketSegmentEngine.shardsDirForBucket(root, bucket)
-    const seg = path.join(shardsDir, `s${shard.toString(16).padStart(2, '0')}.seg`)
-    const delta = path.join(shardsDir, `s${shard.toString(16).padStart(2, '0')}.idx.delta`)
-    const segBefore = fs.existsSync(seg) ? fs.statSync(seg).size : DUAL_HEADER_BYTES
-    const deltaBefore = fs.existsSync(delta) ? fs.statSync(delta).size : 0
-    const t0 = performance.now()
-    await store.applyBatch(ops)
-    const elapsed = performance.now() - t0
-    assert.isTrue(elapsed < 50, `applyBatch took ${elapsed.toFixed(1)} ms`)
-    assert.equal(fs.statSync(delta).size - deltaBefore, 1000 * INDEX_RECORD_BYTES)
-    assert.isAbove(fs.statSync(seg).size, segBefore)
-    const sample = await store.getNode(pathKeyForShard(shard, 999))
-    assert.isDefined(sample)
   })
 
   it('removeLegacyTrieLayout deletes legacy nodes tree', () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ethy-seg-legacy-'))
-    const bucket = 2
-    const legacy = path.join(root, 'tries', '2', 'nodes')
-    fs.mkdirSync(legacy, { recursive: true })
-    fs.writeFileSync(path.join(legacy, 'deadbeef'), Buffer.alloc(8))
-    removeLegacyTrieLayout(root, bucket)
-    assert.isFalse(fs.existsSync(legacy))
+    try {
+      const bucket = 2
+      const legacy = path.join(root, 'tries', '2', 'nodes')
+      fs.mkdirSync(legacy, { recursive: true })
+      fs.writeFileSync(path.join(legacy, 'deadbeef'), Buffer.alloc(8))
+      removeLegacyTrieLayout(root, bucket)
+      assert.isFalse(fs.existsSync(legacy))
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true })
+    }
   })
 })
