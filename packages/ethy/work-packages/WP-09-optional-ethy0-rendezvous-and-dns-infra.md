@@ -1,6 +1,6 @@
 # WP-09 (Optional): Dedicated `ETHY/0` Discovery Infrastructure — Stateless Rendezvous Daemon & Signed EIP-1459 DNS Tree
 
-- **Status:** `OPTIONAL_POST_MVP` *(Scheduled after `WP-16` — everything in `WP-06a..WP-16h` works without this infrastructure)*
+- **Status:** `SUPERSEDED_BY_WP-21` *(Promoted from optional post-MVP into [`WP-21`](./WP-21-nat-topology-home-routers-and-day0-bootstrap.md) per **D-158** — Day-0 Mainnet cold-start discovery, stateless `--rendezvous` seed, and EIP-1459 DNS ENR tree are now first-class deliverables alongside home-router NAT topology)*
 - **Dependencies:** `WP-06b`, `WP-06c`, `WP-16c`, `WP-16d`
 - **Planner:** Grok 4.7
 - **Implementer:** Composer 2.5
