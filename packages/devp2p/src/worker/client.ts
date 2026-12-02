@@ -347,6 +347,10 @@ export class Devp2pWorkerClient {
   }
 
   /** Register a complete block bundle for rolling-window eth serving in the worker. */
+  truncateServableBlocksAbove(blockNumber: bigint): void {
+    this._send({ type: 'truncateServableBlocksAbove', blockNumber: blockNumber.toString() })
+  }
+
   putServableBlock(block: {
     number: bigint
     hash: Uint8Array

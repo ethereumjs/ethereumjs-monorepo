@@ -167,6 +167,30 @@ describe('[Devp2p/RLPx]: _trimSurplusPeers mask-0 ETHY', () => {
     expect(custodianDisconnect).not.toHaveBeenCalled()
   })
 
+  it('evicts a mask-0 ETHY peer when guest cap exceeded at capacity', () => {
+    const rlpx = makeRlpx(2, 2)
+    rlpx['_maxGuestEthyPeers'] = 1
+    const headSnap = fakePeer(['ETH'])
+    rlpx['_peers'].set(KEY_1, headSnap.peer)
+    const firstGuestDisconnect = vi.fn()
+    const firstGuest = Object.create(Peer.prototype) as Peer
+    Object.assign(firstGuest, {
+      getProtocols: () => [new ETHY(0)],
+      disconnect: firstGuestDisconnect,
+    })
+    rlpx['_peers'].set(KEY_2, firstGuest)
+    const incomingDisconnect = vi.fn()
+    const incoming = Object.create(Peer.prototype) as Peer
+    Object.assign(incoming, {
+      getProtocols: () => [new ETHY(0)],
+      disconnect: incomingDisconnect,
+    })
+    ;(rlpx as unknown as { _enforceEthyPeerReserve: (p: Peer) => void })._enforceEthyPeerReserve(
+      incoming,
+    )
+    expect(firstGuestDisconnect).toHaveBeenCalledWith(DISCONNECT_REASON.TOO_MANY_PEERS)
+  })
+
   it('_enforceEthyPeerReserve evicts mask-0 ETHY peer before non-ETHY peers for incoming custodian', () => {
     const rlpx = makeRlpx(3, 2)
     const headSnap = fakePeer(['ETH'])

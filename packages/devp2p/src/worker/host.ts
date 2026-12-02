@@ -175,6 +175,7 @@ export class Devp2pWorkerHost {
   private _ethyPexReqId = 1n
   private _ethyWitnessStore = new EthyWitnessStore()
   private _ethySubtreeBook = new EthySubtreeRootBook()
+  private readonly _ethySubtreeGossipDedupe = new Set<string>()
   /** When true, inbound `0x0b` is forwarded to main for live subtree proof serving (WP-16f). */
   private _ethyLiveProofMode = false
   private readonly _ethyWitnessThrottles = new Map<string, EthyWitnessServeThrottle>()
@@ -309,7 +310,9 @@ export class Devp2pWorkerHost {
             intToUnpaddedBytes(e.bucketIndex),
             e.subtreeRootHash,
           ])
-          this._ethySubtreeBook.ingest(BigInt(cmd.anchorBlock), wire)
+          const anchorBlock = BigInt(cmd.anchorBlock)
+          this._ethySubtreeBook.ingest(anchorBlock, wire)
+          this._broadcastEthySubtreeRoots(anchorBlock, wire)
           break
         }
         case 'setSharedCodeDir':
@@ -350,6 +353,10 @@ export class Devp2pWorkerHost {
           })
           break
         }
+        case 'truncateServableBlocksAbove':
+          this._rollingStore.truncateAbove(BigInt(cmd.blockNumber))
+          this._broadcastBlockRange()
+          break
         case 'setBlockRange':
           this._blockRange = {
             earliest: cmd.earliest,
@@ -1065,6 +1072,29 @@ export class Devp2pWorkerHost {
       if (bytesToUnprefixedHex(peerId) === bytesToUnprefixedHex(this._localNodeId)) continue
       this._ethyKnown.noteDialFromPex(peerId, address, tcpPort, udpPort)
       void this._rlpx.connect({ id: peerId, address, tcpPort, udpPort }).catch(() => {})
+    }
+  }
+
+  private _broadcastEthySubtreeRoots(anchorBlock: bigint, groups: Input[]): void {
+    const rlp: Input[] = [new Uint8Array(0), bigIntToUnpaddedBytes(anchorBlock), groups]
+    const anchorKey = anchorBlock.toString()
+    for (const peer of this._rlpx?.getPeers() ?? []) {
+      const ethy = this._findEthyOnPeer(peer)
+      if (ethy === undefined) continue
+      const pid = peer.getId()
+      if (!(pid instanceof Uint8Array)) continue
+      const dedupe = `${bytesToUnprefixedHex(pid)}:${anchorKey}`
+      if (this._ethySubtreeGossipDedupe.has(dedupe)) continue
+      this._ethySubtreeGossipDedupe.add(dedupe)
+      if (this._ethySubtreeGossipDedupe.size > 2048) {
+        const drop = this._ethySubtreeGossipDedupe.values().next().value
+        if (drop !== undefined) this._ethySubtreeGossipDedupe.delete(drop)
+      }
+      try {
+        ethy.sendMessage(EthyMessageCodes.SUBTREE_ROOTS, rlp)
+      } catch {
+        /* ignore */
+      }
     }
   }
 
