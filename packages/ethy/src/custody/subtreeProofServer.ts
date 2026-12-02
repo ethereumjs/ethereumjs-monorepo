@@ -157,6 +157,55 @@ export function macroPivotExportAllowed(
   return false
 }
 
+/**
+ * Per-node macro export SSD-wear stride (`2G = 2,048` or `4G = 4,096` blocks) with
+ * deterministic node-ID phase offset so the swarm refreshes every `1,024` blocks while
+ * each laptop cuts write amplification by 2x-4x (WP-17 Item K).
+ */
+export function shouldExportMacroGenerationForNode(opts: {
+  anchorBlock: bigint
+  nodeId: Uint8Array
+  strideMultiple?: 1 | 2 | 4
+  macroGridBlocks?: bigint
+}): boolean {
+  const grid = opts.macroGridBlocks ?? MACRO_GENERATION_GRID_BLOCKS
+  if (opts.anchorBlock <= 0n || opts.anchorBlock % grid !== 0n) return false
+  const stride = opts.strideMultiple ?? 2
+  if (stride <= 1) return true
+  const hash = ethyKeccak256(opts.nodeId)
+  const phase = BigInt(hash[0]! % stride)
+  const genIndex = opts.anchorBlock / grid
+  return genIndex % BigInt(stride) === phase
+}
+
+/** Deterministic `0..maxJitterMs` (default 15 min) macro export stagger per `(nodeId, G)`. */
+export function macroExportJitterMs(
+  nodeId: Uint8Array,
+  anchorBlock: bigint,
+  maxJitterMs = 15 * 60_000,
+): number {
+  if (maxJitterMs <= 0) return 0
+  const seed = new Uint8Array(nodeId.length + 8)
+  seed.set(nodeId, 0)
+  let g = anchorBlock
+  for (let i = 7; i >= 0; i--) {
+    seed[nodeId.length + i] = Number(g & 0xffn)
+    g >>= 8n
+  }
+  const h = ethyKeccak256(seed)
+  const u32 = ((h[0]! << 24) | (h[1]! << 16) | (h[2]! << 8) | h[3]!) >>> 0
+  return u32 % maxJitterMs
+}
+
+/** Dual-generation grace retention (`128..256` blocks overlap) so in-flight joiners finish cleanly. */
+export function shouldRetainPreviousMacroGeneration(
+  currentHead: bigint,
+  newGenerationBlock: bigint,
+  graceBlocks = 192n,
+): boolean {
+  return currentHead < newGenerationBlock + graceBlocks
+}
+
 export type PivotChunkExportRow = { key: Uint8Array; value: Uint8Array }
 
 export type PivotChunkExportResult = {

@@ -413,7 +413,7 @@ Every Work Package delivers a **runnable, observable, and live-testable incremen
                                           ┌─────────────────────────────────────────┐
                                           │ WP-17: Custody Protocol Balance, Active │
                                           │        Gossip, Cadences & 2-Tier Reorg  │
-                                          │        Safety (SCOPING, ex-WP-16i)      │
+                                          │        Safety (DONE)                    │
                                           └───────────────────┬─────────────────────┘
                                                               │
                                                               ▼

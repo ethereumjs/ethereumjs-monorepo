@@ -149,6 +149,8 @@ export class BucketSubtreeTrie {
   private _touchStorageCache(hex: string, trie: BinaryPathMPT): void {
     this._storage.delete(hex)
     this._storage.set(hex, trie)
+    // Only evict when disk-backed; in-memory tries cannot be reopened from disk.
+    if (this._storageBaseDir === undefined) return
     let guard = 0
     while (this._storage.size > MAX_HOT_STORAGE_TRIES && guard < this._storage.size + 4) {
       guard++

@@ -128,6 +128,39 @@ export class StatyWriteIndex {
     return out
   }
 
+  snapshotKeys(
+    accountHashes: ReadonlyArray<string>,
+    slotKeys: ReadonlyArray<string>,
+  ): {
+    accounts: Map<string, StatyAccountIndex | undefined>
+    slots: Map<string, number | undefined>
+  } {
+    const accounts = new Map<string, StatyAccountIndex | undefined>()
+    for (const k of accountHashes) {
+      const existing = this._accounts.get(k)
+      accounts.set(k, existing !== undefined ? { ...existing } : undefined)
+    }
+    const slots = new Map<string, number | undefined>()
+    for (const sk of slotKeys) {
+      slots.set(sk, this._slots.get(sk))
+    }
+    return { accounts, slots }
+  }
+
+  restoreKeys(delta: {
+    accounts: Map<string, StatyAccountIndex | undefined>
+    slots: Map<string, number | undefined>
+  }): void {
+    for (const [k, v] of delta.accounts) {
+      if (v === undefined) this._accounts.delete(k)
+      else this._accounts.set(k, { ...v })
+    }
+    for (const [sk, v] of delta.slots) {
+      if (v === undefined) this._slots.delete(sk)
+      else this._slots.set(sk, v)
+    }
+  }
+
   snapshotMaps(): { accounts: Map<string, StatyAccountIndex>; slots: Map<string, number> } {
     const accounts = new Map<string, StatyAccountIndex>()
     for (const [k, v] of this._accounts) {

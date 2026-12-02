@@ -150,6 +150,7 @@ async function main(): Promise<void> {
 
   let coordinatorReady: Promise<void> = Promise.resolve()
   if (!cli.demo) {
+    let onClMismatch: ((blockNumber: bigint) => void) | undefined
     const consensus = startConsensusTracker({
       spine: node.spine,
       network,
@@ -157,6 +158,9 @@ async function main(): Promise<void> {
       notices: node.notices,
       onOptimisticHead: (blockNumber) => {
         noteChainHead?.(blockNumber)
+      },
+      onClExecutionMismatch: (blockNumber) => {
+        onClMismatch?.(blockNumber)
       },
     })
     consensusStop = consensus.stop
@@ -189,6 +193,7 @@ async function main(): Promise<void> {
         }
         bindPeerCoordinator(handle)
         noteChainHead = handle.noteChainHead
+        onClMismatch = handle.handleClMismatch
         if (
           node.spine.clOptimisticBlockNumber !== undefined &&
           node.spine.clOptimisticBlockNumber > 0n

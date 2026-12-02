@@ -218,38 +218,53 @@ export async function reactiveVerifyAnchorFromGossip(
 }
 
 const pendingPullTimers = new Map<string, ReturnType<typeof setTimeout>>()
+let pullReqSeq = 1n
+
+export function clearPendingSubtreePullTimers(): void {
+  for (const timer of pendingPullTimers.values()) {
+    clearTimeout(timer)
+  }
+  pendingPullTimers.clear()
+}
 
 export function scheduleSubtreeRootsPull(
   client: Devp2pWorkerClient,
   registry: SubtreeCustodyRegistry,
   anchorBlock: bigint,
   peers: WorkerPeerSnapshot[],
-  jitterMs = 2000,
+  jitterMs = 1500,
 ): void {
   const key = anchorBlock.toString()
   if (pendingPullTimers.has(key)) return
-  const mask = registry.missingCustodyBucketsAtAnchor(anchorBlock)
-  if (mask === 0) return
+  const initialMissing = registry.missingCustodyBucketsAtAnchor(anchorBlock)
+  if (initialMissing === 0) return
   const timer = setTimeout(
     () => {
       pendingPullTimers.delete(key)
-      const reqId = 0n
-      const payload = RLP.encode([
-        bigIntToUnpaddedBytes(reqId),
-        bigIntToUnpaddedBytes(anchorBlock),
-        intToUnpaddedBytes(mask),
-      ] as never)
+      let remaining = registry.missingCustodyBucketsAtAnchor(anchorBlock)
+      if (remaining === 0) return
+      let sent = 0
       for (const peer of peers) {
+        if (remaining === 0 || sent >= 3) break
         const claimed = peer.ethyStatus?.trieBucketsBitmask
         if (claimed === undefined) continue
         const peerMask = Number.parseInt(claimed, 16)
-        if ((peerMask & mask) === 0) continue
+        const askMask = peerMask & remaining
+        if (askMask === 0) continue
+        const reqId = pullReqSeq++
+        const payload = RLP.encode([
+          bigIntToUnpaddedBytes(reqId),
+          bigIntToUnpaddedBytes(anchorBlock),
+          intToUnpaddedBytes(askMask),
+        ] as never)
         client.sendEthyMessage(peerIdToBytes(peer.id), EthyMessageCodes.GET_SUBTREE_ROOTS, payload)
-        break
+        remaining &= ~askMask
+        sent++
       }
     },
     jitterMs + Math.floor(Math.random() * 1500),
   )
+  timer.unref?.()
   pendingPullTimers.set(key, timer)
 }
 

@@ -62,6 +62,7 @@ export class SubtreeCustodyRegistry {
   private _opChain: Promise<void> = Promise.resolve()
   private _chainHead?: bigint
   private _safeHead?: bigint
+  private _lastAppliedBlock?: bigint
   private readonly _pendingLagBal: Array<{ blockNumber: bigint; bal: BALInput }> = []
 
   constructor(opts: SubtreeCustodyRegistryOpts) {
@@ -105,14 +106,51 @@ export class SubtreeCustodyRegistry {
     })
   }
 
+  /** Missing buckets across all 16 world nibbles `0..15` needed to assemble `RootNode(#A)`. */
   missingCustodyBucketsAtAnchor(anchorBlock: bigint): number {
     const book = this._candidateBook(anchorBlock)
     let mask = 0
-    for (const b of this._tries.keys()) {
+    for (let b = 0; b < 16; b++) {
       const per = book.get(b)
       if (per === undefined || per.size === 0) mask |= 1 << b
     }
     return mask
+  }
+
+  lastAppliedBlock(): bigint | undefined {
+    return this._lastAppliedBlock
+  }
+
+  /**
+   * Drop queued lagged BALs strictly above `keepThrough` and invalidate any anchors above it
+   * after a chain reorg (WP-17 Items G & L).
+   */
+  rewindTo(keepThrough: bigint): Promise<void> {
+    return this._enqueueOp(async () => {
+      const kept = this._pendingLagBal.filter((p) => p.blockNumber <= keepThrough)
+      this._pendingLagBal.length = 0
+      this._pendingLagBal.push(...kept)
+      if (this._chainHead !== undefined && this._chainHead > keepThrough) {
+        this._chainHead = keepThrough
+      }
+      for (const key of [...this._verified.keys()]) {
+        if (BigInt(key) > keepThrough) {
+          this._verified.delete(key)
+        }
+      }
+      for (const key of [...this._localSlotByAnchor.keys()]) {
+        if (BigInt(key) > keepThrough) {
+          const anchor = BigInt(key)
+          for (const [, trie] of this._tries) {
+            trie.releaseAnchor(anchor)
+          }
+          this._localSlotByAnchor.delete(key)
+        }
+      }
+      if (this._lastAppliedBlock !== undefined && this._lastAppliedBlock > keepThrough) {
+        this._lastAppliedBlock = keepThrough
+      }
+    })
   }
 
   trie(b: number): BucketSubtreeTrie | undefined {
@@ -221,6 +259,9 @@ export class SubtreeCustodyRegistry {
   private async _applyVerifiedBalInternal(blockNumber: bigint, bal: BALInput): Promise<void> {
     for (const [, trie] of this._tries) {
       await applyBalToBucketSubtree(trie, bal, this._snapStore)
+    }
+    if (this._lastAppliedBlock === undefined || blockNumber > this._lastAppliedBlock) {
+      this._lastAppliedBlock = blockNumber
     }
     if (blockNumber % this._anchorGridBlocks === 0n) {
       this.captureLocalAnchor(blockNumber)

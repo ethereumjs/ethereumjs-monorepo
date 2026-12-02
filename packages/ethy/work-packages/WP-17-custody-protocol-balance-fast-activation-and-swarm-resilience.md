@@ -1,10 +1,10 @@
 # WP-17: Custody Protocol Balance, Fast First-Bucket Activation & Swarm Resilience Hardening
 
-- **Status:** `IN_PROGRESS` *(Phases 1–6 landed in tree 2026-12-02; mask-lie QoS + full Tier-2 pivot replay remain follow-ups — §3)*
+- **Status:** `DONE` *(Completed & review-hardened 2026-12-02 — Items A–O shipped across separate `mpt`, `devp2p`, and `ethy` commits)*
 - **Dependencies:** `WP-16c` (`DONE`), `WP-16d` (`DONE`), `WP-16f` (`DONE`), `WP-16g` (`DONE`), `WP-16h` (`DONE`)
 - **Coordinator:** Gemini 4 Neon
 - **Planner:** Grok 4.7 *(2026-12-02)*
-- **Implementer:** *(unassigned)*
+- **Implementer:** Composer 2.5 + Reviewer hardening pass (Gemini 4 Neon) *(2026-12-02)*
 
 ---
 
@@ -254,13 +254,19 @@ This work package is intentionally **opened in `SCOPING` mode** so actionable im
 
 ---
 
-## 3. Implementation Notes & Deviations (Implementer — Composer 2.5)
+## 3. Implementation Notes & Deviations (Implementer — Composer 2.5 + Review Pass — Gemini 4 Neon)
 
-- **Phase 1:** `ReorgUndoLog`, `truncateBalTailFrom`, `RollingBlockStore.truncateAbove`, parent-hash checks in `blockBundle` / `balSync`, worker IPC.
-- **Phase 2:** Trie commit lag via `SubtreeCustodyRegistry.noteChainHead`, lagged `0x0e` publish + `verifyAnchor`, reactive gossip verify, bounded `0x0d` pull (`subtreeLiveServe`), finality-gated `onByzantinePeers`, majority-first `assembleRootBranch` (prior land).
-- **Phase 3:** `StateRootRing` + `buildWitnessFoldContext` disk path; `hasNonEmptyDiff` / storage LRU (prior land).
-- **Phase 4:** `custodyActivation` wired into `ethySwarmSync` / `ethyCodeStorageSync`; `maxGuestEthyPeers` in `@ethereumjs/devp2p`.
-- **Phase 5:** Streaming `exportPivotAccountChunks`, `macroPivotExportAllowed`; coordinator macro loop / `2G` stride still TODO.
-- **Phase 6:** `handleClExecutionMismatch` / `postDeepReorgNotice`; CL callback on `witnessPeerExecutionHeader`; deep pivot replay not fully automated.
-- **Follow-up:** `setEthyPeerQos` + mask-lie probe (Item D), 8192 resume hardening audit, `custodySwarm` hit-and-run ratio sim.
-- **Tests:** `test/reorgSafety.spec.ts`, `test/custodyActivation.spec.ts`, guest-cap case in `devp2p/test/rlpx/ethyPeerReserve.spec.ts`.
+- **Upstream `@ethereumjs/mpt` (separate D-008 commit):** `AnchorSnapshotRing.hasNonEmptyDiff()` + `BinaryPathMPT.hasActiveAnchorDiffs()` for anchor-aware storage trie LRU eviction (Item I).
+- **Upstream `@ethereumjs/devp2p` (separate D-008 commits):**
+  - `maxGuestEthyPeers` bounded mask-0 guest cap + `enforceEthyPeerPolicy` invoked on `ETHY` `0x00 STATUS` and `setEthyPeerDemoted` QoS demotion (Items C & D).
+  - `setEthyPeerQos` worker IPC demoting mask-liars to mask-0 witness throttle (`2 / 10s`), guest-slot eviction eligibility, and `ETHY_PEX` exclusion (Item D).
+  - Unsolicited `0x0e SUBTREE_ROOTS (reqId = 0)` broadcast on `putEthySubtreeRoots` with payload-fingerprinted dedupe so post-reorg anchor replacements are still broadcast (Item F).
+  - `RollingBlockStore.truncateAbove` + worker IPC calling `_syncBlockRangeFromStore(true)` before re-broadcasting updated `BLOCK_RANGE_UPDATE` (Item L).
+- **`@ethereumjs/ethy` (Items A–O complete):**
+  - **Phase 1 (Items G, L, M):** Calendar constants (`REORG_SAFETY_LAG_BLOCKS = 4n`, `FINALITY_SAFETY_DEPTH_BLOCKS = 64n`); fast hardfork-agnostic `parentHashFromHeaderRlp` reading header field `[0]` directly (fixed Amsterdam header parse failure); self-contained `64`-frame `ReorgUndoLog` capturing `O(touched)` pre-block account/storage/`StatyWriteIndex` deltas via `capturePreBlockUndo` (zero `FlatStateManager.checkpoint()` / `_deltaStack` leak); live single-block `HEAD_FOLLOWING` + batch catch-up rewind; `truncateBalTailFrom` disk truncation.
+  - **Phase 2 (Items F, G, H, N):** Trie commit lag (`head - 4`) via `SubtreeCustodyRegistry.noteChainHead` + `rewindTo(keepThrough)` + `lastAppliedBlock()`; lagged `0x0e` publish + reactive `verifyAnchor` on inbound gossip; bounded `0x0d` pull across all 16 world buckets (`missingCustodyBucketsAtAnchor` fixed from local-only to `0..15`, non-zero `reqId`, up to 3 peers, timers unref'd and cleared on stop); majority-first `assembleRootBranch`; finality-gated `onByzantinePeers` (`soft rest` on non-finalized anchors).
+  - **Phase 3 (Items I, J):** Restored `this._storageBaseDir === undefined` guard in `BucketSubtreeTrie._touchStorageCache` (preventing in-memory eviction data loss) while evicting clean disk-backed storage tries under active anchors; `StateRootRing` (`8,192` blocks) + disk-backed `buildWitnessFoldContext` with `balWindow` ordering fix.
+  - **Phase 4 (Items A–E):** `custodyActivation` bucket-first scheduler wired into `ethySwarmSync` + `ethyCodeStorageSync`; Minute-1 mask-0 partial-asset serving verified (BAL/code/throttled witness); `CustodyClaimVerifier` (`src/custody/custodyProbe.ts`) wired into `peerCoordinator.ts` for Item D anti-mask-lie probes + demotion; `8,192`-block partial-bucket resume verified; `'custody-hit-and-run-guest-isolation'` stress scenario (`85%` mask-0 free-riders vs `32` sticky custodians) added to `src/sim/custodySwarm.ts`.
+  - **Phase 5 (Items K, N):** Streaming `exportPivotAccountChunks`, `macroPivotExportAllowed`, `shouldExportMacroGenerationForNode` (`2G`/`4G` SSD-wear stride), `macroExportJitterMs` (`0–15 min` stagger), `shouldRetainPreviousMacroGeneration` (`192`-block dual-gen grace), wired into `peerCoordinator.ts` (`maybeScheduleOptionCMacroExport`).
+  - **Phase 6 (Item O):** `handleClExecutionMismatch` + `performTier2PivotReplay` (finalized-pivot BAL replay + catastrophic `< pivot` `NoticeBoard` alert) wired from `startConsensusTracker.onClExecutionMismatch` in `cli/main.ts` → `peerCoordinator.handleClMismatch`.
+- **Verification:** `mpt` (`402` tests), `devp2p` (`216` passed, `1` skipped), `ethy` (`105` files / `596` tests including 4-scenario `test/reorgSafety.spec.ts`, `test/custodyActivation.spec.ts`, `test/custodyProbe.spec.ts`, and `test/swarmSimulator.spec.ts`), `tsc`, `public-api-snapshot` (`17/17`), Biome, and `cspell` all green.

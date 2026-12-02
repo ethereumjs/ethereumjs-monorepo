@@ -37,6 +37,7 @@ import {
   custodyOnboardingPivotBlock,
 } from '../custody/custodyOnboarding.ts'
 import { loadOrAssignCustody } from '../custody/custodyPlan.ts'
+import { CustodyClaimVerifier } from '../custody/custodyProbe.ts'
 import {
   CustodyStateResolver,
   createCustodyResolverHooks,
@@ -44,12 +45,19 @@ import {
 import { buildWitnessFoldContext } from '../custody/custodyWitnessFold.ts'
 import { SubtreeCustodyRegistry } from '../custody/subtreeCustodyRegistry.ts'
 import {
+  clearPendingSubtreePullTimers,
   handleInboundLiveGetStateWitness,
   noteInboundSubtreeRootsGossip,
   publishLocalSubtreeRoots,
   reactiveVerifyAnchorFromGossip,
   scheduleSubtreeRootsPull,
 } from '../custody/subtreeLiveServe.ts'
+import {
+  exportPivotAccountChunks,
+  macroExportJitterMs,
+  macroPivotExportAllowed,
+  shouldExportMacroGenerationForNode,
+} from '../custody/subtreeProofServer.ts'
 import type { ETHEconomyDataManager } from '../economy/economyDataManager.ts'
 import type { NoticeBoard } from '../notify/board.ts'
 import {
@@ -113,7 +121,11 @@ import {
 } from '../sync/machineOrchestrator.ts'
 import { createMinterHeaderBook, noteMinterHeaderVerified } from '../sync/minterHeaderBook.ts'
 import { createMinterLivenessBook, noteMinterEthyServe } from '../sync/minterLiveness.ts'
-import { ReorgUndoLog } from '../sync/reorgCoordinator.ts'
+import {
+  ReorgUndoLog,
+  handleClExecutionMismatch,
+  performTier2PivotReplay,
+} from '../sync/reorgCoordinator.ts'
 import { notePivotBridgingProgress, shouldReleaseSnapBridge } from '../sync/resumeCoordinator.ts'
 import {
   type SnapResumeDecision,
@@ -287,6 +299,7 @@ export type PeerCoordinatorHandle = {
   refreshPivotHeader: () => void
   disconnectPeer: (peerId: string) => void
   noteChainHead: (blockNumber: bigint) => void
+  handleClMismatch: (blockNumber: bigint) => void
   submitRawTransaction: (hex: string) => Promise<{ result: string } | { error: JsonRpcError }>
 }
 
@@ -493,6 +506,107 @@ export async function startPeerCoordinator(
   const statyWriteIndex = new StatyWriteIndex(ethyKeccak256)
   const reorgUndoLog = new ReorgUndoLog()
   const stateRootRing = new StateRootRing()
+  const macroExportScheduled = new Set<string>()
+  const macroExportTimers = new Set<ReturnType<typeof setTimeout>>()
+  let optionCMacroExportActive = false
+  const custodyClaimVerifier = new CustodyClaimVerifier({
+    sendGetSubtreeRoots: (peerIdHex, payload) => {
+      try {
+        client?.sendEthyMessage(
+          peerIdToBytes(peerIdHex),
+          EthyMessageCodes.GET_SUBTREE_ROOTS,
+          payload,
+        )
+      } catch {
+        /* ignore if session closed */
+      }
+    },
+    onDemote: (peerIdHex, reason) => {
+      client?.setEthyPeerQos(peerIdHex, true)
+      recordDiagnostic(spine, {
+        subsystem: 'devp2p',
+        severity: 'warn',
+        peerId: peerIdHex,
+        message: `ETHY/0 custody claim probe failed (${reason}) — demoted ${peerIdHex.slice(0, 12)} to mask-0 QoS`,
+      })
+    },
+    onDisconnectInvalid: (peerIdHex, reason) => {
+      recordDiagnostic(spine, {
+        subsystem: 'devp2p',
+        severity: 'warn',
+        peerId: peerIdHex,
+        message: `ETHY/0 repeated invalid custody proof (${reason}) — disconnecting ${peerIdHex.slice(0, 12)}`,
+      })
+      try {
+        client?.disconnectPeer(peerIdToBytes(peerIdHex))
+      } catch {
+        /* ignore */
+      }
+    },
+  })
+
+  function maybeScheduleOptionCMacroExport(
+    clientRef: Devp2pWorkerClient,
+    anchorBlock: bigint,
+  ): void {
+    if (snapStore === undefined || optionCMacroExportActive) return
+    const p2pOnly = spine.clStatus === 'p2p_only' || spine.clStatus === undefined
+    if (
+      !macroPivotExportAllowed(
+        anchorBlock,
+        spine.headBlockNumber,
+        spine.clFinalizedBlockNumber,
+        p2pOnly,
+      )
+    ) {
+      return
+    }
+    if (
+      !shouldExportMacroGenerationForNode({ anchorBlock, nodeId: localNodeId, strideMultiple: 2 })
+    ) {
+      return
+    }
+    const key = anchorBlock.toString()
+    if (macroExportScheduled.has(key)) return
+    macroExportScheduled.add(key)
+    const verified = subtreeRegistry.verifiedAnchor(anchorBlock)
+    if (verified === undefined) return
+    const jitterMs = macroExportJitterMs(localNodeId, anchorBlock)
+    const timer = setTimeout(() => {
+      macroExportTimers.delete(timer)
+      if (optionCMacroExportActive || snapStore === undefined) return
+      const outDir = snapStore.activePivotRootDir()
+      if (outDir === undefined) return
+      optionCMacroExportActive = true
+      void (async () => {
+        try {
+          for (const b of custodyAssign.buckets) {
+            if ((subtreeRegistry.trieBucketsBitmask() & (1 << b)) === 0) continue
+            const trie = subtreeRegistry.trie(b)
+            if (trie === undefined) continue
+            await exportPivotAccountChunks({
+              trie,
+              anchorBlock,
+              anchorStateRoot: verified.stateRoot,
+              rootNodeRlp: verified.rootNodeRlp,
+              outDir,
+              bucket: b,
+              anchorId: anchorBlock,
+              exportAllowed: true,
+            })
+          }
+          refreshEthyWorkerAdvertisement(clientRef, spine, subtreeRegistry)
+        } catch {
+          /* best-effort background macro export */
+        } finally {
+          optionCMacroExportActive = false
+        }
+      })()
+    }, jitterMs)
+    timer.unref?.()
+    macroExportTimers.add(timer)
+  }
+
   let custodyResolver: CustodyStateResolver | undefined
   let custodyCodeSync: EthyCodeStorageSynchronizer | undefined
   let firstEthStatusAtMs = 0
@@ -578,7 +692,7 @@ export async function startPeerCoordinator(
         (finalized !== undefined && anchorBlock <= finalized) ||
         head - anchorBlock >= FINALITY_SAFETY_DEPTH_BLOCKS
       if (!deepEnough) {
-        appendAssemblyLog(`#${anchorBlock} soft cooldown (${peerIds.length} disagreeing peers)`)
+        appendAssemblyLog(`#${anchorBlock} soft rest (${peerIds.length} disagreeing peers)`)
         return
       }
       for (const pid of peerIds) {
@@ -1004,6 +1118,9 @@ export async function startPeerCoordinator(
           truncateServableBlocksAbove: (blockNumber) => {
             clientRef.truncateServableBlocksAbove(blockNumber)
           },
+        },
+        onReorgRewind: (keepThrough) => {
+          void subtreeRegistry.rewindTo(BigInt(keepThrough))
         },
         clFinalizedBlock: () => spine.clFinalizedBlockNumber,
         onPivotStep: (newPivot) => {
@@ -1777,10 +1894,7 @@ export async function startPeerCoordinator(
           stateRootRing.note(Number(appliedBlock), blockStateRoot)
         }
         const chainHead = spine.headBlockNumber ?? appliedBlock
-        subtreeRegistry.noteChainHead(
-          chainHead,
-          spine.clOptimisticBlockNumber ?? spine.clFinalizedBlockNumber,
-        )
+        subtreeRegistry.noteChainHead(chainHead)
         const applyStartedAt = Date.now()
         void subtreeRegistry
           .applyVerifiedBal(appliedBlock, bal)
@@ -1788,6 +1902,8 @@ export async function startPeerCoordinator(
             spine.subtreeApplyMs = Math.max(0, Date.now() - applyStartedAt)
             const lagAnchor = appliedBlock - REORG_SAFETY_LAG_BLOCKS
             if (lagAnchor <= 0n || lagAnchor % CANONICAL_PIVOT_GRID_BLOCKS !== 0n) return
+            const trieHeight = subtreeRegistry.lastAppliedBlock()
+            if (trieHeight === undefined || trieHeight < lagAnchor) return
             publishLocalSubtreeRoots(client, subtreeRegistry, lagAnchor)
             const lagRoot =
               stateRootRing.stateRootAt(Number(lagAnchor)) ??
@@ -1810,6 +1926,7 @@ export async function startPeerCoordinator(
               `#${lagAnchor} assembled (${rec.viaBootstrap ? 'bootstrap 530B' : '16/16 h_b'})`,
             )
             refreshEthyWorkerAdvertisement(client, spine, subtreeRegistry)
+            maybeScheduleOptionCMacroExport(client, rec.anchorBlock)
           })
           .catch(() => undefined)
       }
@@ -3109,6 +3226,7 @@ export async function startPeerCoordinator(
       startCustodyBackgroundSync(snap.peers)
     }
     reconcileMachine(client, snap, nowTelemetry)
+    custodyClaimVerifier.sweepTimeouts(nowTelemetry)
     ensureSnapSync(client)
     maybeMarkBaseSyncComplete()
     maybeEnableRollingStatus()
@@ -3117,6 +3235,15 @@ export async function startPeerCoordinator(
   client.events.on('protocol', (msg) => {
     if (msg.protocol === 'ethy') {
       if (msg.code === EthyMessageCodes.GET_STATE_WITNESS) {
+        const peerRow = lastTelemetryPeers.find((p) => p.id === msg.peerId)
+        const claimedMask =
+          peerRow?.ethyStatus?.bucketsBitmask !== undefined
+            ? Number.parseInt(peerRow.ethyStatus.bucketsBitmask, 16)
+            : 0
+        const latestAnchor = subtreeRegistry.latestVerifiedAnchorAtOrAbove(0n)?.anchorBlock ?? 0n
+        if (claimedMask !== 0 && latestAnchor > 0n) {
+          custodyClaimVerifier.maybeProbeOnWitnessRequest(msg.peerId, claimedMask, latestAnchor)
+        }
         void handleInboundLiveGetStateWitness(
           client,
           msg.peerId,
@@ -3128,6 +3255,7 @@ export async function startPeerCoordinator(
         return
       }
       if (msg.code === EthyMessageCodes.SUBTREE_ROOTS) {
+        custodyClaimVerifier.handleSubtreeRootsResponse(msg.peerId, msg.payload)
         noteInboundSubtreeRootsGossip(subtreeRegistry, msg.peerId, msg.payload)
         void reactiveVerifyAnchorFromGossip(subtreeRegistry, stateRootRing, msg.payload).catch(
           () => undefined,
@@ -3344,11 +3472,55 @@ export async function startPeerCoordinator(
       peerBook?.flush()
       if (linkTimer !== undefined) clearInterval(linkTimer)
       clearInterval(vipTimer)
+      clearPendingSubtreePullTimers()
+      for (const timer of macroExportTimers) clearTimeout(timer)
+      macroExportTimers.clear()
       void verifyPool.close()
       client.stop()
     },
     disconnectPeer: (peerId: string) => {
       client.disconnectPeer(peerIdToBytes(peerId))
+    },
+    handleClMismatch: (blockNumber: bigint) => {
+      const ancestor = blockNumber > 1n ? blockNumber - 1n : 0n
+      void handleClExecutionMismatch({
+        spine,
+        notices: opts.notices,
+        commonAncestor: ancestor,
+        undoLog: reorgUndoLog,
+        writeIndex: statyWriteIndex,
+        stateManager,
+        truncationHooks: {
+          truncateBalTailFrom: (fromBlock) => {
+            const pivotRoot = snapStore?.activePivotRootDir()
+            if (pivotRoot !== undefined) truncateBalTailFrom(pivotRoot, fromBlock)
+          },
+          truncateServableBlocksAbove: (keepBlock) => {
+            client.truncateServableBlocksAbove(keepBlock)
+          },
+        },
+        onReorgRewind: (keepThrough) => {
+          void subtreeRegistry.rewindTo(BigInt(keepThrough))
+        },
+        onNeedTier2Replay: (commonAncestor) => {
+          const pivotRootDir = snapStore?.activePivotRootDir()
+          if (pivotRootDir === undefined) return
+          void performTier2PivotReplay({
+            spine,
+            stateManager,
+            writeIndex: statyWriteIndex,
+            undoLog: reorgUndoLog,
+            pivotRootDir,
+            commonAncestor,
+            truncationHooks: {
+              truncateBalTailFrom: (fromBlock) => truncateBalTailFrom(pivotRootDir, fromBlock),
+              truncateServableBlocksAbove: (keepBlock) =>
+                client.truncateServableBlocksAbove(keepBlock),
+            },
+            notices: opts.notices,
+          })
+        },
+      })
     },
     noteChainHead: (blockNumber: bigint) => {
       if (blockNumber <= 0n) return

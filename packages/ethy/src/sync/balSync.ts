@@ -50,6 +50,7 @@ import {
   advanceBlockBundleEthMessage,
   finalizeBlockBundle,
   headFieldsFromHeaderRlp,
+  parentHashFromHeaderRlp,
   startBlockBundleByNumber,
 } from './blockBundle.ts'
 import { nextCanonicalPivotBlock } from './canonicalPivotGrid.ts'
@@ -57,6 +58,7 @@ import type { SnapCodeAndStorageSynchronizer } from './codeAndStorageSync.ts'
 import {
   type ReorgTruncationHooks,
   type ReorgUndoLog,
+  capturePreBlockUndo,
   shouldRecordUndoFrame,
   truncateAfterRewind,
 } from './reorgCoordinator.ts'
@@ -305,6 +307,7 @@ export type HeadFollowerOpts = {
   reorgUndoLog?: ReorgUndoLog
   statyWriteIndex?: StatyWriteIndex
   reorgTruncationHooks?: ReorgTruncationHooks
+  onReorgRewind?: (keepThrough: number) => void
   clFinalizedBlock?: () => bigint | undefined
 }
 
@@ -531,6 +534,38 @@ export class BalChainStreamer {
     if (result === 'ignore') return false
     if (result === 'failed') {
       if (this.catchUp !== undefined) {
+        if (
+          inFlight.parentHashMismatch === true &&
+          this.opts.reorgUndoLog !== undefined &&
+          this.opts.statyWriteIndex !== undefined
+        ) {
+          const keepThrough = Math.max(0, Number(inFlight.blockNumber) - 2)
+          this.opts.onDiagnostic?.(
+            'warn',
+            `Live parentHash mismatch at #${inFlight.blockNumber.toString()} — rewinding to #${keepThrough}`,
+            inFlight.peerId,
+          )
+          this.catchUp.inFlight = undefined
+          this.catchUp.probingNextTip = undefined
+          void this.opts.reorgUndoLog
+            .rewindTo(
+              keepThrough,
+              this.opts.spine,
+              this.opts.statyWriteIndex,
+              this.opts.stateManager,
+            )
+            .then((tip) => {
+              this.verifiedTipHash = tip
+              truncateAfterRewind(keepThrough, this.opts.reorgTruncationHooks ?? {})
+              this.opts.onReorgRewind?.(keepThrough)
+              queueMicrotask(() => this.tick())
+            })
+            .catch(() => {
+              this.verifiedTipHash = undefined
+              queueMicrotask(() => this.tick())
+            })
+          return true
+        }
         const probe = this.catchUp.probingNextTip === true && inFlight.stage === 'headers'
         if (probe) {
           this.catchUp = undefined
@@ -703,10 +738,11 @@ export class BalChainStreamer {
             )
             this.verifiedTipHash = tip
             truncateAfterRewind(keepThrough, this.opts.reorgTruncationHooks ?? {})
+            this.opts.onReorgRewind?.(keepThrough)
           } else {
             this.verifiedTipHash = undefined
           }
-          pipe.nextCommitBlock = ready.startBlock
+          pipe.nextCommitBlock = BigInt(keepThrough + 1)
           pipe.inFlight.clear()
           pipe.ready.clear()
           break
@@ -775,30 +811,34 @@ export class BalChainStreamer {
       const fin = this.opts.clFinalizedBlock?.()
       const p2pOnly =
         this.opts.spine.clStatus === 'p2p_only' || this.opts.spine.clStatus === undefined
-      const head = this.opts.spine.headBlockNumber
-      const undoPrep: Array<{
-        row: VerifiedBalBatchBlock
-        indexSnapshot: ReturnType<StatyWriteIndex['snapshotMaps']>
-      }> = []
-      if (this.opts.reorgUndoLog !== undefined && this.opts.statyWriteIndex !== undefined) {
+      const head = this.opts.spine.headBlockNumber ?? seq.targetHead
+      const needsPerBlockUndo =
+        this.opts.reorgUndoLog !== undefined &&
+        this.opts.statyWriteIndex !== undefined &&
+        blocks.some((row) => shouldRecordUndoFrame(Number(row.header.number), head, fin, p2pOnly))
+
+      if (!needsPerBlockUndo) {
+        await this.opts.stateManager.consumeBALBatch(batchBalRlp)
+      } else {
         for (const row of blocks) {
+          if (row.balRlp === undefined || row.balRlp.length === 0) continue
           const n = Number(row.header.number)
-          if (!shouldRecordUndoFrame(n, head, fin, p2pOnly)) continue
-          await this.opts.stateManager.checkpoint()
-          undoPrep.push({ row, indexSnapshot: this.opts.statyWriteIndex.snapshotMaps() })
-        }
-      }
-      await this.opts.stateManager.consumeBALBatch(batchBalRlp)
-      if (this.opts.reorgUndoLog !== undefined) {
-        for (const prep of undoPrep) {
-          const n = Number(prep.row.header.number)
-          this.opts.reorgUndoLog.recordFrame(
-            n,
-            prep.row.header.hash,
-            prep.row.header.parentHash,
-            prep.indexSnapshot,
-            true,
-          )
+          const record = shouldRecordUndoFrame(n, head, fin, p2pOnly)
+          const balInput = row.balJson ?? row.balRlp
+          const frame = record
+            ? await capturePreBlockUndo(
+                n,
+                row.header.hash,
+                row.header.parentHash,
+                balInput,
+                this.opts.stateManager,
+                this.opts.statyWriteIndex!,
+              )
+            : undefined
+          await this.opts.stateManager.consumeBAL(balInput)
+          if (frame !== undefined) {
+            this.opts.reorgUndoLog!.recordFrame(frame)
+          }
         }
       }
     }
@@ -988,6 +1028,34 @@ export class BalChainStreamer {
     if (seq === undefined || bundle === undefined) return
     const { spine } = this.opts
     const snapStreaming = spine.phase === 'SNAP_SYNCING'
+    const fin = this.opts.clFinalizedBlock?.()
+    const p2pOnly = spine.clStatus === 'p2p_only' || spine.clStatus === undefined
+    let liveUndoFrame: Awaited<ReturnType<typeof capturePreBlockUndo>> | undefined
+    if (
+      !snapStreaming &&
+      bundle.headerRlp !== undefined &&
+      bundle.balRlp !== undefined &&
+      bundle.balRlp.length > 0 &&
+      this.opts.reorgUndoLog !== undefined &&
+      this.opts.statyWriteIndex !== undefined &&
+      shouldRecordUndoFrame(
+        Number(bundle.blockNumber),
+        spine.headBlockNumber ?? bundle.blockNumber,
+        fin,
+        p2pOnly,
+      )
+    ) {
+      const parentHash =
+        parentHashFromHeaderRlp(bundle.headerRlp, this.opts.chain) ?? new Uint8Array(32)
+      liveUndoFrame = await capturePreBlockUndo(
+        Number(bundle.blockNumber),
+        bundle.hash ?? new Uint8Array(32),
+        parentHash,
+        bundle.balRlp,
+        this.opts.stateManager,
+        this.opts.statyWriteIndex,
+      )
+    }
     await finalizeBlockBundle({
       spine,
       stateManager: this.opts.stateManager,
@@ -1004,6 +1072,9 @@ export class BalChainStreamer {
       economy: this.opts.economy,
       onRpcBundle: this.opts.onRpcBundle,
     })
+    if (liveUndoFrame !== undefined) {
+      this.opts.reorgUndoLog?.recordFrame(liveUndoFrame)
+    }
     const fields =
       bundle.headerRlp !== undefined
         ? headFieldsFromHeaderRlp(bundle.headerRlp, this.opts.chain, this.opts.hardfork)

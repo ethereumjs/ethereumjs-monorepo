@@ -48,6 +48,8 @@ export type InFlightBlockBundle = {
   receiptsRequestId?: number
   balRequestId?: number
   hasBalHash?: boolean
+  parentHashMismatch?: boolean
+  observedParentHash?: Uint8Array
 }
 
 export type PivotHealSequence = {
@@ -220,16 +222,19 @@ function requestIdMatches(
 
 export function parentHashFromHeaderRlp(
   headerRlp: Uint8Array,
-  chain: ChainConfig,
+  _chain?: ChainConfig,
 ): Uint8Array | undefined {
   try {
-    const common = new Common({ chain })
-    const raw = RLP.decode(headerRlp) as never
-    const header = createBlockHeaderFromBytesArray(raw, {
-      common,
-      skipConsensusFormatValidation: true,
-    })
-    return header.parentHash
+    const raw = RLP.decode(headerRlp)
+    if (
+      Array.isArray(raw) &&
+      raw.length > 0 &&
+      raw[0] instanceof Uint8Array &&
+      raw[0].length === 32
+    ) {
+      return raw[0]
+    }
+    return undefined
   } catch {
     return undefined
   }
@@ -260,6 +265,8 @@ export function advanceBlockBundleEthMessage(
     if (expectedParentHash !== undefined) {
       const parent = parentHashFromHeaderRlp(headerRlp, chain)
       if (parent === undefined || !equalsBytes(parent, expectedParentHash)) {
+        bundle.parentHashMismatch = true
+        bundle.observedParentHash = parent
         return 'failed'
       }
     }
