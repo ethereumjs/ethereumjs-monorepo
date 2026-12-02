@@ -456,3 +456,17 @@ function engineReadIndexFile(file: string, index: Map<string, IndexRow>): void {
 export function legacyTrieNodesDir(dataDir: string, bucket: number): string {
   return path.join(dataDir, 'tries', bucket.toString(16), 'nodes')
 }
+
+/** Remove legacy per-node trie trees after a segment rebuild (WP-18). */
+export function removeLegacyTrieLayout(dataDir: string, bucket: number): void {
+  const legacy = legacyTrieNodesDir(dataDir, bucket)
+  if (fs.existsSync(legacy)) {
+    fs.rmSync(legacy, { recursive: true, force: true })
+  }
+  const storageParent = path.join(dataDir, 'tries', bucket.toString(16), 'storage')
+  if (!fs.existsSync(storageParent)) return
+  for (const name of fs.readdirSync(storageParent)) {
+    const nodes = path.join(storageParent, name, 'nodes')
+    if (fs.existsSync(nodes)) fs.rmSync(nodes, { recursive: true, force: true })
+  }
+}

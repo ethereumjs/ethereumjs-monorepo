@@ -62,7 +62,9 @@ import {
 import {
   appendEty2IndexRow,
   encodeEty2Batch,
+  ensureEty2ShardIndex,
   extentFromBatch,
+  isEty2StorageShard,
   lookupEty2SlotAsync,
   lookupEty2SlotSync,
   readEty2ShardIndex,
@@ -2897,6 +2899,44 @@ export class SnapPivotStore {
     return path.join(this.pivotDir(this.activeStateRoot), 'storage', `shard-${shard}.bin`)
   }
 
+  private scanEty1BatchIndexFd(fd: number, fileSize: number): StorageBatchSpan[] | undefined {
+    const batches: StorageBatchSpan[] = []
+    const head = Buffer.alloc(40)
+    let offset = 0
+    while (offset + 8 <= fileSize) {
+      if (fs.readSync(fd, head, 0, 8, offset) < 8) break
+      if (!equalsBytes(new Uint8Array(head.subarray(0, 4)), STORAGE_BATCH_MAGIC)) break
+      const slotCount = head.readUInt32BE(4)
+      const dataOffset = offset + 8
+      if (dataOffset + 32 > fileSize) break
+      if (fs.readSync(fd, head, 0, 32, dataOffset) < 32) break
+      const accountHashHex = head.subarray(0, 32).toString('hex')
+      let pos = dataOffset + 32
+      for (let i = 0; i < slotCount; i++) {
+        if (pos + 36 > fileSize) {
+          pos = fileSize + 1
+          break
+        }
+        if (fs.readSync(fd, head, 0, 36, pos) < 36) {
+          pos = fileSize + 1
+          break
+        }
+        const valueLen = head.readUInt32BE(32)
+        pos += 36 + valueLen
+      }
+      if (pos > fileSize) break
+      const batchByteLength = pos - offset
+      batches.push({
+        batchOffset: offset,
+        accountHashHex,
+        slotCount,
+        batchByteLength,
+      })
+      offset += batchByteLength
+    }
+    return batches.length > 0 ? batches : undefined
+  }
+
   private parseStorageShardBatchIndexSync(buf: Buffer): StorageBatchSpan[] | undefined {
     if (buf.length < 8) return undefined
     if (!equalsBytes(new Uint8Array(buf.subarray(0, 4)), STORAGE_BATCH_MAGIC)) {
@@ -2939,45 +2979,24 @@ export class SnapPivotStore {
     maybeYield: () => Promise<void>,
   ): Promise<StorageBatchSpan[] | undefined> {
     try {
-      const buf = await fs.promises.readFile(file)
-      if (buf.length < 8) return undefined
-      if (!equalsBytes(new Uint8Array(buf.subarray(0, 4)), STORAGE_BATCH_MAGIC)) {
-        return undefined
-      }
-      const batches: StorageBatchSpan[] = []
-      let offset = 0
-      let slotsScanned = 0
-      while (offset + 8 <= buf.length) {
-        if (!equalsBytes(new Uint8Array(buf.subarray(offset, offset + 4)), STORAGE_BATCH_MAGIC)) {
-          break
+      const stat = await fs.promises.stat(file)
+      const magic = Buffer.alloc(4)
+      const fd = fs.openSync(file, 'r')
+      try {
+        fs.readSync(fd, magic, 0, 4, 0)
+        if (isEty2StorageShard(magic)) {
+          const idx = ensureEty2ShardIndex(file)
+          if (idx !== undefined) this.storageEty2Index.set(file, idx)
+          return undefined
         }
-        const slotCount = buf.readUInt32BE(offset + 4)
-        const dataOffset = offset + 8
-        if (dataOffset + 32 > buf.length) break
-        const accountHashHex = buf.subarray(dataOffset, dataOffset + 32).toString('hex')
-        let pos = dataOffset + 32
-        for (let i = 0; i < slotCount; i++) {
-          if (pos + 36 > buf.length) {
-            pos = buf.length + 1
-            break
-          }
-          const valueLen = buf.readUInt32BE(pos + 32)
-          pos += 36 + valueLen
-          slotsScanned++
-          if ((slotsScanned & 0x3fff) === 0) await maybeYield()
-        }
-        if (pos > buf.length) break
-        const batchByteLength = pos - offset
-        batches.push({
-          batchOffset: offset,
-          accountHashHex,
-          slotCount,
-          batchByteLength,
-        })
-        offset += batchByteLength
+        const batches = this.scanEty1BatchIndexFd(fd, stat.size)
+        if (batches !== undefined)
+          this.storageLookupIndex.set(file, { fileSize: stat.size, batches })
+        await maybeYield()
+        return batches
+      } finally {
+        fs.closeSync(fd)
       }
-      this.storageLookupIndex.set(file, { fileSize: buf.length, batches })
-      return batches
     } catch {
       return undefined
     }
@@ -2985,8 +3004,16 @@ export class SnapPivotStore {
 
   private buildStorageShardBatchIndex(file: string): StorageBatchSpan[] | undefined {
     try {
-      const buf = fs.readFileSync(file)
-      return this.parseStorageShardBatchIndexSync(buf)
+      const stat = fs.statSync(file)
+      const magic = Buffer.alloc(4)
+      const fd = fs.openSync(file, 'r')
+      try {
+        if (fs.readSync(fd, magic, 0, 4, 0) < 4) return undefined
+        if (isEty2StorageShard(magic)) return undefined
+        return this.scanEty1BatchIndexFd(fd, stat.size)
+      } finally {
+        fs.closeSync(fd)
+      }
     } catch {
       return undefined
     }
@@ -2998,11 +3025,21 @@ export class SnapPivotStore {
     const file = this.storageShardFile(accountHash)
     if (file === undefined || !fs.existsSync(file)) return undefined
     const idxPath = storageShardIndexPath(file)
-    if (fs.existsSync(idxPath)) {
+    const magic = Buffer.alloc(4)
+    const probeFd = fs.openSync(file, 'r')
+    try {
+      fs.readSync(probeFd, magic, 0, 4, 0)
+    } finally {
+      fs.closeSync(probeFd)
+    }
+    if (isEty2StorageShard(magic)) {
       const stat = fs.statSync(file)
       let cached = this.storageEty2Index.get(file)
       if (cached === undefined || cached.fileSize !== stat.size) {
-        const built = readEty2ShardIndex(idxPath, stat.size)
+        const built =
+          fs.existsSync(idxPath) && fs.statSync(idxPath).size > 0
+            ? readEty2ShardIndex(idxPath, stat.size)
+            : ensureEty2ShardIndex(file)
         if (built !== undefined) {
           cached = built
           this.storageEty2Index.set(file, cached)
@@ -3059,12 +3096,23 @@ export class SnapPivotStore {
     if (!this.enabled) return undefined
     const file = this.storageShardFile(accountHash)
     if (file === undefined || !fs.existsSync(file)) return undefined
-    const idxPath = storageShardIndexPath(file)
-    if (fs.existsSync(idxPath)) {
+    const magic = Buffer.alloc(4)
+    const probeFd = await fs.promises.open(file, 'r')
+    try {
+      await probeFd.read(magic, 0, 4, 0)
+    } finally {
+      await probeFd.close()
+    }
+    if (isEty2StorageShard(magic)) {
       const stat = await fs.promises.stat(file)
       let cached = this.storageEty2Index.get(file)
       if (cached === undefined || cached.fileSize !== stat.size) {
-        const built = readEty2ShardIndex(idxPath, stat.size)
+        const idxPath = storageShardIndexPath(file)
+        const built =
+          (await fs.promises.stat(idxPath).catch(() => undefined)) !== undefined &&
+          (await fs.promises.stat(idxPath)).size > 0
+            ? readEty2ShardIndex(idxPath, stat.size)
+            : ensureEty2ShardIndex(file)
         if (built !== undefined) {
           cached = built
           this.storageEty2Index.set(file, cached)

@@ -87,6 +87,62 @@ export function appendEty2IndexRow(
   fs.appendFileSync(idxPath, row)
 }
 
+/** One-time streamed index build (64 KiB read windows) for ETY2 shards missing `.idx`. */
+export function buildEty2IndexFromBin(binPath: string): void {
+  if (!fs.existsSync(binPath)) return
+  const idxPath = storageShardIndexPath(binPath)
+  const stat = fs.statSync(binPath)
+  const fd = fs.openSync(binPath, 'r')
+  const rows: Buffer[] = []
+  const head = Buffer.alloc(8 + 32)
+  let offset = 0
+  try {
+    while (offset + 40 <= stat.size) {
+      if (fs.readSync(fd, head, 0, 40, offset) < 40) break
+      if (!equalsBytes(new Uint8Array(head.subarray(0, 4)), STORAGE_BATCH_MAGIC_V2)) break
+      const slotCount = head.readUInt32BE(4)
+      const accountHash = head.subarray(8, 40)
+      const frameLen = 8 + 32 + slotCount * STORAGE_ETY2_ROW_BYTES
+      if (frameLen <= 0 || offset + frameLen > stat.size) break
+      const frame = Buffer.alloc(frameLen)
+      if (fs.readSync(fd, frame, 0, frameLen, offset) < frameLen) break
+      const extent = extentFromBatch(new Uint8Array(frame), offset)
+      if (extent !== undefined) {
+        const row = Buffer.alloc(STORAGE_ETY2_INDEX_RECORD_BYTES)
+        row.set(accountHash, 0)
+        row.set(extent.firstSlot, 32)
+        row.set(extent.lastSlot, 64)
+        row.writeBigUInt64BE(BigInt(extent.offset), 96)
+        row.writeUInt32BE(extent.slotCount, 104)
+        rows.push(row)
+      }
+      offset += frameLen
+    }
+  } finally {
+    fs.closeSync(fd)
+  }
+  fs.mkdirSync(path.dirname(idxPath), { recursive: true })
+  const tmp = `${idxPath}.${process.pid}.tmp`
+  fs.writeFileSync(tmp, rows.length > 0 ? Buffer.concat(rows) : Buffer.alloc(0))
+  fs.renameSync(tmp, idxPath)
+}
+
+export function ensureEty2ShardIndex(binPath: string): StorageEty2ShardIndex | undefined {
+  if (!fs.existsSync(binPath)) return undefined
+  const magic = Buffer.alloc(4)
+  const fd = fs.openSync(binPath, 'r')
+  try {
+    if (fs.readSync(fd, magic, 0, 4, 0) < 4) return undefined
+  } finally {
+    fs.closeSync(fd)
+  }
+  if (!isEty2StorageShard(magic)) return undefined
+  const idxPath = storageShardIndexPath(binPath)
+  const stat = fs.statSync(binPath)
+  if (!fs.existsSync(idxPath)) buildEty2IndexFromBin(binPath)
+  return readEty2ShardIndex(idxPath, stat.size)
+}
+
 export function readEty2ShardIndex(
   idxPath: string,
   fileSize: number,

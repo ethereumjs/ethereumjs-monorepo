@@ -10,7 +10,7 @@ import {
   REORG_SAFETY_LAG_BLOCKS,
 } from '../sync/blockCalendar.ts'
 import { applyBalToBucketSubtree } from './balSubtreeApply.ts'
-import { BucketSegmentEngine } from './bucketSegmentEngine.ts'
+import { BucketSegmentEngine, removeLegacyTrieLayout } from './bucketSegmentEngine.ts'
 import { BucketSubtreeTrie } from './bucketSubtreeTrie.ts'
 import { DiskBackedSlabLeafStore } from './diskBackedSlabLeafStore.ts'
 import {
@@ -224,6 +224,9 @@ export class SubtreeCustodyRegistry {
           })
     this._tries.set(bucket, rebuilt)
     this._builtFromSlab.add(bucket)
+    if (dataDir !== undefined) {
+      removeLegacyTrieLayout(dataDir, bucket)
+    }
 
     const allBuilt = [...this._tries.keys()].every((b) => this._builtFromSlab.has(b))
     if (allBuilt && this._pendingBalQueue.length > 0) {

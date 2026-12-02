@@ -7,10 +7,11 @@ import { assert, describe, it } from 'vitest'
 
 import {
   BucketSegmentEngine,
+  removeLegacyTrieLayout,
   resetBucketSegmentEngineCaches,
 } from '../src/custody/bucketSegmentEngine.ts'
 import { GlobalNodeCache } from '../src/custody/globalNodeCache.ts'
-import { DUAL_HEADER_BYTES } from '../src/custody/segmentFrame.ts'
+import { DUAL_HEADER_BYTES, INDEX_RECORD_BYTES } from '../src/custody/segmentFrame.ts'
 
 function pathKeyForShard(shard: number, salt: number): Uint8Array {
   const k = randomBytes(16)
@@ -113,14 +114,26 @@ describe('WP-18 disk segment store', () => {
     }
     const shardsDir = BucketSegmentEngine.shardsDirForBucket(root, bucket)
     const seg = path.join(shardsDir, `s${shard.toString(16).padStart(2, '0')}.seg`)
-    const before = fs.existsSync(seg) ? fs.statSync(seg).size : 0
+    const delta = path.join(shardsDir, `s${shard.toString(16).padStart(2, '0')}.idx.delta`)
+    const segBefore = fs.existsSync(seg) ? fs.statSync(seg).size : DUAL_HEADER_BYTES
+    const deltaBefore = fs.existsSync(delta) ? fs.statSync(delta).size : 0
     const t0 = performance.now()
     await store.applyBatch(ops)
     const elapsed = performance.now() - t0
-    assert.isTrue(elapsed < 500, `applyBatch took ${elapsed.toFixed(1)} ms`)
-    const after = fs.statSync(seg).size
-    assert.isAbove(after, before)
+    assert.isTrue(elapsed < 50, `applyBatch took ${elapsed.toFixed(1)} ms`)
+    assert.equal(fs.statSync(delta).size - deltaBefore, 1000 * INDEX_RECORD_BYTES)
+    assert.isAbove(fs.statSync(seg).size, segBefore)
     const sample = await store.getNode(pathKeyForShard(shard, 999))
     assert.isDefined(sample)
+  })
+
+  it('removeLegacyTrieLayout deletes legacy nodes tree', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ethy-seg-legacy-'))
+    const bucket = 2
+    const legacy = path.join(root, 'tries', '2', 'nodes')
+    fs.mkdirSync(legacy, { recursive: true })
+    fs.writeFileSync(path.join(legacy, 'deadbeef'), Buffer.alloc(8))
+    removeLegacyTrieLayout(root, bucket)
+    assert.isFalse(fs.existsSync(legacy))
   })
 })

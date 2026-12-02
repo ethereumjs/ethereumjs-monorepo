@@ -1,6 +1,6 @@
 # WP-18: Mainnet-Scale Binary Storage Engine (`DiskPathNodeStore` v2, Append-Only Indexed Storage & Streaming Subtree Leaf Store)
 
-- **Status:** `IN_PROGRESS` *(Renumbered from `WP-16j` per **D-158**; plan **D-161**; Parts A–C landed — see §3)*
+- **Status:** `READY FOR REVIEW` *(Renumbered from `WP-16j` per **D-158**; **D-161** implemented — see §3)*
 - **Dependencies:** `WP-16e` (`DONE`), `WP-16f` (`DONE`)
 - **Coordinator:** Gemini 4 Neon
 - **Planner:** Grok 4.7 *(complete — **D-161**)*
@@ -173,4 +173,7 @@ Existing `test/subtreeTrieAndRootAssembly.spec.ts` keeps in-memory leaves (no jo
 - **Segment trie:** `BucketSegmentEngine` + dual-header tail truncate; `pickValidHeader` `DataView` offset fix; `resetBucketSegmentEngineCaches()` for tests.
 - **ETY2 storage:** new appends only; cold read via `.idx` (ETY1 shards without sidecar still scanned on lookup).
 - **Slab build:** `loadSortedSubtreeSlabRows` delegates to `streamSortedSubtreeSlabRows`; registry uses `DiskBackedSlabLeafStore` and segment **reopen** when shards exist.
-- **Status:** core paths landed; full `subtreeSlabStream` matrix (100k heap, 2k root oracle) still thin — see §2.5.
+- **ETY1 index:** `scanEty1BatchIndexFd` avoids whole-shard `readFileSync` on cold index build.
+- **ETY2 index:** `buildEty2IndexFromBin` / `ensureEty2ShardIndex` when `.idx` is missing.
+- **Legacy tries:** `removeLegacyTrieLayout` after slab build; RLP → `ETYS` migration on first append (`devp2p`).
+- **Tests:** §2.5 matrix in `diskSegmentStore`, `subtreeSlabStream`, `snapPersist`, and extended `ethyServer` chunk gate.

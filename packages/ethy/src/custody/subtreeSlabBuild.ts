@@ -12,7 +12,7 @@ import type { SnapPivotStore } from '../persist/snapStore.ts'
 export type SubtreeSlabRow = { key: Uint8Array; value: Uint8Array }
 
 const STREAM_YIELD_EVERY = 4096
-const JOURNAL_READ_WINDOW_ROWS = 64
+export const JOURNAL_READ_WINDOW_ROWS = 64
 
 function compareBytes32(a: Uint8Array, b: Uint8Array): number {
   const len = Math.min(a.length, b.length)
