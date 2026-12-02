@@ -418,9 +418,17 @@ Every Work Package delivers a **runnable, observable, and live-testable incremen
                                                               │
                                                               ▼
                                           ┌─────────────────────────────────────────┐
-                                          │ WP-16j: Compact 256-Shard Binary Subtree│
-                                          │         Node Store (DiskPathNodeStore v2│
+                                          │ WP-16j: Mainnet-Scale Binary Storage    │
+                                          │         Engine (DiskPathNodeStore v2,   │
+                                          │         Indexed Storage & Stream Leaves │
                                           │         — SCOPING, decoupled storage)   │
+                                          └───────────────────┬─────────────────────┘
+                                                              │
+                                                              ▼
+                                          ┌─────────────────────────────────────────┐
+                                          │ WP-16k: Mainnet Load, Memory Stability, │
+                                          │         P2P Serving Hardening & 4-Tier  │
+                                          │         Scale Assurance (SCOPING)       │
                                           └─────────────────────────────────────────┘
 ```
 
