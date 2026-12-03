@@ -74,6 +74,27 @@ export class StatyWriteIndex {
     return this._accounts.get(accountHashHex)
   }
 
+  /** Drop index rows older than the rolling BAL tail (`WP-19`). */
+  pruneBefore(earliestBlock: number): void {
+    if (earliestBlock <= 0) return
+    for (const [key, idx] of this._accounts) {
+      const latest = Math.max(
+        idx.lastBalanceBlock,
+        idx.lastNonceBlock,
+        idx.lastCodeBlock,
+        idx.lastDeletedBlock,
+      )
+      if (latest < earliestBlock) {
+        this._accounts.delete(key)
+      }
+    }
+    for (const [sk, blockNum] of this._slots) {
+      if (blockNum < earliestBlock) {
+        this._slots.delete(sk)
+      }
+    }
+  }
+
   lastSlotWriteBlock(accountHashHex: string, slotHashHex: string): number | undefined {
     return this._slots.get(`${accountHashHex}:${slotHashHex}`)
   }
@@ -126,6 +147,70 @@ export class StatyWriteIndex {
       o += p.length
     }
     return out
+  }
+
+  snapshotKeys(
+    accountHashes: ReadonlyArray<string>,
+    slotKeys: ReadonlyArray<string>,
+  ): {
+    accounts: Map<string, StatyAccountIndex | undefined>
+    slots: Map<string, number | undefined>
+  } {
+    const accounts = new Map<string, StatyAccountIndex | undefined>()
+    for (const k of accountHashes) {
+      const existing = this._accounts.get(k)
+      accounts.set(k, existing !== undefined ? { ...existing } : undefined)
+    }
+    const slots = new Map<string, number | undefined>()
+    for (const sk of slotKeys) {
+      slots.set(sk, this._slots.get(sk))
+    }
+    return { accounts, slots }
+  }
+
+  restoreKeys(delta: {
+    accounts: Map<string, StatyAccountIndex | undefined>
+    slots: Map<string, number | undefined>
+  }): void {
+    for (const [k, v] of delta.accounts) {
+      if (v === undefined) this._accounts.delete(k)
+      else this._accounts.set(k, { ...v })
+    }
+    for (const [sk, v] of delta.slots) {
+      if (v === undefined) this._slots.delete(sk)
+      else this._slots.set(sk, v)
+    }
+  }
+
+  snapshotMaps(): { accounts: Map<string, StatyAccountIndex>; slots: Map<string, number> } {
+    const accounts = new Map<string, StatyAccountIndex>()
+    for (const [k, v] of this._accounts) {
+      accounts.set(k, { ...v })
+    }
+    const slots = new Map<string, number>()
+    for (const [k, v] of this._slots) {
+      slots.set(k, v)
+    }
+    return { accounts, slots }
+  }
+
+  restoreMaps(snap: {
+    accounts: Map<string, StatyAccountIndex>
+    slots: Map<string, number>
+  }): void {
+    this._accounts.clear()
+    for (const [k, v] of snap.accounts) {
+      this._accounts.set(k, { ...v })
+    }
+    this._slots.clear()
+    for (const [k, v] of snap.slots) {
+      this._slots.set(k, v)
+    }
+  }
+
+  clearAll(): void {
+    this._accounts.clear()
+    this._slots.clear()
   }
 
   loadCheckpoint(data: Uint8Array): boolean {

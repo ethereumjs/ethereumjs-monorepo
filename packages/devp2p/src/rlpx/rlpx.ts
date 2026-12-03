@@ -67,6 +67,8 @@ export class RLPx {
   protected _throttleDiscovery: boolean
   protected _discoveryLowWaterMark: number
   protected _minEthyPeers: number
+  protected _maxGuestEthyPeers: number
+  protected readonly _ethyDemotedPeers = new Set<string>()
   public readonly clientId: Uint8Array
   protected _remoteClientIdFilter?: string[]
   protected _capabilities: Capabilities[]
@@ -115,6 +117,7 @@ export class RLPx {
     }
     this._discoveryLowWaterMark = lowWater
     this._minEthyPeers = options.minEthyPeers ?? 0
+    this._maxGuestEthyPeers = options.maxGuestEthyPeers ?? 6
 
     this.clientId =
       options.clientId ?? utf8ToBytes(`ethereumjs-devp2p/${os.platform()}-${os.arch()}/nodejs`)
@@ -430,7 +433,21 @@ export class RLPx {
     return peer.getProtocols().some((p) => p.constructor.name === 'ETHY')
   }
 
+  setEthyPeerDemoted(peerKey: string, demoted: boolean): void {
+    if (demoted) {
+      this._ethyDemotedPeers.add(peerKey)
+    } else {
+      this._ethyDemotedPeers.delete(peerKey)
+    }
+  }
+
   private _ethyPeerBucketsMask(peer: Peer): number {
+    if (typeof peer.getId === 'function') {
+      const id = peer.getId()
+      if (id instanceof Uint8Array && this._ethyDemotedPeers.has(bytesToUnprefixedHex(id))) {
+        return 0
+      }
+    }
     for (const protocol of peer.getProtocols()) {
       if (protocol.constructor.name !== 'ETHY') continue
       const ethy = protocol as ETHY
@@ -439,6 +456,24 @@ export class RLPx {
       if (remote !== null) return remote.bucketsBitmask
     }
     return 0
+  }
+
+  /** Re-evaluate ETHY guest cap & custodian reserve after `0x00 STATUS` or QoS demotion (WP-17). */
+  enforceEthyPeerPolicy(peer: Peer): void {
+    if (!this._peerSpeaksEthy(peer)) return
+    const mask = this._ethyPeerBucketsMask(peer)
+    if (mask === 0 && this._maxGuestEthyPeers > 0) {
+      let guestCount = 0
+      for (const item of this._peers.values()) {
+        if (!(item instanceof Peer) || item === peer) continue
+        if (this._peerSpeaksEthy(item) && this._ethyPeerBucketsMask(item) === 0) guestCount++
+      }
+      if (guestCount >= this._maxGuestEthyPeers) {
+        peer.disconnect(DISCONNECT_REASON.TOO_MANY_PEERS)
+        return
+      }
+    }
+    this._enforceEthyPeerReserve(peer)
   }
 
   private _enforceEthyPeerReserve(incoming: Peer): void {
@@ -465,6 +500,22 @@ export class RLPx {
         headSnapCandidates.push(item)
       } else {
         nonHeadSnapCandidates.push(item)
+      }
+    }
+    const incomingMask = this._ethyPeerBucketsMask(incoming)
+    if (incomingMask === 0 && this._maxGuestEthyPeers > 0) {
+      let guestCount = 0
+      for (const item of this._peers.values()) {
+        if (!(item instanceof Peer) || item === incoming) continue
+        if (this._peerSpeaksEthy(item) && this._ethyPeerBucketsMask(item) === 0) guestCount++
+      }
+      if (guestCount >= this._maxGuestEthyPeers) {
+        for (const item of this._peers.values()) {
+          if (!(item instanceof Peer)) continue
+          if (!this._peerSpeaksEthy(item) || this._ethyPeerBucketsMask(item) !== 0) continue
+          item.disconnect(DISCONNECT_REASON.TOO_MANY_PEERS)
+          break
+        }
       }
     }
     if (existingCustodianCount >= this._minEthyPeers) return
@@ -596,6 +647,7 @@ export class RLPx {
     const peerKey = bytesToUnprefixedHex(id)
     this._peers.delete(peerKey)
     this._peerRtt.delete(peerKey)
+    this._ethyDemotedPeers.delete(peerKey)
     const helloClientId = peer.getHelloMessage()?.clientId
     const clientStr =
       helloClientId !== undefined
@@ -652,6 +704,9 @@ export class RLPx {
     }
     if (profile.minEthyPeers !== undefined) {
       this._minEthyPeers = profile.minEthyPeers
+    }
+    if (profile.maxGuestEthyPeers !== undefined) {
+      this._maxGuestEthyPeers = profile.maxGuestEthyPeers
     }
     this._profileDiscoveryMode = profile.discoveryMode
     this._preferEthyDiscovery = profile.preferEthyDiscovery === true

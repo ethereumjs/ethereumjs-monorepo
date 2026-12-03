@@ -1,11 +1,18 @@
-import * as fs from 'node:fs/promises'
+import * as fs from 'node:fs'
 
 import { binaryAccountToRLP, bytesToUnprefixedHex } from '@ethereumjs/util'
 
-import { isBinaryAccountJournalFile, readBinaryAccountJournalFile } from '../persist/journal.ts'
+import {
+  BINARY_ACCOUNT_JOURNAL_MAGIC,
+  BINARY_ACCOUNT_JOURNAL_RECORD_SIZE,
+  isBinaryAccountJournalFile,
+} from '../persist/journal.ts'
 import type { SnapPivotStore } from '../persist/snapStore.ts'
 
 export type SubtreeSlabRow = { key: Uint8Array; value: Uint8Array }
+
+const STREAM_YIELD_EVERY = 4096
+export const JOURNAL_READ_WINDOW_ROWS = 64
 
 function compareBytes32(a: Uint8Array, b: Uint8Array): number {
   const len = Math.min(a.length, b.length)
@@ -13,6 +20,199 @@ function compareBytes32(a: Uint8Array, b: Uint8Array): number {
     if (a[i]! !== b[i]!) return a[i]! - b[i]!
   }
   return a.length - b.length
+}
+
+type MergeHead = {
+  fileIndex: number
+  row: SubtreeSlabRow
+}
+
+class JournalMergeSource {
+  readonly fileIndex: number
+  private readonly _fd: number
+  private readonly _bucket: number
+  private _row = 0
+  private readonly _totalRows: number
+  private _window: Buffer
+  private _windowStart = -1
+  private _windowRows = 0
+
+  private constructor(fd: number, fileIndex: number, bucket: number, totalRows: number) {
+    this._fd = fd
+    this.fileIndex = fileIndex
+    this._bucket = bucket
+    this._totalRows = totalRows
+    this._window = Buffer.alloc(BINARY_ACCOUNT_JOURNAL_RECORD_SIZE * JOURNAL_READ_WINDOW_ROWS)
+  }
+
+  static async open(
+    file: string,
+    fileIndex: number,
+    bucket: number,
+  ): Promise<JournalMergeSource | undefined> {
+    if (!fs.existsSync(file)) return undefined
+    const stat = fs.statSync(file)
+    if (stat.size < BINARY_ACCOUNT_JOURNAL_MAGIC.length + BINARY_ACCOUNT_JOURNAL_RECORD_SIZE) {
+      return undefined
+    }
+    const head = Buffer.alloc(BINARY_ACCOUNT_JOURNAL_MAGIC.length)
+    const fd = fs.openSync(file, 'r')
+    try {
+      if (fs.readSync(fd, head, 0, head.length, 0) < head.length) {
+        fs.closeSync(fd)
+        return undefined
+      }
+      if (!isBinaryAccountJournalFile(new Uint8Array(head))) {
+        fs.closeSync(fd)
+        return undefined
+      }
+    } catch {
+      fs.closeSync(fd)
+      return undefined
+    }
+    const payload = stat.size - BINARY_ACCOUNT_JOURNAL_MAGIC.length
+    const totalRows = Math.floor(payload / BINARY_ACCOUNT_JOURNAL_RECORD_SIZE)
+    if (totalRows === 0) {
+      fs.closeSync(fd)
+      return undefined
+    }
+    return new JournalMergeSource(fd, fileIndex, bucket, totalRows)
+  }
+
+  close(): void {
+    try {
+      fs.closeSync(this._fd)
+    } catch {
+      // ignore
+    }
+  }
+
+  private _readWindow(startRow: number): void {
+    const rowsLeft = this._totalRows - startRow
+    this._windowRows = Math.min(JOURNAL_READ_WINDOW_ROWS, rowsLeft)
+    const bytes = this._windowRows * BINARY_ACCOUNT_JOURNAL_RECORD_SIZE
+    const off = BINARY_ACCOUNT_JOURNAL_MAGIC.length + startRow * BINARY_ACCOUNT_JOURNAL_RECORD_SIZE
+    if (this._window.length < bytes) this._window = Buffer.alloc(bytes)
+    fs.readSync(this._fd, this._window, 0, bytes, off)
+    this._windowStart = startRow
+  }
+
+  private _rowAt(index: number): SubtreeSlabRow | undefined {
+    if (
+      this._windowStart < 0 ||
+      index < this._windowStart ||
+      index >= this._windowStart + this._windowRows
+    ) {
+      this._readWindow(index)
+    }
+    const local = index - this._windowStart
+    const off = local * BINARY_ACCOUNT_JOURNAL_RECORD_SIZE
+    const accountHash = new Uint8Array(this._window.subarray(off, off + 32))
+    if (accountHash[0]! >> 4 !== this._bucket) return undefined
+    const binaryAccount = new Uint8Array(
+      this._window.subarray(off + 32, off + BINARY_ACCOUNT_JOURNAL_RECORD_SIZE),
+    )
+    return { key: accountHash, value: binaryAccountToRLP(binaryAccount) }
+  }
+
+  advance(): SubtreeSlabRow | undefined {
+    while (this._row < this._totalRows) {
+      const row = this._rowAt(this._row)
+      this._row++
+      if (row !== undefined) return row
+    }
+    return undefined
+  }
+}
+
+function heapPush(heap: MergeHead[], item: MergeHead): void {
+  heap.push(item)
+  let i = heap.length - 1
+  while (i > 0) {
+    const parent = (i - 1) >> 1
+    if (compareBytes32(heap[i]!.row.key, heap[parent]!.row.key) >= 0) break
+    const tmp = heap[i]!
+    heap[i] = heap[parent]!
+    heap[parent] = tmp
+    i = parent
+  }
+}
+
+function heapPop(heap: MergeHead[]): MergeHead | undefined {
+  if (heap.length === 0) return undefined
+  const top = heap[0]!
+  const last = heap.pop()!
+  if (heap.length > 0) {
+    heap[0] = last
+    let i = 0
+    while (true) {
+      const left = i * 2 + 1
+      const right = left + 1
+      let smallest = i
+      if (left < heap.length && compareBytes32(heap[left]!.row.key, heap[smallest]!.row.key) < 0) {
+        smallest = left
+      }
+      if (
+        right < heap.length &&
+        compareBytes32(heap[right]!.row.key, heap[smallest]!.row.key) < 0
+      ) {
+        smallest = right
+      }
+      if (smallest === i) break
+      const tmp = heap[i]!
+      heap[i] = heap[smallest]!
+      heap[smallest] = tmp
+      i = smallest
+    }
+  }
+  return top
+}
+
+/**
+ * Streaming k-way merge over bucket account journals (later files win on equal keys).
+ */
+export async function* streamSortedSubtreeSlabRows(
+  store: SnapPivotStore,
+  bucket: number,
+): AsyncGenerator<SubtreeSlabRow> {
+  const files = store.accountJournalPathsForBucket(bucket)
+  const sources: JournalMergeSource[] = []
+  for (let fi = 0; fi < files.length; fi++) {
+    const src = await JournalMergeSource.open(files[fi]!, fi, bucket)
+    if (src !== undefined) sources.push(src)
+  }
+  const heap: MergeHead[] = []
+  for (const src of sources) {
+    const row = src.advance()
+    if (row !== undefined) heapPush(heap, { fileIndex: src.fileIndex, row })
+  }
+  const byIndex = new Map<number, JournalMergeSource>()
+  for (const s of sources) byIndex.set(s.fileIndex, s)
+  let emitted = 0
+  try {
+    while (heap.length > 0) {
+      const keyHex = bytesToUnprefixedHex(heap[0]!.row.key)
+      let winner = heap[0]!
+      const tied: MergeHead[] = []
+      while (heap.length > 0 && bytesToUnprefixedHex(heap[0]!.row.key) === keyHex) {
+        const pop = heapPop(heap)!
+        tied.push(pop)
+        if (pop.fileIndex > winner.fileIndex) winner = pop
+      }
+      for (const t of tied) {
+        const src = byIndex.get(t.fileIndex)
+        const nextRow = src?.advance()
+        if (nextRow !== undefined) heapPush(heap, { fileIndex: t.fileIndex, row: nextRow })
+      }
+      yield winner.row
+      emitted++
+      if (emitted % STREAM_YIELD_EVERY === 0) {
+        await new Promise<void>((r) => setImmediate(r))
+      }
+    }
+  } finally {
+    for (const s of sources) s.close()
+  }
 }
 
 /**
@@ -23,25 +223,9 @@ export async function loadSortedSubtreeSlabRows(
   store: SnapPivotStore,
   bucket: number,
 ): Promise<SubtreeSlabRow[]> {
-  const dedup = new Map<string, SubtreeSlabRow>()
-  for (const file of store.accountJournalPathsForBucket(bucket)) {
-    let rawBuf: Buffer
-    try {
-      rawBuf = await fs.readFile(file)
-    } catch {
-      continue
-    }
-    const raw = new Uint8Array(rawBuf.buffer, rawBuf.byteOffset, rawBuf.byteLength)
-    if (!isBinaryAccountJournalFile(raw)) continue
-    const { records } = readBinaryAccountJournalFile(raw)
-    for (const row of records) {
-      if (row.accountHash[0]! >> 4 !== bucket) continue
-      const key = new Uint8Array(row.accountHash)
-      const value = binaryAccountToRLP(row.binaryAccount)
-      dedup.set(bytesToUnprefixedHex(key), { key, value })
-    }
+  const rows: SubtreeSlabRow[] = []
+  for await (const row of streamSortedSubtreeSlabRows(store, bucket)) {
+    rows.push(row)
   }
-  const rows = [...dedup.values()]
-  rows.sort((a, b) => compareBytes32(a.key, b.key))
   return rows
 }

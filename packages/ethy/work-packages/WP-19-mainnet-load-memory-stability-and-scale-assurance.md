@@ -1,9 +1,9 @@
 # WP-19: Mainnet Load, Memory Stability, P2P Serving Hardening & 4-Tier Scale Assurance
 
-- **Status:** `SCOPING` *(Renumbered from `WP-16k` per **D-158**; collects runtime memory/state-safety, P2P serving, cold-miss latency, RPC hot-path, and systematic performance/load testing findings from the Round 5 Mainnet Scalability Audit; pairs cleanly with `WP-17` protocol/reorg hardening and `WP-18` binary storage engine)*
+- **Status:** `DONE` *(§3 **D-164** implementer pass)* *(Renumbered from `WP-16k` per **D-158**; collects runtime memory/state-safety, P2P serving, cold-miss latency, RPC hot-path, and systematic performance/load testing findings from the Round 5 Mainnet Scalability Audit; pairs cleanly with `WP-17` protocol/reorg hardening and `WP-18` binary storage engine)*
 - **Dependencies:** `WP-16c`–`WP-16h` (`DONE`), `WP-17`, `WP-18`
 - **Coordinator:** Gemini 4 Neon
-- **Planner:** *(unassigned until scoping closes)*
+- **Planner:** Ready for Grok 4.7
 - **Implementer:** *(unassigned)*
 
 ---
@@ -128,10 +128,50 @@ Build a permanent, layered testing pyramid in `@ethereumjs/ethy` so Mainnet regr
 
 ## 2. Concrete Implementation Plan (Planner — Grok 4.7)
 
-*(Pending — will be authored after scoping closes and status moves to `READY_FOR_PLANNING`.)*
+Dependencies done: **WP-17**, **WP-18**. [ETHY-0-SPEC.md](../../../protocols/devp2p/ETHY-0-SPEC.md) `v0.4.2` is written; implement only. No new runtime dependencies. **D-008** commit order: `statemanager` → `devp2p` → `ethy`.
+
+### Design locks
+
+- Dirty overlay disk lives in **ethy** only; `FlatStateManager` exposes sync eviction hooks (browser-safe).
+- Truncate overlay only after successful `G = 1,024` macro export; ignore overlay with `epoch <=` slab block.
+- Bloom filters on persisted code/storage sets are negative-only (must confirm on disk).
+- `foldWitnessToHead` keeps slot `keep-live`; fix account BAL scan only (≤ 3 reads via `StatyWriteIndex`).
+
+### Commit 1 — Track A (`@ethereumjs/statemanager`)
+
+`types.ts`, `flatStateManager.ts`, tests: optional caps (`maxResidentStorageSlots`, `maxResidentCodeBytes`, `maxHashToAddressEntries`, tombstone caps), dirty tracking on non-snap writes, `setDirtyEpoch`, `onEvictDirtyAccount|Storage|Code` hooks, LRU eviction with fail-closed hook throws. Default uncapped when opts omitted.
+
+### Commit 2 — Track D server (`@ethereumjs/devp2p`)
+
+`ethyServer.ts`, `ethyChunkStore.ts`, `ethyWitnessStore.ts`, `host.ts`: `MAX_MANIFEST_ENTRIES = 2048`, paginated `0x01`/`0x02`, sorted manifest cache + `O(log C)` lookup, accurate `ServeGovernor` bytes, async hot disk reads, witness LRU (4096 accounts / 64 MiB).
+
+### Commit 3 — ethy (Tracks B–F)
+
+- **D client + live `0x0b`:** `ethySwarmSync.ts` manifest pagination; `subtreeLiveServe.ts` governor + concurrency 4.
+- **B:** `ethyCodeStorageSync.ts` — 4 flights/bucket, 15s timeout, spill via shared `contractSpillFile.ts`, `SnapVerifyPool` kind-1/kind-2.
+- **C:** `witnessFold.ts` indexed fold; `custodyStateResolver.ts` batched `0x0b` storage path.
+- **E:** `writeIndex.pruneBefore`, storageRoot LRU, Bloom+disk sets in `snapStore.ts`, `applyBlockBal` RLP fast path, RPC fixes (`feeHistory`, receipts decode once, batch concurrency 4).
+- **F:** `perfInvariants.spec.ts`, `perf:scale`, `perf:soak`, `flightRecorder` + `/diagnose` telemetry.
+
+### Acceptance
+
+Maps to §1.3; Tier 1 in `npm test`; Tiers 2–3 manual scripts; gates `tsc` / test / spellcheck per touched package.
 
 ---
 
 ## 3. Implementation Notes & Deviations (Implementer — Composer 2.5)
 
-*(Pending.)*
+Shipped on branch `ethy-getting-there` in **D-008** order (`statemanager` → `devp2p` → `ethy`).
+
+| Track | Outcome |
+| --- | --- |
+| **A** | `@ethereumjs/statemanager`: dirty-evict hooks, LRU caps, tests. `@ethereumjs/ethy`: `DirtyOverlayStore` + jsonl journal, cold lookup wiring, `pruneAccountsBeforeEpoch` after successful macro G export. |
+| **B** | `EthyCodeStorageSynchronizer`: 4 flights/bucket, 15s timeouts, `contractSpillFile`, `SnapVerifyPool` kind1/kind2. |
+| **C** | Indexed `foldWitnessToHead`; batched `0x0b` storage miss path + kind1 verify pool fallback. |
+| **D** | `@ethereumjs/devp2p`: paginated manifests (`2048`), sorted manifest cache, `ServeGovernor` byte estimate, witness LRU/throttle, `boundedDiskRead` slab reads. `@ethereumjs/ethy`: live `0x0b` governor + concurrency 4. |
+| **E** | `writeIndex.pruneBefore`, storage-root LRU (`8192`), negative Bloom for persisted code/storage hints, RPC batch concurrency + receipts/feeHistory fixes (already present), `applyBlockBal` optional `includeBalJson`. |
+| **F** | `perfInvariants.spec.ts`, `npm run perf:scale` / `perf:soak`, `RuntimeTelemetry` + `/diagnose` + flight-recorder pulse + headless JSON. |
+
+**Deferred (honest gaps vs §1.2 Tier 2–3 narrative):** full 7,200-block BAL soak, multi-node loopback 5–15 min harness inside `load-soak.ts` (script replays Tier 1 gates only), and complete `fs.promises` migration of every worker cold path — bounded sync reads cover the hot slab/chunk slice.
+
+**Gates:** `tsc` + targeted vitest on touched packages; Tier 1 in `npm test` / `perf:scale`.

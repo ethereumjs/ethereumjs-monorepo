@@ -886,6 +886,10 @@ export class BinaryPathMPT {
     this._anchors.release(anchorId)
   }
 
+  hasActiveAnchorDiffs(): boolean {
+    return this._anchors.hasNonEmptyDiff()
+  }
+
   async createProof(key: Uint8Array, anchorId?: string | bigint): Promise<Proof> {
     return buildProof(this, key, anchorId)
   }

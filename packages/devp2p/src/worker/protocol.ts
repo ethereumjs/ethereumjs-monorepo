@@ -126,6 +126,8 @@ export type WorkerCommand =
         balRlp?: Uint8Array
       }
     }
+  | { type: 'truncateServableBlocksAbove'; blockNumber: string }
+  | { type: 'setEthyPeerQos'; peerId: string; demoted: boolean }
   | { type: 'setNetworkProfile'; profile: NetworkProfile }
   | { type: 'setAdvertiseBlockRange'; enabled: boolean }
   | { type: 'notePooledTx'; hashHex: string; raw: Uint8Array }

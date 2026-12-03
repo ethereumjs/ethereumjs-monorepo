@@ -39,6 +39,8 @@ export type EthyLocalStatusFields = {
 }
 
 export const MAX_ETHY_MESSAGE_BYTES = 2 * 1024 * 1024
+/** v0.4.2 max chunk rows per `0x02 BUCKET_MANIFEST` page (~235 KiB RLP). */
+export const MAX_MANIFEST_ENTRIES = 2048
 export const MAX_ETHY_PROOF_NODES = 4096
 export const MAX_WITNESS_ACCOUNTS = 64
 export const MAX_WITNESS_SLOTS = 256

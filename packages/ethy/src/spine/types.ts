@@ -159,6 +159,21 @@ export type PivotCarry = {
   accounts: number
 }
 
+export interface RuntimeHealthSnapshot {
+  sampledAtMs: number
+  rssMb: number
+  heapUsedMb: number
+  externalMb: number
+  arrayBuffersMb?: number
+  eventLoopP50Ms?: number
+  eventLoopP99Ms?: number
+  balApplyMs?: number
+  subtreeApplyMs?: number
+  coldMissMs?: number
+  diskReadMs?: number
+  rssTrendMbPerHour?: number
+}
+
 export interface EthySpine {
   clientName: string
   clientVersion: string
@@ -205,6 +220,8 @@ export interface EthySpine {
   }
   custodyAssemblyLog?: string[]
   subtreeApplyMs?: number
+  /** Rolling process health for `/diagnose` (WP-19). */
+  runtimeHealth?: RuntimeHealthSnapshot
   currentSlot: number
   pivotBlockNumber?: bigint
   pivotStateRoot?: Uint8Array

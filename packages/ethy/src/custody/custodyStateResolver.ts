@@ -21,6 +21,7 @@ import {
   createAccountFromRLP,
   equalsBytes,
   getBinaryAccountStorageRoot,
+  hexToBytes,
   intToUnpaddedBytes,
 } from '@ethereumjs/util'
 
@@ -33,6 +34,8 @@ import { foldWitnessToHead } from '../staty/witnessFold.ts'
 import type { WitnessFoldContext } from '../staty/witnessFold.ts'
 import type { StatyWriteIndex } from '../staty/writeIndex.ts'
 import { verifyProvenAccountChunkJob, verifyProvenStorageKind1Job } from '../sync/snapVerifyJob.ts'
+import type { SnapVerifyPool } from '../sync/snapVerifyWorker.ts'
+import { noteColdMissMs } from '../telemetry/runtimeTelemetry.ts'
 import { pickEthyCodeCustodians, pickEthyCustodianForBucket } from './custodyPeerPick.ts'
 import { ethyWireKind, findSlotInKind1Slab, parseProvenCodePairs } from './custodyStorageCodec.ts'
 import { accountHashHex, buildWitnessFoldContext } from './custodyWitnessFold.ts'
@@ -58,6 +61,8 @@ export type CustodyResolverDeps = {
   foldContext?: () => WitnessFoldContext
   /** Coalesce distinct witness lookups (10–25 ms, WP-16d). `0` flushes immediately (tests). */
   witnessBatchWindowMs?: number
+  /** Offload ETHY/0 storage proof verification from the main thread (WP-19). */
+  verifyPool?: SnapVerifyPool
 }
 
 type WitnessBatchEntry = {
@@ -69,6 +74,19 @@ type WitnessBatchLane = {
   peer: WorkerPeerSnapshot
   bucket: number
   entries: WitnessBatchEntry[]
+  timer?: ReturnType<typeof setTimeout>
+}
+
+type StorageWitnessBatchEntry = {
+  accountHash: Uint8Array
+  slotHash: Uint8Array
+  callbacks: Array<(value: StorageMissResult | undefined) => void>
+}
+
+type StorageWitnessBatchLane = {
+  peer: WorkerPeerSnapshot
+  bucket: number
+  entries: StorageWitnessBatchEntry[]
   timer?: ReturnType<typeof setTimeout>
 }
 
@@ -140,7 +158,9 @@ export class CustodyStateResolver {
   private readonly deps: CustodyResolverDeps
   private readonly pending = new Map<string, PendingEthy>()
   private readonly witnessBatches = new Map<string, WitnessBatchLane>()
+  private readonly storageWitnessBatches = new Map<string, StorageWitnessBatchLane>()
   /** Short-lived storageRoot hint invalidated whenever local BALs touch the account. */
+  private static readonly MAX_STORAGE_ROOT_HINTS = 8192
   private readonly storageRootByAccount = new Map<
     string,
     { root: Uint8Array | 'empty'; verifiedAtBlock: number }
@@ -234,6 +254,11 @@ export class CustodyStateResolver {
       root: value,
       verifiedAtBlock: this.currentHeadBlockNumber(),
     })
+    while (this.storageRootByAccount.size > CustodyStateResolver.MAX_STORAGE_ROOT_HINTS) {
+      const oldest = this.storageRootByAccount.keys().next().value
+      if (oldest === undefined) break
+      this.storageRootByAccount.delete(oldest)
+    }
   }
 
   private cacheStorageRootFromBinary(accountHash: Uint8Array, binary: Uint8Array): void {
@@ -304,6 +329,17 @@ export class CustodyStateResolver {
     policy: StateResolutionPolicy,
   ): Promise<StorageMissResult> => {
     if (policy === 'local-only') return undefined
+    const missStarted = Date.now()
+    const out = await this.resolveStorageMissBody(accountHash, slotHash, policy)
+    noteColdMissMs(Date.now() - missStarted)
+    return out
+  }
+
+  private async resolveStorageMissBody(
+    accountHash: Uint8Array,
+    slotHash: Uint8Array,
+    policy: StateResolutionPolicy,
+  ): Promise<StorageMissResult> {
     const bucket = accountHash[0]! >> 4
     const storageRoot = await this.resolveStorageRootForAccount(accountHash, slotHash, bucket)
     if (storageRoot === 'empty') {
@@ -312,6 +348,18 @@ export class CustodyStateResolver {
     }
     if (storageRoot === undefined) {
       return this.deps.snapBootstrapEnabled && policy === 'full' ? undefined : undefined
+    }
+    const triePeer = this.pickTrieWitnessPeer(bucket)
+    if (triePeer !== undefined) {
+      const witnessSlot = await this.tryWitnessStorage(accountHash, slotHash, bucket, triePeer)
+      if (witnessSlot instanceof Uint8Array) {
+        noteCustodyResolve(this.deps.spine, 'ethyProof')
+        return witnessSlot
+      }
+      if (witnessSlot === 'empty') {
+        noteCustodyResolve(this.deps.spine, 'tombstone')
+        return witnessSlot
+      }
     }
     const peer = this.pickCustodianForBucket(bucket, 'storage')
     if (peer === undefined) {
@@ -364,6 +412,203 @@ export class CustodyStateResolver {
       }
     }
     return undefined
+  }
+
+  private pickTrieWitnessPeer(bucket: number): WorkerPeerSnapshot | undefined {
+    const peer = this.pickCustodianForBucket(bucket, 'accounts', { preferTrie: true })
+    if (peer === undefined || peer.ethyStatus === undefined) return undefined
+    const raw = peer.ethyStatus.trieBucketsBitmask ?? '0'
+    const mask = raw.startsWith('0x') ? Number.parseInt(raw, 16) : Number.parseInt(raw, 10)
+    if ((mask & (1 << bucket)) === 0) return undefined
+    return peer
+  }
+
+  private tryWitnessStorage(
+    accountHash: Uint8Array,
+    slotHash: Uint8Array,
+    bucket: number,
+    peer: WorkerPeerSnapshot,
+  ): Promise<StorageMissResult | undefined> {
+    const laneKey = `storage:${peer.id.toLowerCase()}:${bucket}`
+    return new Promise((resolve) => {
+      let lane = this.storageWitnessBatches.get(laneKey)
+      if (lane === undefined) {
+        lane = { peer, bucket, entries: [] }
+        this.storageWitnessBatches.set(laneKey, lane)
+      }
+      const existing = lane.entries.find(
+        (e) => equalsBytes(e.accountHash, accountHash) && equalsBytes(e.slotHash, slotHash),
+      )
+      if (existing !== undefined) {
+        existing.callbacks.push(resolve)
+        return
+      }
+      lane.entries.push({ accountHash, slotHash, callbacks: [resolve] })
+      if (this.witnessBatchWindowMs === 0) {
+        void this.flushStorageWitnessBatch(laneKey)
+        return
+      }
+      if (lane.timer === undefined) {
+        lane.timer = setTimeout(() => {
+          void this.flushStorageWitnessBatch(laneKey)
+        }, this.witnessBatchWindowMs)
+      }
+    })
+  }
+
+  private async flushStorageWitnessBatch(laneKey: string): Promise<void> {
+    const lane = this.storageWitnessBatches.get(laneKey)
+    if (lane === undefined) return
+    this.storageWitnessBatches.delete(laneKey)
+    if (lane.timer !== undefined) clearTimeout(lane.timer)
+    const entries = lane.entries
+    if (entries.length === 0) return
+
+    const settle = (results: Map<string, StorageMissResult | undefined>) => {
+      for (const entry of entries) {
+        const key = `${bytesToUnprefixedHex(entry.accountHash)}:${bytesToUnprefixedHex(entry.slotHash)}`
+        const value = results.get(key)
+        for (const cb of entry.callbacks) cb(value)
+      }
+    }
+
+    const reqId = this.allocReqId()
+    const minAnchor = this.deps.balEarliestBlock()
+    const slotsByAccount = new Map<string, Uint8Array[]>()
+    for (const { accountHash, slotHash } of entries) {
+      const acctKey = bytesToUnprefixedHex(accountHash)
+      const slotList = slotsByAccount.get(acctKey) ?? []
+      slotList.push(slotHash)
+      slotsByAccount.set(acctKey, slotList)
+    }
+    const queries = [...slotsByAccount.entries()].map(([acctHex, slots]) => [
+      hexToBytes(`0x${acctHex}`),
+      slots,
+    ])
+    const responsePromise = this.waitResponse(lane.peer.id, reqId)
+    if (
+      !this.sendEthy(lane.peer.id, EthyMessageCodes.GET_STATE_WITNESS, [
+        bigIntToUnpaddedBytes(reqId),
+        bigIntToUnpaddedBytes(minAnchor),
+        intToUnpaddedBytes(WITNESS_BYTE_BUDGET),
+        queries,
+      ])
+    ) {
+      this.dropPending(lane.peer.id, reqId)
+      settle(new Map())
+      return
+    }
+    try {
+      const raw = await responsePromise
+      const results = await this.storageResultsFromWitness(entries, raw, minAnchor)
+      settle(results)
+    } catch {
+      settle(new Map())
+    }
+  }
+
+  private async storageResultsFromWitness(
+    entries: StorageWitnessBatchEntry[],
+    raw: Uint8Array,
+    minAnchor: bigint,
+  ): Promise<Map<string, StorageMissResult | undefined>> {
+    const out = new Map<string, StorageMissResult | undefined>()
+    for (const entry of entries) {
+      const key = `${bytesToUnprefixedHex(entry.accountHash)}:${bytesToUnprefixedHex(entry.slotHash)}`
+      out.set(key, undefined)
+    }
+
+    const decoded = RLP.decode(raw) as unknown[]
+    const groups = decoded[1] as unknown[][]
+    if (!Array.isArray(groups) || groups.length === 0) return out
+
+    const ctx =
+      this.deps.foldContext?.() ?? buildWitnessFoldContext(this.deps.spine, this.deps.writeIndex)
+    const client = this.deps.getClient()
+
+    for (const group of groups) {
+      if (!Array.isArray(group) || group.length < 5) continue
+      const anchorBlock = fieldToBlockNumber(group[0])
+      if (BigInt(anchorBlock) < minAnchor) continue
+      const anchorRoot = group[1]
+      if (!(anchorRoot instanceof Uint8Array) || anchorRoot.length !== 32) continue
+      const expectedRoot = ctx.stateRootAt(anchorBlock)
+      if (expectedRoot === undefined || !equalsBytes(expectedRoot, anchorRoot)) continue
+
+      const proofNodes = (group[4] as Uint8Array[]) ?? []
+      const wireAccounts = (group[2] as [Uint8Array, Uint8Array][]) ?? []
+      const accounts = wireAccounts.map(([h, rlp]) => ({
+        accountHash: h,
+        accountRlpOrEmpty: rlp,
+      }))
+      const wireSlots = (group[3] as [Uint8Array, Uint8Array, Uint8Array][]) ?? []
+      const slots = wireSlots.map(([accountHash, slotHash, slotVal]) => ({
+        accountHash,
+        slotHash,
+        slotValOrEmpty: slotVal,
+      }))
+      const verified = await verifyStatyMultiProof(
+        { anchorStateRoot: anchorRoot, accounts, slots, proofNodes },
+        ethyKeccak256,
+      )
+      if (!verified.ok) continue
+
+      for (const entry of entries) {
+        const lookupKey = `${bytesToUnprefixedHex(entry.accountHash)}:${bytesToUnprefixedHex(entry.slotHash)}`
+        if (out.get(lookupKey) !== undefined) continue
+        const accountHit = accounts.find((a) => equalsBytes(a.accountHash, entry.accountHash))
+        if (accountHit === undefined) continue
+        const slotHit = slots.find(
+          (s) =>
+            equalsBytes(s.accountHash, entry.accountHash) &&
+            equalsBytes(s.slotHash, entry.slotHash),
+        )
+        if (slotHit === undefined) continue
+
+        const folded = foldWitnessToHead(
+          {
+            anchorBlock,
+            anchorStateRoot: anchorRoot,
+            accountHashHex: bytesToUnprefixedHex(entry.accountHash),
+            accountRlpOrEmpty: accountHit.accountRlpOrEmpty,
+            slotWitnesses: [
+              {
+                slotHashHex: bytesToUnprefixedHex(entry.slotHash),
+                slotValOrEmpty: slotHit.slotValOrEmpty,
+              },
+            ],
+          },
+          ctx,
+        )
+        if (!folded.ok) continue
+
+        if (typeof client?.putEthyWitness === 'function') {
+          try {
+            client.putEthyWitness({
+              accountHash: entry.accountHash,
+              anchorBlock: BigInt(anchorBlock),
+              anchorStateRoot: anchorRoot,
+              accountRlpOrEmpty: accountHit.accountRlpOrEmpty,
+              slots: [{ slotHash: entry.slotHash, slotValOrEmpty: slotHit.slotValOrEmpty }],
+              proofNodes,
+            })
+          } catch {
+            // Best-effort witness cache-back for P2P re-serving.
+          }
+        }
+
+        const slotRow = folded.slots?.find(
+          (s) => s.slotHashHex === bytesToUnprefixedHex(entry.slotHash),
+        )
+        if (slotRow === undefined) continue
+        if (slotRow.action.kind === 'proven-empty') {
+          out.set(lookupKey, 'empty')
+        } else if (slotRow.action.kind === 'commit') {
+          out.set(lookupKey, slotRow.action.value)
+        }
+      }
+    }
+    return out
   }
 
   private tryWitnessAccount(
@@ -597,13 +842,16 @@ export class CustodyStateResolver {
       const hasRight = ethyWireKind(decoded[7]) !== 0
       const slab = (decoded[8] as Uint8Array) ?? new Uint8Array(0)
       const proofs = (decoded[9] as Uint8Array[]) ?? []
-      const verified = await verifyProvenStorageKind1Job({
+      const verifyArgs = {
         storageRoot,
         originSlotHash: origin,
         slotsSlab64B: slab,
         proofNodes: proofs,
         hasRightHint: hasRight,
-      })
+      }
+      const verified = this.deps.verifyPool
+        ? await this.deps.verifyPool.verifyProvenStorageKind1(verifyArgs)
+        : await verifyProvenStorageKind1Job(verifyArgs)
       if (!verified.ok) return undefined
       if (
         origin instanceof Uint8Array &&

@@ -190,6 +190,7 @@ export class EthyFlightRecorder {
       balStreamed: s.streamedBalCount ?? 0,
       balApplied: s.appliedBalCount ?? 0,
       cl: s.clStatus ?? 'p2p_only',
+      runtime: s.runtimeHealth,
       rlpx: s.discovery?.rlpx
         ? {
             dials: s.discovery.rlpx.dials,

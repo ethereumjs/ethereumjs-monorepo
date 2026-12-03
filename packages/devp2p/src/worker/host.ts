@@ -175,6 +175,8 @@ export class Devp2pWorkerHost {
   private _ethyPexReqId = 1n
   private _ethyWitnessStore = new EthyWitnessStore()
   private _ethySubtreeBook = new EthySubtreeRootBook()
+  private readonly _ethySubtreeGossipDedupe = new Set<string>()
+  private readonly _ethyDemotedPeers = new Set<string>()
   /** When true, inbound `0x0b` is forwarded to main for live subtree proof serving (WP-16f). */
   private _ethyLiveProofMode = false
   private readonly _ethyWitnessThrottles = new Map<string, EthyWitnessServeThrottle>()
@@ -309,7 +311,9 @@ export class Devp2pWorkerHost {
             intToUnpaddedBytes(e.bucketIndex),
             e.subtreeRootHash,
           ])
-          this._ethySubtreeBook.ingest(BigInt(cmd.anchorBlock), wire)
+          const anchorBlock = BigInt(cmd.anchorBlock)
+          this._ethySubtreeBook.ingest(anchorBlock, wire)
+          this._broadcastEthySubtreeRoots(anchorBlock, wire)
           break
         }
         case 'setSharedCodeDir':
@@ -348,6 +352,19 @@ export class Devp2pWorkerHost {
             binaryAccountsSlab: c.binaryAccountsSlab,
             proofNodes: c.proofNodes,
           })
+          break
+        }
+        case 'truncateServableBlocksAbove':
+          this._rollingStore.truncateAbove(BigInt(cmd.blockNumber))
+          this._syncBlockRangeFromStore(true)
+          break
+        case 'setEthyPeerQos': {
+          if (cmd.demoted) {
+            this._ethyDemotedPeers.add(cmd.peerId)
+          } else {
+            this._ethyDemotedPeers.delete(cmd.peerId)
+          }
+          this._rlpx?.setEthyPeerDemoted(cmd.peerId, cmd.demoted)
           break
         }
         case 'setBlockRange':
@@ -532,6 +549,7 @@ export class Devp2pWorkerHost {
       if (peerId !== undefined) {
         this._ethyWitnessThrottles.delete(peerId)
         this._ethyPexSent.delete(peerId)
+        this._ethyDemotedPeers.delete(peerId)
       }
       if (typeof reason !== 'number') return
       if (reason === DISCONNECT_REASON.TOO_MANY_PEERS) {
@@ -1033,6 +1051,7 @@ export class Devp2pWorkerHost {
     const tcpPort = tcp?.tcpPort ?? 0
     const udpPort = tcpPort
     this._ethyKnown.upsertFromStatus(peerId, address, tcpPort, udpPort, remote)
+    this._rlpx?.enforceEthyPeerPolicy(peer)
     const peerKey = bytesToUnprefixedHex(peerId)
     if (!this._ethyPexSent.has(peerKey)) {
       this._ethyPexSent.add(peerKey)
@@ -1068,6 +1087,31 @@ export class Devp2pWorkerHost {
     }
   }
 
+  private _broadcastEthySubtreeRoots(anchorBlock: bigint, groups: Input[]): void {
+    const rlp: Input[] = [new Uint8Array(0), bigIntToUnpaddedBytes(anchorBlock), groups]
+    const anchorKey = anchorBlock.toString()
+    // Fingerprint payload so a post-reorg anchor replacement at the same height is still broadcast.
+    const groupsSig = bytesToUnprefixedHex(RLP.encode(groups)).slice(0, 32)
+    for (const peer of this._rlpx?.getPeers() ?? []) {
+      const ethy = this._findEthyOnPeer(peer)
+      if (ethy === undefined) continue
+      const pid = peer.getId()
+      if (!(pid instanceof Uint8Array)) continue
+      const dedupe = `${bytesToUnprefixedHex(pid)}:${anchorKey}:${groupsSig}`
+      if (this._ethySubtreeGossipDedupe.has(dedupe)) continue
+      this._ethySubtreeGossipDedupe.add(dedupe)
+      if (this._ethySubtreeGossipDedupe.size > 2048) {
+        const drop = this._ethySubtreeGossipDedupe.values().next().value
+        if (drop !== undefined) this._ethySubtreeGossipDedupe.delete(drop)
+      }
+      try {
+        ethy.sendMessage(EthyMessageCodes.SUBTREE_ROOTS, rlp)
+      } catch {
+        /* ignore */
+      }
+    }
+  }
+
   private _broadcastEthyStatus(): void {
     const fields = this._ethyStatusFieldsForSend()
     for (const peer of this._rlpx?.getPeers() ?? []) {
@@ -1099,10 +1143,17 @@ export class Devp2pWorkerHost {
     const excludeId = peer.getId() ?? undefined
     const peerKey = excludeId !== undefined ? bytesToUnprefixedHex(excludeId) : ''
     const remote = ethy.peerStatus()
+    const effectiveMask = this._ethyDemotedPeers.has(peerKey) ? 0 : (remote?.bucketsBitmask ?? 0)
+    const knownPeers =
+      this._ethyDemotedPeers.size === 0
+        ? this._ethyKnown.list()
+        : this._ethyKnown
+            .list()
+            .filter((r) => !this._ethyDemotedPeers.has(bytesToUnprefixedHex(r.peerId)))
     const served = tryServeEthyGet(
       this._ethyChunks,
       this._rollingStore,
-      this._ethyKnown.list(),
+      knownPeers,
       this._localNodeId,
       excludeId,
       name,
@@ -1112,7 +1163,7 @@ export class Devp2pWorkerHost {
       {
         witnessStore: this._ethyWitnessStore,
         subtreeBook: this._ethySubtreeBook,
-        remoteBucketsBitmask: remote?.bucketsBitmask ?? 0,
+        remoteBucketsBitmask: effectiveMask,
         witnessThrottle: this._witnessThrottleForPeer(peerKey),
       },
     )
