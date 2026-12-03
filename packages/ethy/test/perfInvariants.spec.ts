@@ -2,6 +2,7 @@ import { createAccount, setLengthLeft } from '@ethereumjs/util'
 import { keccak_256 } from '@noble/hashes/sha3.js'
 import { assert, describe, it } from 'vitest'
 
+import { NegativeLookupBloom } from '../src/persist/negativeLookupBloom.ts'
 import { foldWitnessToHead } from '../src/staty/witnessFold.ts'
 import { StatyWriteIndex } from '../src/staty/writeIndex.ts'
 
@@ -68,5 +69,14 @@ describe('[Ethy/perfInvariants]', () => {
     )
     assert.isTrue(fold.ok)
     assert.isAtMost(balReads, 3)
+  })
+
+  it('NegativeLookupBloom stays bounded after many insertions', () => {
+    const bloom = new NegativeLookupBloom(262_144)
+    for (let i = 0; i < 50_000; i++) {
+      bloom.add(i.toString(16).padStart(64, '0'))
+    }
+    assert.equal(bloom.mightContain('ff'.repeat(32)), false)
+    assert.isBelow(bloom.estimatedFillRatio(), 0.65)
   })
 })

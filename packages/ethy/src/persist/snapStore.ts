@@ -54,6 +54,7 @@ import {
   journalCursorAfterRecords,
   readAccountJournalFile,
 } from './journal.ts'
+import { NegativeLookupBloom } from './negativeLookupBloom.ts'
 import {
   type ChunkProofFields,
   appendProofRecordSync,
@@ -202,8 +203,10 @@ export class SnapPivotStore {
   }
   private readonly codeWriteChains = new Map<string, Promise<void>>()
   private readonly storageWriteChains = new Map<string, Promise<void>>()
-  private readonly persistedCodeHashes = new Set<string>()
-  private readonly persistedStorageAccounts = new Set<string>()
+  private readonly persistedCodeBloom = new NegativeLookupBloom()
+  private readonly persistedStorageBloom = new NegativeLookupBloom()
+  private persistedCodeHintCount = 0
+  private persistedStorageHintCount = 0
   private readonly codeLookupIndex = new Map<
     string,
     { fileSize: number; entries: Map<string, { offset: number; length: number }> }
@@ -1170,18 +1173,60 @@ export class SnapPivotStore {
 
   hasPersistedCode(codeHash: Uint8Array): boolean {
     const hex = bytesToHex(codeHash).slice(2).toLowerCase()
-    if (this.persistedCodeHashes.has(hex)) return true
+    if (this.persistedCodeHintCount > 0 && !this.persistedCodeBloom.mightContain(hex)) return false
     if (!this.enabled) return false
     const sharedPath = path.join(this.networkDir, 'code', hex.slice(0, 2), hex.slice(2))
     if (fs.existsSync(sharedPath)) {
-      this.persistedCodeHashes.add(hex)
+      this.markCodePersisted(hex)
       return true
+    }
+    const pivotDir = this.activePivotRootDir()
+    if (pivotDir !== undefined) {
+      const localPath = path.join(pivotDir, 'code', `${hex}.bin`)
+      if (fs.existsSync(localPath)) {
+        this.markCodePersisted(hex)
+        return true
+      }
     }
     return false
   }
 
   hasPersistedStorageAccount(accountHash: Uint8Array): boolean {
-    return this.persistedStorageAccounts.has(bytesToHex(accountHash).slice(2).toLowerCase())
+    const hex = bytesToHex(accountHash).slice(2).toLowerCase()
+    if (this.persistedStorageHintCount > 0 && !this.persistedStorageBloom.mightContain(hex)) {
+      return false
+    }
+    if (this.probeStorageAccountPersisted(hex)) {
+      this.markStoragePersisted(hex)
+      return true
+    }
+    return false
+  }
+
+  private markCodePersisted(hex: string): void {
+    if (!this.persistedCodeBloom.mightContain(hex)) this.persistedCodeHintCount += 1
+    this.persistedCodeBloom.add(hex)
+  }
+
+  private markStoragePersisted(hex: string): void {
+    if (!this.persistedStorageBloom.mightContain(hex)) this.persistedStorageHintCount += 1
+    this.persistedStorageBloom.add(hex)
+  }
+
+  private probeStorageAccountPersisted(accountHex: string): boolean {
+    for (const idx of this.storageEty2Index.values()) {
+      if (idx.byAccount.has(accountHex)) return true
+    }
+    if (!this.enabled || this.activeStateRoot === undefined) return false
+    const storageDir = path.join(this.pivotDir(this.activeStateRoot), 'storage')
+    const direct = path.join(storageDir, `${accountHex}.bin`)
+    if (fs.existsSync(direct)) return true
+    for (const row of this.storageLookupIndex.values()) {
+      for (const batch of row.batches) {
+        if (batch.accountHashHex === accountHex) return true
+      }
+    }
+    return false
   }
 
   /** Arm on-disk journal contract scan when live ingest exceeds in-memory contract task cap. */
@@ -2343,7 +2388,7 @@ export class SnapPivotStore {
   appendCode(codeHash: Uint8Array, code: Uint8Array): void {
     if (!this.enabled) return
     const hex = bytesToHex(codeHash).slice(2).toLowerCase()
-    this.persistedCodeHashes.add(hex)
+    this.markCodePersisted(hex)
     const sharedFile = path.join(this.networkDir, 'code', hex.slice(0, 2), hex.slice(2))
     try {
       if (!fs.existsSync(sharedFile)) {
@@ -2642,8 +2687,10 @@ export class SnapPivotStore {
   ): Promise<void> {
     this.contractScanComplete = false
     this.contractProgress = undefined
-    this.persistedCodeHashes.clear()
-    this.persistedStorageAccounts.clear()
+    this.persistedCodeBloom.clear()
+    this.persistedStorageBloom.clear()
+    this.persistedCodeHintCount = 0
+    this.persistedStorageHintCount = 0
     const p = this.contractScanPath(stateRootHex)
     let doc:
       | {
@@ -2691,12 +2738,12 @@ export class SnapPivotStore {
     await this.indexExistingCodeAndStorageDirsAsync(stateRootHex, maybeYield)
     if (doc === undefined) {
       this.contractScan = { bucket: 0, byteOffset: BINARY_ACCOUNT_JOURNAL_MAGIC.length }
-      if (this.persistedCodeHashes.size > 0 || this.persistedStorageAccounts.size > 0) {
+      if (this.persistedCodeHintCount > 0 || this.persistedStorageHintCount > 0) {
         this.contractProgress = {
-          codesTotal: this.persistedCodeHashes.size,
-          codesSynced: this.persistedCodeHashes.size,
-          storageAccountsTotal: this.persistedStorageAccounts.size,
-          storageAccountsSynced: this.persistedStorageAccounts.size,
+          codesTotal: this.persistedCodeHintCount,
+          codesSynced: this.persistedCodeHintCount,
+          storageAccountsTotal: this.persistedStorageHintCount,
+          storageAccountsSynced: this.persistedStorageHintCount,
           storageSlotsSynced: 0,
         }
       }
@@ -2706,13 +2753,13 @@ export class SnapPivotStore {
       doc.codesTotal !== undefined ||
       doc.codesSynced !== undefined ||
       doc.storageAccountsTotal !== undefined ||
-      this.persistedCodeHashes.size > 0 ||
-      this.persistedStorageAccounts.size > 0
+      this.persistedCodeHintCount > 0 ||
+      this.persistedStorageHintCount > 0
     ) {
-      const codesSynced = Math.max(doc.codesSynced ?? 0, this.persistedCodeHashes.size)
+      const codesSynced = Math.max(doc.codesSynced ?? 0, this.persistedCodeHintCount)
       const storageAccountsSynced = Math.max(
         doc.storageAccountsSynced ?? 0,
-        this.persistedStorageAccounts.size,
+        this.persistedStorageHintCount,
       )
       this.contractProgress = {
         codesTotal: Math.max(doc.codesTotal ?? 0, codesSynced),
@@ -2739,7 +2786,7 @@ export class SnapPivotStore {
       try {
         for (const name of await fs.promises.readdir(codeDir)) {
           if (name.endsWith('.bin') && name.length === 68 && !name.startsWith('shard-')) {
-            this.persistedCodeHashes.add(name.slice(0, 64).toLowerCase())
+            this.markCodePersisted(name.slice(0, 64).toLowerCase())
           } else if (name.startsWith('shard-') && name.endsWith('.bin')) {
             await this.scanCodeShardHashesAsync(path.join(codeDir, name), maybeYield)
           }
@@ -2754,7 +2801,7 @@ export class SnapPivotStore {
       try {
         for (const name of await fs.promises.readdir(storageDir)) {
           if (name.endsWith('.bin') && name.length === 68 && !name.startsWith('shard-')) {
-            this.persistedStorageAccounts.add(name.slice(0, 64).toLowerCase())
+            this.markStoragePersisted(name.slice(0, 64).toLowerCase())
           } else if (name.startsWith('shard-') && name.endsWith('.bin')) {
             const shardPath = path.join(storageDir, name)
             const idxPath = storageShardIndexPath(shardPath)
@@ -2763,7 +2810,7 @@ export class SnapPivotStore {
               const idx = readEty2ShardIndex(idxPath, stat.size)
               if (idx !== undefined) {
                 for (const acctHex of idx.byAccount.keys()) {
-                  this.persistedStorageAccounts.add(acctHex)
+                  this.markStoragePersisted(acctHex)
                 }
                 this.storageEty2Index.set(shardPath, idx)
               }
@@ -2771,7 +2818,7 @@ export class SnapPivotStore {
               const batches = await this.buildStorageShardBatchIndexAsync(shardPath, maybeYield)
               if (batches !== undefined) {
                 for (const b of batches) {
-                  this.persistedStorageAccounts.add(b.accountHashHex)
+                  this.markStoragePersisted(b.accountHashHex)
                 }
               }
             }
@@ -2796,7 +2843,7 @@ export class SnapPivotStore {
       while (offset + 36 <= buf.length) {
         const hashHex = buf.subarray(offset, offset + 32).toString('hex')
         const len = buf.readUInt32BE(offset + 32)
-        this.persistedCodeHashes.add(hashHex)
+        this.markCodePersisted(hashHex)
         offset += 36 + len
         scanned++
         if ((scanned & 0x3ff) === 0) await maybeYield()
@@ -2863,7 +2910,7 @@ export class SnapPivotStore {
     if (!this.enabled || this.activeStateRoot === undefined || slots.length === 0) {
       return Promise.resolve()
     }
-    this.persistedStorageAccounts.add(bytesToHex(accountHash).slice(2).toLowerCase())
+    this.markStoragePersisted(bytesToHex(accountHash).slice(2).toLowerCase())
     const pivot = this.pivotDir(this.activeStateRoot)
     const shard = accountHash[0]!.toString(16).padStart(2, '0')
     const file = path.join(pivot, 'storage', `shard-${shard}.bin`)
