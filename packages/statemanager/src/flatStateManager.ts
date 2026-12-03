@@ -509,8 +509,11 @@ export class FlatStateManager implements StateManagerInterface {
   }
 
   private flushDirtyAccountBeforeEvict(key: string): boolean {
-    if (!this._dirtyAccounts.has(key) || this._onEvictDirtyAccount === undefined) {
+    if (!this._dirtyAccounts.has(key)) {
       return true
+    }
+    if (this._onEvictDirtyAccount === undefined) {
+      return false
     }
     const slot = this.slotShard(key).get(key)
     let binary: Uint8Array | undefined
@@ -531,8 +534,11 @@ export class FlatStateManager implements StateManagerInterface {
   }
 
   private flushDirtyStorageBeforeEvict(storageKey: string, value: Uint8Array | undefined): boolean {
-    if (!this._dirtyStorage.has(storageKey) || this._onEvictDirtyStorage === undefined) {
+    if (!this._dirtyStorage.has(storageKey)) {
       return true
+    }
+    if (this._onEvictDirtyStorage === undefined) {
+      return false
     }
     try {
       this._onEvictDirtyStorage({
@@ -548,8 +554,11 @@ export class FlatStateManager implements StateManagerInterface {
   }
 
   private flushDirtyCodeBeforeEvict(codeKey: string, bytecode: Uint8Array): boolean {
-    if (!this._dirtyCode.has(codeKey) || this._onEvictDirtyCode === undefined) {
+    if (!this._dirtyCode.has(codeKey)) {
       return true
+    }
+    if (this._onEvictDirtyCode === undefined) {
+      return false
     }
     try {
       this._onEvictDirtyCode({
@@ -578,6 +587,19 @@ export class FlatStateManager implements StateManagerInterface {
     while (this._tombstones.size > this._maxAccountTombstones) {
       const oldest = this._tombstones.values().next().value
       if (oldest === undefined) break
+      if (this._dirtyAccounts.has(oldest)) {
+        if (this._onEvictDirtyAccount === undefined) break
+        try {
+          this._onEvictDirtyAccount({
+            accountHashHex: oldest,
+            binary: undefined,
+            epoch: this._dirtyEpoch,
+          })
+          this._dirtyAccounts.delete(oldest)
+        } catch {
+          break
+        }
+      }
       this._tombstones.delete(oldest)
     }
   }
@@ -587,6 +609,19 @@ export class FlatStateManager implements StateManagerInterface {
     while (this._storageTombstones.size > this._maxStorageTombstones) {
       const oldest = this._storageTombstones.values().next().value
       if (oldest === undefined) break
+      if (this._dirtyStorage.has(oldest)) {
+        if (this._onEvictDirtyStorage === undefined) break
+        try {
+          this._onEvictDirtyStorage({
+            storageKey: oldest,
+            value: undefined,
+            epoch: this._dirtyEpoch,
+          })
+          this._dirtyStorage.delete(oldest)
+        } catch {
+          break
+        }
+      }
       this._storageTombstones.delete(oldest)
     }
   }
@@ -635,10 +670,10 @@ export class FlatStateManager implements StateManagerInterface {
     this._pinnedKeys.add(key)
     this._unpinnedKeys.delete(key)
     if (
-      this._coldAccountLookup !== undefined &&
+      this._onEvictDirtyAccount !== undefined &&
       this._maxResidentAccounts !== undefined &&
-      this._maxResidentAccounts >= 64 &&
-      this._pinnedKeys.size > Math.floor(this._maxResidentAccounts * 0.85)
+      this._maxResidentAccounts >= 16 &&
+      this._pinnedKeys.size > Math.max(1, Math.floor(this._maxResidentAccounts * 0.85))
     ) {
       const oldest = this._pinnedKeys.keys().next().value as string | undefined
       if (oldest !== undefined && oldest !== key) {
@@ -735,8 +770,8 @@ export class FlatStateManager implements StateManagerInterface {
       }
     }
     this._arena!.write(slot, binary)
-    if (snapIngest) {
-      this.maybeEvictResidents()
+    if (snapIngest || this._onEvictDirtyAccount !== undefined) {
+      this.maybeEvictResidents(key)
     }
   }
 
@@ -875,6 +910,9 @@ export class FlatStateManager implements StateManagerInterface {
       this._coldHydratedStorageKeys.delete(key)
       if (this._parent !== undefined || this._coldStorageLookup !== undefined) {
         this._storageTombstones.add(key)
+      }
+      if (this._parent === undefined) {
+        this._dirtyStorage.add(key)
       }
     } else {
       this._storage.set(key, value)
