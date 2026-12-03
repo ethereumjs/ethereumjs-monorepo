@@ -85,6 +85,7 @@ export class EthyChunkStore {
   private readonly _journalFds = new Map<string, number>()
   private _chunkReadsInFlight = 0
   private static readonly MAX_CONCURRENT_CHUNK_READS = 4
+  private static readonly MAX_JOURNAL_FDS = 32
   private _healWindowCache?: {
     accountsDir: string
     signature: string
@@ -96,6 +97,7 @@ export class EthyChunkStore {
     if (this._pivotAccountsDir !== dir) {
       this._pivotAccountsDir = dir
       this._diskCache.clear()
+      this._sortedManifestByBucket.clear()
       this._healWindowCache = undefined
       for (const fd of this._journalFds.values()) {
         try {
@@ -198,13 +200,34 @@ export class EthyChunkStore {
   ): Uint8Array {
     let fd = this._journalFds.get(journalPath)
     if (fd === undefined) {
+      while (this._journalFds.size >= EthyChunkStore.MAX_JOURNAL_FDS) {
+        const oldestKey = this._journalFds.keys().next().value as string | undefined
+        if (oldestKey === undefined) break
+        const oldestFd = this._journalFds.get(oldestKey)
+        this._journalFds.delete(oldestKey)
+        if (oldestFd !== undefined) {
+          try {
+            fs.closeSync(oldestFd)
+          } catch {
+            // ignore
+          }
+        }
+      }
       fd = fs.openSync(journalPath, 'r')
+      this._journalFds.set(journalPath, fd)
+    } else {
+      this._journalFds.delete(journalPath)
       this._journalFds.set(journalPath, fd)
     }
     const out = Buffer.alloc(byteLength)
     try {
       fs.readSync(fd, out, 0, byteLength, byteOffset)
     } catch {
+      try {
+        fs.closeSync(fd)
+      } catch {
+        // ignore
+      }
       this._journalFds.delete(journalPath)
       return readSlabSlice(journalPath, byteOffset, byteLength)
     }
@@ -219,6 +242,7 @@ export class EthyChunkStore {
 
   /** Cached strictly-sorted manifest (by `originHash`) for bucket `b`. */
   getSortedManifest(bucketIndex: number): EthyChunkManifestEntry[] {
+    this.ensureBucketDiskCache(bucketIndex)
     const hit = this._sortedManifestByBucket.get(bucketIndex)
     if (hit !== undefined) return hit
     const sorted = [...this.manifestForBucketUncached(bucketIndex)].sort((a, b) =>
@@ -260,6 +284,7 @@ export class EthyChunkStore {
     if (cached !== undefined && cached.signature === sig) {
       return cached
     }
+    this._sortedManifestByBucket.delete(bucketIndex)
     const ordered: IndexedDiskChunk[] = []
     const byOriginHex = new Map<string, IndexedDiskChunk>()
     for (const proofPath of listProofSidecarsForBucket(accountsDir, bucketIndex)) {

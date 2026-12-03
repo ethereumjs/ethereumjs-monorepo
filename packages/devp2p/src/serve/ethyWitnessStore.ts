@@ -101,7 +101,13 @@ export class EthyWitnessStore {
 
   putWitness(record: EthyWitnessRecord): void {
     const key = bytesToUnprefixedHex(record.accountHash)
-    const list = this._witnesses.get(key) ?? []
+    const prev = this._witnesses.get(key)
+    if (prev !== undefined) {
+      for (const rec of prev) {
+        this._witnessCacheBytes -= this.estimateRecordBytes(rec)
+      }
+    }
+    const list = prev !== undefined ? [...prev] : []
     const existingIdx = list.findIndex((r) => r.anchorBlock === record.anchorBlock)
     if (existingIdx >= 0) {
       list[existingIdx] = record
@@ -114,12 +120,7 @@ export class EthyWitnessStore {
     if (list.length > MAX_RECORDS_PER_ACCOUNT) {
       list.length = MAX_RECORDS_PER_ACCOUNT
     }
-    const prev = this._witnesses.get(key)
-    if (prev !== undefined) {
-      for (const rec of prev) {
-        this._witnessCacheBytes -= this.estimateRecordBytes(rec)
-      }
-    }
+    this._witnesses.delete(key)
     this._witnesses.set(key, list)
     for (const rec of list) {
       this._witnessCacheBytes += this.estimateRecordBytes(rec)
