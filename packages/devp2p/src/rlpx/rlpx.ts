@@ -326,8 +326,10 @@ export class RLPx {
 
   _canStartOutboundDial(): boolean {
     if (this._connectedPeerCount() >= this._maxPeers) return false
+    const needSnapPeers =
+      this._wireCapabilityNames.includes('snap1') && this._connectedSnapPeerCount() < 2
     const pendingCap =
-      this._connectedPeerCount() < WARMUP_DIAL_PEER_THRESHOLD
+      this._connectedPeerCount() < WARMUP_DIAL_PEER_THRESHOLD || needSnapPeers
         ? MAX_WARMUP_CONCURRENT_PENDING_DIALS
         : MAX_CONCURRENT_PENDING_DIALS
     const maxPending = Math.min(this._maxPeers, pendingCap)
@@ -777,6 +779,14 @@ export class RLPx {
     return count
   }
 
+  _connectedSnapPeerCount(): number {
+    let count = 0
+    for (const item of this._peers.values()) {
+      if (item instanceof Peer && this._peerSpeaksSnap(item)) count++
+    }
+    return count
+  }
+
   applyNetworkProfile(profile: NetworkProfile): void {
     const prevSnapWanted = this._wireCapabilityNames.includes('snap1')
     this._capabilities = resolveCapabilities(profile.capabilities)
@@ -815,6 +825,20 @@ export class RLPx {
     }
     this._discoveryMetrics?.setNetworkProfile(profile)
     this._trimSurplusPeers()
+    // When snap/1 just became active, immediately redial verified DPT peers so they
+    // negotiate snap/1 in HELLO instead of waiting for fresh discovery ticks.
+    if (!prevSnapWanted && nextSnapWanted && this._isAlive()) {
+      if (this._dpt !== null && typeof this._dpt.getPeers === 'function') {
+        for (const peer of this._dpt.getPeers()) {
+          if (peer.id === undefined) continue
+          const key = bytesToUnprefixedHex(peer.id)
+          if (this._peers.has(key) || this._pendingDials.has(key)) continue
+          this._onDiscoveredPeer(peer)
+        }
+      }
+      this._promoteDeferredDials()
+      this._refillConnections()
+    }
   }
 
   getWireCapabilityNames(): string[] {
@@ -873,6 +897,12 @@ export class RLPx {
     if (!this._throttleDiscovery || this._dpt === null) return
     if (this._profileDiscoveryMode === 'off' || this._profileDiscoveryMode === 'quiet') {
       this._dpt.setDiscoveryMode(this._profileDiscoveryMode)
+      return
+    }
+    const needSnapPeers =
+      this._wireCapabilityNames.includes('snap1') && this._connectedSnapPeerCount() === 0
+    if (needSnapPeers) {
+      this._dpt.setDiscoveryMode('active')
       return
     }
     const connected = this._connectedPeerCount()

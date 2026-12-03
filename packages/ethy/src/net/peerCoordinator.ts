@@ -1953,23 +1953,35 @@ export async function startPeerCoordinator(
       const healthy = peerList.filter((p) => p.hasHead === true).length
       if (healthy >= lastMachinePlan.vipTarget) return
     }
+    const needSnapForCustody = spine.custodySnapGapFillActive === true
     const inHeadOrCatchup =
-      spine.phase === 'HEAD_FOLLOWING' ||
-      spine.phase === 'BAL_CATCHUP' ||
-      handoffCatchup ||
-      spine.diskResumeKind === 'base-complete'
+      !needSnapForCustody &&
+      (spine.phase === 'HEAD_FOLLOWING' ||
+        spine.phase === 'BAL_CATCHUP' ||
+        handoffCatchup ||
+        spine.diskResumeKind === 'base-complete')
     const target = lastMachinePlan?.vipTarget ?? (inHeadOrCatchup ? 6 : VIP_SNAP_PEER_TARGET)
     const towardTarget = inHeadOrCatchup
       ? peerList.filter((p) => p.hasHead === true).length
       : countSnapPeersTowardVipTarget(peerList)
     if (!shouldVipReconnect({ snapPeersTowardTarget: towardTarget, target })) return
     const connected = new Set(spine.peers.keys())
+    const snapSessions = peerList.filter((p) => p.snapSession === true).length
     // At 0 peers, keep 4 of RLPx's 6 pending dial slots open for fresh DNS/discv4 discovery peers.
-    const maxBatch = peerList.length === 0 ? 2 : peerList.length < 3 ? 3 : 2
+    // During custody SNAP gap-fill with 0 snap sessions, probe known snap-capable book peers aggressively.
+    const maxBatch =
+      needSnapForCustody && snapSessions === 0
+        ? 4
+        : peerList.length === 0
+          ? 2
+          : peerList.length < 3
+            ? 3
+            : 2
     const need = Math.min(maxBatch, target - towardTarget)
     const requireSnapForVip =
-      !inHeadOrCatchup &&
-      (snapBootstrap || lastMachinePlan?.profile.capabilities.includes('snap1') === true)
+      needSnapForCustody ||
+      (!inHeadOrCatchup &&
+        (snapBootstrap || lastMachinePlan?.profile.capabilities.includes('snap1') === true))
     let dialed = 0
     for (const peer of peerBook.vipDialCandidates(now, 64, { requireSnap: requireSnapForVip })) {
       const id = bytesToUnprefixedHex(peer.id as Uint8Array).toLowerCase()
@@ -3151,6 +3163,8 @@ export async function startPeerCoordinator(
     }
 
     if (!networkProfilesEqual(lastAppliedProfile, plan.profile)) {
+      const prevSnap = lastAppliedProfile.capabilities.includes('snap1')
+      const nextSnap = plan.profile.capabilities.includes('snap1')
       clientRef.setNetworkProfile(plan.profile)
       lastAppliedProfile = { ...plan.profile, capabilities: [...plan.profile.capabilities] }
       recordDiagnostic(spine, {
@@ -3158,6 +3172,9 @@ export async function startPeerCoordinator(
         severity: 'info',
         message: `Network profile ${plan.mode} (${plan.profile.discoveryMode})`,
       })
+      if (!prevSnap && nextSnap) {
+        maybeVipReconnect(nowMs)
+      }
     }
 
     if (spine.custodyBuckets !== undefined && spine.custodyBuckets.length > 0) {
@@ -3228,6 +3245,31 @@ export async function startPeerCoordinator(
             severity: 'info',
             peerId: victimId,
             message: `Rotated redundant ETHY peer ${victimId.slice(0, 12)} to open slot for desired buckets 0x${desiredMask.toString(16)}`,
+          })
+        } catch {
+          /* ignore malformed peer id */
+        }
+      }
+    } else if (
+      spine.custodySnapGapFillActive === true &&
+      snap.peers.every((p) => p.snapSession !== true) &&
+      snap.peers.length >= Math.max(4, plan.profile.maxPeers - 2) &&
+      nowMs - lastCustodyRotateMs >= 15_000
+    ) {
+      // Prevent non-SNAP eth-only peers (e.g. Reth) from filling all slots while hunting for SNAP.
+      const nonSnapNonEthy = snap.peers.filter(
+        (p) => p.snapSession !== true && p.ethySession !== true,
+      )
+      if (nonSnapNonEthy.length > 2) {
+        const victim = nonSnapNonEthy[nonSnapNonEthy.length - 1]!
+        lastCustodyRotateMs = nowMs
+        try {
+          clientRef.disconnectPeer(peerIdToBytes(victim.id))
+          recordDiagnostic(spine, {
+            subsystem: 'ethy',
+            severity: 'info',
+            peerId: victim.id,
+            message: `Rotated non-SNAP peer ${victim.id.slice(0, 12)} to open slot for custody SNAP gap-fill`,
           })
         } catch {
           /* ignore malformed peer id */

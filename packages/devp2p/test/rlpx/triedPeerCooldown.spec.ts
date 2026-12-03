@@ -386,4 +386,46 @@ describe('[Devp2p/RLPx]: TOO_MANY_PEERS dial hold', () => {
     }
     expect(rlpx._canStartOutboundDial()).toBe(false)
   })
+
+  it('keeps high outbound dial concurrency when snap1 is wanted with < 2 snap peers despite >= 3 eth peers', () => {
+    const rlpx = createRlpx([ETH.eth71, ETHY.ethy0, SNAP.snap])
+    open.push(rlpx)
+    // Simulate 4 connected non-SNAP eth peers (e.g. Reth)
+    rlpx['_connectedPeerCount'] = () => 4
+    rlpx['_connectedSnapPeerCount'] = () => 0
+    for (let i = 0; i < 10; i++) {
+      rlpx['_pendingDials'].set(`p${i}`, {} as never)
+    }
+    expect(rlpx._canStartOutboundDial()).toBe(true)
+
+    // Once 2 SNAP peers are connected, outbound pending dial concurrency drops back to steady cap (6)
+    rlpx['_connectedSnapPeerCount'] = () => 2
+    expect(rlpx._canStartOutboundDial()).toBe(false)
+  })
+
+  it('re-enqueues verified DPT peers immediately when snap1 activates in applyNetworkProfile', () => {
+    const rlpx = createRlpx([ETH.eth71, ETHY.ethy0])
+    open.push(rlpx)
+    const dptPeer = peer(114)
+    const key = bytesToUnprefixedHex(dptPeer.id!)
+    rlpx['_peersLRU'].set(key, true)
+    const dialed: PeerInfo[] = []
+    rlpx['_connectToPeer'] = (p: PeerInfo) => {
+      dialed.push(p)
+    }
+    rlpx['_dpt'] = {
+      getPeers: () => [dptPeer],
+      setDiscoveryMode: () => {},
+      setEthyDiscoveryTag: () => {},
+    } as never
+
+    rlpx.applyNetworkProfile({
+      capabilities: ['eth71', 'ethy0', 'snap1'],
+      maxPeers: 20,
+      discoveryMode: 'active',
+      ethyDiscoveryTag: true,
+    })
+
+    expect(dialed.some((p) => p.id !== undefined && bytesToUnprefixedHex(p.id) === key)).toBe(true)
+  })
 })

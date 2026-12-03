@@ -261,4 +261,38 @@ describe('machineOrchestrator', () => {
     assert.equal(plan.mode, 'shadow-snap-mint')
     assert.equal(plan.nextEventSummary, 'SNAP Mint (starting)')
   })
+
+  it('custody-sync bypasses snap dwell immediately when custodySnapGapFillActive arms', () => {
+    const now = Date.now()
+    const spine = createSpine('sepolia', 11155111n)
+    setPhase(spine, 'HEAD_FOLLOWING')
+    spine.custodyBuckets = [0x3, 0xb]
+    spine.closedBucketsMask = 0
+    spine.custodySnapGapFillActive = true
+    const obs = buildMachineObservation({
+      spine,
+      peerSnapshots: [
+        {
+          id: 'a',
+          clientId: 'reth/v2.11.0',
+          caps: ['eth71'],
+          bestHash: '0x01',
+          ethySession: false,
+        },
+      ],
+      syncMode: 'auto',
+      shadowRefreshEnabled: false,
+      nowMs: now,
+      snapDiscoveryHold: false,
+      ethySwarmActive: false,
+      degradedStall: false,
+      hasUsableEthyGNew: false,
+    })
+    // Simulate snap plane having just turned off 10s ago (< 60s MIN_PLANE_DWELL_SNAP_MS)
+    obs.dwell = { snap: { status: 'off', sinceMs: now - 10_000 } }
+    const plan = evaluateMachinePlan(obs)
+    assert.equal(plan.mode, 'custody-sync')
+    assert.equal(plan.planes.snap, 'active')
+    assert.include(plan.profile.capabilities, 'snap1')
+  })
 })

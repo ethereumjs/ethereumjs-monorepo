@@ -352,6 +352,7 @@ export function evaluateMachinePlan(obs: MachineObservation): MachinePlan {
   )
   const gapFillSnap = obs.custodySnapGapFillActive === true
   const desiredSnap = snapPlaneStatus(mode, obs)
+  const gapFillArmed = gapFillSnap && desiredSnap === 'active'
   const gapFillComplete =
     obs.dwell.snap?.status === 'active' && !gapFillSnap && desiredSnap === 'off'
   const snapStatus = withDwell(
@@ -359,7 +360,7 @@ export function evaluateMachinePlan(obs: MachineObservation): MachinePlan {
     desiredSnap,
     obs.nowMs,
     MIN_PLANE_DWELL_SNAP_MS,
-    emergency || gapFillComplete,
+    emergency || gapFillArmed || gapFillComplete,
   )
   const snapWanted = snapStatus === 'active' || snapStatus === 'prewarming'
   let includeSnap = snapWanted && (gapFillSnap || obs.snapBootstrap || obs.syncMode === 'snap')
