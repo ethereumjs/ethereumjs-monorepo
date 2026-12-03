@@ -1498,6 +1498,7 @@ export async function startPeerCoordinator(
       ethyBalTail: ethyTail,
       ethyAnchorPeerId: ethyAnchor?.peerId,
       ethyAnchorPivot: ethyAnchor?.basePivotBlock,
+      custodyFastOnboard,
     })
 
     if (resumeAction.action === 'anchor-fresh') {
@@ -1509,19 +1510,40 @@ export async function startPeerCoordinator(
       return
     }
     if (resumeAction.action === 'enter-head-following') {
+      if (custodyFastOnboard) handoffCatchup = true
       seedBalCatchUp(spine, resumeAction.targetHead)
+      if (custodyFastOnboard) {
+        spine.custodyBalOnboarding = spine.phase !== 'HEAD_FOLLOWING'
+      }
       if (spine.phase === 'HEAD_FOLLOWING') {
         populateHeadFlipSummary(resumeAction.targetHead)
       }
       ensureHeadFollower(client)
+      restorePendingHealBlocks()
       headFollower?.noteChainHead(resumeAction.targetHead)
+      if (custodyFastOnboard && spine.phase === 'HEAD_FOLLOWING') {
+        updateCustodyGapFillState(peers, Date.now())
+        ensureSnapSync(client)
+      }
       deriveCapabilities(spine)
       return
     }
     if (resumeAction.action === 'enter-bal-catchup') {
+      if (custodyFastOnboard) handoffCatchup = true
       seedBalCatchUp(spine, resumeAction.targetHead)
+      if (custodyFastOnboard) {
+        spine.custodyBalOnboarding = spine.phase !== 'HEAD_FOLLOWING'
+      }
+      if (spine.phase === 'HEAD_FOLLOWING') {
+        populateHeadFlipSummary(resumeAction.targetHead)
+      }
       ensureHeadFollower(client)
+      restorePendingHealBlocks()
       headFollower?.noteChainHead(resumeAction.targetHead)
+      if (custodyFastOnboard && spine.phase === 'HEAD_FOLLOWING') {
+        updateCustodyGapFillState(peers, Date.now())
+        ensureSnapSync(client)
+      }
       opts.notices?.post(
         {
           key: 'snap-handoff',
@@ -2147,7 +2169,7 @@ export async function startPeerCoordinator(
     // A stale-pivot reset drops the phase to P2P_WARMUP. Snap sync may already
     // be running, so start() will not set the phase again.
     if (spine.phase === 'BOOTING' || spine.phase === 'P2P_WARMUP') {
-      if (custodyFastOnboard && firstAnchor) {
+      if (custodyFastOnboard) {
         const head = spine.bestPeerHead ?? parsed.number
         beginCustodyBalOnboarding(spine, head)
         handoffCatchup = true

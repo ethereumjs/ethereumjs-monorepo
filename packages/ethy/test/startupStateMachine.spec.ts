@@ -287,6 +287,48 @@ describe('[Ethy/Startup]: exhaustive startup & resume state machine', () => {
       ethyBalTail: false,
     })
     assert.equal(s7.action, 'reset-stale')
+
+    // Custody fast-onboarding resume: partial-accounts MUST NEVER enter SNAP_SYNCING
+    const custodyCatchup = planNetworkHeadResume({
+      kind: 'partial-accounts',
+      localVerifiedBlock: 12_264_608n,
+      pivotBlock: 12_264_505n,
+      bucketsDoneCount: 0,
+      liveHead: 12_264_618n,
+      ethyBalTail: false,
+      custodyFastOnboard: true,
+    })
+    assert.deepEqual(custodyCatchup, {
+      action: 'enter-bal-catchup',
+      fromBlock: 12_264_609n,
+      targetHead: 12_264_618n,
+      gap: 10n,
+    })
+
+    const custodyAtHead = planNetworkHeadResume({
+      kind: 'partial-accounts',
+      localVerifiedBlock: 12_264_608n,
+      pivotBlock: 12_264_505n,
+      bucketsDoneCount: 0,
+      liveHead: 12_264_608n,
+      ethyBalTail: false,
+      custodyFastOnboard: true,
+    })
+    assert.deepEqual(custodyAtHead, {
+      action: 'enter-head-following',
+      targetHead: 12_264_608n,
+    })
+
+    const custodyStale = planNetworkHeadResume({
+      kind: 'partial-accounts',
+      localVerifiedBlock: 12_200_000n,
+      pivotBlock: 12_200_000n,
+      bucketsDoneCount: 0,
+      liveHead: 12_264_618n,
+      ethyBalTail: false,
+      custodyFastOnboard: true,
+    })
+    assert.equal(custodyStale.action, 'reset-stale')
   })
 
   it('shouldReenterBalCatchUp detects laptop wake and lagging first peer', () => {
@@ -555,6 +597,44 @@ describe('[Ethy/Startup]: exhaustive startup & resume state machine', () => {
       assert.equal(spineB.capabilities.state.status, 'ready')
     } finally {
       handleB.stop()
+    }
+  })
+
+  it('startPeerCoordinator resumes a custody node with incomplete buckets via BAL_CATCHUP / HEAD_FOLLOWING instead of deadlocking in SNAP_SYNCING', async () => {
+    const dir = tempDir()
+    const store = seedSavedStore({
+      dir,
+      pivotBlock: 12_264_505n,
+      baseSyncComplete: false,
+    })
+    store.noteVerifiedBlock(12_264_608n)
+
+    const spine = createSpine('sepolia', 11155111n)
+    const handle = await startPeerCoordinator({
+      spine,
+      stateManager: createFlatStateManager(),
+      network: 'sepolia',
+      inProcess: true,
+      shouldFindNeighbours: false,
+      snapStore: store,
+      dataDir: dir,
+      custodyCount: 2,
+    })
+    try {
+      const deadline = Date.now() + 3_000
+      while (spine.diskHydrated !== true && Date.now() < deadline) {
+        await new Promise((r) => setTimeout(r, 10))
+      }
+      assert.isTrue(spine.diskHydrated)
+      assert.equal(spine.phase, 'P2P_WARMUP')
+
+      // Live head arrives +10 blocks ahead -> MUST enter BAL_CATCHUP (never legacy SNAP_SYNCING!)
+      handle.noteChainHead(12_264_618n)
+      assert.equal(spine.phase, 'BAL_CATCHUP')
+      assert.equal(spine.balCatchUp?.fromBlock, 12_264_609n)
+      assert.equal(spine.balCatchUp?.total, 10)
+    } finally {
+      handle.stop()
     }
   })
 })
