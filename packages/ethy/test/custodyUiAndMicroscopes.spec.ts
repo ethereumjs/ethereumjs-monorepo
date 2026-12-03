@@ -4,6 +4,8 @@ import { createSpine, deriveCapabilities, setPhase } from '../src/spine/createSp
 import { ethyOverviewWidget } from '../src/tools/diagnose.ts'
 import { machineMicroscopeWidget } from '../src/tools/machineTools.ts'
 import { BOLD, FG, stripAnsi } from '../src/tui/ansi.ts'
+import { renderCockpit } from '../src/tui/cockpit.ts'
+import { renderDomainHelpUIComponent } from '../src/tui/components/DomainHelpUIComponent.ts'
 import { createInitialViewState } from '../src/tui/prompt.ts'
 import { renderFrame } from '../src/tui/renderFrame.ts'
 
@@ -106,6 +108,63 @@ describe('[Ethy/WP-16g]: Custody cockpit and /ethy + /machine microscopes', () =
 
     const flatRaw = renderFrame(spine, view, 180, 36).join('\n')
     assert.include(flatRaw, `${FG.green}${BOLD}★ Full peer`)
+    // Strict domain color ownership: P2P rows use only P2P green + neutrals
+    const rawCockpit = renderCockpit(spine, view, 180).join('\n')
+    for (const label of ['Role', 'Custody', 'Peers', 'Served']) {
+      const idx = rawCockpit.indexOf(label)
+      assert.isAbove(idx, -1)
+      const segmentEnd = rawCockpit.indexOf('│', idx)
+      const segment = segmentEnd > idx ? rawCockpit.slice(idx, segmentEnd) : rawCockpit.slice(idx)
+      assert.notInclude(segment, FG.yellow, `P2P row "${label}" must not use State yellow`)
+      assert.notInclude(segment, FG.magenta, `P2P row "${label}" must not use Economy magenta`)
+      assert.notInclude(segment, FG.cyan, `P2P row "${label}" must not use AI cyan`)
+    }
+    // Strict domain color ownership: State box uses State yellow for ★ Live, never P2P green / Economy magenta / AI cyan
+    for (const label of ['Stage', 'Head', 'Refresh', 'Stored']) {
+      const idx = rawCockpit.indexOf(label)
+      if (idx === -1) continue
+      const segmentEnd = rawCockpit.indexOf('│', idx)
+      const segment = segmentEnd > idx ? rawCockpit.slice(idx, segmentEnd) : rawCockpit.slice(idx)
+      assert.notInclude(segment, FG.green, `State row "${label}" must not use P2P green`)
+      assert.notInclude(segment, FG.magenta, `State row "${label}" must not use Economy magenta`)
+      assert.notInclude(segment, FG.cyan, `State row "${label}" must not use AI cyan`)
+    }
+    assert.include(rawCockpit, `${FG.yellow}${BOLD}★ Live`)
+    // Strict domain color ownership in /help: each section uses its own CAPABILITY_FG
+    const helpRaw = renderDomainHelpUIComponent(
+      {
+        kind: 'domain_help',
+        domain: 'state',
+        unified: true,
+        sections: [
+          {
+            title: 'Economy',
+            domain: 'economy',
+            column: 'left',
+            rows: [{ command: '/economy', detail: 'Economy summary' }],
+          },
+          {
+            title: 'State',
+            domain: 'state',
+            column: 'left',
+            rows: [{ command: '/state', detail: 'State summary' }],
+          },
+          {
+            title: 'P2P',
+            domain: 'p2p',
+            column: 'right',
+            rows: [{ command: '/peers', detail: 'Peer list' }],
+          },
+        ],
+        aiExamples: ['Why is gas up?'],
+      },
+      100,
+      24,
+    ).join('\n')
+    assert.include(helpRaw, `${FG.magenta}/economy`)
+    assert.include(helpRaw, `${FG.yellow}/state`)
+    assert.include(helpRaw, `${FG.green}/peers`)
+    assert.include(helpRaw, `${FG.cyan}›`)
     const flatFrame = stripAnsi(flatRaw)
     assert.include(flatFrame, '● P2P')
     assert.include(flatFrame, '★ Full peer · serving #2,#a')

@@ -125,12 +125,30 @@ describe('[Ethy/TUI]: renderFrame', () => {
       discoveryMode: 'off',
     }
     const head = stripAnsi(renderFrame(spine, view, 160, 30).join('\n'))
-    assert.include(head, '★ Head Following · Live')
+    assert.include(head, '★ Head Following')
+    assert.include(head, 'Head')
     assert.include(head, '#125')
-    assert.include(head, '(live)')
+    assert.notInclude(head, '(live)')
     assert.include(head, 'Refresh')
     assert.include(head, 'Role')
     assert.include(head, 'Custody')
+
+    // Generic nextEventSummary 'Live' must never render a redundant 'Refresh  Live' row
+    spine.machine.nextEventSummary = 'Live'
+    spine.appliedBalCount = 4_095
+    spine.totalAccountsSynced = 0
+    spine.codesSynced = 225
+    spine.codesTotal = 0
+    spine.codesQueued = 0
+    const custodyWarmCockpit = stripAnsi(renderCockpit(spine, view, 160).join('\n'))
+    assert.notInclude(custodyWarmCockpit, 'Refresh')
+    assert.include(custodyWarmCockpit, 'Window')
+    assert.include(custodyWarmCockpit, '4,095 BALs')
+    assert.include(custodyWarmCockpit, 'Stored')
+    assert.include(custodyWarmCockpit, '225 code · BAL working set')
+    assert.notInclude(custodyWarmCockpit, '0 acc')
+    assert.notInclude(custodyWarmCockpit, 'serve 0/16')
+    spine.machine.nextEventSummary = 'Off (--no-shadow-refresh)'
 
     // Partial contract state while HEAD_FOLLOWING surfaces honest backfill progress in Sync box
     spine.codesSynced = 713_729

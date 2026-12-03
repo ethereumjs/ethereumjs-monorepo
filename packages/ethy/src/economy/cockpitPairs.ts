@@ -56,7 +56,11 @@ export function economyCockpitPairs(snap: EconomySnapshot | undefined): TwoColum
   }
 
   const windowB = snap.windowBlockCount ?? 0
-  const volume = `${snap.ethTransferredWindowEth ?? '0 ETH'} (${windowB}b) · peak ${snap.windowPeakTransferEth ?? '0 ETH'}`
+  const windowTag = windowB > 0 && windowB < 64 ? ` (${windowB}b)` : ''
+  const transferred = snap.ethTransferredWindowEth ?? '0 ETH'
+  const peak = snap.windowPeakTransferEth ?? '0 ETH'
+  const peakSuffix = peak !== '0 ETH' ? ` · peak ${peak}` : ''
+  const volume = `${transferred}${windowTag}${peakSuffix}`
 
   const hot = snap.topContracts[0]
   let topVenue = '—'
