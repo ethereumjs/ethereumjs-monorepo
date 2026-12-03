@@ -1,14 +1,16 @@
 import { assert, describe, it } from 'vitest'
 
-import { createSpine, setPhase } from '../src/spine/createSpine.ts'
+import { createSpine, deriveCapabilities, setPhase } from '../src/spine/createSpine.ts'
 import { ethyOverviewWidget } from '../src/tools/diagnose.ts'
 import { machineMicroscopeWidget } from '../src/tools/machineTools.ts'
-import { stripAnsi } from '../src/tui/ansi.ts'
+import { BOLD, FG, stripAnsi } from '../src/tui/ansi.ts'
+import { renderCockpit } from '../src/tui/cockpit.ts'
+import { renderDomainHelpUIComponent } from '../src/tui/components/DomainHelpUIComponent.ts'
 import { createInitialViewState } from '../src/tui/prompt.ts'
 import { renderFrame } from '../src/tui/renderFrame.ts'
 
 describe('[Ethy/WP-16g]: Custody cockpit and /ethy + /machine microscopes', () => {
-  it('renders honest custody stages, 5-plane row, and clean Served spacing in cockpit', () => {
+  it('renders custody progress bar, honest P2P citizenship dot, swarm map, and colored Full peer badge', () => {
     const spine = createSpine('sepolia', 11155111n)
     spine.custodyBuckets = [0x2, 0xa]
     spine.closedBucketsMask = 1 << 0xa
@@ -17,6 +19,27 @@ describe('[Ethy/WP-16g]: Custody cockpit and /ethy + /machine microscopes', () =
     spine.lastVerifiedBlockNumber = 8_000_000n
     spine.bestPeerHead = 8_000_000n
     spine.custodyResolve = { local: 94, tombstone: 0, ethyProof: 4, ethyChunk: 2, snap: 0 }
+    spine.peers.set('peer-eth-1', {
+      id: 'peer-eth-1',
+      clientName: 'Nethermind/v2.1',
+      caps: ['eth/71', 'ethy/0'],
+      hasHead: true,
+      ethySession: true,
+      avgLatencyMs: 64,
+      snapRequestsSent: 0,
+      snapResponsesOk: 0,
+      snapTimeouts: 0,
+    })
+    spine.peers.set('peer-eth-2', {
+      id: 'peer-eth-2',
+      clientName: 'Geth/v1.17',
+      caps: ['eth/71'],
+      hasHead: true,
+      avgLatencyMs: 80,
+      snapRequestsSent: 0,
+      snapResponsesOk: 0,
+      snapTimeouts: 0,
+    })
     spine.serving = {
       blocksStored: 64,
       headersServed: 0,
@@ -49,43 +72,164 @@ describe('[Ethy/WP-16g]: Custody cockpit and /ethy + /machine microscopes', () =
       snapDormancyReason: 'default-off',
       subtreeApplyMs: 3,
     }
+    deriveCapabilities(spine)
+
+    // Still syncing 1/2 custody buckets -> P2P stays partial (◐), not solid ready (●)
+    assert.equal(spine.capabilities.p2p.status, 'partial')
 
     const view = createInitialViewState()
     const syncFrame = stripAnsi(renderFrame(spine, view, 180, 36).join('\n'))
     assert.include(syncFrame, '★ Live · Custody 1/2 (#2 62%)')
     assert.include(syncFrame, '15/16 1-hop · 94% local · 0 snap')
-    assert.include(syncFrame, 'eth ● · ethy ● · snap ○ · disc ● · cl ●')
+    assert.include(syncFrame, '◐ P2P')
+    assert.include(syncFrame, 'Syncing share · ethy/0')
+    assert.include(syncFrame, '81% · 1/2 (#2)')
     assert.include(syncFrame, 'BALs 1,200 · ETHY 42 prf / 14 ch / 88 code')
+    assert.notInclude(syncFrame, 'Planes')
     const servedLine = syncFrame.split('\n').find((l) => l.includes('Served')) ?? ''
     assert.notInclude(servedLine, '  ·')
     assert.notInclude(servedLine, '  (')
 
-    // Flip to custody-live-calm: first Flat (no trie mask), then Trie ✓
+    // SNAP gap-fill active with a snap peer shows snap→ethy role
+    spine.custodySnapGapFillActive = true
+    spine.peers.get('peer-eth-2')!.snapSession = true
+    const gapFrame = stripAnsi(renderFrame(spine, view, 180, 36).join('\n'))
+    assert.include(gapFrame, 'Syncing share · snap→ethy')
+    spine.custodySnapGapFillActive = false
+
+    // Flip to custody-live-calm: graduates to Full peer (●) with 16-bucket swarm map
     spine.closedBucketsMask = (1 << 0x2) | (1 << 0xa)
     spine.ethyBucketsBitmask = spine.closedBucketsMask
     spine.machine.mode = 'custody-live-calm'
     spine.machine.hopBuckets = 16
-    const flatFrame = stripAnsi(renderFrame(spine, view, 180, 36).join('\n'))
+    spine.machine.uncoveredBucketsMask = 0x0000
+    deriveCapabilities(spine)
+    assert.equal(spine.capabilities.p2p.status, 'ready')
+
+    const flatRaw = renderFrame(spine, view, 180, 36).join('\n')
+    assert.include(flatRaw, `${FG.green}${BOLD}★ Full peer`)
+    // Strict domain color ownership: P2P rows use only P2P green + neutrals
+    const rawCockpit = renderCockpit(spine, view, 180).join('\n')
+    for (const label of ['Role', 'Custody', 'Peers', 'Served']) {
+      const idx = rawCockpit.indexOf(label)
+      assert.isAbove(idx, -1)
+      const segmentEnd = rawCockpit.indexOf('│', idx)
+      const segment = segmentEnd > idx ? rawCockpit.slice(idx, segmentEnd) : rawCockpit.slice(idx)
+      assert.notInclude(segment, FG.yellow, `P2P row "${label}" must not use State yellow`)
+      assert.notInclude(segment, FG.magenta, `P2P row "${label}" must not use Economy magenta`)
+      assert.notInclude(segment, FG.cyan, `P2P row "${label}" must not use AI cyan`)
+    }
+    // Strict domain color ownership: State box uses State yellow for ★ Live, never P2P green / Economy magenta / AI cyan
+    for (const label of ['Stage', 'Head', 'Refresh', 'Stored']) {
+      const idx = rawCockpit.indexOf(label)
+      if (idx === -1) continue
+      const segmentEnd = rawCockpit.indexOf('│', idx)
+      const segment = segmentEnd > idx ? rawCockpit.slice(idx, segmentEnd) : rawCockpit.slice(idx)
+      assert.notInclude(segment, FG.green, `State row "${label}" must not use P2P green`)
+      assert.notInclude(segment, FG.magenta, `State row "${label}" must not use Economy magenta`)
+      assert.notInclude(segment, FG.cyan, `State row "${label}" must not use AI cyan`)
+    }
+    assert.include(rawCockpit, `${FG.yellow}${BOLD}★ Live`)
+    // Strict domain color ownership in /help: each section uses its own CAPABILITY_FG
+    const helpRaw = renderDomainHelpUIComponent(
+      {
+        kind: 'domain_help',
+        domain: 'state',
+        unified: true,
+        sections: [
+          {
+            title: 'Economy',
+            domain: 'economy',
+            column: 'left',
+            rows: [{ command: '/economy', detail: 'Economy summary' }],
+          },
+          {
+            title: 'State',
+            domain: 'state',
+            column: 'left',
+            rows: [{ command: '/state', detail: 'State summary' }],
+          },
+          {
+            title: 'P2P',
+            domain: 'p2p',
+            column: 'right',
+            rows: [{ command: '/peers', detail: 'Peer list' }],
+          },
+        ],
+        aiExamples: ['Why is gas up?'],
+      },
+      100,
+      24,
+    ).join('\n')
+    assert.include(helpRaw, `${FG.magenta}/economy`)
+    assert.include(helpRaw, `${FG.yellow}/state`)
+    assert.include(helpRaw, `${FG.green}/peers`)
+    assert.include(helpRaw, `${FG.cyan}›`)
+    const flatFrame = stripAnsi(flatRaw)
+    assert.include(flatFrame, '● P2P')
+    assert.include(flatFrame, '★ Full peer · serving #2,#a')
+    assert.include(flatFrame, '▒▒█▒▒▒▒▒▒▒█▒▒▒▒▒ 16/16 · Flat')
     assert.include(flatFrame, '★ Live · Custody 2/16 (#2,#a · Flat)')
 
     spine.ethyTrieBucketsBitmask = spine.closedBucketsMask
     const trieFrame = stripAnsi(renderFrame(spine, view, 180, 36).join('\n'))
+    assert.include(trieFrame, '▒▒█▒▒▒▒▒▒▒█▒▒▒▒▒ 16/16 · Trie ✓')
     assert.include(trieFrame, '★ Live · Custody 2/16 (#2,#a · Trie ✓)')
+
+    // Paused serving drops P2P back to partial (◐) honestly
+    spine.machine.servingEthy = 'paused-bal-gap'
+    deriveCapabilities(spine)
+    assert.equal(spine.capabilities.p2p.status, 'partial')
+    const pausedFrame = stripAnsi(renderFrame(spine, view, 180, 36).join('\n'))
+    assert.include(pausedFrame, '◐ P2P')
+    assert.include(pausedFrame, 'Paused · BAL gap')
+    assert.include(pausedFrame, '16/16 · stale')
+    spine.machine.servingEthy = 'serving'
 
     // Full 16/16 (Private)
     spine.custodyBuckets = Array.from({ length: 16 }, (_, i) => i)
     spine.closedBucketsMask = 0xffff
     spine.ethyBucketsBitmask = 0xffff
     spine.ethyTrieBucketsBitmask = 0xffff
+    deriveCapabilities(spine)
     const fullFrame = stripAnsi(renderFrame(spine, view, 180, 36).join('\n'))
+    assert.include(fullFrame, '★ Full peer · full 16/16')
+    assert.include(fullFrame, '████████████████ 16/16 · Trie ✓')
     assert.include(fullFrame, '★ Live · Full 16/16 (Private)')
 
-    // Rolling BALs during custody-bal-warmup
+    // Rolling BALs during custody-bal-warmup keeps P2P partial (◐) with rolling BALs label
     setPhase(spine, 'BAL_CATCHUP')
     spine.machine.mode = 'custody-bal-warmup'
     spine.balCatchUp = { fromBlock: 7_996_000n, applied: 3200, total: 4100 }
+    deriveCapabilities(spine)
+    assert.equal(spine.capabilities.p2p.status, 'partial')
     const warmupFrame = stripAnsi(renderFrame(spine, view, 180, 36).join('\n'))
     assert.include(warmupFrame, 'Rolling BALs 3,200/4,100')
+    assert.include(warmupFrame, 'Onboarding · rolling BALs')
+
+    // Before head is anchored (P2P_WARMUP with verified peer), Role shows Onboarding · awaiting head
+    setPhase(spine, 'P2P_WARMUP')
+    deriveCapabilities(spine)
+    const awaitingHeadFrame = stripAnsi(renderFrame(spine, view, 180, 36).join('\n'))
+    assert.include(awaitingHeadFrame, 'Onboarding · awaiting head')
+
+    // Transient unverified TCP-only peer (before ETH STATUS / TOO_MANY_PEERS) does NOT flicker to Onboarding
+    spine.peers.clear()
+    spine.peers.set('peer-unverified', {
+      id: 'peer-unverified',
+      clientName: 'Nethermind/v2.2',
+      caps: ['eth/72'],
+      hasHead: false,
+      avgLatencyMs: 0,
+      snapRequestsSent: 0,
+      snapResponsesOk: 0,
+      snapTimeouts: 0,
+    })
+    deriveCapabilities(spine)
+    assert.equal(spine.capabilities.p2p.status, 'locked')
+    const unverifiedFrame = stripAnsi(renderFrame(spine, view, 180, 36).join('\n'))
+    assert.include(unverifiedFrame, 'Connecting · awaiting peers')
+    assert.notInclude(unverifiedFrame, 'Onboarding')
   })
 
   it('/ethy renders 16-bucket custody matrix, preface, and debug page', () => {

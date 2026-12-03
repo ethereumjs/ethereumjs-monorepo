@@ -52,10 +52,19 @@ function buildCustodyMatrixRows(spine: EthySpine): string[][] {
     const isTrie = (trieMask & bit) !== 0
     const isAssigned = assigned.has(b)
     const pct = pctMap[b]
+    const src = spine.custodyBucketSource?.[b]
+    const srcTag =
+      src === 'snap-gap-fill'
+        ? ' (snap→ethy)'
+        : src === 'ethy'
+          ? ' (ethy)'
+          : src === 'disk'
+            ? ' (disk)'
+            : ''
     const localState = isClosed
       ? isTrie
-        ? 'Closed + Trie ✓'
-        : 'Closed Flat'
+        ? `Closed + Trie ✓${srcTag}`
+        : `Closed Flat${srcTag}`
       : isAssigned
         ? pct !== undefined
           ? `Syncing ${pct}%`

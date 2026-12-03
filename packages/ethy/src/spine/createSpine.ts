@@ -8,7 +8,103 @@ function countBits16(mask: number): number {
   return n
 }
 import { createSnapBuckets, formatSnapCapabilityLabel } from './buckets.ts'
-import type { EthyPhase, EthySpine } from './types.ts'
+import type { CapabilityReadiness, EthyPhase, EthySpine } from './types.ts'
+
+export type P2pCitizenshipKind =
+  | 'offline'
+  | 'onboarding'
+  | 'syncing'
+  | 'paused'
+  | 'full'
+  | 'connected'
+
+export interface P2pCitizenship {
+  kind: P2pCitizenshipKind
+  capabilityStatus: CapabilityReadiness
+  assignedBuckets: readonly number[]
+  closedAssigned: number
+  assignedMask: number
+  closedMask: number
+  trieReady: boolean
+}
+
+/**
+ * Single source of truth for P2P community citizenship used by both
+ * `deriveP2pCapability` (top-bar `○`/`◐`/`●`) and the P2P cockpit box.
+ */
+export function evaluateP2pCitizenship(spine: EthySpine): P2pCitizenship {
+  const assignedBuckets = spine.custodyBuckets ?? []
+  const assignedN = assignedBuckets.length
+  let assignedMask = 0
+  for (const b of assignedBuckets) {
+    if (b >= 0 && b <= 15) assignedMask |= 1 << b
+  }
+  const closedMask = spine.closedBucketsMask ?? 0
+  const closedAssigned = countBits16(assignedMask & closedMask)
+  const trieReady =
+    assignedMask !== 0 && ((spine.ethyTrieBucketsBitmask ?? 0) & assignedMask) === assignedMask
+  const servingEthy = spine.machine?.servingEthy
+  const servingPaused =
+    servingEthy === 'paused-catching-up' ||
+    servingEthy === 'paused-bal-gap' ||
+    servingEthy === 'paused-stale' ||
+    servingEthy === 'off'
+
+  const base = { assignedBuckets, closedAssigned, assignedMask, closedMask, trieReady }
+
+  // Ignore unverified TCP-only handshakes (e.g. peers about to disconnect with TOO_MANY_PEERS
+  // before ETH STATUS) so the P2P cockpit does not flicker between Connecting and Onboarding.
+  let verifiedPeerCount = 0
+  for (const peer of spine.peers.values()) {
+    if (
+      peer.hasHead === true ||
+      peer.ethySession === true ||
+      peer.snapSession === true ||
+      peer.ethyStatus !== undefined
+    ) {
+      verifiedPeerCount++
+    }
+  }
+  if (verifiedPeerCount === 0) {
+    return { ...base, kind: 'offline', capabilityStatus: 'locked' }
+  }
+
+  if (assignedN > 0) {
+    if (
+      spine.phase === 'BOOTING' ||
+      spine.phase === 'P2P_WARMUP' ||
+      spine.phase === 'BAL_CATCHUP' ||
+      spine.custodyBalOnboarding === true
+    ) {
+      return { ...base, kind: 'onboarding', capabilityStatus: 'partial' }
+    }
+    if (closedAssigned < assignedN) {
+      return { ...base, kind: 'syncing', capabilityStatus: 'partial' }
+    }
+    if (servingPaused) {
+      return { ...base, kind: 'paused', capabilityStatus: 'partial' }
+    }
+    if (spine.phase === 'HEAD_FOLLOWING') {
+      return { ...base, kind: 'full', capabilityStatus: 'ready' }
+    }
+    return { ...base, kind: 'syncing', capabilityStatus: 'partial' }
+  }
+
+  const nonCustodyStatus: CapabilityReadiness = spine.peers.size === 1 ? 'partial' : 'ready'
+  if (spine.phase === 'HEAD_FOLLOWING') {
+    if (servingPaused) {
+      return { ...base, kind: 'paused', capabilityStatus: 'partial' }
+    }
+    if (servingEthy === 'serving' || countBits16(spine.ethyBucketsBitmask ?? 0) > 0) {
+      return { ...base, kind: 'full', capabilityStatus: nonCustodyStatus }
+    }
+    return { ...base, kind: 'connected', capabilityStatus: nonCustodyStatus }
+  }
+  if (spine.phase === 'SNAP_SYNCING') {
+    return { ...base, kind: 'syncing', capabilityStatus: nonCustodyStatus }
+  }
+  return { ...base, kind: 'onboarding', capabilityStatus: nonCustodyStatus }
+}
 
 function deriveStateCapability(spine: EthySpine): void {
   const { phase, totalAccountsSynced, pivotBlockNumber } = spine
@@ -80,12 +176,24 @@ function deriveEconomyCapability(spine: EthySpine): void {
 
 function deriveP2pCapability(spine: EthySpine): void {
   const n = spine.peers.size
+  const c = evaluateP2pCitizenship(spine)
   if (n === 0) {
     spine.capabilities.p2p = { status: 'locked', label: 'None' }
-  } else if (n === 1) {
-    spine.capabilities.p2p = { status: 'partial', label: '1 Peer' }
-  } else {
-    spine.capabilities.p2p = { status: 'ready', label: `${n} Peers` }
+    return
+  }
+  if (c.assignedBuckets.length > 0) {
+    const label =
+      c.kind === 'full'
+        ? `Full peer (${n})`
+        : c.kind === 'paused'
+          ? 'Paused'
+          : `Custody ${c.closedAssigned}/${c.assignedBuckets.length}`
+    spine.capabilities.p2p = { status: c.capabilityStatus, label }
+    return
+  }
+  spine.capabilities.p2p = {
+    status: c.capabilityStatus,
+    label: n === 1 ? '1 Peer' : `${n} Peers`,
   }
 }
 

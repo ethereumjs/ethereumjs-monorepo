@@ -7,7 +7,8 @@ type JournalLine =
   | { t: 'acc'; h: string; b: string | null; e: number }
   | { t: 'sto'; k: string; v: string | null; e: number }
 
-const FLUSH_EVERY_LINES = 16
+const FLUSH_BATCH_LINES = 256
+const FLUSH_DELAY_MS = 250
 
 /** In-memory dirty overlay keyed by account hash hex and `accountHex:slotHex` storage keys. */
 export class DirtyOverlayStore {
@@ -17,6 +18,9 @@ export class DirtyOverlayStore {
   private readonly _storageEpoch = new Map<string, number>()
   private readonly journalPath?: string
   private readonly pendingLines: string[] = []
+  private dirEnsured = false
+  private flushTimer?: ReturnType<typeof setTimeout>
+  private flushChain: Promise<void> = Promise.resolve()
 
   constructor(journalPath?: string) {
     this.journalPath = journalPath
@@ -96,16 +100,54 @@ export class DirtyOverlayStore {
   }
 
   flushJournal(): void {
+    if (this.flushTimer !== undefined) {
+      clearTimeout(this.flushTimer)
+      this.flushTimer = undefined
+    }
     if (this.journalPath === undefined || this.pendingLines.length === 0) return
-    fs.mkdirSync(path.dirname(this.journalPath), { recursive: true })
-    fs.appendFileSync(this.journalPath, this.pendingLines.join(''))
+    if (!this.dirEnsured) {
+      fs.mkdirSync(path.dirname(this.journalPath), { recursive: true })
+      this.dirEnsured = true
+    }
+    const payload = this.pendingLines.join('')
     this.pendingLines.length = 0
+    fs.appendFileSync(this.journalPath, payload)
+  }
+
+  private flushJournalAsync(): void {
+    if (this.flushTimer !== undefined) {
+      clearTimeout(this.flushTimer)
+      this.flushTimer = undefined
+    }
+    if (this.journalPath === undefined || this.pendingLines.length === 0) return
+    const target = this.journalPath
+    const payload = this.pendingLines.join('')
+    this.pendingLines.length = 0
+    this.flushChain = this.flushChain
+      .then(async () => {
+        if (!this.dirEnsured) {
+          await fs.promises.mkdir(path.dirname(target), { recursive: true })
+          this.dirEnsured = true
+        }
+        await fs.promises.appendFile(target, payload)
+      })
+      .catch(() => {})
   }
 
   private queueJournal(line: JournalLine): void {
     if (this.journalPath === undefined) return
     this.pendingLines.push(`${JSON.stringify(line)}\n`)
-    if (this.pendingLines.length >= FLUSH_EVERY_LINES) this.flushJournal()
+    if (this.pendingLines.length >= FLUSH_BATCH_LINES) {
+      this.flushJournalAsync()
+      return
+    }
+    if (this.flushTimer === undefined) {
+      this.flushTimer = setTimeout(() => {
+        this.flushTimer = undefined
+        this.flushJournalAsync()
+      }, FLUSH_DELAY_MS)
+      this.flushTimer.unref?.()
+    }
   }
 
   private loadJournal(filePath: string): void {

@@ -215,6 +215,7 @@ export interface WorkerDiscoveryBootstrapSnapshot {
 export interface WorkerDiscoveryDnsSnapshot {
   attempts: number
   peersAdded: number
+  forkRejected?: number
   lastError?: string
   resolver?: string
 }

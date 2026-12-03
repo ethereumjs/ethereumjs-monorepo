@@ -22,6 +22,7 @@ import {
 import { streamSortedSubtreeSlabRows } from './subtreeSlabBuild.ts'
 
 const MAX_TRACKED_ANCHORS = 16
+const MAX_PENDING_BAL_QUEUE = 128
 
 export type VerifiedAnchor = {
   anchorBlock: bigint
@@ -287,7 +288,13 @@ export class SubtreeCustodyRegistry {
     return this._enqueueOp(async () => {
       const awaitingSlab = [...this._tries.keys()].some((b) => !this._builtFromSlab.has(b))
       if (awaitingSlab && this._snapStore !== undefined) {
+        if (this._scheduledSlabBuild.size === 0 && this._builtFromSlab.size === 0) {
+          return
+        }
         this._pendingBalQueue.push({ blockNumber, bal })
+        if (this._pendingBalQueue.length > MAX_PENDING_BAL_QUEUE) {
+          this._pendingBalQueue.splice(0, this._pendingBalQueue.length - MAX_PENDING_BAL_QUEUE)
+        }
         return
       }
       const through = this.trieCommitThrough()

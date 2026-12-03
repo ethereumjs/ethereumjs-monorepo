@@ -719,6 +719,7 @@ export class BalChainStreamer {
     if (seq === undefined || pipe === undefined || pipe.draining) return
     pipe.draining = true
     let stateChanged = false
+    let drainSliceStart = Date.now()
     try {
       for (;;) {
         if (this.catchUp !== seq || seq.pipeline !== pipe) break
@@ -794,6 +795,10 @@ export class BalChainStreamer {
           }
         }
         this.syncPipelineTelemetry()
+        if (pipe.ready.has(pipe.nextCommitBlock.toString()) && Date.now() - drainSliceStart >= 40) {
+          await new Promise<void>((resolve) => setImmediate(resolve))
+          drainSliceStart = Date.now()
+        }
       }
     } finally {
       pipe.committing = undefined
@@ -990,6 +995,7 @@ export class BalChainStreamer {
           spine.balCatchUp.total,
           spine.balCatchUp.applied + blocks.length,
         )
+        spine.balCatchUp.lastAppliedAtMs = Date.now()
       }
     }
     this.recordBatchRate(blocks.length)
@@ -1124,6 +1130,7 @@ export class BalChainStreamer {
         this.opts.noteVerifiedBlock?.(fields.number)
         if (spine.balCatchUp !== undefined) {
           spine.balCatchUp.applied = Math.min(spine.balCatchUp.total, spine.balCatchUp.applied + 1)
+          spine.balCatchUp.lastAppliedAtMs = Date.now()
         }
         spine.appliedBalCount = (spine.appliedBalCount ?? 0) + 1
       }

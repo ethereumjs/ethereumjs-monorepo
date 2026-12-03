@@ -5,7 +5,10 @@ import path from 'node:path'
 import { BINARY_ACCOUNT_SIZE } from '@ethereumjs/util'
 import { assert, describe, it } from 'vitest'
 
+import { networkGenesisHash } from '../src/net/genesisStatus.ts'
 import { DirtyOverlayStore } from '../src/persist/dirtyOverlayStore.ts'
+import { buildCustodyFlatStateHooks } from '../src/persist/flatStateCustodyHooks.ts'
+import { SnapPivotStore } from '../src/persist/snapStore.ts'
 
 describe('[Ethy/dirtyOverlayStore]', () => {
   it('reloads account and storage rows from jsonl journal', () => {
@@ -50,5 +53,50 @@ describe('[Ethy/dirtyOverlayStore]', () => {
     const reloaded = new DirtyOverlayStore(journal)
     assert.equal(reloaded.getAccount('11'.repeat(32)), undefined)
     assert.isDefined(reloaded.getAccount('22'.repeat(32)))
+  })
+
+  it('skips dirty overlay persistence for unclosed buckets via shouldPersistBucket', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ethy-dirty-filter-'))
+    const snapStore = SnapPivotStore.open({
+      dataDir: dir,
+      network: 'sepolia',
+      chainId: 11155111n,
+      genesisHash: networkGenesisHash('sepolia'),
+      enabled: true,
+    })
+    const journal = path.join(dir, 'dirty-overlay.jsonl')
+    const overlay = new DirtyOverlayStore(journal)
+    // Only bucket 0xb is closed
+    const hooks = buildCustodyFlatStateHooks(snapStore, overlay, {
+      shouldPersistBucket: (b) => b === 0xb,
+    })
+    const unclosedAcc = '3a'.padEnd(64, '0')
+    const closedAcc = 'b1'.padEnd(64, '0')
+    hooks.onEvictDirtyAccount!({
+      accountHashHex: unclosedAcc,
+      binary: new Uint8Array(BINARY_ACCOUNT_SIZE).fill(3),
+      epoch: 100,
+    })
+    hooks.onEvictDirtyAccount!({
+      accountHashHex: closedAcc,
+      binary: new Uint8Array(BINARY_ACCOUNT_SIZE).fill(9),
+      epoch: 100,
+    })
+    hooks.onEvictDirtyStorage!({
+      storageKey: `${unclosedAcc}:${'01'.repeat(32)}`,
+      value: new Uint8Array([1]),
+      epoch: 100,
+    })
+    hooks.onEvictDirtyStorage!({
+      storageKey: `${closedAcc}:${'01'.repeat(32)}`,
+      value: new Uint8Array([2]),
+      epoch: 100,
+    })
+    overlay.flushJournal()
+
+    assert.equal(overlay.getAccount(unclosedAcc), undefined)
+    assert.instanceOf(overlay.getAccount(closedAcc), Uint8Array)
+    assert.equal(overlay.getStorage(`${unclosedAcc}:${'01'.repeat(32)}`), undefined)
+    assert.deepEqual(overlay.getStorage(`${closedAcc}:${'01'.repeat(32)}`), new Uint8Array([2]))
   })
 })

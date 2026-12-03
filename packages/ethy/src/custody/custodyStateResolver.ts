@@ -319,7 +319,6 @@ export class CustodyStateResolver {
       noteCustodyResolve(this.deps.spine, 'tombstone', bytesToUnprefixedHex(accountHash))
       return chunk
     }
-    if (this.deps.snapBootstrapEnabled && policy === 'full') return undefined
     return undefined
   }
 
@@ -347,7 +346,7 @@ export class CustodyStateResolver {
       return 'empty'
     }
     if (storageRoot === undefined) {
-      return this.deps.snapBootstrapEnabled && policy === 'full' ? undefined : undefined
+      return undefined
     }
     const triePeer = this.pickTrieWitnessPeer(bucket)
     if (triePeer !== undefined) {
@@ -363,7 +362,7 @@ export class CustodyStateResolver {
     }
     const peer = this.pickCustodianForBucket(bucket, 'storage')
     if (peer === undefined) {
-      return this.deps.snapBootstrapEnabled && policy === 'full' ? undefined : undefined
+      return undefined
     }
     const slotRes = await this.tryStorageKind1(peer, accountHash, storageRoot, slotHash)
     if (slotRes instanceof Uint8Array) {
@@ -382,7 +381,7 @@ export class CustodyStateResolver {
     const preferredBucket = codeHash[0]! >> 4
     const peers = pickEthyCodeCustodians(this.deps.getPeers(), preferredBucket)
     if (peers.length === 0) {
-      return this.deps.snapBootstrapEnabled && policy === 'full' ? undefined : undefined
+      return undefined
     }
     for (const peer of peers.slice(0, 3)) {
       const reqId = this.allocReqId()

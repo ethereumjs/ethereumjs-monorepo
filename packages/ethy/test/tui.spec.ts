@@ -125,12 +125,30 @@ describe('[Ethy/TUI]: renderFrame', () => {
       discoveryMode: 'off',
     }
     const head = stripAnsi(renderFrame(spine, view, 160, 30).join('\n'))
-    assert.include(head, '★ Head Following · Live')
+    assert.include(head, '★ Head Following')
+    assert.include(head, 'Head')
     assert.include(head, '#125')
-    assert.include(head, '(live)')
+    assert.notInclude(head, '(live)')
     assert.include(head, 'Refresh')
-    assert.include(head, 'Planes')
-    assert.include(head, 'eth ●')
+    assert.include(head, 'Role')
+    assert.include(head, 'Custody')
+
+    // Generic nextEventSummary 'Live' must never render a redundant 'Refresh  Live' row
+    spine.machine.nextEventSummary = 'Live'
+    spine.appliedBalCount = 4_095
+    spine.totalAccountsSynced = 0
+    spine.codesSynced = 225
+    spine.codesTotal = 0
+    spine.codesQueued = 0
+    const custodyWarmCockpit = stripAnsi(renderCockpit(spine, view, 160).join('\n'))
+    assert.notInclude(custodyWarmCockpit, 'Refresh')
+    assert.include(custodyWarmCockpit, 'Window')
+    assert.include(custodyWarmCockpit, '4,095 BALs')
+    assert.include(custodyWarmCockpit, 'Stored')
+    assert.include(custodyWarmCockpit, '225 code · BAL working set')
+    assert.notInclude(custodyWarmCockpit, '0 acc')
+    assert.notInclude(custodyWarmCockpit, 'serve 0/16')
+    spine.machine.nextEventSummary = 'Off (--no-shadow-refresh)'
 
     // Partial contract state while HEAD_FOLLOWING surfaces honest backfill progress in Sync box
     spine.codesSynced = 713_729
@@ -757,5 +775,72 @@ describe('[Ethy/TUI]: prompt reducer', () => {
         assert.equal(visibleWidth(ln), cols)
       }
     }
+  })
+
+  it('suppresses frozen BAL rate and ETA when live P2P drops to zero peers', () => {
+    const view = createInitialViewState()
+    const spine = createSpine('sepolia', 11155111n)
+    setPhase(spine, 'BAL_CATCHUP')
+    spine.pivotBlockNumber = 12_260_005n
+    spine.lastVerifiedBlockNumber = 12_260_783n
+    spine.balCatchUp = {
+      fromBlock: 12_260_006n,
+      applied: 777,
+      total: 4_095,
+      blocksPerSec: 64,
+      lastAppliedAtMs: Date.now() - 30_000,
+    }
+    spine.discovery = {
+      boundAddress: '0.0.0.0',
+      boundUdpPort: 30310,
+      boundTcpPort: 30310,
+      tablePeers: 0,
+      discoveryMode: 'active',
+      activeCapabilities: ['eth71', 'ethy0'],
+      maxPeers: 12,
+      minEthyPeers: 2,
+      ethyDiscoveryTag: true,
+      bootstrap: { attempts: 0, ok: 0, fail: 0 },
+      dns: { attempts: 1, peersAdded: 10, resolver: 'system' },
+      rlpx: { dials: 10, connected: 0, statusOk: 0, disconnects: {} },
+      dpt: { banSkips: 0, bansIssued: 0 },
+    }
+    const rendered = stripAnsi(renderFrame(spine, view, 160, 30).join('\n'))
+    assert.include(rendered, '777 / 4,095 BALs · no peers')
+    assert.notInclude(rendered, '64/s')
+    assert.notInclude(rendered, '(<1m)')
+  })
+
+  it('caps BAL_CATCHUP progress at 99% while blocks remain and hides 0ms RTT', () => {
+    const view = createInitialViewState()
+    const spine = createSpine('sepolia', 11155111n)
+    setPhase(spine, 'BAL_CATCHUP')
+    spine.pivotBlockNumber = 12_260_005n
+    spine.lastVerifiedBlockNumber = 12_264_176n
+    spine.balCatchUp = {
+      fromBlock: 12_260_006n,
+      applied: 4_081,
+      total: 4_097,
+      blocksPerSec: 12,
+      lastAppliedAtMs: Date.now(),
+    }
+    spine.peers.set('peer-a', {
+      id: 'peer-a',
+      clientName: 'Nethermind/v2.1.0',
+      caps: ['eth/72'],
+      avgLatencyMs: 0,
+      hasHead: true,
+      latestBlock: 12_264_192n,
+      snapSession: false,
+      snapRequestsSent: 0,
+      snapResponsesOk: 0,
+      snapTimeouts: 0,
+      ethySession: false,
+    })
+    const rendered = stripAnsi(renderFrame(spine, view, 160, 30).join('\n'))
+    assert.include(rendered, '99%')
+    assert.notInclude(rendered, '100%')
+    assert.notInclude(rendered, '0ms')
+    assert.include(rendered, '— · 1c (0 ethy · 1 eth)')
   })
 })

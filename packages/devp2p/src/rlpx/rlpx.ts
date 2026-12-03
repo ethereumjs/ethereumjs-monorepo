@@ -49,10 +49,31 @@ const MAX_DIAL_QUEUE = 512
 const MAX_DIAL_LATER = 2048
 /** Outbound TCP connect timeout (RLPx handshake uses {@link RLPxOptions.timeout}). */
 const DIAL_TCP_TIMEOUT_MS = 5_000
-/** Maximum simultaneous outbound TCP dials in flight so we don't trigger firewall storms or flood maxPeers. */
+/** Maximum simultaneous outbound TCP dials in flight once established so we don't trigger firewall storms. */
 const MAX_CONCURRENT_PENDING_DIALS = 6
-/** After remote TOO_MANY_PEERS, skip this id until hold expires (not a process-lifetime LRU pin). */
+/** Higher concurrent outbound dial ceiling during cold warmup (< 3 peers) to clear unreachable ENRs faster. */
+const MAX_WARMUP_CONCURRENT_PENDING_DIALS = 16
+/** Connected peer threshold below which warmup dial concurrency applies. */
+const WARMUP_DIAL_PEER_THRESHOLD = 3
+/** After remote TOO_MANY_PEERS, skip this id until hold expires (doubles per consecutive hit up to cap). */
 export const TOO_MANY_PEERS_DIAL_HOLD_MS = 60_000
+/** Maximum backoff hold after repeated consecutive TOO_MANY_PEERS rejections from the same peer. */
+export const MAX_TOO_MANY_PEERS_DIAL_HOLD_MS = 600_000
+
+function normalizeRemoteIp(address: string | undefined): string | undefined {
+  if (address === undefined || address === '') return undefined
+  return address.startsWith('::ffff:') ? address.slice('::ffff:'.length) : address
+}
+
+function isLoopbackIp(address: string | undefined): boolean {
+  const ip = normalizeRemoteIp(address)
+  return ip === '127.0.0.1' || ip === '::1'
+}
+
+/** True for peers already verified to belong to this chain (DNS directory or EIP-868 ENR forkHash). */
+function isPriorityDiscoveredPeer(peer: PeerInfo): boolean {
+  return isChainDirectoryPeer(peer) || peer.ethForkId !== undefined
+}
 
 /** RLPx transport: encrypted TCP sessions, HELLO/capability negotiation, and sub-protocol multiplexing. */
 export class RLPx {
@@ -77,8 +98,14 @@ export class RLPx {
   protected _dpt: DPT | null
 
   protected _peersLRU: LRUCache<string, boolean>
+  /** Persistent session blocklist for scout crawler clients surviving profile flips. */
+  protected _crawlerBan = new Set<string>()
+  /** Non-loopback remote IPs observed running rotating-ID scout crawlers. */
+  protected _crawlerIpBan = new Set<string>()
   /** Short post-TOO_MANY_PEERS dial skip; cleared from LRU so DNS can retry later. */
   protected _peerDialHoldUntil = new Map<string, number>()
+  /** Consecutive TOO_MANY_PEERS rejections per peer id for exponential dial backoff. */
+  protected _peerTooManyPeersCount = new Map<string, number>()
   protected _peersQueue: { peer: PeerInfo; ts: number }[]
   /** Bonded peers we have not dialed yet. Kept off the LRU so a full queue does not drop them. */
   protected _peersDeferred: PeerInfo[]
@@ -299,7 +326,13 @@ export class RLPx {
 
   _canStartOutboundDial(): boolean {
     if (this._connectedPeerCount() >= this._maxPeers) return false
-    const maxPending = Math.min(this._maxPeers, MAX_CONCURRENT_PENDING_DIALS)
+    const needSnapPeers =
+      this._wireCapabilityNames.includes('snap1') && this._connectedSnapPeerCount() < 2
+    const pendingCap =
+      this._connectedPeerCount() < WARMUP_DIAL_PEER_THRESHOLD || needSnapPeers
+        ? MAX_WARMUP_CONCURRENT_PENDING_DIALS
+        : MAX_CONCURRENT_PENDING_DIALS
+    const maxPending = Math.min(this._maxPeers, pendingCap)
     if (this._pendingDials.size >= maxPending) return false
     if (this._connectedPeerCount() + this._pendingDials.size >= this._maxPeers + 2) return false
     return true
@@ -316,8 +349,11 @@ export class RLPx {
       return
     }
     if (peer.id === undefined) return
+    const peerIp = normalizeRemoteIp(peer.address)
+    if (peerIp !== undefined && this._crawlerIpBan.has(peerIp)) return
     // Using deprecated bytesToUnprefixedHex for performance: used as LRU cache keys for peer tracking.
     const key = bytesToUnprefixedHex(peer.id)
+    if (this._crawlerBan.has(key)) return
     if (this._peersLRU.has(key)) return
     const holdUntil = this._peerDialHoldUntil.get(key)
     if (holdUntil !== undefined) {
@@ -325,20 +361,20 @@ export class RLPx {
       this._peerDialHoldUntil.delete(key)
     }
 
-    const directory = isChainDirectoryPeer(peer)
-    const holdForDirectory = !directory && this._hasReadyDirectoryPeer()
+    const priority = isPriorityDiscoveredPeer(peer)
+    const holdForDirectory = !priority && this._hasReadyDirectoryPeer()
     if (this._canStartOutboundDial() && !holdForDirectory) {
       this._peersLRU.set(key, true)
       this._connectToPeer(peer)
       return
     }
-    if (directory && this._getOpenQueueSlots() <= 0) this._evictOneNeighbor()
+    if (priority && this._getOpenQueueSlots() <= 0) this._evictOneNeighbor()
     if (this._getOpenQueueSlots() > 0) {
       this._peersLRU.set(key, true)
       const entry = { peer, ts: 0 }
-      if (directory) this._peersQueue.unshift(entry)
+      if (priority) this._peersQueue.unshift(entry)
       else this._peersQueue.push(entry)
-      if (directory || holdForDirectory) this._dialQueuedDirectoryPeers()
+      if (priority || holdForDirectory) this._dialQueuedDirectoryPeers()
       return
     }
     if (holdForDirectory) this._dialQueuedDirectoryPeers()
@@ -348,12 +384,12 @@ export class RLPx {
 
   _hasReadyDirectoryPeer(): boolean {
     const now = Date.now()
-    return this._peersQueue.some((item) => isChainDirectoryPeer(item.peer) && item.ts <= now)
+    return this._peersQueue.some((item) => isPriorityDiscoveredPeer(item.peer) && item.ts <= now)
   }
 
-  /** Free a queue slot occupied by a discv4 neighbor so a directory peer can wait. */
+  /** Free a queue slot occupied by an unverified discv4 neighbor so a priority peer can wait. */
   _evictOneNeighbor(): boolean {
-    const idx = this._peersQueue.findIndex((item) => !isChainDirectoryPeer(item.peer))
+    const idx = this._peersQueue.findIndex((item) => !isPriorityDiscoveredPeer(item.peer))
     if (idx < 0) return false
     const [item] = this._peersQueue.splice(idx, 1)
     if (item?.peer.id === undefined) return true
@@ -365,7 +401,7 @@ export class RLPx {
 
   _dialQueuedDirectoryPeers(): void {
     this._peersQueue = this._peersQueue.filter((item) => {
-      if (!isChainDirectoryPeer(item.peer)) return true
+      if (!isPriorityDiscoveredPeer(item.peer)) return true
       if (!this._canStartOutboundDial()) return true
       if (item.ts > Date.now()) return true
       this._connectToPeer(item.peer)
@@ -383,15 +419,27 @@ export class RLPx {
   }
 
   _promoteDeferredDials(): void {
-    const directory = this._peersDeferred.filter((peer) => isChainDirectoryPeer(peer))
-    const neighbors = this._peersDeferred.filter((peer) => !isChainDirectoryPeer(peer))
-    this._peersDeferred = [...directory, ...neighbors]
+    const priority = this._peersDeferred.filter((peer) => isPriorityDiscoveredPeer(peer))
+    const neighbors = this._peersDeferred.filter((peer) => !isPriorityDiscoveredPeer(peer))
+    this._peersDeferred = [...priority, ...neighbors]
     const pending = this._peersDeferred.length
+    const now = Date.now()
     for (let n = 0; n < pending; n++) {
       const peer = this._peersDeferred.shift()
       if (peer?.id === undefined) continue
+      const peerIp = normalizeRemoteIp(peer.address)
+      if (peerIp !== undefined && this._crawlerIpBan.has(peerIp)) continue
       const key = bytesToUnprefixedHex(peer.id)
+      if (this._crawlerBan.has(key)) continue
       if (this._peersLRU.has(key)) continue
+      const holdUntil = this._peerDialHoldUntil.get(key)
+      if (holdUntil !== undefined) {
+        if (holdUntil > now) {
+          this._peersDeferred.push(peer)
+          continue
+        }
+        this._peerDialHoldUntil.delete(key)
+      }
       if (this._canStartOutboundDial()) {
         this._peersLRU.set(key, true)
         this._connectToPeer(peer)
@@ -541,8 +589,12 @@ export class RLPx {
 
     const inbound = peerId === null
     const remoteAddr = socket.remoteAddress ?? ''
-    const isLoopback =
-      remoteAddr === '127.0.0.1' || remoteAddr === '::1' || remoteAddr === '::ffff:127.0.0.1'
+    const remoteIp = normalizeRemoteIp(remoteAddr)
+    const isLoopback = isLoopbackIp(remoteAddr)
+    if (inbound && !isLoopback && remoteIp !== undefined && this._crawlerIpBan.has(remoteIp)) {
+      socket.destroy()
+      return
+    }
     if (inbound && !isLoopback && this._maxInboundPeers !== undefined) {
       if (this._countInboundPeers() >= this._maxInboundPeers) {
         socket.destroy()
@@ -593,6 +645,9 @@ export class RLPx {
 
       // Using deprecated bytesToUnprefixedHex for performance: used as Map keys for peer lookups.
       const peerKey = bytesToUnprefixedHex(id!)
+      if (this._crawlerBan.has(peerKey)) {
+        return peer.disconnect(DISCONNECT_REASON.USELESS_PEER)
+      }
       const item = this._peers.get(peerKey)
       if (item && item instanceof Peer) {
         return peer.disconnect(DISCONNECT_REASON.ALREADY_CONNECTED)
@@ -602,6 +657,7 @@ export class RLPx {
       this._discoveryMetrics?.recordRlpxConnected()
       peer.events.on('pong', (rttMs?: number) => {
         if (rttMs !== undefined) this._peerRtt.set(peerKey, rttMs)
+        this._peerTooManyPeersCount.delete(peerKey)
       })
       this._enforceEthyPeerReserve(peer)
       this.events.emit('peer:added', peer)
@@ -655,27 +711,61 @@ export class RLPx {
           ? helloClientId.toLowerCase()
           : new TextDecoder().decode(helloClientId).toLowerCase()
         : ''
+    const snapWanted = this._wireCapabilityNames.includes('snap1')
+    const isCrawler = clientStr.includes('scout')
     const nonSnapClient =
-      clientStr.includes('eri' + 'gon') || clientStr.includes('scout') || clientStr.includes('reth')
-    if (nonSnapClient) {
+      snapWanted && (clientStr.includes('eri' + 'gon') || clientStr.includes('reth'))
+    if (isCrawler) {
+      if (this._crawlerBan.size >= 4096) {
+        const oldest = this._crawlerBan.values().next().value
+        if (oldest !== undefined) this._crawlerBan.delete(oldest)
+      }
+      this._crawlerBan.add(peerKey)
+      const remoteAddr =
+        typeof peer.endpointTcp === 'function' ? peer.endpointTcp()?.address : undefined
+      const remoteIp = normalizeRemoteIp(remoteAddr)
+      if (remoteIp !== undefined && !isLoopbackIp(remoteIp)) {
+        if (this._crawlerIpBan.size >= 2048) {
+          const oldestIp = this._crawlerIpBan.values().next().value
+          if (oldestIp !== undefined) this._crawlerIpBan.delete(oldestIp)
+        }
+        this._crawlerIpBan.add(remoteIp)
+      }
+      this._peersLRU.set(peerKey, true)
+    } else if (nonSnapClient) {
       this._peersLRU.set(peerKey, true)
     } else if (reason === DISCONNECT_REASON.TOO_MANY_PEERS) {
       const getProtocols = peer.getProtocols
       const protocols = typeof getProtocols === 'function' ? getProtocols.call(peer) : undefined
       const negotiatedSnap =
         protocols !== undefined && protocols.some((p) => p.constructor.name === 'SNAP')
-      if (protocols !== undefined && !negotiatedSnap) {
+      if (snapWanted && protocols !== undefined && !negotiatedSnap) {
         this._peersLRU.set(peerKey, true)
       } else {
+        const streak = (this._peerTooManyPeersCount.get(peerKey) ?? 0) + 1
+        if (this._peerTooManyPeersCount.size >= 4096 && !this._peerTooManyPeersCount.has(peerKey)) {
+          const oldest = this._peerTooManyPeersCount.keys().next().value
+          if (oldest !== undefined) this._peerTooManyPeersCount.delete(oldest)
+        }
+        this._peerTooManyPeersCount.set(peerKey, streak)
+        const holdMs = Math.min(
+          TOO_MANY_PEERS_DIAL_HOLD_MS * 2 ** (streak - 1),
+          MAX_TOO_MANY_PEERS_DIAL_HOLD_MS,
+        )
         this._peersLRU.delete(peerKey)
-        this._peerDialHoldUntil.set(peerKey, Date.now() + TOO_MANY_PEERS_DIAL_HOLD_MS)
+        this._peerDialHoldUntil.set(peerKey, Date.now() + holdMs)
       }
-    } else if (
-      reason === DISCONNECT_REASON.TIMEOUT ||
-      reason === DISCONNECT_REASON.NETWORK_ERROR ||
-      reason === DISCONNECT_REASON.CLIENT_QUITTING
-    ) {
+    } else if (reason === DISCONNECT_REASON.TIMEOUT || reason === DISCONNECT_REASON.NETWORK_ERROR) {
+      this._peerTooManyPeersCount.delete(peerKey)
       this._peersLRU.delete(peerKey)
+    } else if (
+      reason === DISCONNECT_REASON.CLIENT_QUITTING ||
+      reason === DISCONNECT_REASON.DISCONNECT_REQUESTED ||
+      reason === undefined
+    ) {
+      this._peerTooManyPeersCount.delete(peerKey)
+      this._peersLRU.delete(peerKey)
+      this._peerDialHoldUntil.set(peerKey, Date.now() + TOO_MANY_PEERS_DIAL_HOLD_MS)
     }
     this.events.emit('peer:removed', peer, reason!, disconnectWe)
     this._syncDiscoveryThrottle()
@@ -689,9 +779,22 @@ export class RLPx {
     return count
   }
 
+  _connectedSnapPeerCount(): number {
+    let count = 0
+    for (const item of this._peers.values()) {
+      if (item instanceof Peer && this._peerSpeaksSnap(item)) count++
+    }
+    return count
+  }
+
   applyNetworkProfile(profile: NetworkProfile): void {
+    const prevSnapWanted = this._wireCapabilityNames.includes('snap1')
     this._capabilities = resolveCapabilities(profile.capabilities)
     this._wireCapabilityNames = [...profile.capabilities]
+    const nextSnapWanted = this._wireCapabilityNames.includes('snap1')
+    if (prevSnapWanted !== nextSnapWanted) {
+      this._peersLRU.clear()
+    }
     this._maxPeers = profile.maxPeers
     if (profile.maxInboundPeers !== undefined) {
       this._maxInboundPeers = profile.maxInboundPeers
@@ -722,6 +825,20 @@ export class RLPx {
     }
     this._discoveryMetrics?.setNetworkProfile(profile)
     this._trimSurplusPeers()
+    // When snap/1 just became active, immediately redial verified DPT peers so they
+    // negotiate snap/1 in HELLO instead of waiting for fresh discovery ticks.
+    if (!prevSnapWanted && nextSnapWanted && this._isAlive()) {
+      if (this._dpt !== null && typeof this._dpt.getPeers === 'function') {
+        for (const peer of this._dpt.getPeers()) {
+          if (peer.id === undefined) continue
+          const key = bytesToUnprefixedHex(peer.id)
+          if (this._peers.has(key) || this._pendingDials.has(key)) continue
+          this._onDiscoveredPeer(peer)
+        }
+      }
+      this._promoteDeferredDials()
+      this._refillConnections()
+    }
   }
 
   getWireCapabilityNames(): string[] {
@@ -780,6 +897,12 @@ export class RLPx {
     if (!this._throttleDiscovery || this._dpt === null) return
     if (this._profileDiscoveryMode === 'off' || this._profileDiscoveryMode === 'quiet') {
       this._dpt.setDiscoveryMode(this._profileDiscoveryMode)
+      return
+    }
+    const needSnapPeers =
+      this._wireCapabilityNames.includes('snap1') && this._connectedSnapPeerCount() === 0
+    if (needSnapPeers) {
+      this._dpt.setDiscoveryMode('active')
       return
     }
     const connected = this._connectedPeerCount()

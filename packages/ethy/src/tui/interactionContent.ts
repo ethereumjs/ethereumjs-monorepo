@@ -312,9 +312,9 @@ export function renderAiOverviewSections(
       }
     }
     if (card.angle !== undefined && card.angle.length > 0) {
-      blocks.push(`${pad}${DIM}│${RESET} ${BOLD}${angleTagForCard(card)}${RESET}`)
+      blocks.push(`${pad}${FG.cyan}│${RESET} ${BOLD}${angleTagForCard(card)}${RESET}`)
       for (const ln of wrapSectionText(card.angle, wrapW - 2)) {
-        blocks.push(`${pad}${DIM}│${RESET} ${ln}`)
+        blocks.push(`${pad}${FG.cyan}│${RESET} ${ln}`)
       }
       blocks.push('')
     }

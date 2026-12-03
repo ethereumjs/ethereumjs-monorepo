@@ -80,9 +80,13 @@ import type { JsonRpcError } from '../rpc/types.ts'
 import type { RpcBundleNote } from '../rpc/types.ts'
 import { enqueueProtocol } from '../runtime/lanes.ts'
 import { ResourceBudgetWatchdog } from '../runtime/resourceBudget.ts'
-import { computeAccountRangeFraction, createSnapBuckets } from '../spine/buckets.ts'
+import {
+  bucketCursorFraction,
+  computeAccountRangeFraction,
+  createSnapBuckets,
+} from '../spine/buckets.ts'
 import { localVerifiedBlock, raiseBestPeerHead } from '../spine/chainHead.ts'
-import { deriveCapabilities, setPhase } from '../spine/createSpine.ts'
+import { deriveCapabilities, evaluateP2pCitizenship, setPhase } from '../spine/createSpine.ts'
 import { recordDiagnostic } from '../spine/diagnostics.ts'
 import type { EthySpine, PeerTelemetry } from '../spine/types.ts'
 import { StatyWriteIndex } from '../staty/writeIndex.ts'
@@ -109,6 +113,13 @@ import {
 } from '../sync/blockCalendar.ts'
 import { selectCanonicalSnapPivotTarget } from '../sync/canonicalPivotGrid.ts'
 import { SnapCodeAndStorageSynchronizer } from '../sync/codeAndStorageSync.ts'
+import { orderCustodyBuckets } from '../sync/custodyActivation.ts'
+import {
+  CUSTODY_ETHY_GRACE_MS,
+  DEFAULT_SNAP_GAP_FILL,
+  type EthySnapPolicy,
+  partitionCustodyBuckets,
+} from '../sync/custodyGapFill.ts'
 import { pickEthyAnchorForStaleResume } from '../sync/ethyAnchorResume.ts'
 import { EthyCodeStorageSynchronizer } from '../sync/ethyCodeStorageSync.ts'
 import { seederFromWorkerStatus } from '../sync/ethySeederSchedule.ts'
@@ -290,6 +301,8 @@ export type StartPeerCoordinatorOptions = {
   custodyCount?: number
   /** WP-16d explicit `snap/1` dial (also on when `syncMode === 'snap'`). */
   snapBootstrap?: boolean
+  /** WP-20 resolved snap gap-fill policy. */
+  snapPolicy?: EthySnapPolicy
   /** When false, use legacy full ETHY swarm base sync (loopback / tests). */
   custodyFastOnboard?: boolean
   custodyMissDelegate?: CustodyMissDelegate
@@ -489,6 +502,9 @@ export async function startPeerCoordinator(
   let balCatchUpLastApplied = -1
   let balCatchUpNoProgressSince = 0
   let balCatchUpProgressStalled = false
+  let zeroPeersSinceMs = 0
+  let zeroPeersLastWarnMs = 0
+  let zeroPeersLastDials = 0
   let lastSnapProgressAt = Date.now()
   let lastSnapProgressAccounts = spine.totalAccountsSynced
   let resumeHydrateStarted = false
@@ -497,12 +513,19 @@ export async function startPeerCoordinator(
   const snapBootstrap = opts.snapBootstrap === true || syncMode === 'snap'
   const custodyCount = opts.custodyCount ?? DEFAULT_CUSTODY_COUNT
   const custodyBaseComplete = savedSnapPeek?.baseSyncComplete === true
+  const snapPolicy = opts.snapPolicy ?? {
+    gapFill: DEFAULT_SNAP_GAP_FILL,
+    immediate: snapBootstrap,
+  }
+  spine.ethyOnly = !snapPolicy.gapFill
   const custodyFastOnboard =
     opts.custodyFastOnboard ??
     custodyFastPathEnabled({
-      snapBootstrap,
       baseSyncComplete: custodyBaseComplete,
     })
+  let custodyGapFillGraceStartedMs: number | undefined
+  let lastLoggedGapFillKey = ''
+  let lastGapFillWaitLogMs = 0
   let custodyLiveReached = false
   let custodyOnboardingPivotRequested = false
   const statyWriteIndex = new StatyWriteIndex(ethyKeccak256)
@@ -662,9 +685,25 @@ export async function startPeerCoordinator(
     }
   })()
 
-  const custodyAssign = loadOrAssignCustody(snapStore?.getCustodyMeta(), privateKey, custodyCount)
+  const custodyMeta = snapStore?.getCustodyMeta()
+  const custodyAssign = loadOrAssignCustody(custodyMeta, privateKey, custodyCount)
   spine.custodyBuckets = custodyAssign.buckets
   spine.closedBucketsMask = snapStore?.closedBucketsMaskFromPlanes() ?? 0
+  if (custodyMeta?.custodyBucketSource !== undefined || spine.closedBucketsMask !== 0) {
+    const restoredSources: Partial<Record<number, 'ethy' | 'snap-gap-fill' | 'disk'>> = {}
+    if (custodyMeta?.custodyBucketSource !== undefined) {
+      for (const [hex, src] of Object.entries(custodyMeta.custodyBucketSource)) {
+        const b = Number.parseInt(hex, 16)
+        if (!Number.isNaN(b) && b >= 0 && b <= 15) restoredSources[b] = src
+      }
+    }
+    for (let b = 0; b < 16; b++) {
+      if ((spine.closedBucketsMask & (1 << b)) !== 0 && restoredSources[b] === undefined) {
+        restoredSources[b] = 'disk'
+      }
+    }
+    spine.custodyBucketSource = restoredSources
+  }
   spine.ethyBucketsBitmask = spine.closedBucketsMask
   stateManager.setClosedBucketsMask(spine.closedBucketsMask)
   if (snapStore?.getCustodyMeta() !== undefined) {
@@ -688,7 +727,7 @@ export async function startPeerCoordinator(
     buckets: custodyAssign.buckets,
     dataDir,
     snapStore,
-    snapBootstrap,
+    snapBootstrap: snapBootstrap && custodyCount === 16,
     onByzantinePeers: (anchorBlock, peerIds) => {
       const head = spine.headBlockNumber ?? anchorBlock
       const finalized = spine.clFinalizedBlockNumber
@@ -722,6 +761,8 @@ export async function startPeerCoordinator(
     }
   }
   const shadowRefreshEnabled = opts.shadowRefreshEnabled !== false
+  const effectiveShadowRefreshEnabled =
+    shadowRefreshEnabled && (!custodyFastOnboard || snapBootstrap)
   const processStartedAtMs = Date.now()
   let generationElection: GenerationElectionHandle | undefined
   const minterLiveness = createMinterLivenessBook()
@@ -793,7 +834,7 @@ export async function startPeerCoordinator(
   }
 
   const maybeShadowPivotWork = (clientRef: Devp2pWorkerClient, peers: WorkerPeerSnapshot[]) => {
-    if (!shadowRefreshEnabled || snapStore === undefined) return
+    if (!effectiveShadowRefreshEnabled || snapStore === undefined) return
     if (spine.phase !== 'HEAD_FOLLOWING') return
     const mode = spine.swarm?.shadowRefresh?.mode
     if (mode !== 'ethy-shadow') return
@@ -974,7 +1015,7 @@ export async function startPeerCoordinator(
   }
 
   const maybeShadowSnapMintWork = (clientRef: Devp2pWorkerClient, peers: WorkerPeerSnapshot[]) => {
-    if (!shadowRefreshEnabled || snapStore === undefined) return
+    if (!effectiveShadowRefreshEnabled || snapStore === undefined) return
     if (spine.phase !== 'HEAD_FOLLOWING') return
     if (shadowPivotSession !== undefined && shadowPivotSession.stage !== 'done') return
     const swarmMode = spine.swarm?.shadowRefresh?.mode
@@ -1189,8 +1230,14 @@ export async function startPeerCoordinator(
   }
 
   const ensureSnapSync = (clientRef: Devp2pWorkerClient) => {
-    if (!snapBootstrap) return
-    if (spine.syncTransport === 'ethy' && (ethySwarm === undefined || ethySwarm.isActive())) {
+    const gapActive = spine.custodySnapGapFillActive === true
+    const wantSnap = gapActive || (snapBootstrap && !custodyFastOnboard)
+    if (!wantSnap) return
+    if (
+      !gapActive &&
+      spine.syncTransport === 'ethy' &&
+      (ethySwarm === undefined || ethySwarm.isActive())
+    ) {
       return
     }
     if (spine.pivotBridging !== undefined) {
@@ -1221,6 +1268,56 @@ export async function startPeerCoordinator(
           latestBlock: p.latestBlock,
           clientFamily: clientFamilyFromClientId(p.clientName),
         }))
+    const gapBuckets = spine.custodySnapGapFillBuckets
+    if (codeSync === undefined) {
+      codeSync = new SnapCodeAndStorageSynchronizer({
+        spine,
+        stateManager,
+        transport,
+        flightTracker: snapFlightTracker,
+        snapStore,
+        getSnapPeers,
+        verifyPool,
+        targetBuckets: gapActive ? gapBuckets : undefined,
+        peerBusy: (peerId) => snapSync?.peerBusy(peerId) ?? false,
+        onBalRefreshAccount: (hash) => snapSync?.enqueueAccountRefreshCursor(hash),
+        onCodeBucketDone: (bucketIndex) => {
+          if (spine.custodySnapGapFillActive !== true) return
+          const head =
+            spine.lastVerifiedBlockNumber ?? spine.headBlockNumber ?? spine.pivotBlockNumber ?? 0n
+          noteCustodyPlaneComplete({
+            snapStore,
+            stateManager,
+            spine,
+            client: clientRef,
+            bucketIndex,
+            plane: 'code',
+            headBlock: head,
+            subtreeRegistry,
+          })
+        },
+        onStorageBucketDone: (bucketIndex) => {
+          if (spine.custodySnapGapFillActive !== true) return
+          const head =
+            spine.lastVerifiedBlockNumber ?? spine.headBlockNumber ?? spine.pivotBlockNumber ?? 0n
+          noteCustodyPlaneComplete({
+            snapStore,
+            stateManager,
+            spine,
+            client: clientRef,
+            bucketIndex,
+            plane: 'storage',
+            headBlock: head,
+            subtreeRegistry,
+          })
+        },
+      })
+      const contractProgress = snapStore?.takeContractProgress()
+      if (contractProgress !== undefined) {
+        codeSync.restoreContractTotals(contractProgress)
+      }
+      codeSync.start()
+    }
     if (snapSync === undefined) {
       snapSync = new SnapAccountSynchronizer({
         spine,
@@ -1231,6 +1328,8 @@ export async function startPeerCoordinator(
         peerBook,
         getSnapPeers,
         verifyPool,
+        targetBuckets: gapActive ? gapBuckets : undefined,
+        backgroundMode: gapActive,
         onAccountsIngested: (entries) => codeSync?.noteAccounts(entries),
         onSlabCommitted: (flight, lastKey) => {
           const blocks = headFollower?.appliedBlocksSince(flight.pivotBlockNumber) ?? []
@@ -1242,27 +1341,32 @@ export async function startPeerCoordinator(
             lastKey,
           )
         },
-        onBucketDone: (bucketIndex) => noteBucketAdvertised(clientRef, bucketIndex),
+        onBucketDone: (bucketIndex) => {
+          if (spine.custodySnapGapFillActive === true) {
+            markCustodyBucketSource(bucketIndex, 'snap-gap-fill')
+            const head =
+              spine.lastVerifiedBlockNumber ?? spine.headBlockNumber ?? spine.pivotBlockNumber ?? 0n
+            noteCustodyPlaneComplete({
+              snapStore,
+              stateManager,
+              spine,
+              client: clientRef,
+              bucketIndex,
+              plane: 'accounts',
+              headBlock: head,
+              subtreeRegistry,
+            })
+            codeSync?.markAccountsFinished(bucketIndex)
+          }
+          noteBucketAdvertised(clientRef, bucketIndex)
+        },
       })
       snapSync.start()
     }
-    if (codeSync === undefined) {
-      codeSync = new SnapCodeAndStorageSynchronizer({
-        spine,
-        stateManager,
-        transport,
-        flightTracker: snapFlightTracker,
-        snapStore,
-        getSnapPeers,
-        verifyPool,
-        peerBusy: (peerId) => snapSync?.peerBusy(peerId) ?? false,
-        onBalRefreshAccount: (hash) => snapSync?.enqueueAccountRefreshCursor(hash),
-      })
-      const contractProgress = snapStore?.takeContractProgress()
-      if (contractProgress !== undefined) {
-        codeSync.restoreContractTotals(contractProgress)
-      }
-      codeSync.start()
+    if (gapActive && gapBuckets !== undefined) {
+      snapSync?.setTargetBuckets(gapBuckets)
+      codeSync?.setTargetBuckets(gapBuckets)
+      codeSync?.setActiveBucket(gapBuckets[0])
     }
     if (spine.syncTransport === 'ethy' && codeSync.pendingDone() && getSnapPeers().length === 0) {
       codeSync.clearPending()
@@ -1288,10 +1392,11 @@ export async function startPeerCoordinator(
   let link = initialP2pLinkState()
   const linkStartedAt = Date.now()
   let discoveryHoldActive: boolean | undefined
-  let lastAppliedProfile = bootNetworkProfile(syncMode, snapBootstrap)
+  let lastAppliedProfile = bootNetworkProfile(syncMode)
   let machineState = createMachineState()
   let lastMachinePlan: MachinePlan | undefined
   let lastClPollMs: number | undefined
+  let fullPeerLogged = false
   let lastCustodyRotateMs = 0
 
   const noteDiscovery = (message: string) => {
@@ -1393,6 +1498,7 @@ export async function startPeerCoordinator(
       ethyBalTail: ethyTail,
       ethyAnchorPeerId: ethyAnchor?.peerId,
       ethyAnchorPivot: ethyAnchor?.basePivotBlock,
+      custodyFastOnboard,
     })
 
     if (resumeAction.action === 'anchor-fresh') {
@@ -1404,19 +1510,40 @@ export async function startPeerCoordinator(
       return
     }
     if (resumeAction.action === 'enter-head-following') {
+      if (custodyFastOnboard) handoffCatchup = true
       seedBalCatchUp(spine, resumeAction.targetHead)
+      if (custodyFastOnboard) {
+        spine.custodyBalOnboarding = spine.phase !== 'HEAD_FOLLOWING'
+      }
       if (spine.phase === 'HEAD_FOLLOWING') {
         populateHeadFlipSummary(resumeAction.targetHead)
       }
       ensureHeadFollower(client)
+      restorePendingHealBlocks()
       headFollower?.noteChainHead(resumeAction.targetHead)
+      if (custodyFastOnboard && spine.phase === 'HEAD_FOLLOWING') {
+        updateCustodyGapFillState(peers, Date.now())
+        ensureSnapSync(client)
+      }
       deriveCapabilities(spine)
       return
     }
     if (resumeAction.action === 'enter-bal-catchup') {
+      if (custodyFastOnboard) handoffCatchup = true
       seedBalCatchUp(spine, resumeAction.targetHead)
+      if (custodyFastOnboard) {
+        spine.custodyBalOnboarding = spine.phase !== 'HEAD_FOLLOWING'
+      }
+      if (spine.phase === 'HEAD_FOLLOWING') {
+        populateHeadFlipSummary(resumeAction.targetHead)
+      }
       ensureHeadFollower(client)
+      restorePendingHealBlocks()
       headFollower?.noteChainHead(resumeAction.targetHead)
+      if (custodyFastOnboard && spine.phase === 'HEAD_FOLLOWING') {
+        updateCustodyGapFillState(peers, Date.now())
+        ensureSnapSync(client)
+      }
       opts.notices?.post(
         {
           key: 'snap-handoff',
@@ -1848,22 +1975,37 @@ export async function startPeerCoordinator(
       const healthy = peerList.filter((p) => p.hasHead === true).length
       if (healthy >= lastMachinePlan.vipTarget) return
     }
+    const needSnapForCustody = spine.custodySnapGapFillActive === true
     const inHeadOrCatchup =
-      spine.phase === 'HEAD_FOLLOWING' ||
-      spine.phase === 'BAL_CATCHUP' ||
-      handoffCatchup ||
-      spine.diskResumeKind === 'base-complete'
+      !needSnapForCustody &&
+      (spine.phase === 'HEAD_FOLLOWING' ||
+        spine.phase === 'BAL_CATCHUP' ||
+        handoffCatchup ||
+        spine.diskResumeKind === 'base-complete')
     const target = lastMachinePlan?.vipTarget ?? (inHeadOrCatchup ? 6 : VIP_SNAP_PEER_TARGET)
     const towardTarget = inHeadOrCatchup
       ? peerList.filter((p) => p.hasHead === true).length
       : countSnapPeersTowardVipTarget(peerList)
     if (!shouldVipReconnect({ snapPeersTowardTarget: towardTarget, target })) return
     const connected = new Set(spine.peers.keys())
+    const snapSessions = peerList.filter((p) => p.snapSession === true).length
     // At 0 peers, keep 4 of RLPx's 6 pending dial slots open for fresh DNS/discv4 discovery peers.
-    const maxBatch = peerList.length === 0 ? 2 : peerList.length < 3 ? 3 : 2
+    // During custody SNAP gap-fill with 0 snap sessions, probe known snap-capable book peers aggressively.
+    const maxBatch =
+      needSnapForCustody && snapSessions === 0
+        ? 4
+        : peerList.length === 0
+          ? 2
+          : peerList.length < 3
+            ? 3
+            : 2
     const need = Math.min(maxBatch, target - towardTarget)
+    const requireSnapForVip =
+      needSnapForCustody ||
+      (!inHeadOrCatchup &&
+        (snapBootstrap || lastMachinePlan?.profile.capabilities.includes('snap1') === true))
     let dialed = 0
-    for (const peer of peerBook.vipDialCandidates(now, 64, { requireSnap: !inHeadOrCatchup })) {
+    for (const peer of peerBook.vipDialCandidates(now, 64, { requireSnap: requireSnapForVip })) {
       const id = bytesToUnprefixedHex(peer.id as Uint8Array).toLowerCase()
       if (connected.has(id)) continue
       const pendingUntil = pendingVipDials.get(id)
@@ -2027,7 +2169,7 @@ export async function startPeerCoordinator(
     // A stale-pivot reset drops the phase to P2P_WARMUP. Snap sync may already
     // be running, so start() will not set the phase again.
     if (spine.phase === 'BOOTING' || spine.phase === 'P2P_WARMUP') {
-      if (custodyFastOnboard && firstAnchor) {
+      if (custodyFastOnboard) {
         const head = spine.bestPeerHead ?? parsed.number
         beginCustodyBalOnboarding(spine, head)
         handoffCatchup = true
@@ -2388,7 +2530,7 @@ export async function startPeerCoordinator(
     spine,
     writeIndex: statyWriteIndex,
     snapStore,
-    snapBootstrapEnabled: snapBootstrap,
+    snapBootstrapEnabled: false,
     balEarliestBlock: () => {
       const w = spine.balWindow
       if (w.length > 0) return w[0]!.blockNumber
@@ -2431,10 +2573,20 @@ export async function startPeerCoordinator(
     ethySwarm.syncSeeders(descriptors)
   }
 
+  const markCustodyBucketSource = (
+    bucketIndex: number,
+    source: 'ethy' | 'snap-gap-fill' | 'disk',
+  ): void => {
+    if (spine.custodyBucketSource === undefined) spine.custodyBucketSource = {}
+    if (spine.custodyBucketSource[bucketIndex] === undefined) {
+      spine.custodyBucketSource[bucketIndex] = source
+      snapStore?.updateCustodyBucketSource(bucketIndex, source)
+    }
+  }
+
   const startCustodyBackgroundSync = (peers: WorkerPeerSnapshot[]) => {
     if (custodyLiveReached || !custodyFastOnboard) return
     if (spine.pivotBlockNumber === undefined || spine.pivotStateRoot === undefined) return
-    custodyLiveReached = true
     const head = spine.bestPeerHead ?? spine.pivotBlockNumber
     const initialSeeders = buildUsableEthyDescriptors(
       peers,
@@ -2442,10 +2594,13 @@ export async function startPeerCoordinator(
       syncMode,
       explicitConnectPeerIds.size > 0,
     )
-    if (initialSeeders.length === 0) {
-      custodyLiveReached = false
+    if (initialSeeders.length === 0 && !snapPolicy.gapFill) {
       return
     }
+    if (initialSeeders.length === 0) {
+      return
+    }
+    custodyLiveReached = true
     ethySwarm?.stop()
     ethySwarm = new EthySwarmSynchronizer({
       spine,
@@ -2465,6 +2620,7 @@ export async function startPeerCoordinator(
         custodyCodeSync?.noteAccounts(entries)
       },
       onBucketDone: (idx) => {
+        markCustodyBucketSource(idx, 'ethy')
         noteBucketAdvertised(client, idx)
         subtreeRegistry.scheduleBuildFromSlabs(idx)
         const head =
@@ -2531,6 +2687,87 @@ export async function startPeerCoordinator(
       message: `Custody background sync for buckets ${(spine.custodyBuckets ?? []).join(',')}`,
     })
     deriveCapabilities(spine)
+  }
+
+  const seedersForCustodyBucket = (peers: WorkerPeerSnapshot[], bucket: number): number => {
+    let n = 0
+    for (const row of ethySeederRows(peers)) {
+      if ((row.seeder.bucketsBitmask & (1 << bucket)) !== 0) n++
+    }
+    return n
+  }
+
+  const updateCustodyGapFillState = (peers: WorkerPeerSnapshot[], nowMs: number): void => {
+    if (!custodyFastOnboard || !snapPolicy.gapFill) {
+      spine.custodySnapGapFillActive = false
+      spine.custodySnapGapFillBuckets = undefined
+      return
+    }
+    if (spine.phase !== 'HEAD_FOLLOWING' || spine.custodyBuckets === undefined) {
+      spine.custodySnapGapFillActive = false
+      spine.custodySnapGapFillBuckets = undefined
+      return
+    }
+    if (custodyGapFillGraceStartedMs === undefined) {
+      custodyGapFillGraceStartedMs = nowMs
+    }
+    const graceElapsed =
+      snapPolicy.immediate || nowMs - custodyGapFillGraceStartedMs >= CUSTODY_ETHY_GRACE_MS
+    const closed = spine.closedBucketsMask ?? 0
+    const orderedAssigned = orderCustodyBuckets(
+      spine.custodyBuckets,
+      spine,
+      (b) => seedersForCustodyBucket(peers, b),
+      localNodeId,
+    )
+    const prevSnapBuckets = new Set(spine.custodySnapGapFillBuckets ?? [])
+    const { snapGapFill } = partitionCustodyBuckets({
+      assigned: orderedAssigned,
+      closedMask: closed,
+      seedersPerBucket: (b) => seedersForCustodyBucket(peers, b),
+      gapFill: snapPolicy.gapFill,
+      graceElapsed,
+      skipGrace: snapPolicy.immediate,
+      activeSnapBuckets: prevSnapBuckets,
+      snapProgress: (b) => snapSync?.bucketAccountFraction(b) ?? 0,
+    })
+    const active = snapGapFill.length > 0
+    spine.custodySnapGapFillActive = active
+    spine.custodySnapGapFillBuckets = active ? [...snapGapFill] : undefined
+    const gapKey = active ? snapGapFill.map((b) => `#${b.toString(16)}`).join(',') : ''
+    const snapPeerCount = peers.filter((p) => p.snapSession === true).length
+    if (gapKey !== lastLoggedGapFillKey) {
+      lastLoggedGapFillKey = gapKey
+      lastGapFillWaitLogMs = nowMs
+      if (active) {
+        recordDiagnostic(spine, {
+          subsystem: 'ethy',
+          severity: 'info',
+          message: `Custody SNAP gap-fill armed for ${gapKey} (snap peers=${snapPeerCount})`,
+        })
+      } else if (prevSnapBuckets.size > 0) {
+        recordDiagnostic(spine, {
+          subsystem: 'ethy',
+          severity: 'info',
+          message: 'Custody SNAP gap-fill complete; unmounting snap/1',
+        })
+      }
+    } else if (active && snapPeerCount === 0 && nowMs - lastGapFillWaitLogMs >= 30_000) {
+      lastGapFillWaitLogMs = nowMs
+      recordDiagnostic(spine, {
+        subsystem: 'ethy',
+        severity: 'info',
+        message: `Custody ${gapKey} awaiting snap/1 or ethy/0 peers (eth=${peers.length}, snap=0)`,
+      })
+    }
+    if (!active) {
+      if (snapSync !== undefined || codeSync !== undefined) {
+        snapSync?.stop()
+        codeSync?.stop()
+        snapSync = undefined
+        codeSync = undefined
+      }
+    }
   }
 
   const maybeRequestCustodyOnboardingPivot = (peers: WorkerPeerSnapshot[]) => {
@@ -2786,7 +3023,11 @@ export async function startPeerCoordinator(
         hasSnapPeer,
       })
     ) {
-      if (spine.syncTransport === 'unset' && firstEthStatusAtMs > 0) {
+      if (
+        spine.syncTransport === 'unset' &&
+        firstEthStatusAtMs > 0 &&
+        (!custodyFastOnboard || snapBootstrap)
+      ) {
         const elapsed = Date.now() - firstEthStatusAtMs
         if (
           shouldLockSnapAfterGrace(syncMode, spine.syncTransport, elapsed, false, ethyDialInFlight)
@@ -2833,6 +3074,7 @@ export async function startPeerCoordinator(
     }
     if (spine.syncTransport !== 'unset') return
     if (syncMode === 'ethy') return
+    if (custodyFastOnboard && !snapBootstrap) return
     if (firstEthStatusAtMs === 0) return
     const elapsed = Date.now() - firstEthStatusAtMs
     if (
@@ -2873,7 +3115,7 @@ export async function startPeerCoordinator(
   if (peerBook !== undefined) {
     const now = Date.now()
     peerBook.pruneOnStart(now)
-    const requireSnapAtBoot = initialDiskResumeKind !== 'base-complete'
+    const requireSnapAtBoot = snapBootstrap && initialDiskResumeKind !== 'base-complete'
     for (const peer of peerBook.dialCandidates(now, undefined, {
       requireSnap: requireSnapAtBoot,
     })) {
@@ -2943,6 +3185,8 @@ export async function startPeerCoordinator(
     }
 
     if (!networkProfilesEqual(lastAppliedProfile, plan.profile)) {
+      const prevSnap = lastAppliedProfile.capabilities.includes('snap1')
+      const nextSnap = plan.profile.capabilities.includes('snap1')
       clientRef.setNetworkProfile(plan.profile)
       lastAppliedProfile = { ...plan.profile, capabilities: [...plan.profile.capabilities] }
       recordDiagnostic(spine, {
@@ -2950,15 +3194,57 @@ export async function startPeerCoordinator(
         severity: 'info',
         message: `Network profile ${plan.mode} (${plan.profile.discoveryMode})`,
       })
+      if (!prevSnap && nextSnap) {
+        maybeVipReconnect(nowMs)
+      }
     }
 
-    if (ethySwarm !== undefined && spine.custodyBuckets !== undefined) {
+    if (spine.custodyBuckets !== undefined && spine.custodyBuckets.length > 0) {
       const pctMap: Record<number, number> = {}
+      const closedMask = spine.closedBucketsMask ?? 0
+      const gapSet =
+        spine.custodySnapGapFillActive === true
+          ? new Set(spine.custodySnapGapFillBuckets ?? [])
+          : undefined
       for (const b of spine.custodyBuckets) {
-        const pct = ethySwarm.bucketSyncPct(b)
-        if (pct !== undefined) pctMap[b] = pct
+        if (b < 0 || b > 15) continue
+        if ((closedMask & (1 << b)) !== 0) {
+          pctMap[b] = 100
+          continue
+        }
+        const ethyPct = ethySwarm?.bucketSyncPct(b)
+        if (ethyPct !== undefined) {
+          pctMap[b] = Math.min(99, Math.max(0, Math.round(ethyPct)))
+          continue
+        }
+        const snapBucket = spine.snapBuckets[b]
+        if (
+          snapBucket !== undefined &&
+          (gapSet?.has(b) === true ||
+            snapBucket.accountsLoaded > 0 ||
+            snapBucket.status !== 'pending')
+        ) {
+          const frac = bucketCursorFraction(snapBucket)
+          const snapPct = snapBucket.status === 'done' ? 90 : Math.min(89, Math.round(frac * 85))
+          if (snapPct > 0 || snapBucket.accountsLoaded > 0 || snapBucket.status === 'syncing') {
+            pctMap[b] = snapPct
+          }
+        }
       }
       spine.custodyBucketSyncPct = pctMap
+
+      const citizenship = evaluateP2pCitizenship(spine)
+      if (citizenship.kind === 'full' && !fullPeerLogged) {
+        fullPeerLogged = true
+        const list = citizenship.assignedBuckets.map((b) => `#${b.toString(16)}`).join(',')
+        recordDiagnostic(spine, {
+          subsystem: 'ethy',
+          severity: 'info',
+          message: `Custody complete (${citizenship.closedAssigned}/${citizenship.assignedBuckets.length}: ${list}) — now serving as a full P2P community peer`,
+        })
+      } else if (citizenship.kind !== 'full' && fullPeerLogged) {
+        fullPeerLogged = false
+      }
     }
 
     const desiredMask = plan.profile.desiredEthyBucketsMask ?? 0
@@ -2981,6 +3267,31 @@ export async function startPeerCoordinator(
             severity: 'info',
             peerId: victimId,
             message: `Rotated redundant ETHY peer ${victimId.slice(0, 12)} to open slot for desired buckets 0x${desiredMask.toString(16)}`,
+          })
+        } catch {
+          /* ignore malformed peer id */
+        }
+      }
+    } else if (
+      spine.custodySnapGapFillActive === true &&
+      snap.peers.every((p) => p.snapSession !== true) &&
+      snap.peers.length >= Math.max(4, plan.profile.maxPeers - 2) &&
+      nowMs - lastCustodyRotateMs >= 15_000
+    ) {
+      // Prevent non-SNAP eth-only peers (e.g. Reth) from filling all slots while hunting for SNAP.
+      const nonSnapNonEthy = snap.peers.filter(
+        (p) => p.snapSession !== true && p.ethySession !== true,
+      )
+      if (nonSnapNonEthy.length > 2) {
+        const victim = nonSnapNonEthy[nonSnapNonEthy.length - 1]!
+        lastCustodyRotateMs = nowMs
+        try {
+          clientRef.disconnectPeer(peerIdToBytes(victim.id))
+          recordDiagnostic(spine, {
+            subsystem: 'ethy',
+            severity: 'info',
+            peerId: victim.id,
+            message: `Rotated non-SNAP peer ${victim.id.slice(0, 12)} to open slot for custody SNAP gap-fill`,
           })
         } catch {
           /* ignore malformed peer id */
@@ -3078,7 +3389,7 @@ export async function startPeerCoordinator(
     refreshSpineSwarmTelemetry({
       spine,
       snapStore,
-      shadowRefreshEnabled,
+      shadowRefreshEnabled: effectiveShadowRefreshEnabled,
       shadowRefreshInProgress,
       nodeId: localNodeId,
       processStartedAtMs,
@@ -3166,6 +3477,9 @@ export async function startPeerCoordinator(
       const hasHeadPeers = snap.peers.some((p) => p.latestBlock !== undefined)
       const gap = BigInt(Math.max(0, spine.balCatchUp.total - spine.balCatchUp.applied))
       const now = Date.now()
+      if (!hasHeadPeers) {
+        spine.balCatchUp.blocksPerSec = undefined
+      }
       if (!hasHeadPeers || spine.balCatchUp.applied !== balCatchUpLastApplied) {
         balCatchUpLastApplied = spine.balCatchUp.applied
         balCatchUpNoProgressSince = hasHeadPeers ? now : 0
@@ -3201,6 +3515,32 @@ export async function startPeerCoordinator(
       balCatchUpNoProgressSince = 0
       balCatchUpProgressStalled = false
     }
+    if (
+      snap.peers.length === 0 &&
+      (spine.phase === 'P2P_WARMUP' || spine.phase === 'BAL_CATCHUP')
+    ) {
+      const nowZero = Date.now()
+      const totalDials = snap.discovery?.rlpx.dials ?? 0
+      if (zeroPeersSinceMs === 0) {
+        zeroPeersSinceMs = nowZero
+        zeroPeersLastWarnMs = nowZero
+        zeroPeersLastDials = totalDials
+      } else if (nowZero - zeroPeersLastWarnMs >= 30_000) {
+        const sec = Math.round((nowZero - zeroPeersSinceMs) / 1_000)
+        const deltaDials = Math.max(0, totalDials - zeroPeersLastDials)
+        zeroPeersLastWarnMs = nowZero
+        zeroPeersLastDials = totalDials
+        recordDiagnostic(spine, {
+          subsystem: 'devp2p',
+          severity: 'warn',
+          message: `Zero ETH peers for ${sec}s during ${spine.phase} (dials=+${deltaDials} total=${totalDials} statusOk=${snap.discovery?.rlpx.statusOk ?? 0} dns=${snap.discovery?.dns.peersAdded ?? 0} rej=${snap.discovery?.dns.forkRejected ?? 0})`,
+        })
+      }
+    } else {
+      zeroPeersSinceMs = 0
+      zeroPeersLastWarnMs = 0
+      zeroPeersLastDials = 0
+    }
     noteRemoteEthyPeers(snap.peers)
     tryLockSyncTransport(snap.peers)
     syncEthySeedersFromPeers(snap.peers)
@@ -3229,9 +3569,13 @@ export async function startPeerCoordinator(
         maybeRequestCanonicalSnapPivot(bestPeer, snap.peers)
       }
     }
+    if (spine.phase === 'HEAD_FOLLOWING' && spine.custodyBalOnboarding === true) {
+      spine.custodyBalOnboarding = false
+    }
     if (spine.phase === 'HEAD_FOLLOWING' && custodyFastOnboard && !custodyLiveReached) {
       startCustodyBackgroundSync(snap.peers)
     }
+    updateCustodyGapFillState(snap.peers, nowTelemetry)
     reconcileMachine(client, snap, nowTelemetry)
     custodyClaimVerifier.sweepTimeouts(nowTelemetry)
     ensureSnapSync(client)
