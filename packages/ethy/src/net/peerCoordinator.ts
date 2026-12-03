@@ -80,9 +80,13 @@ import type { JsonRpcError } from '../rpc/types.ts'
 import type { RpcBundleNote } from '../rpc/types.ts'
 import { enqueueProtocol } from '../runtime/lanes.ts'
 import { ResourceBudgetWatchdog } from '../runtime/resourceBudget.ts'
-import { computeAccountRangeFraction, createSnapBuckets } from '../spine/buckets.ts'
+import {
+  bucketCursorFraction,
+  computeAccountRangeFraction,
+  createSnapBuckets,
+} from '../spine/buckets.ts'
 import { localVerifiedBlock, raiseBestPeerHead } from '../spine/chainHead.ts'
-import { deriveCapabilities, setPhase } from '../spine/createSpine.ts'
+import { deriveCapabilities, evaluateP2pCitizenship, setPhase } from '../spine/createSpine.ts'
 import { recordDiagnostic } from '../spine/diagnostics.ts'
 import type { EthySpine, PeerTelemetry } from '../spine/types.ts'
 import { StatyWriteIndex } from '../staty/writeIndex.ts'
@@ -1392,6 +1396,7 @@ export async function startPeerCoordinator(
   let machineState = createMachineState()
   let lastMachinePlan: MachinePlan | undefined
   let lastClPollMs: number | undefined
+  let fullPeerLogged = false
   let lastCustodyRotateMs = 0
 
   const noteDiscovery = (message: string) => {
@@ -3155,13 +3160,52 @@ export async function startPeerCoordinator(
       })
     }
 
-    if (ethySwarm !== undefined && spine.custodyBuckets !== undefined) {
+    if (spine.custodyBuckets !== undefined && spine.custodyBuckets.length > 0) {
       const pctMap: Record<number, number> = {}
+      const closedMask = spine.closedBucketsMask ?? 0
+      const gapSet =
+        spine.custodySnapGapFillActive === true
+          ? new Set(spine.custodySnapGapFillBuckets ?? [])
+          : undefined
       for (const b of spine.custodyBuckets) {
-        const pct = ethySwarm.bucketSyncPct(b)
-        if (pct !== undefined) pctMap[b] = pct
+        if (b < 0 || b > 15) continue
+        if ((closedMask & (1 << b)) !== 0) {
+          pctMap[b] = 100
+          continue
+        }
+        const ethyPct = ethySwarm?.bucketSyncPct(b)
+        if (ethyPct !== undefined) {
+          pctMap[b] = Math.min(99, Math.max(0, Math.round(ethyPct)))
+          continue
+        }
+        const snapBucket = spine.snapBuckets[b]
+        if (
+          snapBucket !== undefined &&
+          (gapSet?.has(b) === true ||
+            snapBucket.accountsLoaded > 0 ||
+            snapBucket.status !== 'pending')
+        ) {
+          const frac = bucketCursorFraction(snapBucket)
+          const snapPct = snapBucket.status === 'done' ? 90 : Math.min(89, Math.round(frac * 85))
+          if (snapPct > 0 || snapBucket.accountsLoaded > 0 || snapBucket.status === 'syncing') {
+            pctMap[b] = snapPct
+          }
+        }
       }
       spine.custodyBucketSyncPct = pctMap
+
+      const citizenship = evaluateP2pCitizenship(spine)
+      if (citizenship.kind === 'full' && !fullPeerLogged) {
+        fullPeerLogged = true
+        const list = citizenship.assignedBuckets.map((b) => `#${b.toString(16)}`).join(',')
+        recordDiagnostic(spine, {
+          subsystem: 'ethy',
+          severity: 'info',
+          message: `Custody complete (${citizenship.closedAssigned}/${citizenship.assignedBuckets.length}: ${list}) — now serving as a full P2P community peer`,
+        })
+      } else if (citizenship.kind !== 'full' && fullPeerLogged) {
+        fullPeerLogged = false
+      }
     }
 
     const desiredMask = plan.profile.desiredEthyBucketsMask ?? 0

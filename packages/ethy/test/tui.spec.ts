@@ -129,8 +129,8 @@ describe('[Ethy/TUI]: renderFrame', () => {
     assert.include(head, '#125')
     assert.include(head, '(live)')
     assert.include(head, 'Refresh')
-    assert.include(head, 'Planes')
-    assert.include(head, 'eth ●')
+    assert.include(head, 'Role')
+    assert.include(head, 'Custody')
 
     // Partial contract state while HEAD_FOLLOWING surfaces honest backfill progress in Sync box
     spine.codesSynced = 713_729

@@ -1,14 +1,14 @@
 import { assert, describe, it } from 'vitest'
 
-import { createSpine, setPhase } from '../src/spine/createSpine.ts'
+import { createSpine, deriveCapabilities, setPhase } from '../src/spine/createSpine.ts'
 import { ethyOverviewWidget } from '../src/tools/diagnose.ts'
 import { machineMicroscopeWidget } from '../src/tools/machineTools.ts'
-import { stripAnsi } from '../src/tui/ansi.ts'
+import { BOLD, FG, stripAnsi } from '../src/tui/ansi.ts'
 import { createInitialViewState } from '../src/tui/prompt.ts'
 import { renderFrame } from '../src/tui/renderFrame.ts'
 
 describe('[Ethy/WP-16g]: Custody cockpit and /ethy + /machine microscopes', () => {
-  it('renders honest custody stages, 5-plane row, and clean Served spacing in cockpit', () => {
+  it('renders custody progress bar, honest P2P citizenship dot, swarm map, and colored Full peer badge', () => {
     const spine = createSpine('sepolia', 11155111n)
     spine.custodyBuckets = [0x2, 0xa]
     spine.closedBucketsMask = 1 << 0xa
@@ -17,6 +17,27 @@ describe('[Ethy/WP-16g]: Custody cockpit and /ethy + /machine microscopes', () =
     spine.lastVerifiedBlockNumber = 8_000_000n
     spine.bestPeerHead = 8_000_000n
     spine.custodyResolve = { local: 94, tombstone: 0, ethyProof: 4, ethyChunk: 2, snap: 0 }
+    spine.peers.set('peer-eth-1', {
+      id: 'peer-eth-1',
+      clientName: 'Nethermind/v2.1',
+      caps: ['eth/71', 'ethy/0'],
+      hasHead: true,
+      ethySession: true,
+      avgLatencyMs: 64,
+      snapRequestsSent: 0,
+      snapResponsesOk: 0,
+      snapTimeouts: 0,
+    })
+    spine.peers.set('peer-eth-2', {
+      id: 'peer-eth-2',
+      clientName: 'Geth/v1.17',
+      caps: ['eth/71'],
+      hasHead: true,
+      avgLatencyMs: 80,
+      snapRequestsSent: 0,
+      snapResponsesOk: 0,
+      snapTimeouts: 0,
+    })
     spine.serving = {
       blocksStored: 64,
       headersServed: 0,
@@ -49,43 +70,83 @@ describe('[Ethy/WP-16g]: Custody cockpit and /ethy + /machine microscopes', () =
       snapDormancyReason: 'default-off',
       subtreeApplyMs: 3,
     }
+    deriveCapabilities(spine)
+
+    // Still syncing 1/2 custody buckets -> P2P stays partial (◐), not solid ready (●)
+    assert.equal(spine.capabilities.p2p.status, 'partial')
 
     const view = createInitialViewState()
     const syncFrame = stripAnsi(renderFrame(spine, view, 180, 36).join('\n'))
     assert.include(syncFrame, '★ Live · Custody 1/2 (#2 62%)')
     assert.include(syncFrame, '15/16 1-hop · 94% local · 0 snap')
-    assert.include(syncFrame, 'eth ● · ethy ● · snap ○ · disc ● · cl ●')
+    assert.include(syncFrame, '◐ P2P')
+    assert.include(syncFrame, 'Syncing share · ethy/0')
+    assert.include(syncFrame, '81% · 1/2 (#2)')
     assert.include(syncFrame, 'BALs 1,200 · ETHY 42 prf / 14 ch / 88 code')
+    assert.notInclude(syncFrame, 'Planes')
     const servedLine = syncFrame.split('\n').find((l) => l.includes('Served')) ?? ''
     assert.notInclude(servedLine, '  ·')
     assert.notInclude(servedLine, '  (')
 
-    // Flip to custody-live-calm: first Flat (no trie mask), then Trie ✓
+    // SNAP gap-fill active with a snap peer shows snap→ethy role
+    spine.custodySnapGapFillActive = true
+    spine.peers.get('peer-eth-2')!.snapSession = true
+    const gapFrame = stripAnsi(renderFrame(spine, view, 180, 36).join('\n'))
+    assert.include(gapFrame, 'Syncing share · snap→ethy')
+    spine.custodySnapGapFillActive = false
+
+    // Flip to custody-live-calm: graduates to Full peer (●) with 16-bucket swarm map
     spine.closedBucketsMask = (1 << 0x2) | (1 << 0xa)
     spine.ethyBucketsBitmask = spine.closedBucketsMask
     spine.machine.mode = 'custody-live-calm'
     spine.machine.hopBuckets = 16
-    const flatFrame = stripAnsi(renderFrame(spine, view, 180, 36).join('\n'))
+    spine.machine.uncoveredBucketsMask = 0x0000
+    deriveCapabilities(spine)
+    assert.equal(spine.capabilities.p2p.status, 'ready')
+
+    const flatRaw = renderFrame(spine, view, 180, 36).join('\n')
+    assert.include(flatRaw, `${FG.green}${BOLD}★ Full peer`)
+    const flatFrame = stripAnsi(flatRaw)
+    assert.include(flatFrame, '● P2P')
+    assert.include(flatFrame, '★ Full peer · serving #2,#a')
+    assert.include(flatFrame, '▒▒█▒▒▒▒▒▒▒█▒▒▒▒▒ 16/16 · Flat')
     assert.include(flatFrame, '★ Live · Custody 2/16 (#2,#a · Flat)')
 
     spine.ethyTrieBucketsBitmask = spine.closedBucketsMask
     const trieFrame = stripAnsi(renderFrame(spine, view, 180, 36).join('\n'))
+    assert.include(trieFrame, '▒▒█▒▒▒▒▒▒▒█▒▒▒▒▒ 16/16 · Trie ✓')
     assert.include(trieFrame, '★ Live · Custody 2/16 (#2,#a · Trie ✓)')
+
+    // Paused serving drops P2P back to partial (◐) honestly
+    spine.machine.servingEthy = 'paused-bal-gap'
+    deriveCapabilities(spine)
+    assert.equal(spine.capabilities.p2p.status, 'partial')
+    const pausedFrame = stripAnsi(renderFrame(spine, view, 180, 36).join('\n'))
+    assert.include(pausedFrame, '◐ P2P')
+    assert.include(pausedFrame, 'Paused · BAL gap')
+    assert.include(pausedFrame, '16/16 · stale')
+    spine.machine.servingEthy = 'serving'
 
     // Full 16/16 (Private)
     spine.custodyBuckets = Array.from({ length: 16 }, (_, i) => i)
     spine.closedBucketsMask = 0xffff
     spine.ethyBucketsBitmask = 0xffff
     spine.ethyTrieBucketsBitmask = 0xffff
+    deriveCapabilities(spine)
     const fullFrame = stripAnsi(renderFrame(spine, view, 180, 36).join('\n'))
+    assert.include(fullFrame, '★ Full peer · full 16/16')
+    assert.include(fullFrame, '████████████████ 16/16 · Trie ✓')
     assert.include(fullFrame, '★ Live · Full 16/16 (Private)')
 
-    // Rolling BALs during custody-bal-warmup
+    // Rolling BALs during custody-bal-warmup keeps P2P partial (◐)
     setPhase(spine, 'BAL_CATCHUP')
     spine.machine.mode = 'custody-bal-warmup'
     spine.balCatchUp = { fromBlock: 7_996_000n, applied: 3200, total: 4100 }
+    deriveCapabilities(spine)
+    assert.equal(spine.capabilities.p2p.status, 'partial')
     const warmupFrame = stripAnsi(renderFrame(spine, view, 180, 36).join('\n'))
     assert.include(warmupFrame, 'Rolling BALs 3,200/4,100')
+    assert.include(warmupFrame, 'Onboarding · awaiting head')
   })
 
   it('/ethy renders 16-bucket custody matrix, preface, and debug page', () => {

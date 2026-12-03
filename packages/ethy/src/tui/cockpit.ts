@@ -3,11 +3,13 @@ import {
   computeAccountRangeFraction,
   computeSnapProgressPct,
   formatProgressBar,
+  formatSnapBucketBar,
   snapBucketsDoneCount,
 } from '../spine/buckets.ts'
 import { localVerifiedBlock, resolveChainHeadClock } from '../spine/chainHead.ts'
-import type { CapabilityId, EthySpine, MachinePlaneStatus, TuiViewState } from '../spine/types.ts'
-import { BOLD, RESET } from './ansi.ts'
+import { type P2pCitizenship, evaluateP2pCitizenship } from '../spine/createSpine.ts'
+import type { CapabilityId, EthySpine, TuiViewState } from '../spine/types.ts'
+import { BOLD, DIM, FG, RESET } from './ansi.ts'
 import { capabilityMark } from './capabilityMark.ts'
 import { economyForCockpitDisplay } from './economyCockpitBuffer.ts'
 import {
@@ -399,20 +401,6 @@ function nodePulsePairs(spine: EthySpine): TwoColumnPair[] {
   ]
 }
 
-function clientFamilies(spine: EthySpine): string {
-  const counts = new Map<string, number>()
-  for (const p of spine.peers.values()) {
-    const family = p.clientName.split(/[/\s]/)[0] ?? p.clientName
-    counts.set(family, (counts.get(family) ?? 0) + 1)
-  }
-  const sorted = [...counts.entries()].sort((a, b) => b[1] - a[1])
-  if (sorted.length === 0) return 'none'
-  return sorted
-    .slice(0, 2)
-    .map(([name, n]) => `${n} ${name}`)
-    .join(' · ')
-}
-
 function avgLatencyMs(spine: EthySpine): number | undefined {
   const measured = [...spine.peers.values()].filter((p) => p.avgLatencyMs > 0)
   if (measured.length === 0) return undefined
@@ -426,12 +414,6 @@ function ethHeadPeerCount(spine: EthySpine): number {
     if (p.hasHead === true) n++
   }
   return n
-}
-
-function planeGlyph(status: MachinePlaneStatus | undefined): string {
-  if (status === 'active') return '●'
-  if (status === 'prewarming' || status === 'standby') return '◐'
-  return '○'
 }
 
 function snapSessionCount(spine: EthySpine): number {
@@ -473,7 +455,127 @@ function formatBucketList(buckets: readonly number[] | undefined): string {
   return buckets.map((b) => `#${b.toString(16)}`).join(',')
 }
 
-function servedMetric(spine: EthySpine): string {
+function formatCompactCustodyBar(pct: number, cells = 10): string {
+  const clamped = Math.min(100, Math.max(0, pct))
+  const filled = clamped >= 100 ? cells : Math.min(cells - 1, Math.round((clamped / 100) * cells))
+  const bar = `${FG.green}${'█'.repeat(filled)}${RESET}${DIM}${'░'.repeat(cells - filled)}${RESET}`
+  const pctText = `${Math.round(clamped)}`.padStart(3, ' ')
+  return `${bar} ${pctText}%`
+}
+
+function formatSwarmBucketMap(closedMask: number, uncoveredMask: number): string {
+  let out = ''
+  for (let i = 0; i < 16; i++) {
+    const bit = 1 << i
+    if ((closedMask & bit) !== 0) {
+      out += `${FG.green}█${RESET}`
+    } else if ((uncoveredMask & bit) === 0) {
+      out += `${FG.yellow}▒${RESET}`
+    } else {
+      out += `${DIM}░${RESET}`
+    }
+  }
+  return out
+}
+
+function p2pRoleRow(spine: EthySpine, c: P2pCitizenship, ethy: number, snapN: number): string {
+  const assignedN = c.assignedBuckets.length
+  const ethyServe = spine.machine?.servingEthy
+  switch (c.kind) {
+    case 'offline':
+      return `${DIM}Connecting · awaiting peers${RESET}`
+    case 'onboarding':
+      return assignedN > 0
+        ? `${FG.yellow}Onboarding · awaiting head${RESET}`
+        : `${FG.yellow}Connecting · warming up${RESET}`
+    case 'syncing':
+      if (assignedN > 0) {
+        if (spine.custodySnapGapFillActive === true) {
+          return snapN > 0
+            ? `${FG.yellow}Syncing share · snap→ethy${RESET}`
+            : `${FG.yellow}Waiting · 0 snap peers${RESET}`
+        }
+        if (ethy > 0) return `${FG.yellow}Syncing share · ethy/0${RESET}`
+        if (spine.ethyOnly === true) return `${FG.yellow}Waiting · ethy-only${RESET}`
+        return `${FG.yellow}Syncing share · seeking peers${RESET}`
+      }
+      return `${FG.yellow}Syncing · ${spine.syncTransport === 'ethy' ? 'ethy/0' : 'snap/1'}${RESET}`
+    case 'paused':
+      if (ethyServe === 'paused-bal-gap') return `${FG.yellow}Paused · BAL gap${RESET}`
+      if (ethyServe === 'paused-stale') return `${FG.yellow}Paused · stale gen${RESET}`
+      if (ethyServe === 'paused-catching-up') return `${FG.yellow}Paused · catching up${RESET}`
+      return `${FG.yellow}Paused · not serving${RESET}`
+    case 'full':
+      if (assignedN === 16) {
+        return `${FG.green}${BOLD}★ Full peer${RESET} · full 16/16`
+      }
+      if (assignedN > 0) {
+        return `${FG.green}${BOLD}★ Full peer${RESET} · serving ${formatBucketList(c.assignedBuckets)}`
+      }
+      return `${FG.green}${BOLD}★ Full peer${RESET} · serving ${countBits16(spine.ethyBucketsBitmask ?? 0)}/16`
+    case 'connected':
+      return `${FG.green}Connected${RESET} · live head`
+  }
+}
+
+function p2pCustodyRow(spine: EthySpine, c: P2pCitizenship): string {
+  const assigned = c.assignedBuckets
+  const assignedN = assigned.length
+  if (assignedN > 0) {
+    if (c.closedAssigned < assignedN) {
+      const pctMap = spine.custodyBucketSyncPct ?? {}
+      let sum = 0
+      let activeBucket: number | undefined
+      for (const b of assigned) {
+        if ((c.closedMask & (1 << b)) !== 0) {
+          sum += 100
+          continue
+        }
+        const p = Math.min(99, Math.max(0, pctMap[b] ?? 0))
+        sum += p
+        if (activeBucket === undefined || (p > 0 && (pctMap[activeBucket] ?? 0) === 0)) {
+          activeBucket = b
+        }
+      }
+      const overallPct = Math.min(99, Math.floor(sum / assignedN))
+      const bar = formatCompactCustodyBar(overallPct)
+      const hint =
+        assignedN <= 2 && overallPct === 0
+          ? ` (${formatBucketList(assigned)})`
+          : activeBucket !== undefined && assignedN <= 4
+            ? ` (#${activeBucket.toString(16)})`
+            : ''
+      return `${bar} · ${c.closedAssigned}/${assignedN}${hint}`
+    }
+
+    const localMask = c.closedMask | (spine.ethyBucketsBitmask ?? 0)
+    const rawUncovered = spine.machine?.uncoveredBucketsMask ?? 0xffff & ~localMask
+    const effectiveUncovered = rawUncovered & ~localMask
+    const reachable = Math.max(
+      countBits16(localMask),
+      spine.machine?.hopBuckets ?? countBits16(0xffff & ~effectiveUncovered),
+    )
+    const map = formatSwarmBucketMap(localMask, effectiveUncovered)
+    const statusTag = c.kind === 'paused' ? 'stale' : c.trieReady ? 'Trie ✓' : 'Flat'
+    return `${map} ${reachable}/16 · ${statusTag}`
+  }
+
+  if (spine.phase === 'SNAP_SYNCING') {
+    const done = snapBucketsDoneCount(spine.snapBuckets)
+    return `${formatSnapBucketBar(spine.snapBuckets)} ${done}/16`
+  }
+
+  const localMask = spine.ethyBucketsBitmask ?? 0
+  const rawUncovered = spine.machine?.uncoveredBucketsMask ?? 0xffff & ~localMask
+  const effectiveUncovered = rawUncovered & ~localMask
+  const reachable = Math.max(
+    countBits16(localMask),
+    spine.machine?.hopBuckets ?? countBits16(0xffff & ~effectiveUncovered),
+  )
+  return `${formatSwarmBucketMap(localMask, effectiveUncovered)} ${reachable}/16`
+}
+
+function servedMetric(spine: EthySpine, c: P2pCitizenship): string {
   const s = spine.serving
   const ethBlocks = s?.blocksStored ?? 0
   const ethyBuckets = countBits16(spine.ethyBucketsBitmask ?? 0)
@@ -487,14 +589,29 @@ function servedMetric(spine: EthySpine): string {
   if (prf + ch + code > 0) giveParts.push(`ETHY ${prf} prf / ${ch} ch / ${code} code`)
   const pausedTag =
     ethyServe === 'paused-catching-up'
-      ? 'paused · catching up'
+      ? 'Paused · catching up'
       : ethyServe === 'paused-bal-gap'
-        ? 'paused · BAL gap'
-        : ethyServe === 'partial-minting'
-          ? `minting · ${ethyBuckets}/16`
-          : undefined
+        ? 'Paused · BAL gap'
+        : ethyServe === 'paused-stale'
+          ? 'Paused · stale gen'
+          : ethyServe === 'partial-minting'
+            ? `Minting · ${ethyBuckets}/16`
+            : undefined
   if (pausedTag === undefined && giveParts.length > 0) {
     return giveParts.join(' · ')
+  }
+  if (pausedTag !== undefined && (s === undefined || s.totalRequestsServed === 0)) {
+    return pausedTag
+  }
+  if (
+    c.assignedBuckets.length > 0 &&
+    c.closedAssigned === 0 &&
+    (s === undefined || s.totalRequestsServed === 0)
+  ) {
+    return ethBlocks > 0 ? `Awaiting custody · eth ${ethBlocks}b` : 'Awaiting custody'
+  }
+  if (c.kind === 'full' && (s === undefined || s.totalRequestsServed === 0)) {
+    return `Ready · 0 replies (${ethyBuckets}/16)`
   }
   const engineTag = pausedTag ?? `(eth ${ethBlocks}b · ethy ${ethyBuckets}/16)`
   if (s === undefined) return `0 replies ${engineTag}`
@@ -508,6 +625,7 @@ function servedMetric(spine: EthySpine): string {
 }
 
 function p2pMetricsPairs(spine: EthySpine): TwoColumnPair[] {
+  const c = evaluateP2pCitizenship(spine)
   const rtt = avgLatencyMs(spine)
   const rttText = rtt !== undefined ? `${rtt}ms` : '—'
   const ethy = ethySessionCount(spine)
@@ -515,20 +633,14 @@ function p2pMetricsPairs(spine: EthySpine): TwoColumnPair[] {
   const snapN = snapSessionCount(spine)
   const planes = spine.machine?.planes
   const showSnap = planes?.snap === 'active' || planes?.snap === 'prewarming' || snapN > 0
-  const hop = spine.machine?.hopBuckets
-  const bktText = hop !== undefined ? ` · ${hop}/16` : ''
   const breakdown = showSnap
-    ? `${spine.peers.size}c (${ethy} ethy · ${ethHead} eth · ${snapN} snap${bktText})`
-    : `${spine.peers.size}c (${ethy} ethy · ${ethHead} eth${bktText})`
-  const planeRow =
-    planes !== undefined
-      ? `eth ${planeGlyph(planes.eth)} · ethy ${planeGlyph(planes.ethy)} · snap ${planeGlyph(planes.snap)} · disc ${planeGlyph(planes.discovery)} · cl ${planeGlyph(planes.cl)}`
-      : '—'
+    ? `${spine.peers.size}c (${ethy} ethy · ${ethHead} eth · ${snapN} snap)`
+    : `${spine.peers.size}c (${ethy} ethy · ${ethHead} eth)`
   return [
+    { label: 'Role', value: p2pRoleRow(spine, c, ethy, snapN) },
+    { label: 'Custody', value: p2pCustodyRow(spine, c) },
     { label: 'Peers', value: `${rttText} · ${breakdown}` },
-    { label: 'Planes', value: planeRow },
-    { label: 'Served', value: servedMetric(spine) },
-    { label: 'Clients', value: clientFamilies(spine) },
+    { label: 'Served', value: servedMetric(spine, c) },
   ]
 }
 
@@ -555,17 +667,16 @@ export function renderCockpit(
   contentWidth: number,
 ): string[] {
   const [w0, w1, w2] = cockpitColumnWidths(contentWidth)
-  const pulseP = nodePulsePairs(spine)
   const econP = economyCockpitPairs(economyForCockpitDisplay(spine.economy))
+  const pulseP = nodePulsePairs(spine)
   const metP = p2pMetricsPairs(spine)
-  const labelW = maxLabelWidth([...pulseP, ...econP, ...metP])
 
-  const pulseLines = formatTwoColumnRows(pulseP, labelW, innerRowWidth(w0))
-  const econLines = formatTwoColumnRows(econP, labelW, innerRowWidth(w1))
-  const metLines = formatTwoColumnRows(metP, labelW, innerRowWidth(w2))
+  const econLines = formatTwoColumnRows(econP, maxLabelWidth(econP), innerRowWidth(w0))
+  const pulseLines = formatTwoColumnRows(pulseP, maxLabelWidth(pulseP), innerRowWidth(w1))
+  const metLines = formatTwoColumnRows(metP, maxLabelWidth(metP), innerRowWidth(w2))
 
-  while (pulseLines.length < COCKPIT_CONTENT_ROWS) pulseLines.push('')
   while (econLines.length < COCKPIT_CONTENT_ROWS) econLines.push('')
+  while (pulseLines.length < COCKPIT_CONTENT_ROWS) pulseLines.push('')
   while (metLines.length < COCKPIT_CONTENT_ROWS) metLines.push('')
 
   const economy = renderBox(
