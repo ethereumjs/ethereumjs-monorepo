@@ -88,6 +88,8 @@ export type MachineObservation = {
   hopBuckets?: number
   minRedundancy?: number
   custodyBalOnboarding?: boolean
+  custodySnapGapFillActive?: boolean
+  custodySnapGapFillBuckets?: number[]
   subtreeApplyMs?: number
 }
 
@@ -224,6 +226,12 @@ function ethyServing(obs: MachineObservation, mode: MachineOperatingMode): EthyS
 }
 
 function snapPlaneStatus(mode: MachineOperatingMode, obs: MachineObservation): PlaneStatus {
+  if (
+    obs.custodySnapGapFillActive === true &&
+    (mode === 'custody-sync' || mode === 'full-backfill')
+  ) {
+    return 'active'
+  }
   if (mode === 'full-backfill' && (obs.snapBootstrap || obs.syncMode === 'snap')) return 'active'
   if (mode === 'cold-snap-sync' || mode === 'shadow-snap-mint') return 'active'
   if (mode === 'prewarm-snap-mint') return 'prewarming'
@@ -337,20 +345,28 @@ export function evaluateMachinePlan(obs: MachineObservation): MachinePlan {
     MIN_PLANE_DWELL_DISCOVERY_MS,
     emergency,
   )
+  const gapFillSnap = obs.custodySnapGapFillActive === true
+  const gapFillComplete = gapFillSnap && (obs.custodySnapGapFillBuckets?.length ?? 0) === 0
   const snapStatus = withDwell(
     obs.dwell.snap,
     snapPlaneStatus(mode, obs),
     obs.nowMs,
     MIN_PLANE_DWELL_SNAP_MS,
-    emergency,
+    emergency || gapFillComplete,
   )
-
   const snapWanted = snapStatus === 'active' || snapStatus === 'prewarming'
-  let includeSnap = snapWanted && (obs.snapBootstrap || obs.syncMode === 'snap')
-  if (mode === 'custody-live-calm' || mode === 'custody-sync' || mode === 'custody-bal-warmup') {
+  let includeSnap = snapWanted && (gapFillSnap || obs.snapBootstrap || obs.syncMode === 'snap')
+  if (mode === 'boot-warmup') {
     includeSnap = false
   }
-  if (mode === 'full-backfill' && (obs.closedBucketsMask ?? 0) === 0xffff) {
+  if (isCustodyMode(mode)) {
+    if (mode === 'full-backfill' && (obs.snapBootstrap || obs.syncMode === 'snap')) {
+      includeSnap = snapWanted
+    } else {
+      includeSnap = gapFillSnap && snapWanted
+    }
+  }
+  if (mode === 'full-backfill' && (obs.closedBucketsMask ?? 0) === 0xffff && !gapFillSnap) {
     includeSnap = false
   }
   const includeEthy = !(obs.syncMode === 'snap' && obs.bucketsMask === 0)
@@ -419,11 +435,22 @@ export function evaluateMachinePlan(obs: MachineObservation): MachinePlan {
 
 export function snapDormancyReason(
   plan: MachinePlan,
-  obs: Pick<MachineObservation, 'snapBootstrap' | 'closedBucketsMask' | 'custodyCount'>,
+  obs: Pick<
+    MachineObservation,
+    'snapBootstrap' | 'closedBucketsMask' | 'custodyCount' | 'syncMode' | 'custodySnapGapFillActive'
+  >,
 ): SnapDormancyReason {
   if (plan.profile.capabilities.includes('snap1')) return 'bootstrap-active'
+  if (obs.syncMode === 'ethy') return 'ethy-only'
   if (obs.snapBootstrap && obs.custodyCount === 16 && (obs.closedBucketsMask ?? 0) === 0xffff) {
     return 'dropped-after-close'
+  }
+  if (
+    obs.custodySnapGapFillActive !== true &&
+    obs.snapBootstrap &&
+    (obs.closedBucketsMask ?? 0) !== 0
+  ) {
+    return 'custody-gap-fill-complete'
   }
   return 'default-off'
 }
@@ -469,6 +496,8 @@ export function stepMachineOrchestrator(
     snapBootstrap: obs.snapBootstrap,
     closedBucketsMask: obs.closedBucketsMask,
     custodyCount: obs.custodyCount,
+    syncMode: obs.syncMode,
+    custodySnapGapFillActive: obs.custodySnapGapFillActive,
   })
 
   return {
@@ -493,13 +522,9 @@ export function stepMachineOrchestrator(
   }
 }
 
-export function bootNetworkProfile(
-  syncMode: SyncMode = 'auto',
-  snapBootstrap = false,
-): NetworkProfile {
+export function bootNetworkProfile(syncMode: SyncMode = 'auto'): NetworkProfile {
   const capabilities = ['eth69', 'eth70', 'eth71', 'eth72']
   if (syncMode !== 'snap') capabilities.push('ethy0')
-  if (syncMode !== 'ethy' && snapBootstrap) capabilities.push('snap1')
   const budget = BUDGETS['boot-warmup']
   return {
     capabilities,
@@ -578,6 +603,8 @@ export function buildMachineObservation(opts: {
     hopBuckets: coverage?.hopBuckets,
     minRedundancy: coverage?.minRedundancy,
     custodyBalOnboarding: opts.spine.custodyBalOnboarding,
+    custodySnapGapFillActive: opts.spine.custodySnapGapFillActive,
+    custodySnapGapFillBuckets: opts.spine.custodySnapGapFillBuckets,
     subtreeApplyMs: opts.spine.subtreeApplyMs,
   }
 }

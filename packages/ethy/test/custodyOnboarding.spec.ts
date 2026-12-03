@@ -10,10 +10,9 @@ import { createSpine } from '../src/spine/createSpine.ts'
 import { onboardingBalStartBlock } from '../src/sync/blockCalendar.ts'
 
 describe('custodyOnboarding', () => {
-  it('custodyFastPathEnabled is off when snap-bootstrap or base complete', () => {
-    assert.isTrue(custodyFastPathEnabled({ snapBootstrap: false, baseSyncComplete: false }))
-    assert.isFalse(custodyFastPathEnabled({ snapBootstrap: true, baseSyncComplete: false }))
-    assert.isFalse(custodyFastPathEnabled({ snapBootstrap: false, baseSyncComplete: true }))
+  it('custodyFastPathEnabled is off when base sync already complete', () => {
+    assert.isTrue(custodyFastPathEnabled({ baseSyncComplete: false }))
+    assert.isFalse(custodyFastPathEnabled({ baseSyncComplete: true }))
   })
 
   it('custodyOnboardingPivotBlock is one before BAL window start', () => {

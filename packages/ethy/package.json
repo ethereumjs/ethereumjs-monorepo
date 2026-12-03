@@ -52,6 +52,7 @@
     "p2p:canary": "tsx scripts/p2p-canary.ts",
     "sync:bench": "tsx scripts/sync-bench.ts",
     "ethy:swarm-smoke": "tsx scripts/ethy-swarm-smoke.ts",
+    "ethy:dev-swarm": "tsx scripts/dev-swarm.ts",
     "sim:swarm": "tsx scripts/sim-swarm.ts",
     "perf:scale": "tsx scripts/mainnet-scale-sim.ts",
     "perf:soak": "tsx scripts/load-soak.ts",

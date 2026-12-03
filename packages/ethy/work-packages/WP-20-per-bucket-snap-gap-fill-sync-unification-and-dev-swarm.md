@@ -1,6 +1,6 @@
 # WP-20: Per-Bucket `SNAP/1` Custody Gap-Fill, Sync-Mode Unification & Local Live-Sepolia Dev-Swarm Runner
 
-- **Status:** `READY_FOR_PLANNING` *(Inserted ahead of `WP-21`–`WP-26` per **D-163**; closes the `ETHY/0 ↔ SNAP/1` custody bootstrap seam and adds a repeatable local live-Sepolia multi-node testing loop so every development milestone can be verified against real `ETHY/0` traffic)*
+- **Status:** `IN_PROGRESS` *(Planner §2 + **D-166** — Grok 4.7; Implementer Composer 2.5)*
 - **Holistic Domains:** `#2 Swarm Game Theory, Clocks & Reorg Safety` & `#7 Real-World Network Topology, NAT & Day-0 Bootstrap` ([`HOLISTIC-MATRIX.md`](../HOLISTIC-MATRIX.md))
 - **Dependencies:** `WP-16c`–`WP-16h` (`DONE`), `WP-17` (`DONE`), `WP-18` (`DONE`), `WP-19`
 - **Coordinator:** Gemini 4 Neon
@@ -118,10 +118,61 @@ Direct inspection of the post-`WP-18` codebase identified three concrete gaps on
 
 ## 2. Concrete Implementation Plan (Planner — Grok 4.7)
 
-*(Ready for Grok 4.7 — inspect the repo and fill out the concrete file-by-file plan here.)*
+### Design Refinements (D-166)
+
+- **Fast onboard stays on:** `--snap-bootstrap` no longer disables `custodyFastPathEnabled`. Fresh nodes boot with zero `snap/1`, BAL-onboard to `HEAD_FOLLOWING`, then gap-fill. Disk `baseSyncComplete` still skips a full snap pass.
+- **`EthySnapPolicy`:** `{ gapFill: boolean; immediate: boolean }` from [`src/sync/custodyGapFill.ts`](../../src/sync/custodyGapFill.ts) + [`parseEthySnapPolicy`](../../src/cli/args.ts). `DEFAULT_SNAP_GAP_FILL = true`. `--ethy-only` / `--sync-mode ethy` → `{ false, false }`. `--snap-bootstrap` / `--sync-mode snap` → `{ true, true }`. Conflicting flags throw.
+- **`targetBuckets`:** Optional on `SnapAccountSynchronizer` / `SnapCodeAndStorageSynchronizer`; omitted = legacy 16-bucket. Non-target buckets never marked `done`.
+- **Primary bucket:** `orderCustodyBuckets`; snap code/storage `setActiveBucket` until primary closes all planes.
+- **Preemption:** ETHY seeder for bucket `b` while account fraction `< 5%` → drop `b` from snap set, abort cursors (no ETHY cursor migration in WP-20).
+- **Servable storage:** Extend `StorageRangeVerifyResult` with `proofNodes` + slab; `appendStorageSlots` + `appendProvenStorageChunk` on verified SNAP replies.
+- **`SubtreeCustodyRegistry.snapBootstrap`:** `true` only for `--full`, not partial custody gap-fill.
+- **Unmount:** Bypass `MIN_PLANE_DWELL_SNAP_MS` when gap-fill bucket set empties (`custodySnapGapFillActive` false).
+
+### Track A — Gap-fill engine
+
+| File | Change |
+| --- | --- |
+| `src/sync/custodyGapFill.ts` | **New:** constants, `partitionCustodyBuckets`, policy helpers |
+| `src/sync/accountSync.ts` | `targetBuckets`, `setTargetBuckets`, scoped schedule/progress |
+| `src/sync/codeAndStorageSync.ts` | `targetBuckets`, per-bucket done callbacks, active bucket gate |
+| `src/sync/snapVerifyJob.ts` | `StorageRangeVerifyResult` proof nodes + slab |
+| `src/net/peerCoordinator.ts` | Gap-fill lifecycle, grace, machine flag, resolver `snapBootstrapEnabled: false` |
+| `src/custody/custodyOnboarding.ts` | Remove `snapBootstrap` from fast-path gate |
+| `src/custody/custodyStateResolver.ts` | Remove four no-op stubs |
+
+### Track B — CLI, Machine, telemetry
+
+| File | Change |
+| --- | --- |
+| `src/cli/args.ts` | `--ethy-only`, `snapPolicy`, usage text |
+| `src/cli/main.ts` | Wire policy into coordinator |
+| `src/sync/machineOrchestrator.ts` | `custodySnapGapFillActive`, gap-fill snap plane, dormancy reasons, boot snap-off |
+| `src/spine/types.ts` | `custodyBucketSource`, extended `SnapDormancyReason` |
+| `src/persist/snapStore.ts` | Persist `custodyBucketSource` in `active.json` |
+| `src/tools/diagnose.ts`, `src/tui/cockpit.ts`, `src/tools/machineTools.ts` | Provenance + gap-fill snap row |
+
+### Track C — Spec (sibling `protocols` repo)
+
+Update `ETHY-0-SPEC.md` §9.1 organic bootstrap, §7.1 no cold-miss `snap/1`, §2 transitional gap-fill wording.
+
+### Track D — Dev swarm
+
+| File | Change |
+| --- | --- |
+| `scripts/dev-swarm.ts` | **New:** `anchor` / `joiner` / `hop2` + verify evaluator module |
+| `scripts/ethy-swarm-smoke.ts` | Modern flags + `ethy:dev-swarm` hints |
+| `package.json` | `"ethy:dev-swarm"` |
+| `work-packages/P2P-LIVE.md` | Ring 1–3 ladder + systemd snippet |
+
+### Tests
+
+`custodyGapFill.spec.ts`, extended `accountSync.spec.ts`, code/storage gap-fill tests, `machineOrchestrator.spec.ts`, `args.spec.ts`, `custodyStateResolver.spec.ts`, `devSwarmVerify.spec.ts`, fix `startupStateMachine.spec.ts`.
 
 ---
 
 ## 3. Implementation Notes & Deviations (Implementer — Composer 2.5)
 
-*(Pending.)*
+- **Shipped (2026-12-03):** `custodyGapFill.ts`, `EthySnapPolicy` / CLI (`--ethy-only`, sync-mode aliases), boot HELLO snap-off + Machine `custodySnapGapFillActive` / dwell bypass on gap-fill complete, `targetBuckets` on snap account/code sync, coordinator gap-fill partition + grace, `appendProvenStorageChunk` on verified SNAP storage ranges, cold-miss resolver stubs removed, `ethy:dev-swarm`, `devSwarmVerify`, P2P-LIVE Ring ladder, `ETHY-0-SPEC.md` §2/§7.1/§9.1, `custodyBucketSource` on spine + `active.json`.
+- **Deferred / follow-up:** 5% ETHY preemption (`SNAP_GAP_FILL_PREEMPT_FRACTION`), strict primary-bucket serialization + `onCodeBucketDone` / `onStorageBucketDone`, live `dev-swarm --verify` JSON-RPC poll, extended `accountSync`/`args` spec cases, cockpit `machineTools` snap row polish.
+- **Gates:** `npm run tsc` + `npm test` green in `@ethereumjs/ethy` (629 tests).

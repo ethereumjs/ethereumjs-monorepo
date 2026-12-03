@@ -219,6 +219,11 @@ export interface EthySpine {
     viaBootstrap: boolean
   }
   custodyAssemblyLog?: string[]
+  /** Provenance per closed bucket (WP-20). */
+  custodyBucketSource?: Partial<Record<number, 'ethy' | 'snap-gap-fill' | 'disk'>>
+  /** Temporary `snap/1` gap-fill in flight (WP-20). */
+  custodySnapGapFillActive?: boolean
+  custodySnapGapFillBuckets?: number[]
   subtreeApplyMs?: number
   /** Rolling process health for `/diagnose` (WP-19). */
   runtimeHealth?: RuntimeHealthSnapshot
@@ -334,7 +339,12 @@ export interface EthySpine {
 
 export type MachinePlaneStatus = 'active' | 'prewarming' | 'standby' | 'off'
 
-export type SnapDormancyReason = 'default-off' | 'bootstrap-active' | 'dropped-after-close'
+export type SnapDormancyReason =
+  | 'default-off'
+  | 'bootstrap-active'
+  | 'dropped-after-close'
+  | 'custody-gap-fill-complete'
+  | 'ethy-only'
 
 export type MachineSpineSnapshot = {
   mode: string

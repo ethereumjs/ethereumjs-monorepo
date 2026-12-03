@@ -105,6 +105,7 @@ type ActiveMeta = {
   custodyNodeId?: string
   custodyBuckets?: number[]
   custodyPlanes?: Record<string, { accounts: boolean; code: boolean; storage: boolean }>
+  custodyBucketSource?: Record<string, 'ethy' | 'snap-gap-fill' | 'disk'>
 }
 
 type PivotMeta = {
@@ -414,6 +415,20 @@ export class SnapPivotStore {
     writeAtomicDoc(path.join(this.networkDir, 'active.json'), {
       ...active,
       custodyPlanes: next,
+    } satisfies ActiveMeta)
+  }
+
+  updateCustodyBucketSource(bucketIndex: number, source: 'ethy' | 'snap-gap-fill' | 'disk'): void {
+    if (!this.enabled) return
+    const active = this.readActive()
+    if (active === undefined) return
+    const key = bucketIndex.toString(16)
+    writeAtomicDoc(path.join(this.networkDir, 'active.json'), {
+      ...active,
+      custodyBucketSource: {
+        ...(active.custodyBucketSource ?? {}),
+        [key]: source,
+      },
     } satisfies ActiveMeta)
   }
 

@@ -45,6 +45,16 @@ Measured Sepolia sessions from `packages/devp2p` (`npm run p2p:probe`). Each ent
 - TCP connect has its own timeout, so a dead ENR does not hold a `maxPeers` slot until the OS gives up.
 - Remote `TOO_MANY_PEERS` stays in the dial LRU so the next wave tries a different ENR.
 
+## Live ETHY/0 Testing Ladder (WP-20)
+
+| Ring | Where | Command / unit |
+| --- | --- | --- |
+| **1 — Local anchor + joiner** | Developer machine, Sepolia | `npm run ethy:dev-swarm -- anchor` then `npm run ethy:dev-swarm -- joiner --connect <enode>` (optional `hop2`) |
+| **2 — Persistent anchor** | One Sepolia VPS | `ethy sepolia --headless --full --snap-bootstrap` under systemd (see server-config runbooks) |
+| **3 — Scale / soak** | CI or lab | Existing `perf:scale` / `perf:soak` harnesses |
+
+Ring 1 joiner uses `--fresh --custody 2 --ethy-only`; gap-fill is default when no ETHY seeder covers an assigned bucket. Offline check: `evaluateDevSwarmVerify` in `src/tools/devSwarmVerify.ts`.
+
 ## What is not working
 
 - Most reachable Sepolia ENRs answer HELLO and then disconnect with `TOO_MANY_PEERS`. That is their peer cap, not our fork id.

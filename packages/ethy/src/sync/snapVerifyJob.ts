@@ -50,6 +50,7 @@ export type StorageRangeVerifyResult = {
   reason?: string
   slots?: Array<{ slotHash: Uint8Array; value: Uint8Array }>
   perAccount?: StorageAccountVerifyResult[]
+  proofNodes?: Uint8Array[]
 }
 
 function errorText(err: unknown): string {
@@ -513,6 +514,7 @@ export async function verifyStorageRangeJob(
     lastKey: first?.lastKey,
     slots: first?.slots,
     perAccount,
+    proofNodes: proof ?? undefined,
   }
 }
 

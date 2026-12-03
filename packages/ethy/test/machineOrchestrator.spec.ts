@@ -56,7 +56,7 @@ describe('machineOrchestrator', () => {
     assert.equal(autoPlan.servingEthy, 'off')
 
     const bootstrapped = evaluateMachinePlan({ ...base, snapBootstrap: true })
-    assert.include(bootstrapped.profile.capabilities, 'snap1')
+    assert.notInclude(bootstrapped.profile.capabilities, 'snap1')
 
     const ethyOnlyPlan = evaluateMachinePlan({ ...base, syncMode: 'ethy' })
     assert.equal(ethyOnlyPlan.mode, 'boot-warmup')

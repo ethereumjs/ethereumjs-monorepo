@@ -16,6 +16,7 @@ import {
   setLengthLeft,
 } from '@ethereumjs/util'
 import { ethyKeccak256 } from '../crypto/keccak.ts'
+import { storageSlotsToKindSlab } from '../custody/custodyStorageCodec.ts'
 import { type SnapPivotStore, snapBucketsUnfinished } from '../persist/snapStore.ts'
 import { enqueueProtocol } from '../runtime/lanes.ts'
 import { recordDiagnostic } from '../spine/diagnostics.ts'
@@ -101,6 +102,7 @@ export type SnapCodeAndStorageSynchronizerOpts = {
   /** Test-only spill file when no {@link SnapPivotStore} is attached. */
   contractSpillPath?: string
   onBalRefreshAccount?: (accountHash: Uint8Array) => void
+  targetBuckets?: readonly number[]
 }
 
 export class SnapCodeAndStorageSynchronizer {
@@ -115,6 +117,7 @@ export class SnapCodeAndStorageSynchronizer {
   private readonly maxInMemoryContractTasks: number
   private readonly contractSpillPath?: string
   private readonly onBalRefreshAccount?: (accountHash: Uint8Array) => void
+  private targetBucketSet: Set<number> | undefined
   private contractsSpilledOnDisk = 0
   private contractSpillReadOffset = 0
   private readonly contractSpillBuffer: Uint8Array[] = []
@@ -145,6 +148,15 @@ export class SnapCodeAndStorageSynchronizer {
     this.maxInMemoryContractTasks = opts.maxInMemoryContractTasks ?? MAX_IN_MEMORY_CONTRACT_TASKS
     this.contractSpillPath = opts.contractSpillPath
     this.onBalRefreshAccount = opts.onBalRefreshAccount
+    this.targetBucketSet =
+      opts.targetBuckets !== undefined && opts.targetBuckets.length > 0
+        ? new Set(opts.targetBuckets)
+        : undefined
+  }
+
+  setTargetBuckets(buckets: readonly number[] | undefined): void {
+    this.targetBucketSet =
+      buckets !== undefined && buckets.length > 0 ? new Set(buckets) : undefined
   }
 
   start(): void {
@@ -173,6 +185,10 @@ export class SnapCodeAndStorageSynchronizer {
     const fromDiskRefill = opts?.fromDiskRefill === true
     let spilled = false
     for (const { accountHash, codeHash, storageRoot } of entries) {
+      const bucketIndex = accountHash[0]! >> 4
+      if (this.targetBucketSet !== undefined && !this.targetBucketSet.has(bucketIndex)) {
+        continue
+      }
       const ownedHash = new Uint8Array(accountHash)
       let rowSpilled = false
       if (!equalsBytes(codeHash, KECCAK256_NULL)) {
@@ -619,6 +635,23 @@ export class SnapCodeAndStorageSynchronizer {
               this.stateManager.putSnapStorageBatch(task.accountHash, row.slots)
               this.spine.storageSlotsSynced += row.slots.length
               this.snapStore?.appendStorageSlots(task.accountHash, row.slots)
+            }
+            if (
+              result.proofNodes !== undefined &&
+              result.proofNodes.length > 0 &&
+              row.lastKey !== undefined
+            ) {
+              const slab = storageSlotsToKindSlab(row.slots)
+              this.snapStore?.appendProvenStorageChunk({
+                accountHash: task.accountHash,
+                storageRoot: task.storageRoot,
+                chunkBlockNumber: this.spine.pivotBlockNumber ?? 0n,
+                originSlotHash: flight.origin,
+                lastSlotHash: row.lastKey,
+                hasRight: row.hasRight ? 1 : 0,
+                slotsSlab64B: slab,
+                proofNodes: result.proofNodes,
+              })
             }
             if (row.hasRight && row.lastKey !== undefined) {
               task.origin = incrementKey32(row.lastKey)

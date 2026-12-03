@@ -179,6 +179,7 @@ async function main(): Promise<void> {
       syncMode: cli.syncMode,
       custodyCount: cli.custodyCount,
       snapBootstrap: cli.snapBootstrap,
+      snapPolicy: cli.snapPolicy,
       shadowRefreshEnabled: cli.shadowRefreshEnabled,
       custodyMissDelegate: node.custodyMissDelegate,
       dirtyOverlay: node.dirtyOverlay,

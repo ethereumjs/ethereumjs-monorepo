@@ -123,6 +123,8 @@ export type SnapAccountSynchronizerOpts = {
   backgroundMode?: boolean
   /** Only schedule buckets with `index <= mintBucketCap` (paced mint). */
   mintBucketCap?: number
+  /** When set, schedule only these nibble buckets (WP-20 gap-fill). */
+  targetBuckets?: readonly number[]
 }
 
 export class SnapAccountSynchronizer {
@@ -141,6 +143,7 @@ export class SnapAccountSynchronizer {
   private readonly pivotAnchor?: { blockNumber: bigint; stateRoot: Uint8Array }
   private readonly backgroundMode: boolean
   private mintBucketCap: number
+  private targetBucketSet: Set<number> | undefined
   private reqId = 1n
   private nextCursorId = 256
   private inFlight = new Map<string, InFlightRange>()
@@ -175,6 +178,50 @@ export class SnapAccountSynchronizer {
     this.pivotAnchor = opts.pivotAnchor
     this.backgroundMode = opts.backgroundMode === true
     this.mintBucketCap = opts.mintBucketCap ?? 15
+    this.targetBucketSet =
+      opts.targetBuckets !== undefined && opts.targetBuckets.length > 0
+        ? new Set(opts.targetBuckets)
+        : undefined
+  }
+
+  private bucketInScope(bucketIndex: number): boolean {
+    return this.targetBucketSet === undefined || this.targetBucketSet.has(bucketIndex)
+  }
+
+  private scopedBuckets(): SnapBucket[] {
+    return this.buckets().filter((b) => this.bucketInScope(b.index))
+  }
+
+  private accountRangeFraction(): number {
+    const scoped = this.scopedBuckets()
+    if (scoped.length === 0) return 0
+    return computeAccountRangeFraction(scoped)
+  }
+
+  setTargetBuckets(buckets: readonly number[] | undefined): void {
+    this.targetBucketSet =
+      buckets !== undefined && buckets.length > 0 ? new Set(buckets) : undefined
+    if (buckets !== undefined) {
+      const drop = new Set<number>()
+      for (const [key, flight] of this.inFlight) {
+        if (!this.bucketInScope(flight.bucket)) {
+          this.inFlight.delete(key)
+          drop.add(flight.bucket)
+        }
+      }
+      for (const b of drop) {
+        const bucket = this.buckets()[b]
+        if (bucket !== undefined) {
+          for (const c of ensureBucketSubRanges(bucket)) {
+            if (c.inFlightReqKey !== undefined) this.endCursorVerify(c)
+          }
+        }
+      }
+    }
+  }
+
+  hasPendingTargetBuckets(): boolean {
+    return this.scopedBuckets().some((b) => b.status !== 'done')
   }
 
   private buckets(): SnapBucket[] {
@@ -193,6 +240,7 @@ export class SnapAccountSynchronizer {
   enqueueAccountRefreshCursor(accountHash: Uint8Array): void {
     if (accountHash.length !== 32) return
     const bucketIndex = accountHash[0]! >> 4
+    if (!this.bucketInScope(bucketIndex)) return
     const bucket = this.buckets()[bucketIndex]
     if (bucket === undefined) return
     const ranges = ensureBucketSubRanges(bucket)
@@ -245,7 +293,7 @@ export class SnapAccountSynchronizer {
       {
         at: this.syncStart,
         count: this.lastAccountCount,
-        frac: computeAccountRangeFraction(this.buckets()),
+        frac: this.accountRangeFraction(),
       },
     ]
     for (const bucket of this.buckets()) {
@@ -300,6 +348,7 @@ export class SnapAccountSynchronizer {
 
   private allCursorsBusy(): boolean {
     for (const bucket of this.buckets()) {
+      if (!this.bucketInScope(bucket.index)) continue
       const hasRefresh = bucketHasActiveRefreshCursors(bucket)
       if (bucket.status === 'done' && !hasRefresh) continue
       if (this.bucketStalled(bucket, Date.now())) continue
@@ -316,6 +365,7 @@ export class SnapAccountSynchronizer {
   private listFreeCursors(now: number): SnapRangeCursor[] {
     const out: SnapRangeCursor[] = []
     for (const bucket of this.buckets()) {
+      if (!this.bucketInScope(bucket.index)) continue
       if (bucket.index > this.mintBucketCap) continue
       const hasRefresh = bucketHasActiveRefreshCursors(bucket)
       if (bucket.status === 'done' && !hasRefresh) continue
@@ -342,6 +392,7 @@ export class SnapAccountSynchronizer {
     let bestBucket: SnapBucket | undefined
     let bestIndex = -1
     for (const bucket of this.buckets()) {
+      if (!this.bucketInScope(bucket.index)) continue
       if (bucket.index > this.mintBucketCap) continue
       if (bucket.status === 'done') continue
       const ranges = ensureBucketSubRanges(bucket)
@@ -490,10 +541,11 @@ export class SnapAccountSynchronizer {
     if (this.pivotRoot() === undefined) return
     const now = Date.now()
     this.refreshAccountRate(now)
+    const scoped = this.scopedBuckets()
     if (
-      this.buckets().length > 0 &&
-      this.buckets().every((b) => b.status === 'done') &&
-      !spineHasActiveRefreshCursors(this.buckets())
+      scoped.length > 0 &&
+      scoped.every((b) => b.status === 'done') &&
+      !spineHasActiveRefreshCursors(scoped)
     ) {
       if (!this.backgroundMode) {
         this.spine.accountsPerSec = 0
@@ -1004,7 +1056,10 @@ export class SnapAccountSynchronizer {
     }
     const lastSample = this.minRateSamples[this.minRateSamples.length - 1]
     if (lastSample === undefined || now - lastSample.at >= MIN_RATE_SAMPLE_STEP_MS) {
-      const frac = computeAccountRangeFraction(this.spine.snapBuckets)
+      const frac =
+        this.targetBucketSet !== undefined
+          ? this.accountRangeFraction()
+          : computeAccountRangeFraction(this.spine.snapBuckets)
       this.minRateSamples.push({ at: now, count: this.spine.totalAccountsSynced, frac })
       const cutoff = now - MIN_RATE_WINDOW_MS
       while (this.minRateSamples.length > 2 && this.minRateSamples[1]!.at <= cutoff) {
@@ -1022,7 +1077,10 @@ export class SnapAccountSynchronizer {
           rawPerMin <= 0 ? 0 : prev > 0 ? 0.65 * prev + 0.35 * rawPerMin : rawPerMin
         this.spine.accountsPerMin = smoothedPerMin
 
-        const curFrac = computeAccountRangeFraction(this.spine.snapBuckets)
+        const curFrac =
+          this.targetBucketSet !== undefined
+            ? this.accountRangeFraction()
+            : computeAccountRangeFraction(this.spine.snapBuckets)
         const fracDelta = curFrac - anchor.frac
         if (curFrac >= 0.005 && curFrac < 1 && smoothedPerMin > 0) {
           // Because keccak256(address) is uniform across 0x00..0xff, range fraction f
