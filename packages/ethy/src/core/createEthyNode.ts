@@ -24,7 +24,9 @@ import { type EthySandbox, createEthySandbox } from '../evm/sandbox.ts'
 import { activeHardfork, advertisedForkHash, chainConfigForNetwork } from '../net/chainHardfork.ts'
 import { networkGenesisHash } from '../net/genesisStatus.ts'
 import { NoticeBoard } from '../notify/board.ts'
+import { DirtyOverlayStore } from '../persist/dirtyOverlayStore.ts'
 import { resolveEthyDataDir } from '../persist/ethyDataRoot.ts'
+import { buildCustodyFlatStateHooks } from '../persist/flatStateCustodyHooks.ts'
 import { EthyFlightRecorder } from '../persist/flightRecorder.ts'
 import { PeerBookStore } from '../persist/peerBook.ts'
 import { SnapPivotStore } from '../persist/snapStore.ts'
@@ -113,6 +115,9 @@ export function createEthyNode(opts: CreateEthyNodeOptions): EthyNode {
     customCrypto: { keccak256: ethyKeccak256 },
   })
   const custodyMiss = demo ? undefined : createCustodyMissDelegate()
+  const dirtyOverlay = demo ? undefined : new DirtyOverlayStore()
+  const custodyFlatHooks =
+    dirtyOverlay === undefined ? {} : buildCustodyFlatStateHooks(snapStore, dirtyOverlay)
   const stateManager = createFlatStateManager(
     demo
       ? { common }
@@ -120,11 +125,9 @@ export function createEthyNode(opts: CreateEthyNodeOptions): EthyNode {
           common,
           maxResidentAccounts: 500_000,
           closedBucketsMask: snapStore.closedBucketsMaskFromPlanes(),
-          coldAccountLookup: (accountHash) => snapStore.lookupBinaryAccountByHash(accountHash),
           coldAccountBatchLookup: (hashes) => snapStore.lookupBinaryAccountsBatchAsync(hashes),
           coldCodeLookup: (codeHash) => snapStore.lookupCodeByHash(codeHash),
-          coldStorageLookup: (accountHash, slotHash) =>
-            snapStore.lookupStorageByHash(accountHash, slotHash),
+          ...custodyFlatHooks,
           ...missHookOpts(custodyMiss?.delegate ?? {}),
         },
   )

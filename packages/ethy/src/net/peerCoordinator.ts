@@ -3082,6 +3082,7 @@ export async function startPeerCoordinator(
       minterHeaders: minterHeaderBook,
       bestVerifiedHead,
       nowMs: nowTelemetry,
+      writeIndex: statyWriteIndex,
     })
     const shadowTelemetry = spine.swarm?.shadowRefresh
     if (shadowTelemetry?.blockedReason === 'low-disk') {

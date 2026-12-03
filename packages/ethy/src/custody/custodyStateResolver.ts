@@ -141,6 +141,7 @@ export class CustodyStateResolver {
   private readonly pending = new Map<string, PendingEthy>()
   private readonly witnessBatches = new Map<string, WitnessBatchLane>()
   /** Short-lived storageRoot hint invalidated whenever local BALs touch the account. */
+  private static readonly MAX_STORAGE_ROOT_HINTS = 8192
   private readonly storageRootByAccount = new Map<
     string,
     { root: Uint8Array | 'empty'; verifiedAtBlock: number }
@@ -234,6 +235,11 @@ export class CustodyStateResolver {
       root: value,
       verifiedAtBlock: this.currentHeadBlockNumber(),
     })
+    while (this.storageRootByAccount.size > CustodyStateResolver.MAX_STORAGE_ROOT_HINTS) {
+      const oldest = this.storageRootByAccount.keys().next().value
+      if (oldest === undefined) break
+      this.storageRootByAccount.delete(oldest)
+    }
   }
 
   private cacheStorageRootFromBinary(accountHash: Uint8Array, binary: Uint8Array): void {

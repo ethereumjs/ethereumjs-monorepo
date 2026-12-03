@@ -34,14 +34,19 @@ import { incrementKey32 } from './syntheticPeer.ts'
 
 const MAX_CODE_BATCH = 64
 const MAX_KIND2_PAIRS = 64
+const MAX_FLIGHTS_PER_BUCKET = 4
+const FLIGHT_TIMEOUT_MS = 15_000
 
 type StorageTask = { accountHash: Uint8Array; storageRoot: Uint8Array }
 
 type PendingRow = {
   kind: 0 | 1 | 2
   bucketHint: number
+  codeHashesHex?: string[]
   storageAccountKeys?: string[]
+  storageRetryTasks?: StorageTask[]
   storageKind1AccountKey?: string
+  storageKind1Task?: StorageKind1Task
 }
 
 type StorageKind1Task = StorageTask & { originSlotHash: Uint8Array }
@@ -59,12 +64,13 @@ export class EthyCodeStorageSynchronizer {
   private running = false
   private nextReqId = 2000n
   private readonly pending = new Map<string, PendingRow>()
+  private readonly pendingTimeouts = new Map<string, ReturnType<typeof setTimeout>>()
   private readonly codeQueueByBucket = new Map<number, Set<string>>()
   private readonly storageQueueByBucket = new Map<number, Map<string, StorageTask>>()
-  private readonly codeInFlight = new Set<number>()
-  private readonly storageInFlight = new Set<number>()
+  private readonly codeFlights = new Map<number, number>()
+  private readonly storageFlights = new Map<number, number>()
   private readonly storageKind1ByBucket = new Map<number, Map<string, StorageKind1Task>>()
-  private readonly storageKind1InFlight = new Set<number>()
+  private readonly storageKind1Flights = new Map<number, number>()
   private readonly waitForAccountsFinish: boolean
   private readonly accountsFinished = new Set<number>()
   private readonly codePlaneCompleted = new Set<number>()
@@ -111,11 +117,13 @@ export class EthyCodeStorageSynchronizer {
   stop(): void {
     this.running = false
     this.spine.custodyBackgroundActive = false
+    for (const t of this.pendingTimeouts.values()) clearTimeout(t)
+    this.pendingTimeouts.clear()
     this.pending.clear()
-    this.codeInFlight.clear()
-    this.storageInFlight.clear()
+    this.codeFlights.clear()
+    this.storageFlights.clear()
     this.storageKind1ByBucket.clear()
-    this.storageKind1InFlight.clear()
+    this.storageKind1Flights.clear()
     this.accountsFinished.clear()
     this.codePlaneCompleted.clear()
     this.storagePlaneCompleted.clear()
@@ -164,11 +172,13 @@ export class EthyCodeStorageSynchronizer {
   requestCode(peerId: string, reqId: bigint, codeHash: Uint8Array): void {
     if (!this.running) return
     const bucket = codeHash[0]! >> 4
-    this.codeInFlight.add(bucket)
-    this.pending.set(this.reqKey(peerId, reqId), {
+    this.incFlight(this.codeFlights, bucket)
+    const key = this.reqKey(peerId, reqId)
+    this.pending.set(key, {
       kind: 0,
       bucketHint: bucket,
     })
+    this.armFlightTimeout(key)
     this.client.sendEthyMessage(
       peerIdToBytes(peerId),
       EthyMessageCodes.GET_PROVEN_STORAGE_OR_CODE,
@@ -190,27 +200,36 @@ export class EthyCodeStorageSynchronizer {
     const key = this.reqKey(peerId, reqId)
     const row = this.pending.get(key)
     if (row === undefined) return
+    this.clearFlightTimeout(key)
     this.pending.delete(key)
     if (row.kind === 0) {
       void this.ingestCodeResponse(decoded, row.bucketHint).then(() => {
-        this.codeInFlight.delete(row.bucketHint)
+        this.decFlight(this.codeFlights, row.bucketHint)
         this.maybeCompleteCodePlane(row.bucketHint)
         this.schedule()
       })
       return
     }
     if (row.kind === 2) {
-      void this.ingestStorageKind2(decoded, row.bucketHint, row.storageAccountKeys ?? []).then(
-        () => {
-          this.storageInFlight.delete(row.bucketHint)
-          this.maybeCompleteStoragePlane(row.bucketHint)
-          this.schedule()
-        },
-      )
+      void this.ingestStorageKind2(
+        decoded,
+        row.bucketHint,
+        row.storageAccountKeys ?? [],
+        row.storageRetryTasks,
+      ).then(() => {
+        this.decFlight(this.storageFlights, row.bucketHint)
+        this.maybeCompleteStoragePlane(row.bucketHint)
+        this.schedule()
+      })
       return
     }
-    void this.ingestStorageKind1(decoded, row.bucketHint, row.storageKind1AccountKey).then(() => {
-      this.storageKind1InFlight.delete(row.bucketHint)
+    void this.ingestStorageKind1(
+      decoded,
+      row.bucketHint,
+      row.storageKind1AccountKey,
+      row.storageKind1Task,
+    ).then(() => {
+      this.decFlight(this.storageKind1Flights, row.bucketHint)
       this.maybeCompleteStoragePlane(row.bucketHint)
       this.schedule()
     })
@@ -231,6 +250,7 @@ export class EthyCodeStorageSynchronizer {
     decoded: unknown[],
     bucketHint: number,
     requestedKeys: string[],
+    inflightTasks?: StorageTask[],
   ): Promise<void> {
     const queue = this.storageQueueByBucket.get(bucketHint)
     const entries = parseProvenStorageKind2Entries(decoded)
@@ -250,14 +270,13 @@ export class EthyCodeStorageSynchronizer {
       queue?.delete(acctKey)
     }
     for (const key of requestedKeys) {
-      if (queue?.has(key) !== true) continue
       const entry = entries.find((e) => bytesToUnprefixedHex(e.accountHash) === key)
-      if (entry === undefined || entry.slotsSlab64B.length === 0) {
-        const task = queue.get(key)
-        if (task !== undefined) {
-          queue.delete(key)
-          this.enqueueStorageKind1(bucketHint, key, task)
-        }
+      if (entry !== undefined && entry.slotsSlab64B.length > 0) continue
+      const task =
+        queue?.get(key) ?? inflightTasks?.find((t) => bytesToUnprefixedHex(t.accountHash) === key)
+      if (task !== undefined) {
+        queue?.delete(key)
+        this.enqueueStorageKind1(bucketHint, key, task)
       }
     }
   }
@@ -281,11 +300,12 @@ export class EthyCodeStorageSynchronizer {
     decoded: unknown[],
     bucketHint: number,
     accountKey: string | undefined,
+    inflightTask?: StorageKind1Task,
   ): Promise<void> {
     if (accountKey === undefined || ethyWireKind(decoded[1]) !== 1) return
     const kind1Row = this.storageKind1ByBucket.get(bucketHint)?.get(accountKey)
     const queue = this.storageQueueByBucket.get(bucketHint)
-    const task = kind1Row ?? queue?.get(accountKey)
+    const task = kind1Row ?? queue?.get(accountKey) ?? inflightTask
     if (task === undefined) return
     const storageRoot = decoded[3]
     if (!(storageRoot instanceof Uint8Array) || !equalsBytes(storageRoot, task.storageRoot)) {
@@ -363,105 +383,135 @@ export class EthyCodeStorageSynchronizer {
         ? [primary, ...this.buckets.filter((b) => b !== primary)]
         : [...this.buckets]
     for (const bucket of order) {
-      if (!this.codeInFlight.has(bucket)) {
+      while (this.flightCount(this.codeFlights, bucket) < MAX_FLIGHTS_PER_BUCKET) {
         const peer = pickEthyCustodianForBucket(peers, bucket, 'code')
-        const codes = this.drainCodeBatch(bucket)
-        if (peer !== undefined && codes.length > 0) {
-          const reqId = this.allocReqId()
-          this.codeInFlight.add(bucket)
-          this.pending.set(this.reqKey(peer.id, reqId), { kind: 0, bucketHint: bucket })
-          this.client.sendEthyMessage(
-            peerIdToBytes(peer.id),
-            EthyMessageCodes.GET_PROVEN_STORAGE_OR_CODE,
-            RLP.encode([bigIntToUnpaddedBytes(reqId), intToUnpaddedBytes(0), codes] as never),
-          )
-        }
+        const drained = this.drainCodeBatch(bucket, true)
+        if (peer === undefined || drained.hashes.length === 0) break
+        const reqId = this.allocReqId()
+        this.incFlight(this.codeFlights, bucket)
+        const key = this.reqKey(peer.id, reqId)
+        this.pending.set(key, {
+          kind: 0,
+          bucketHint: bucket,
+          codeHashesHex: drained.hexKeys,
+        })
+        this.armFlightTimeout(key)
+        this.client.sendEthyMessage(
+          peerIdToBytes(peer.id),
+          EthyMessageCodes.GET_PROVEN_STORAGE_OR_CODE,
+          RLP.encode([
+            bigIntToUnpaddedBytes(reqId),
+            intToUnpaddedBytes(0),
+            drained.hashes,
+          ] as never),
+        )
       }
-      if (!this.storageInFlight.has(bucket)) {
+      while (this.flightCount(this.storageFlights, bucket) < MAX_FLIGHTS_PER_BUCKET) {
         const peer = pickEthyCustodianForBucket(peers, bucket, 'storage')
-        const pairs = this.drainStoragePairs(bucket)
-        if (peer !== undefined && pairs.length > 0) {
-          const reqId = this.allocReqId()
-          this.storageInFlight.add(bucket)
-          const accountKeys = pairs.map((p) => bytesToUnprefixedHex(p[0]))
-          this.pending.set(this.reqKey(peer.id, reqId), {
-            kind: 2,
-            bucketHint: bucket,
-            storageAccountKeys: accountKeys,
-          })
-          this.client.sendEthyMessage(
-            peerIdToBytes(peer.id),
-            EthyMessageCodes.GET_PROVEN_STORAGE_OR_CODE,
-            RLP.encode([
-              bigIntToUnpaddedBytes(reqId),
-              intToUnpaddedBytes(2),
-              pairs.map((p) => [p[0], p[1]]),
-            ] as never),
-          )
-        }
+        const drainedPairs = this.drainStoragePairs(bucket, true)
+        if (peer === undefined || drainedPairs.pairs.length === 0) break
+        const reqId = this.allocReqId()
+        this.incFlight(this.storageFlights, bucket)
+        const accountKeys = drainedPairs.pairs.map((p) => bytesToUnprefixedHex(p[0]))
+        const key = this.reqKey(peer.id, reqId)
+        this.pending.set(key, {
+          kind: 2,
+          bucketHint: bucket,
+          storageAccountKeys: accountKeys,
+          storageRetryTasks: drainedPairs.tasks,
+        })
+        this.armFlightTimeout(key)
+        this.client.sendEthyMessage(
+          peerIdToBytes(peer.id),
+          EthyMessageCodes.GET_PROVEN_STORAGE_OR_CODE,
+          RLP.encode([
+            bigIntToUnpaddedBytes(reqId),
+            intToUnpaddedBytes(2),
+            drainedPairs.pairs.map((p) => [p[0], p[1]]),
+          ] as never),
+        )
       }
-      if (!this.storageKind1InFlight.has(bucket)) {
+      while (this.flightCount(this.storageKind1Flights, bucket) < MAX_FLIGHTS_PER_BUCKET) {
         const peer = pickEthyCustodianForBucket(peers, bucket, 'storage')
-        const crawl = this.drainStorageKind1(bucket)
-        if (peer !== undefined && crawl !== undefined) {
-          const reqId = this.allocReqId()
-          this.storageKind1InFlight.add(bucket)
-          const acctKey = bytesToUnprefixedHex(crawl.accountHash)
-          this.pending.set(this.reqKey(peer.id, reqId), {
-            kind: 1,
-            bucketHint: bucket,
-            storageKind1AccountKey: acctKey,
-          })
-          this.client.sendEthyMessage(
-            peerIdToBytes(peer.id),
-            EthyMessageCodes.GET_PROVEN_STORAGE_OR_CODE,
-            RLP.encode([
-              bigIntToUnpaddedBytes(reqId),
-              intToUnpaddedBytes(1),
-              crawl.accountHash,
-              crawl.storageRoot,
-              crawl.originSlotHash,
-            ] as never),
-          )
-        }
+        const crawl = this.drainStorageKind1(bucket, true)
+        if (peer === undefined || crawl === undefined) break
+        const reqId = this.allocReqId()
+        this.incFlight(this.storageKind1Flights, bucket)
+        const acctKey = bytesToUnprefixedHex(crawl.accountHash)
+        const key = this.reqKey(peer.id, reqId)
+        this.pending.set(key, {
+          kind: 1,
+          bucketHint: bucket,
+          storageKind1AccountKey: acctKey,
+          storageKind1Task: crawl,
+        })
+        this.armFlightTimeout(key)
+        this.client.sendEthyMessage(
+          peerIdToBytes(peer.id),
+          EthyMessageCodes.GET_PROVEN_STORAGE_OR_CODE,
+          RLP.encode([
+            bigIntToUnpaddedBytes(reqId),
+            intToUnpaddedBytes(1),
+            crawl.accountHash,
+            crawl.storageRoot,
+            crawl.originSlotHash,
+          ] as never),
+        )
       }
       this.maybeCompleteCodePlane(bucket)
       this.maybeCompleteStoragePlane(bucket)
     }
   }
 
-  private drainStorageKind1(bucket: number): StorageKind1Task | undefined {
+  private drainStorageKind1(bucket: number, remove: boolean): StorageKind1Task | undefined {
     const row = this.storageKind1ByBucket.get(bucket)
     if (row === undefined || row.size === 0) return undefined
-    const first = row.values().next().value
+    const firstKey = row.keys().next().value as string
+    const first = row.get(firstKey)
+    if (first === undefined) return undefined
+    if (remove) row.delete(firstKey)
     return first
   }
 
-  private drainCodeBatch(bucket: number): Uint8Array[] {
+  private drainCodeBatch(
+    bucket: number,
+    remove: boolean,
+  ): { hashes: Uint8Array[]; hexKeys: string[] } {
     const queue = this.codeQueueByBucket.get(bucket)
-    if (queue === undefined || queue.size === 0) return []
-    const out: Uint8Array[] = []
+    if (queue === undefined || queue.size === 0) return { hashes: [], hexKeys: [] }
+    const hashes: Uint8Array[] = []
+    const hexKeys: string[] = []
     for (const hex of queue) {
-      if (out.length >= MAX_CODE_BATCH) break
+      if (hashes.length >= MAX_CODE_BATCH) break
       try {
         const hash = hexToBytes(`0x${hex}`)
-        if (hash.length === 32) out.push(hash)
+        if (hash.length === 32) {
+          hashes.push(hash)
+          hexKeys.push(hex)
+          if (remove) queue.delete(hex)
+        }
       } catch {
         queue.delete(hex)
       }
     }
-    return out
+    return { hashes, hexKeys }
   }
 
-  private drainStoragePairs(bucket: number): Array<[Uint8Array, Uint8Array]> {
+  private drainStoragePairs(
+    bucket: number,
+    remove: boolean,
+  ): { pairs: Array<[Uint8Array, Uint8Array]>; tasks: StorageTask[] } {
     const queue = this.storageQueueByBucket.get(bucket)
-    if (queue === undefined || queue.size === 0) return []
-    const out: Array<[Uint8Array, Uint8Array]> = []
-    for (const task of queue.values()) {
-      if (out.length >= MAX_KIND2_PAIRS) break
-      out.push([task.accountHash, task.storageRoot])
+    if (queue === undefined || queue.size === 0) return { pairs: [], tasks: [] }
+    const pairs: Array<[Uint8Array, Uint8Array]> = []
+    const tasks: StorageTask[] = []
+    for (const [key, task] of queue) {
+      if (pairs.length >= MAX_KIND2_PAIRS) break
+      pairs.push([task.accountHash, task.storageRoot])
+      tasks.push(task)
+      if (remove) queue.delete(key)
     }
-    return out
+    return { pairs, tasks }
   }
 
   private maybeCompleteCodePlane(bucket: number): void {
@@ -469,7 +519,7 @@ export class EthyCodeStorageSynchronizer {
     if (this.waitForAccountsFinish && !this.accountsFinished.has(bucket)) return
     const queue = this.codeQueueByBucket.get(bucket)
     if (queue === undefined || queue.size > 0) return
-    if (this.codeInFlight.has(bucket)) return
+    if (this.flightCount(this.codeFlights, bucket) > 0) return
     if ([...this.pending.values()].some((p) => p.kind === 0 && p.bucketHint === bucket)) return
     this.codePlaneCompleted.add(bucket)
     this.onCodePlaneComplete?.(bucket)
@@ -482,8 +532,8 @@ export class EthyCodeStorageSynchronizer {
     const kind1 = this.storageKind1ByBucket.get(bucket)
     if (queue === undefined || queue.size > 0) return
     if (kind1 !== undefined && kind1.size > 0) return
-    if (this.storageInFlight.has(bucket)) return
-    if (this.storageKind1InFlight.has(bucket)) return
+    if (this.flightCount(this.storageFlights, bucket) > 0) return
+    if (this.flightCount(this.storageKind1Flights, bucket) > 0) return
     if (
       [...this.pending.values()].some(
         (p) => (p.kind === 2 || p.kind === 1) && p.bucketHint === bucket,
@@ -502,5 +552,67 @@ export class EthyCodeStorageSynchronizer {
 
   private reqKey(peerId: string, reqId: bigint): string {
     return `${peerId.toLowerCase()}:${reqId.toString(16)}`
+  }
+
+  private flightCount(map: Map<number, number>, bucket: number): number {
+    return map.get(bucket) ?? 0
+  }
+
+  private incFlight(map: Map<number, number>, bucket: number): void {
+    map.set(bucket, this.flightCount(map, bucket) + 1)
+  }
+
+  private decFlight(map: Map<number, number>, bucket: number): void {
+    const n = this.flightCount(map, bucket)
+    if (n <= 1) map.delete(bucket)
+    else map.set(bucket, n - 1)
+  }
+
+  private armFlightTimeout(reqKey: string): void {
+    const timer = setTimeout(() => {
+      this.pendingTimeouts.delete(reqKey)
+      const row = this.pending.get(reqKey)
+      if (row === undefined) return
+      this.pending.delete(reqKey)
+      this.restorePendingRowToQueue(row)
+      if (row.kind === 0) this.decFlight(this.codeFlights, row.bucketHint)
+      else if (row.kind === 2) this.decFlight(this.storageFlights, row.bucketHint)
+      else this.decFlight(this.storageKind1Flights, row.bucketHint)
+      this.schedule()
+    }, FLIGHT_TIMEOUT_MS)
+    this.pendingTimeouts.set(reqKey, timer)
+  }
+
+  private clearFlightTimeout(reqKey: string): void {
+    const timer = this.pendingTimeouts.get(reqKey)
+    if (timer !== undefined) {
+      clearTimeout(timer)
+      this.pendingTimeouts.delete(reqKey)
+    }
+  }
+
+  private restorePendingRowToQueue(row: PendingRow): void {
+    if (row.kind === 0 && row.codeHashesHex !== undefined) {
+      const queue = this.codeQueueByBucket.get(row.bucketHint)
+      for (const hex of row.codeHashesHex) queue?.add(hex)
+      return
+    }
+    if (row.kind === 2 && row.storageRetryTasks !== undefined) {
+      const queue = this.storageQueueByBucket.get(row.bucketHint)
+      for (const task of row.storageRetryTasks) {
+        const key = bytesToUnprefixedHex(task.accountHash)
+        if (queue?.has(key) !== true) queue?.set(key, task)
+      }
+    }
+    if (row.kind === 1 && row.storageKind1Task !== undefined) {
+      const acctKey =
+        row.storageKind1AccountKey ?? bytesToUnprefixedHex(row.storageKind1Task.accountHash)
+      let bucketRow = this.storageKind1ByBucket.get(row.bucketHint)
+      if (bucketRow === undefined) {
+        bucketRow = new Map()
+        this.storageKind1ByBucket.set(row.bucketHint, bucketRow)
+      }
+      if (!bucketRow.has(acctKey)) bucketRow.set(acctKey, row.storageKind1Task)
+    }
   }
 }

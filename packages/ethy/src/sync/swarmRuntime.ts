@@ -7,6 +7,7 @@ import type { WorkerPeerSnapshot } from '@ethereumjs/devp2p'
 import { readBalTailManifest } from '../persist/balTailArchive.ts'
 import type { SnapPivotStore } from '../persist/snapStore.ts'
 import type { EthySpine, SpineSwarmSnapshot } from '../spine/types.ts'
+import type { StatyWriteIndex } from '../staty/writeIndex.ts'
 import { seederFromWorkerStatus } from './ethySeederSchedule.ts'
 import { type MinterHeaderBook, minterHeaderMatchesStatus } from './minterHeaderBook.ts'
 import {
@@ -55,6 +56,7 @@ export function refreshSpineSwarmTelemetry(opts: {
   minterHeaders?: MinterHeaderBook
   bestVerifiedHead?: bigint
   nowMs?: number
+  writeIndex?: StatyWriteIndex
 }): void {
   const nowMs = opts.nowMs ?? Date.now()
   const { spine, snapStore } = opts
@@ -69,6 +71,7 @@ export function refreshSpineSwarmTelemetry(opts: {
       snap.balTailEarliest = man.earliest
       snap.balTailLatest = man.latest
       snap.balTailContiguous = man.earliest <= localPivot + 1n
+      opts.writeIndex?.pruneBefore(Number(man.earliest))
     }
   }
   const balEarliest = snap.balTailEarliest ?? localPivot + 1n
