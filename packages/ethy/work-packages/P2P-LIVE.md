@@ -49,11 +49,32 @@ Measured Sepolia sessions from `packages/devp2p` (`npm run p2p:probe`). Each ent
 
 | Ring | Where | Command / unit |
 | --- | --- | --- |
-| **1 — Local anchor + joiner** | Developer machine, Sepolia | `npm run ethy:dev-swarm -- anchor` then `npm run ethy:dev-swarm -- joiner --connect <enode>` (optional `hop2`) |
-| **2 — Persistent anchor** | One Sepolia VPS | `ethy sepolia --headless --full --snap-bootstrap` under systemd (see server-config runbooks) |
-| **3 — Scale / soak** | CI or lab | Existing `perf:scale` / `perf:soak` harnesses |
+| **1 — Local anchor + joiner** | Developer machine, Sepolia | `npm run ethy:dev-swarm -- anchor --custody 4` then `npm run ethy:dev-swarm -- joiner --connect <enode> --verify` (optional `hop2`) |
+| **2 — Persistent anchor** | One Sepolia VPS | `ethy sepolia --headless --full --snap-bootstrap --port 30303 --datadir /var/lib/ethy-sepolia` under `systemd` |
+| **3 — Scale / soak** | CI or lab | `npm run perf:scale --workspace=@ethereumjs/ethy` and `npm run perf:soak --workspace=@ethereumjs/ethy` |
 
-Ring 1 joiner uses `--fresh --custody 2 --ethy-only`; gap-fill is default when no ETHY seeder covers an assigned bucket. Offline check: `evaluateDevSwarmVerify` in `src/tools/devSwarmVerify.ts`.
+Ring 1 joiner runs `--fresh --custody 2 --ethy-only` (strictly zero `snap/1`) and `--verify` polls local JSON-RPC (`ethy_status`, `eth_blockNumber`, `eth_getBalance`) via `evaluateDevSwarmVerify` (`src/tools/devSwarmVerify.ts`).
+
+### Ring 2 — Persistent Sepolia Anchor `systemd` Unit
+
+```ini
+[Unit]
+Description=Ethy Sepolia Full Custody Anchor (ETHY/0)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ethy
+WorkingDirectory=/opt/ethereumjs-monorepo
+ExecStart=/usr/bin/env npx tsx packages/ethy/src/cli/main.ts sepolia --headless --full --snap-bootstrap --port 30303 --rpc-port 8545 --datadir /var/lib/ethy-sepolia
+Restart=on-failure
+RestartSec=10
+LimitNOFILE=65535
+
+[Install]
+WantedBy=multi-user.target
+```
 
 ## What is not working
 

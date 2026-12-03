@@ -219,6 +219,8 @@ export interface EthySpine {
     viaBootstrap: boolean
   }
   custodyAssemblyLog?: string[]
+  /** Strict `--ethy-only` policy active (never mount `snap/1`, WP-20). */
+  ethyOnly?: boolean
   /** Provenance per closed bucket (WP-20). */
   custodyBucketSource?: Partial<Record<number, 'ethy' | 'snap-gap-fill' | 'disk'>>
   /** Temporary `snap/1` gap-fill in flight (WP-20). */

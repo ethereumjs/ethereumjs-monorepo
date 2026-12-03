@@ -1,6 +1,6 @@
 import { assert, describe, it } from 'vitest'
 
-import { evaluateDevSwarmVerify } from '../src/tools/devSwarmVerify.ts'
+import { buildDevSwarmVerifyInput, evaluateDevSwarmVerify } from '../src/tools/devSwarmVerify.ts'
 
 describe('devSwarmVerify', () => {
   it('PASS when snap off, head following, trie closed, balance OK', () => {
@@ -27,5 +27,40 @@ describe('devSwarmVerify', () => {
       }),
       'FAIL',
     )
+  })
+
+  it('buildDevSwarmVerifyInput parses live ethy_status and eth_getBalance replies', () => {
+    const passInput = buildDevSwarmVerifyInput(
+      {
+        phase: 'HEAD_FOLLOWING',
+        machine: { planes: { snap: 'off' } },
+        custody: { closedBucketsMask: '0x0404', trieBucketsMask: '0x0404' },
+      },
+      { result: '0xde0b6b3a7640000' },
+      { expectNonZeroBalance: true },
+    )
+    assert.equal(passInput.trieBucketsBitmask, 0x0404)
+    assert.equal(evaluateDevSwarmVerify(passInput), 'PASS')
+
+    const falseZeroInput = buildDevSwarmVerifyInput(
+      {
+        phase: 'HEAD_FOLLOWING',
+        machine: { planes: { snap: 'off' } },
+        custody: { closedBucketsMask: '0x0404', trieBucketsMask: '0x0404' },
+      },
+      { result: '0x0' },
+      { expectNonZeroBalance: true },
+    )
+    assert.equal(evaluateDevSwarmVerify(falseZeroInput), 'FAIL')
+
+    const rpcErrInput = buildDevSwarmVerifyInput(
+      {
+        phase: 'HEAD_FOLLOWING',
+        machine: { planes: { snap: 'off' } },
+        custody: { closedBucketsMask: '0x0404', trieBucketsMask: '0x0404' },
+      },
+      { error: { code: -32000, message: 'state unavailable' } },
+    )
+    assert.equal(evaluateDevSwarmVerify(rpcErrInput), 'FAIL')
   })
 })

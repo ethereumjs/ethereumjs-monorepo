@@ -144,6 +144,7 @@ export class SnapAccountSynchronizer {
   private readonly backgroundMode: boolean
   private mintBucketCap: number
   private targetBucketSet: Set<number> | undefined
+  private targetBucketOrder: number[] | undefined
   private reqId = 1n
   private nextCursorId = 256
   private inFlight = new Map<string, InFlightRange>()
@@ -178,10 +179,18 @@ export class SnapAccountSynchronizer {
     this.pivotAnchor = opts.pivotAnchor
     this.backgroundMode = opts.backgroundMode === true
     this.mintBucketCap = opts.mintBucketCap ?? 15
-    this.targetBucketSet =
+    this.targetBucketOrder =
       opts.targetBuckets !== undefined && opts.targetBuckets.length > 0
-        ? new Set(opts.targetBuckets)
+        ? [...opts.targetBuckets]
         : undefined
+    this.targetBucketSet =
+      this.targetBucketOrder !== undefined ? new Set(this.targetBucketOrder) : undefined
+  }
+
+  private bucketPriority(bucketIndex: number): number {
+    if (this.targetBucketOrder === undefined) return bucketIndex
+    const idx = this.targetBucketOrder.indexOf(bucketIndex)
+    return idx >= 0 ? idx : 16 + bucketIndex
   }
 
   private bucketInScope(bucketIndex: number): boolean {
@@ -198,14 +207,24 @@ export class SnapAccountSynchronizer {
     return computeAccountRangeFraction(scoped)
   }
 
+  /** Account-range sync fraction [0..1] for a single nibble bucket (used by 5% ETHY preemption). */
+  bucketAccountFraction(bucketIndex: number): number {
+    const bucket = this.buckets()[bucketIndex]
+    if (bucket === undefined) return 0
+    if (bucket.status === 'done') return 1
+    return computeAccountRangeFraction([bucket])
+  }
+
   setTargetBuckets(buckets: readonly number[] | undefined): void {
+    this.targetBucketOrder = buckets !== undefined && buckets.length > 0 ? [...buckets] : undefined
     this.targetBucketSet =
-      buckets !== undefined && buckets.length > 0 ? new Set(buckets) : undefined
+      this.targetBucketOrder !== undefined ? new Set(this.targetBucketOrder) : undefined
     if (buckets !== undefined) {
       const drop = new Set<number>()
       for (const [key, flight] of this.inFlight) {
         if (!this.bucketInScope(flight.bucket)) {
           this.inFlight.delete(key)
+          this.inFlightOrigins.delete(originDedupeKey(flight.bucket, flight.origin))
           drop.add(flight.bucket)
         }
       }
@@ -380,7 +399,9 @@ export class SnapAccountSynchronizer {
       }
     }
     out.sort((a, b) => {
-      if (a.bucketIndex !== b.bucketIndex) return a.bucketIndex - b.bucketIndex
+      if (a.bucketIndex !== b.bucketIndex) {
+        return this.bucketPriority(a.bucketIndex) - this.bucketPriority(b.bucketIndex)
+      }
       return compareBytes32(a.origin, b.origin)
     })
     return out
@@ -389,12 +410,14 @@ export class SnapAccountSynchronizer {
   private splitWidestSubRange(): SnapRangeCursor | undefined {
     let best: SnapRangeCursor | undefined
     let bestSpan = MIN_SPLIT_SPAN - 1
+    let bestPriority = Number.POSITIVE_INFINITY
     let bestBucket: SnapBucket | undefined
     let bestIndex = -1
     for (const bucket of this.buckets()) {
       if (!this.bucketInScope(bucket.index)) continue
       if (bucket.index > this.mintBucketCap) continue
       if (bucket.status === 'done') continue
+      const prio = this.bucketPriority(bucket.index)
       const ranges = ensureBucketSubRanges(bucket)
       for (let i = 0; i < ranges.length; i++) {
         const c = ranges[i]!
@@ -402,8 +425,10 @@ export class SnapAccountSynchronizer {
         if (!cursorActive(c)) continue
         if ((c.verifyingCount ?? 0) > 0) continue
         const span = cursorSpan36(c)
-        if (span >= MIN_SPLIT_SPAN && span > bestSpan) {
+        const preferPriority = this.targetBucketOrder !== undefined && prio !== bestPriority
+        if (span >= MIN_SPLIT_SPAN && (preferPriority ? prio < bestPriority : span > bestSpan)) {
           bestSpan = span
+          bestPriority = prio
           best = c
           bestBucket = bucket
           bestIndex = i

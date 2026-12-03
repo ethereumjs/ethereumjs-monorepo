@@ -88,8 +88,10 @@ export type MachineObservation = {
   hopBuckets?: number
   minRedundancy?: number
   custodyBalOnboarding?: boolean
+  ethyOnly?: boolean
   custodySnapGapFillActive?: boolean
   custodySnapGapFillBuckets?: number[]
+  custodyGapFillCompleted?: boolean
   subtreeApplyMs?: number
 }
 
@@ -158,7 +160,10 @@ function deriveMode(obs: MachineObservation): { mode: MachineOperatingMode; reas
       : { mode: 'cold-snap-sync', reason: 'SNAP/1 base sync' }
   }
   if (obs.custodyActive === true) {
-    if (obs.phase === 'BAL_CATCHUP' || obs.custodyBalOnboarding === true) {
+    if (
+      obs.phase === 'BAL_CATCHUP' ||
+      (obs.custodyBalOnboarding === true && obs.phase !== 'HEAD_FOLLOWING')
+    ) {
       return { mode: 'custody-bal-warmup', reason: 'custody BAL window' }
     }
     if (obs.phase === 'HEAD_FOLLOWING') {
@@ -346,10 +351,12 @@ export function evaluateMachinePlan(obs: MachineObservation): MachinePlan {
     emergency,
   )
   const gapFillSnap = obs.custodySnapGapFillActive === true
-  const gapFillComplete = gapFillSnap && (obs.custodySnapGapFillBuckets?.length ?? 0) === 0
+  const desiredSnap = snapPlaneStatus(mode, obs)
+  const gapFillComplete =
+    obs.dwell.snap?.status === 'active' && !gapFillSnap && desiredSnap === 'off'
   const snapStatus = withDwell(
     obs.dwell.snap,
-    snapPlaneStatus(mode, obs),
+    desiredSnap,
     obs.nowMs,
     MIN_PLANE_DWELL_SNAP_MS,
     emergency || gapFillComplete,
@@ -437,18 +444,24 @@ export function snapDormancyReason(
   plan: MachinePlan,
   obs: Pick<
     MachineObservation,
-    'snapBootstrap' | 'closedBucketsMask' | 'custodyCount' | 'syncMode' | 'custodySnapGapFillActive'
+    | 'snapBootstrap'
+    | 'closedBucketsMask'
+    | 'custodyCount'
+    | 'syncMode'
+    | 'ethyOnly'
+    | 'custodySnapGapFillActive'
+    | 'custodyGapFillCompleted'
   >,
 ): SnapDormancyReason {
   if (plan.profile.capabilities.includes('snap1')) return 'bootstrap-active'
-  if (obs.syncMode === 'ethy') return 'ethy-only'
+  if (obs.ethyOnly === true || obs.syncMode === 'ethy') return 'ethy-only'
   if (obs.snapBootstrap && obs.custodyCount === 16 && (obs.closedBucketsMask ?? 0) === 0xffff) {
     return 'dropped-after-close'
   }
   if (
     obs.custodySnapGapFillActive !== true &&
-    obs.snapBootstrap &&
-    (obs.closedBucketsMask ?? 0) !== 0
+    (obs.custodyGapFillCompleted === true ||
+      (obs.snapBootstrap && (obs.closedBucketsMask ?? 0) !== 0))
   ) {
     return 'custody-gap-fill-complete'
   }
@@ -497,7 +510,9 @@ export function stepMachineOrchestrator(
     closedBucketsMask: obs.closedBucketsMask,
     custodyCount: obs.custodyCount,
     syncMode: obs.syncMode,
+    ethyOnly: obs.ethyOnly,
     custodySnapGapFillActive: obs.custodySnapGapFillActive,
+    custodyGapFillCompleted: obs.custodyGapFillCompleted,
   })
 
   return {
@@ -603,8 +618,12 @@ export function buildMachineObservation(opts: {
     hopBuckets: coverage?.hopBuckets,
     minRedundancy: coverage?.minRedundancy,
     custodyBalOnboarding: opts.spine.custodyBalOnboarding,
+    ethyOnly: opts.spine.ethyOnly,
     custodySnapGapFillActive: opts.spine.custodySnapGapFillActive,
     custodySnapGapFillBuckets: opts.spine.custodySnapGapFillBuckets,
+    custodyGapFillCompleted: Object.values(opts.spine.custodyBucketSource ?? {}).includes(
+      'snap-gap-fill',
+    ),
     subtreeApplyMs: opts.spine.subtreeApplyMs,
   }
 }

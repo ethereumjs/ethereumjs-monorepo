@@ -46,6 +46,10 @@ export function partitionCustodyBuckets(opts: {
   gapFill: boolean
   graceElapsed: boolean
   skipGrace?: boolean
+  /** Buckets currently being synced by SNAP gap-fill (for 5% preemption protection). */
+  activeSnapBuckets?: ReadonlySet<number>
+  /** Account completion fraction [0..1] per bucket in SNAP gap-fill. */
+  snapProgress?: (b: number) => number
 }): CustodyBucketPartition {
   const ethyCovered: number[] = []
   const snapGapFill: number[] = []
@@ -53,6 +57,12 @@ export function partitionCustodyBuckets(opts: {
   for (const b of opts.assigned) {
     if (b < 0 || b > 15) continue
     if ((opts.closedMask & (1 << b)) !== 0) continue
+    const inSnap = opts.activeSnapBuckets?.has(b) === true
+    const snapFrac = inSnap ? (opts.snapProgress?.(b) ?? 0) : 0
+    if (allowSnap && inSnap && snapFrac >= SNAP_GAP_FILL_PREEMPT_FRACTION) {
+      snapGapFill.push(b)
+      continue
+    }
     const seeders = opts.seedersPerBucket(b)
     if (seeders > 0) {
       ethyCovered.push(b)

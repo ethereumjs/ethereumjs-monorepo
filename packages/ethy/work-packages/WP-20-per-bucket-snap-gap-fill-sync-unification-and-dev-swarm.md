@@ -1,11 +1,11 @@
 # WP-20: Per-Bucket `SNAP/1` Custody Gap-Fill, Sync-Mode Unification & Local Live-Sepolia Dev-Swarm Runner
 
-- **Status:** `IN_PROGRESS` *(Planner §2 + **D-166** — Grok 4.7; Implementer Composer 2.5)*
+- **Status:** `DONE` *(Planner §2 + **D-166** — Grok 4.7; Implementer Composer 2.5; Review-hardened & closed **D-168** — Gemini 4 Neon)*
 - **Holistic Domains:** `#2 Swarm Game Theory, Clocks & Reorg Safety` & `#7 Real-World Network Topology, NAT & Day-0 Bootstrap` ([`HOLISTIC-MATRIX.md`](../HOLISTIC-MATRIX.md))
-- **Dependencies:** `WP-16c`–`WP-16h` (`DONE`), `WP-17` (`DONE`), `WP-18` (`DONE`), `WP-19`
+- **Dependencies:** `WP-16c`–`WP-16h` (`DONE`), `WP-17` (`DONE`), `WP-18` (`DONE`), `WP-19` (`DONE`)
 - **Coordinator:** Gemini 4 Neon
-- **Planner:** Ready for Grok 4.7
-- **Implementer:** *(unassigned)*
+- **Planner:** Grok 4.7
+- **Implementer:** Composer 2.5
 
 ---
 
@@ -171,8 +171,17 @@ Update `ETHY-0-SPEC.md` §9.1 organic bootstrap, §7.1 no cold-miss `snap/1`, §
 
 ---
 
-## 3. Implementation Notes & Deviations (Implementer — Composer 2.5)
+## 3. Implementation Notes & Deviations (Implementer — Composer 2.5 & Coordinator Review — Gemini 4 Neon)
 
-- **Shipped (2026-12-03):** `custodyGapFill.ts`, `EthySnapPolicy` / CLI (`--ethy-only`, sync-mode aliases), boot HELLO snap-off + Machine `custodySnapGapFillActive` / dwell bypass on gap-fill complete, `targetBuckets` on snap account/code sync, coordinator gap-fill partition + grace, `appendProvenStorageChunk` on verified SNAP storage ranges, cold-miss resolver stubs removed, `ethy:dev-swarm`, `devSwarmVerify`, P2P-LIVE Ring ladder, `ETHY-0-SPEC.md` §2/§7.1/§9.1, `custodyBucketSource` on spine + `active.json`.
-- **Deferred / follow-up:** 5% ETHY preemption (`SNAP_GAP_FILL_PREEMPT_FRACTION`), strict primary-bucket serialization + `onCodeBucketDone` / `onStorageBucketDone`, live `dev-swarm --verify` JSON-RPC poll, extended `accountSync`/`args` spec cases, cockpit `machineTools` snap row polish.
-- **Gates:** `npm run tsc` + `npm test` green in `@ethereumjs/ethy` (629 tests).
+- **Initial landing (2026-12-03, `c8b7529ae`):** `custodyGapFill.ts`, `EthySnapPolicy` / CLI (`--ethy-only`, sync-mode aliases), boot HELLO snap-off, `targetBuckets` on snap account/code sync, coordinator gap-fill partition + grace, `appendProvenStorageChunk`, cold-miss resolver stubs removed, `ethy:dev-swarm`, `devSwarmVerify`, `P2P-LIVE.md` Ring ladder, `ETHY-0-SPEC.md` §2/§7.1/§9.1, `custodyBucketSource` on spine + `active.json`.
+- **Coordinator Review & Hardening (**D-168**):** Fixed 10 runtime, proof, state-machine, CLI, and spec issues before closing `WP-20` → **`DONE`**:
+  1. **`codeAndStorageSync.ts` scoped deadlock:** `schedule()` returned early whenever any of the 16 buckets was unfinished — now gates on scoped finished buckets so per-bucket gap-fill code/storage actually executes.
+  2. **Per-bucket 3-plane closure (`codeAndStorageSync.ts` + `peerCoordinator.ts`):** Added `bucketsByCodeHash`, `markAccountsFinished`, `onCodeBucketDone`, `onStorageBucketDone`, `setActiveBucket`, and wired `noteCustodyPlaneComplete` across `accounts`/`code`/`storage` so gap-filled buckets flip Closed-World, build `BucketSubtreeTrie`, advertise on `ETHY/0`, and unmount `snap/1`.
+  3. **Multi-account storage proof integrity (`codeAndStorageSync.ts`):** Non-last / complete accounts now call `appendProvenStorageComplete` (`kind = 2` / `kind = 1` servable) instead of attaching the last account's `proofNodes` to earlier accounts.
+  4. **`custodyBalOnboarding` sticky warmup deadlock (`peerCoordinator.ts` + `machineOrchestrator.ts`):** Cleared `spine.custodyBalOnboarding` on reaching `HEAD_FOLLOWING` and guarded `classifyMode` so fresh nodes transition into `custody-sync` / `full-backfill` instead of staying stuck in `custody-bal-warmup`.
+  5. **Inverted dwell bypass & `snapDormancyReason` (`machineOrchestrator.ts`):** Fixed `gapFillComplete` (`dwell.snap?.status === 'active' && !gapFillSnap && desiredSnap === 'off'`) for instant `snap/1` unmount, and added `ethyOnly` + `custodyGapFillCompleted` so `--ethy-only` and default gap-fill completion report exact dormancy reasons.
+  6. **5% `ETHY/0` preemption & bucket-first ordering (`custodyGapFill.ts`, `accountSync.ts`, `peerCoordinator.ts`):** Wired `orderCustodyBuckets` + `bucketAccountFraction` + `SNAP_GAP_FILL_PREEMPT_FRACTION = 0.05` so `< 5%` SNAP buckets yield to new `ETHY/0` seeders while `>= 5%` buckets finish cleanly.
+  7. **Restart provenance restore (`peerCoordinator.ts`) + `/machine` visibility (`machineTools.ts`):** Hydrated `spine.custodyBucketSource` from `active.json` and displayed active `(gap-fill bX,bY)` buckets on `/machine`.
+  8. **Live `ethy:dev-swarm --verify` & `P2P-LIVE.md` Ring 2 unit:** Implemented JSON-RPC polling + `buildDevSwarmVerifyInput` + `PASS`/`FAIL` JSON report in `scripts/dev-swarm.ts` and added the Ring 2 `systemd` anchor unit in `P2P-LIVE.md`.
+  9. **Cross-repo `ETHY-0-SPEC.md` consistency (`protocols`):** Aligned header table, §2 ASCII diagram, §2.1 table, and §9.1 preemption wording with transitional per-bucket gap-fill and zero cold-miss `snap/1`.
+- **Gates:** `npm run tsc`, `npm test` (**112 files / 633 tests**), `npm run spellcheck`, and Biome green in `@ethereumjs/ethy`.
