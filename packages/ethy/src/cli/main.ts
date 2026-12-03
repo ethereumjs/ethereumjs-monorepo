@@ -212,6 +212,10 @@ async function main(): Promise<void> {
       })
   }
 
+  if (!cli.demo) {
+    node.runtimeTelemetry?.start()
+  }
+
   const shutdown = () => {
     shuttingDown = true
     void node.aiRuntime?.stop()
@@ -219,6 +223,8 @@ async function main(): Promise<void> {
     coordinatorStop?.()
     consensusStop?.()
     node.flightRecorder?.stop()
+    node.runtimeTelemetry?.stop()
+    node.dirtyOverlay?.flushJournal()
   }
 
   const shutdownAndWait = async (): Promise<void> => {

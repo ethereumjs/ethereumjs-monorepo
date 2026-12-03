@@ -32,6 +32,7 @@ import { pruneFloor } from '../sync/balRetentionPolicy.ts'
 import type { VerifiedBalBlock } from '../sync/balSync.ts'
 import type { SnapResumeSaved } from '../sync/resumePolicy.ts'
 import { incrementKey32 } from '../sync/syntheticPeer.ts'
+import { noteDiskReadMs } from '../telemetry/runtimeTelemetry.ts'
 import {
   type BalTailBatchEntry,
   appendBalTailBatch,
@@ -3085,6 +3086,18 @@ export class SnapPivotStore {
 
   /** Cold storage slot lookup for {@link FlatStateManager} (`storage/shard-*.bin` journals). */
   lookupStorageByHash(accountHash: Uint8Array, slotHash: Uint8Array): Uint8Array | undefined {
+    const diskT0 = Date.now()
+    try {
+      return this.lookupStorageByHashSyncBody(accountHash, slotHash)
+    } finally {
+      noteDiskReadMs(Date.now() - diskT0)
+    }
+  }
+
+  private lookupStorageByHashSyncBody(
+    accountHash: Uint8Array,
+    slotHash: Uint8Array,
+  ): Uint8Array | undefined {
     if (!this.enabled) return undefined
     const file = this.storageShardFile(accountHash)
     if (file === undefined || !fs.existsSync(file)) return undefined

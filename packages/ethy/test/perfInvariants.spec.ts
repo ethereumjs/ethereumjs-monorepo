@@ -3,8 +3,10 @@ import { keccak_256 } from '@noble/hashes/sha3.js'
 import { assert, describe, it } from 'vitest'
 
 import { NegativeLookupBloom } from '../src/persist/negativeLookupBloom.ts'
+import { createSpine } from '../src/spine/createSpine.ts'
 import { foldWitnessToHead } from '../src/staty/witnessFold.ts'
 import { StatyWriteIndex } from '../src/staty/writeIndex.ts'
+import { RuntimeTelemetry } from '../src/telemetry/runtimeTelemetry.ts'
 
 describe('[Ethy/perfInvariants]', () => {
   it('foldWitnessToHead reads at most three BALs via StatyWriteIndex', () => {
@@ -78,5 +80,16 @@ describe('[Ethy/perfInvariants]', () => {
     }
     assert.equal(bloom.mightContain('ff'.repeat(32)), false)
     assert.isBelow(bloom.estimatedFillRatio(), 0.65)
+  })
+
+  it('RuntimeTelemetry writes spine.runtimeHealth on sample', () => {
+    const spine = createSpine('sepolia', 11155111n)
+    const rt = new RuntimeTelemetry()
+    rt.arm(spine)
+    rt.noteBalApplyMs(12)
+    rt.sampleNow()
+    assert.isDefined(spine.runtimeHealth)
+    assert.equal(spine.runtimeHealth?.balApplyMs, 12)
+    assert.isAtLeast(spine.runtimeHealth!.rssMb, 1)
   })
 })

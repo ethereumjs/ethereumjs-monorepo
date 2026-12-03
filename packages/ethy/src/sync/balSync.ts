@@ -19,6 +19,7 @@ import { raiseBestPeerHead } from '../spine/chainHead.ts'
 import { setPhase } from '../spine/createSpine.ts'
 import type { EthySpine, SnapBucket } from '../spine/types.ts'
 import type { StatyWriteIndex } from '../staty/writeIndex.ts'
+import { noteBalApplyMs } from '../telemetry/runtimeTelemetry.ts'
 import type { SnapAccountSynchronizer } from './accountSync.ts'
 import {
   type BalBatchMode,
@@ -205,6 +206,7 @@ export async function applyBlockBal(
   if (typeof stateManager.setDirtyEpoch === 'function') {
     stateManager.setDirtyEpoch(blockNum)
   }
+  const balStarted = Date.now()
   if (syncBuckets !== undefined) {
     await stateManager.consumeBAL(balRlp, {
       shouldApplyAccount: (address) => shouldApplySyncedAccount(address, syncBuckets),
@@ -212,6 +214,7 @@ export async function applyBlockBal(
   } else {
     await stateManager.consumeBAL(balRlp)
   }
+  noteBalApplyMs(Date.now() - balStarted)
   const balJson = createBlockLevelAccessListFromRLP(balRlp).toJSON()
   return { ok: true, applied: true, balJson }
 }

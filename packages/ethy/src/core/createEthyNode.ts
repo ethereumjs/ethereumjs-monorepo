@@ -5,6 +5,7 @@ import type { FlatStateManager } from '@ethereumjs/statemanager'
 import { ethyKeccak256 } from '../crypto/keccak.ts'
 
 import * as fs from 'node:fs'
+import path from 'node:path'
 import type { AiRuntimeController } from '../ai/aiRuntime.ts'
 import { FetchLlmTransport, type LlmTransport, RecordingTransport } from '../ai/fixtureEngine.ts'
 import type { AiMemoryMode, HybridIntentEngine } from '../ai/hybridEngine.ts'
@@ -28,7 +29,7 @@ import { DirtyOverlayStore } from '../persist/dirtyOverlayStore.ts'
 import { resolveEthyDataDir } from '../persist/ethyDataRoot.ts'
 import { buildCustodyFlatStateHooks } from '../persist/flatStateCustodyHooks.ts'
 import { EthyFlightRecorder } from '../persist/flightRecorder.ts'
-import { PeerBookStore } from '../persist/peerBook.ts'
+import { PeerBookStore, networkPersistDir } from '../persist/peerBook.ts'
 import { SnapPivotStore } from '../persist/snapStore.ts'
 import type { EthyAiConfig } from '../persist/userConfig.ts'
 import { RpcBlockWindowStore } from '../rpc/blockWindowStore.ts'
@@ -36,6 +37,7 @@ import { dispatchRpcMethod } from '../rpc/methods.ts'
 import type { JsonRpcError } from '../rpc/types.ts'
 import { createSpine, deriveCapabilities } from '../spine/createSpine.ts'
 import type { EthySpine } from '../spine/types.ts'
+import { RuntimeTelemetry, bindRuntimeTelemetry } from '../telemetry/runtimeTelemetry.ts'
 import { type EthyTxPool, createEthyTxPool } from '../txpool/pool.ts'
 
 export interface CreateEthyNodeOptions {
@@ -93,6 +95,8 @@ export interface EthyNode {
   sandbox: EthySandbox
   /** Late-bound WP-16d open-world miss hooks (filled by peer coordinator). */
   custodyMissDelegate?: CustodyMissDelegate
+  runtimeTelemetry?: RuntimeTelemetry
+  dirtyOverlay?: DirtyOverlayStore
 }
 
 export function createEthyNode(opts: CreateEthyNodeOptions): EthyNode {
@@ -115,7 +119,16 @@ export function createEthyNode(opts: CreateEthyNodeOptions): EthyNode {
     customCrypto: { keccak256: ethyKeccak256 },
   })
   const custodyMiss = demo ? undefined : createCustodyMissDelegate()
-  const dirtyOverlay = demo ? undefined : new DirtyOverlayStore()
+  const dirtyOverlay = demo
+    ? undefined
+    : new DirtyOverlayStore(
+        path.join(networkPersistDir(dataDir, opts.network), 'dirty-overlay.jsonl'),
+      )
+  const runtimeTelemetry = demo ? undefined : new RuntimeTelemetry()
+  if (runtimeTelemetry !== undefined) {
+    runtimeTelemetry.arm(spine)
+    bindRuntimeTelemetry(runtimeTelemetry)
+  }
   const custodyFlatHooks =
     dirtyOverlay === undefined ? {} : buildCustodyFlatStateHooks(snapStore, dirtyOverlay)
   const stateManager = createFlatStateManager(
@@ -264,6 +277,8 @@ export function createEthyNode(opts: CreateEthyNodeOptions): EthyNode {
     sandbox,
     dataDir,
     dossierStore,
+    dirtyOverlay,
+    runtimeTelemetry,
     stateManager,
     notices: new NoticeBoard(),
     intentEngine,

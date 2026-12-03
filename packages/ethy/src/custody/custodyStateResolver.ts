@@ -35,6 +35,7 @@ import type { WitnessFoldContext } from '../staty/witnessFold.ts'
 import type { StatyWriteIndex } from '../staty/writeIndex.ts'
 import { verifyProvenAccountChunkJob, verifyProvenStorageKind1Job } from '../sync/snapVerifyJob.ts'
 import type { SnapVerifyPool } from '../sync/snapVerifyWorker.ts'
+import { noteColdMissMs } from '../telemetry/runtimeTelemetry.ts'
 import { pickEthyCodeCustodians, pickEthyCustodianForBucket } from './custodyPeerPick.ts'
 import { ethyWireKind, findSlotInKind1Slab, parseProvenCodePairs } from './custodyStorageCodec.ts'
 import { accountHashHex, buildWitnessFoldContext } from './custodyWitnessFold.ts'
@@ -328,6 +329,17 @@ export class CustodyStateResolver {
     policy: StateResolutionPolicy,
   ): Promise<StorageMissResult> => {
     if (policy === 'local-only') return undefined
+    const missStarted = Date.now()
+    const out = await this.resolveStorageMissBody(accountHash, slotHash, policy)
+    noteColdMissMs(Date.now() - missStarted)
+    return out
+  }
+
+  private async resolveStorageMissBody(
+    accountHash: Uint8Array,
+    slotHash: Uint8Array,
+    policy: StateResolutionPolicy,
+  ): Promise<StorageMissResult> {
     const bucket = accountHash[0]! >> 4
     const storageRoot = await this.resolveStorageRootForAccount(accountHash, slotHash, bucket)
     if (storageRoot === 'empty') {
