@@ -19,6 +19,7 @@ import { DISCONNECT_REASON, DisconnectReasonNames } from '../types.ts'
 import { devp2pDebug, formatLogData } from '../util.ts'
 
 import { ECIES } from './ecies.ts'
+import { MAX_UNCOMPRESSED_MESSAGE_SIZE, snappyUncompressedLength } from './snappyLength.ts'
 import { SocketByteQueue } from './socketByteQueue.ts'
 import { subprotocolErrorDropsPeer } from './subprotocolError.ts'
 
@@ -626,7 +627,17 @@ export class Peer {
       let compressed = false
       const origPayload = payload
       if (this._hello !== null && this._hello.protocolVersion >= 5) {
-        payload = snappy.uncompress(payload)
+        // Check the declared size before decompressing; RLPx closes the
+        // connection when the uncompressed data is larger than 16 MiB.
+        const uncompressedLength = snappyUncompressedLength(payload)
+        if (
+          uncompressedLength !== undefined &&
+          uncompressedLength > MAX_UNCOMPRESSED_MESSAGE_SIZE
+        ) {
+          this._socketQueue.consume(bytesCount)
+          return this.disconnect(DISCONNECT_REASON.PROTOCOL_ERROR)
+        }
+        payload = snappy.uncompress(payload, MAX_UNCOMPRESSED_MESSAGE_SIZE)
         compressed = true
       }
       // Hotfix, 2021-09-21
@@ -651,7 +662,7 @@ export class Peer {
             if (compressed) {
               payload = RLP.decode(origPayload)
             } else {
-              payload = RLP.decode(snappy.uncompress(payload))
+              payload = RLP.decode(snappy.uncompress(payload, MAX_UNCOMPRESSED_MESSAGE_SIZE))
             }
           } else {
             throw EthereumJSErrorWithoutCode(e)
