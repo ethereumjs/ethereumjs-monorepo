@@ -2,7 +2,7 @@
 
 Execution-free, cryptographically verified Ethereum state and intelligence node powered by **Unified Custody `ETHY/0`**, **EIP-7928 Block-Level Access Lists (`eth/71` BALs)**, a **BLS12-381 Consensus Light Client (`@ethereumjs/beacon-light`)**, a default-on **JSON-RPC 2.0 + EVM sandbox (`:8545`)**, an optional **local AI Chain Storyteller**, and a zero-log terminal cockpit.
 
-> **Status:** Active engineering preview — live on **Sepolia (Amsterdam)** with Mainnet-scale storage, load, security, NAT/bootstrap, and wallet-interop hardening actively tracked in [`HOLISTIC-MATRIX.md`](./HOLISTIC-MATRIX.md) (`WP-17`–`WP-25`).
+> **Status:** Active engineering preview — live on **Sepolia (Amsterdam)** with Mainnet-scale storage, load, custody gap-fill, security, NAT/bootstrap, and wallet-interop hardening actively tracked in [`HOLISTIC-MATRIX.md`](./HOLISTIC-MATRIX.md) (`WP-17`–`WP-26`).
 
 ## Core Architecture at a Glance
 
@@ -42,24 +42,24 @@ Common flags:
 
 ## Capabilities & Production Readiness
 
-This public snapshot summarizes our 10-domain engineering matrix ([`HOLISTIC-MATRIX.md`](./HOLISTIC-MATRIX.md)), re-verified before every release via [`WP-25`](./work-packages/WP-25-holistic-release-readiness-gate.md):
+This public snapshot summarizes our 10-domain engineering matrix ([`HOLISTIC-MATRIX.md`](./HOLISTIC-MATRIX.md)), re-verified before every release via [`WP-26`](./work-packages/WP-26-holistic-release-readiness-gate.md):
 
 | Area | Status Today | What Works Now vs. Active Hardening |
 | --- | :---: | --- |
 | **Cryptographic State & Consensus Verification** | **Strong** | MPT proofs, `BinaryPathMPT` subtrees, EIP-7928 BAL apply, BLS12-381 CL sync-committee verification, and strict false-zero RPC/tx safety are implemented and oracle-tested (`WP-04i`–`WP-16h`). |
-| **Custody Swarm, Clocks & Chain Reorg Safety** | **Implemented (`WP-17`)** | Unified `ETHY/0` `v0.4` custody sync, bucket-first activation, bounded guest cap, anti-mask-lie QoS probes, lagged `0x0d`/`0x0e` gossip, majority-first assembly, finality-gated `2G` streaming macro exports, and 2-tier `64`-block reorg rewind + Tier-2 pivot replay are implemented and tested (`WP-17` `DONE`). |
+| **Custody Swarm, Clocks & Chain Reorg Safety** | **Implemented (`WP-17`)** | Unified `ETHY/0` `v0.4` custody sync, bucket-first activation, bounded guest cap, anti-mask-lie QoS probes, lagged `0x0d`/`0x0e` gossip, majority-first assembly, finality-gated `2G` streaming macro exports, and 2-tier `64`-block reorg rewind + Tier-2 pivot replay are implemented and tested (`WP-17` `DONE`); per-bucket `SNAP/1` custody gap-fill, sync-mode unification, and local live-Sepolia multi-node dev-swarm tooling are scoped in `WP-20`. |
 | **Mainnet Binary Storage Engine** | **Implemented (`WP-18`)** | 256-shard binary trie segments (`<= 512` files/bucket, dual-header CRC recovery, background compaction, 32 MiB `GlobalNodeCache`), `O(1)` append-only indexed `ETYS`/`ETY2` storage shards with bounded cold reads, and streaming k-way slab builds + `DiskBackedSlabLeafStore` are implemented and tested (`WP-18` `DONE`). |
-| **Mainnet Load, Memory & Scale Assurance** | **Hardening (`WP-19`)** | Core crypto/MPT/BAL/EVM engines exceed Mainnet `12 s` budgets by `10×–1,000×`; durable dirty-overlay eviction, bounded multi-week RAM, `O(1)` witness fold, `0x0b` cold `SLOAD` batching, paginated `v0.4.2` manifests, and 4-tier load/soak gates are scoped in `WP-19`. |
-| **Security, Threat Model & Supply Chain** | **Planned (`WP-20`)** | Core crypto boundaries are verified; pinned `SHA-256` verification for managed AI downloads, strict JSON-RPC `Host`/`Origin` defenses, on-chain LLM prompt-injection guards, and P2P `/16` subnet diversity are queued in `WP-20`. |
-| **Home-Router NAT & Day-0 Mainnet Bootstrap** | **Planned (`WP-21`)** | Loopback and public-peer `ETHY/0` meshes work today; home-NAT bidirectional serving, optional UPnP/NAT-PMP + reachable `ETHY_PEX`, `--rendezvous` seeds, and EIP-1459 DNS ENR trees are queued in `WP-21`. |
-| **Live Hardfork Rollover & Schema Evolution** | **Planned (`WP-22`)** | Current Amsterdam fork works cleanly; live timestamp fork transitions without restart, CL weak-subjectivity recovery + bootstrap quorum, and unified disk schema versioning are queued in `WP-22`. |
-| **Wallet / Dapp RPC Interop & Privacy Model** | **Partial (`WP-23`)** | Core HTTP JSON-RPC (`eth_call`, `eth_estimateGas`, `eth_getLogs` 64b, `eth_sendRawTransaction`) works today; `eth_getProof` (EIP-1186), `ws://` `eth_subscribe`, `stateOverride`, deeper receipt history, and formal Closed/Open-World privacy mitigations are queued in `WP-23`. |
-| **Data Lifecycle, Crash Recovery & Ops** | **Partial (`WP-24`)** | TUI, `--headless`, and resume coordinator work today; `<dataDir>/ethy.lock`, disk-full watchdog, single-bucket self-healing, `linux-arm64` / Windows packaging, and Docker/systemd `/health` ops are queued in `WP-24`. |
+| **Mainnet Load, Memory & Scale Assurance** | **Implemented (`WP-19`)** | Durable dirty-overlay eviction (`FlatStateManager` + `DirtyOverlayStore`), bounded LRU sub-maps, spilled/worker-verified `EthyCodeStorageSynchronizer`, `O(1)` `foldWitnessToHead` + batched `0x0b` cold `SLOAD`s, paginated `v0.4.2` manifests (`<= 2,048`/page) + `ServeGovernor`, RPC hot-path fixes, runtime telemetry in `/diagnose`, and `perf:scale`/`perf:soak` gates are implemented and tested (`WP-19` `DONE`). |
+| **Security, Threat Model & Supply Chain** | **Planned (`WP-21`)** | Core crypto boundaries are verified; pinned `SHA-256` verification for managed AI downloads, strict JSON-RPC `Host`/`Origin` defenses, on-chain LLM prompt-injection guards, and P2P `/16` subnet diversity are queued in `WP-21`. |
+| **Home-Router NAT & Day-0 Mainnet Bootstrap** | **Planned (`WP-20` / `WP-22`)** | Loopback and public-peer `ETHY/0` meshes work today; per-bucket `SNAP/1` custody gap-fill + local live-Sepolia dev-swarm are scoped in `WP-20`; home-NAT bidirectional serving, optional UPnP/NAT-PMP + reachable `ETHY_PEX`, `--rendezvous` seeds, and EIP-1459 DNS ENR trees are queued in `WP-22`. |
+| **Live Hardfork Rollover & Schema Evolution** | **Planned (`WP-23`)** | Current Amsterdam fork works cleanly; live timestamp fork transitions without restart, CL weak-subjectivity recovery + bootstrap quorum, and unified disk schema versioning are queued in `WP-23`. |
+| **Wallet / Dapp RPC Interop & Privacy Model** | **Partial (`WP-24`)** | Core HTTP JSON-RPC (`eth_call`, `eth_estimateGas`, `eth_getLogs` 64b, `eth_sendRawTransaction`) works today; `eth_getProof` (EIP-1186), `ws://` `eth_subscribe`, `stateOverride`, deeper receipt history, and formal Closed/Open-World privacy mitigations are queued in `WP-24`. |
+| **Data Lifecycle, Crash Recovery & Ops** | **Partial (`WP-25`)** | TUI, `--headless`, and resume coordinator work today; `<dataDir>/ethy.lock`, disk-full watchdog, single-bucket self-healing, `linux-arm64` / Windows packaging, and Docker/systemd `/health` ops are queued in `WP-25`. |
 
 ## Docs
 
 - [`HOLISTIC-MATRIX.md`](./HOLISTIC-MATRIX.md) — 10-domain production readiness matrix & recurring release gate history
 - [`ARCHITECTURE.md`](./ARCHITECTURE.md) — system architecture, `EthySpine`, TUI, and protocol integration
-- [`PROGRESS.md`](./PROGRESS.md) — active roadmap (`WP-17`–`WP-25`), decision log (`D-001`…), and completed foundation (`WP-00`–`WP-16h`)
+- [`PROGRESS.md`](./PROGRESS.md) — active roadmap (`WP-17`–`WP-26`), decision log (`D-001`…), and completed foundation (`WP-00`–`WP-16h`)
 - [`work-packages/README.md`](./work-packages/README.md) — full work-package dependency graph & handoff rules
 - [`AGENTS.md`](./AGENTS.md) — entrypoint for coding agents

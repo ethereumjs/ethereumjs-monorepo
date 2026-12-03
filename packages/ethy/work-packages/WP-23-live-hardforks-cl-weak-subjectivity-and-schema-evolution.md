@@ -1,8 +1,8 @@
-# WP-22: Live Hardfork Transitions, CL Weak-Subjectivity Recovery & On-Disk Schema Evolution
+# WP-23: Live Hardfork Transitions, CL Weak-Subjectivity Recovery & On-Disk Schema Evolution
 
 - **Status:** `SKETCH` *(Requires dedicated Coordinator audit round to promote `SKETCH` → `READY_FOR_PLANNING` before Planner handoff)*
 - **Holistic Domain:** `#3 Protocol Evolution & Live Hardforks` ([`HOLISTIC-MATRIX.md`](../HOLISTIC-MATRIX.md))
-- **Dependencies:** `WP-05b` (`DONE`), `WP-16h` (`DONE`), `WP-18`
+- **Dependencies:** `WP-05b` (`DONE`), `WP-16h` (`DONE`), `WP-18` (`DONE`)
 - **Coordinator:** Gemini 4 Neon
 - **Planner:** *(unassigned until scoping closes)*
 - **Implementer:** *(unassigned)*

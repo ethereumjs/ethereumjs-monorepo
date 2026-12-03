@@ -29,7 +29,7 @@ Whenever you complete a planning pass or an implementation pass in `packages/eth
    - **If you are the Implementer (Composer):** After tests, typecheck, and spellcheck are green, update the WP status checkboxes, document any adjustments made during coding in `WP-XX-*.md`, and append a dated summary entry to the **Chronological Progress Log** in `PROGRESS.md`.
 3. **Number-Ahead Roadmap & Holistic Release Re-Check (`HOLISTIC-MATRIX.md`, D-158):**
    - **Number-Ahead Rule:** Foundation work `WP-00`–`WP-16h` is closed history (`DONE`). Every new work package takes the next sequential integer (`WP-17+`) — never attach new sub-letters to closed numbers.
-   - **Pre-Release Re-Check (`WP-25`):** Before any public release (or major milestone), run [`WP-25`](../../packages/ethy/work-packages/WP-25-holistic-release-readiness-gate.md) across all 10 domains in [`packages/ethy/HOLISTIC-MATRIX.md`](../../packages/ethy/HOLISTIC-MATRIX.md), append a dated sign-off snapshot, and refresh the public capability matrix in [`packages/ethy/README.md`](../../packages/ethy/README.md).
+   - **Pre-Release Re-Check (`WP-26`):** Before any public release (or major milestone), run [`WP-26`](../../packages/ethy/work-packages/WP-26-holistic-release-readiness-gate.md) across all 10 domains in [`packages/ethy/HOLISTIC-MATRIX.md`](../../packages/ethy/HOLISTIC-MATRIX.md), append a dated sign-off snapshot, and refresh the public capability matrix in [`packages/ethy/README.md`](../../packages/ethy/README.md).
 
 ## 3. Repository & Dependency Guardrails
 

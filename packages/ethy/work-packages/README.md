@@ -432,41 +432,49 @@ Every Work Package delivers a **runnable, observable, and live-testable incremen
                                           │        (READY_FOR_PLANNING)             │
                                           └───────────────────┬─────────────────────┘
                                                               │
+                                                              ▼
+                                          ┌─────────────────────────────────────────┐
+                                          │ WP-20: Per-Bucket SNAP/1 Gap-Fill,      │
+                                          │        Sync-Mode Unification & Local    │
+                                          │        Live-Sepolia Dev-Swarm Runner    │
+                                          │        (READY_FOR_PLANNING)             │
+                                          └───────────────────┬─────────────────────┘
+                                                              │
                                                               ▼ (Holistic Pre-Beta / v1 Tracks — SKETCH)
                                           ┌─────────────────────────────────────────┐
-                                          │ WP-20: Security, Threat Model &         │
+                                          │ WP-21: Security, Threat Model &         │
                                           │        Supply-Chain Hardening (SKETCH)  │
                                           └───────────────────┬─────────────────────┘
                                                               │
                                                               ▼
                                           ┌─────────────────────────────────────────┐
-                                          │ WP-21: Home-Router NAT Topology &       │
+                                          │ WP-22: Home-Router NAT Topology &       │
                                           │        Day-0 Mainnet Bootstrap (SKETCH, │
                                           │        absorbs WP-09)                   │
                                           └───────────────────┬─────────────────────┘
                                                               │
                                                               ▼
                                           ┌─────────────────────────────────────────┐
-                                          │ WP-22: Live Hardfork Rollover, CL Weak  │
+                                          │ WP-23: Live Hardfork Rollover, CL Weak  │
                                           │        Subjectivity & Schema Versioning │
                                           │        (SKETCH)                         │
                                           └───────────────────┬─────────────────────┘
                                                               │
                                                               ▼
                                           ┌─────────────────────────────────────────┐
-                                          │ WP-23: Wallet/Dapp/Dev RPC Ecosystem &  │
+                                          │ WP-24: Wallet/Dapp/Dev RPC Ecosystem &  │
                                           │        Privacy Boundaries (SKETCH)      │
                                           └───────────────────┬─────────────────────┘
                                                               │
                                                               ▼
                                           ┌─────────────────────────────────────────┐
-                                          │ WP-24: Data Lifecycle, Crash Recovery,  │
+                                          │ WP-25: Data Lifecycle, Crash Recovery,  │
                                           │        Disk Guardrails & Ops (SKETCH)   │
                                           └───────────────────┬─────────────────────┘
                                                               │
                                                               ▼
                                           ┌─────────────────────────────────────────┐
-                                          │ WP-25: Holistic Release Readiness Gate  │
+                                          │ WP-26: Holistic Release Readiness Gate  │
                                           │        (RECURRING_GATE — all 10 domains │
                                           │        in HOLISTIC-MATRIX.md)           │
                                           └─────────────────────────────────────────┘

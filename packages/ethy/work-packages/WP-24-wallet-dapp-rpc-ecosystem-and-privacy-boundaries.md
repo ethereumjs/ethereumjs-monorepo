@@ -1,8 +1,8 @@
-# WP-23: Wallet, Dapp & Developer RPC Ecosystem + Privacy Boundaries
+# WP-24: Wallet, Dapp & Developer RPC Ecosystem + Privacy Boundaries
 
 - **Status:** `SKETCH` *(Requires dedicated Coordinator audit round to promote `SKETCH` → `READY_FOR_PLANNING` before Planner handoff)*
 - **Holistic Domains:** `#8 Privacy & Information-Leakage Boundaries` & `#9 Wallet, Dapp & Developer RPC Ecosystem` ([`HOLISTIC-MATRIX.md`](../HOLISTIC-MATRIX.md))
-- **Dependencies:** `WP-16h` (`DONE`), `WP-19`, `WP-20`
+- **Dependencies:** `WP-16h` (`DONE`), `WP-19`, `WP-21`
 - **Coordinator:** Gemini 4 Neon
 - **Planner:** *(unassigned until scoping closes)*
 - **Implementer:** *(unassigned)*

@@ -19,6 +19,8 @@ import type { WitnessBuildQuery } from './subtreeProofServer.ts'
 
 const MAX_WITNESS_RESPONSE_BYTES = 512 * 1024
 const MAX_LIVE_WITNESS_IN_FLIGHT = 4
+const MAX_LIVE_WITNESS_QUEUE = 64
+const MAX_WITNESS_THROTTLE_PEERS = 1024
 
 const liveWitnessServeGovernor = new ServeGovernor()
 const liveWitnessThrottles = new Map<string, EthyWitnessServeThrottle>()
@@ -35,7 +37,7 @@ function scheduleLiveWitness(task: () => Promise<void>): void {
     })
   }
   if (liveWitnessInFlight < MAX_LIVE_WITNESS_IN_FLIGHT) run()
-  else liveWitnessWaiters.push(run)
+  else if (liveWitnessWaiters.length < MAX_LIVE_WITNESS_QUEUE) liveWitnessWaiters.push(run)
 }
 
 export function resetLiveWitnessServeLaneForTests(): void {
@@ -215,7 +217,15 @@ export function handleInboundLiveGetStateWitness(
   const peerKey = peerIdHex.toLowerCase()
   let throttle = liveWitnessThrottles.get(peerKey)
   if (throttle === undefined) {
+    while (liveWitnessThrottles.size >= MAX_WITNESS_THROTTLE_PEERS) {
+      const oldestPeer = liveWitnessThrottles.keys().next().value as string | undefined
+      if (oldestPeer === undefined) break
+      liveWitnessThrottles.delete(oldestPeer)
+    }
     throttle = { windowStartMs: 0, count: 0 }
+    liveWitnessThrottles.set(peerKey, throttle)
+  } else {
+    liveWitnessThrottles.delete(peerKey)
     liveWitnessThrottles.set(peerKey, throttle)
   }
   if (!allowWitnessServe(remoteBucketsBitmask, throttle)) return

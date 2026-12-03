@@ -200,7 +200,7 @@ export async function applyBlockBal(
   if (balRlp === undefined || balRlp.length === 0) {
     return { ok: true, applied: false, reason: 'missing BAL (fallback)' }
   }
-  if (!equalsBytes(hashBlockAccessListRLP(balRlp), balHash)) {
+  if (!equalsBytes(hashBlockAccessListRLP(balRlp, ethyKeccak256), balHash)) {
     return { ok: false, applied: false, reason: 'BAL hash mismatch' }
   }
   const blockNum = Number(header.number)
@@ -829,11 +829,18 @@ export class BalChainStreamer {
         blocks.some((row) => shouldRecordUndoFrame(Number(row.header.number), head, fin, p2pOnly))
 
       if (!needsPerBlockUndo) {
+        const latestBlockNum = Number(blocks[blocks.length - 1]!.header.number)
+        if (typeof this.opts.stateManager.setDirtyEpoch === 'function') {
+          this.opts.stateManager.setDirtyEpoch(latestBlockNum)
+        }
         await this.opts.stateManager.consumeBALBatch(batchBalRlp)
       } else {
         for (const row of blocks) {
           if (row.balRlp === undefined || row.balRlp.length === 0) continue
           const n = Number(row.header.number)
+          if (typeof this.opts.stateManager.setDirtyEpoch === 'function') {
+            this.opts.stateManager.setDirtyEpoch(n)
+          }
           const record = shouldRecordUndoFrame(n, head, fin, p2pOnly)
           const balInput = row.balJson ?? row.balRlp
           const frame = record
@@ -1167,6 +1174,10 @@ export class BalChainStreamer {
       }
     }
     if (balLists.length > 0) {
+      const latestWindowBlock = Number(window[window.length - 1]!.blockNumber)
+      if (typeof this.opts.stateManager.setDirtyEpoch === 'function') {
+        this.opts.stateManager.setDirtyEpoch(latestWindowBlock)
+      }
       await this.opts.stateManager.consumeBALBatch(balLists, {
         shouldApplyAccount:
           syncBuckets !== undefined

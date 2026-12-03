@@ -23,9 +23,9 @@ We build Ethy using three specialized agent roles:
 | File | Purpose |
 | --- | --- |
 | [`ARCHITECTURE.md`](./ARCHITECTURE.md) | Vision, 4-Layer `EthySpine` design, 4-Zone Zero-Log TUI, `<ethy_state>` LLM protocol, Amsterdam `snap/1` + `eth/71` BAL sync, EthereumJS codebase integration map, and CI harness. |
-| [`HOLISTIC-MATRIX.md`](./HOLISTIC-MATRIX.md) | **Permanent 10-domain production readiness matrix** (Protocol, Engine/Scale, Network/Security, Ecosystem/Ops) + repeatable pre-release re-check protocol (`WP-25`) and release gate history. |
-| [`PROGRESS.md`](./PROGRESS.md) | **Single source of truth for project state:** Number-ahead active roadmap (`WP-17`–`WP-25`), Optional Post-v1 Backlog, Completed Foundation (`WP-00`–`WP-16h`), Architectural Decision Log (`D-001`…), Upstream Library Touch Queue, and Chronological Log. |
-| [`work-packages/README.md`](./work-packages/README.md) | Execution graph (`WP-00`–`WP-16h` foundation + `WP-17`–`WP-25` roadmap), `SKETCH` pre-scoping rule, and Coordinator/Planner/Implementer handoff conventions. |
+| [`HOLISTIC-MATRIX.md`](./HOLISTIC-MATRIX.md) | **Permanent 10-domain production readiness matrix** (Protocol, Engine/Scale, Network/Security, Ecosystem/Ops) + repeatable pre-release re-check protocol (`WP-26`) and release gate history. |
+| [`PROGRESS.md`](./PROGRESS.md) | **Single source of truth for project state:** Number-ahead active roadmap (`WP-17`–`WP-26`), Optional Post-v1 Backlog, Completed Foundation (`WP-00`–`WP-16h`), Architectural Decision Log (`D-001`…), Upstream Library Touch Queue, and Chronological Log. |
+| [`work-packages/README.md`](./work-packages/README.md) | Execution graph (`WP-00`–`WP-16h` foundation + `WP-17`–`WP-26` roadmap), `SKETCH` pre-scoping rule, and Coordinator/Planner/Implementer handoff conventions. |
 | [`../../.cursor/rules/binary-and-scale.mdc`](../../.cursor/rules/binary-and-scale.mdc) | Repo-wide rule for `packages/*/src/**` (offset-aware binary layouts, boundary-only class inflation, 256-way Map sharding, no idle undo frames, `O(1)` counters). |
 | [`./.cursor/rules/ethy-runtime-lanes.mdc`](./.cursor/rules/ethy-runtime-lanes.mdc) | Ethy concurrency rule (Main-Thread `<= 8ms` frame budget, Worker-offloaded Merkle range proofs, awaited async queues, resume-check before disk hydration). |
 | [`../../.cursor/rules/ethy-workflow.mdc`](../../.cursor/rules/ethy-workflow.mdc) | Always-on workflow rule for `packages/ethy/**` (role handoffs, upstream library hardening, dependency lock, git isolation). |

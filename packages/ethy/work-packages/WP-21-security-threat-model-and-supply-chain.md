@@ -1,8 +1,8 @@
-# WP-20: Security, Threat Model & Supply-Chain Hardening
+# WP-21: Security, Threat Model & Supply-Chain Hardening
 
 - **Status:** `SKETCH` *(Requires dedicated Coordinator audit round to promote `SKETCH` → `READY_FOR_PLANNING` before Planner handoff)*
 - **Holistic Domain:** `#6 Security, Threat Model & Supply Chain` ([`HOLISTIC-MATRIX.md`](../HOLISTIC-MATRIX.md))
-- **Dependencies:** `WP-16h` (`DONE`), `WP-17`, `WP-19`
+- **Dependencies:** `WP-16h` (`DONE`), `WP-17` (`DONE`), `WP-19`, `WP-20`
 - **Coordinator:** Gemini 4 Neon
 - **Planner:** *(unassigned until scoping closes)*
 - **Implementer:** *(unassigned)*

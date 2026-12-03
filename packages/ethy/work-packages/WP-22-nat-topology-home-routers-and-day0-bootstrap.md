@@ -1,8 +1,8 @@
-# WP-21: Real-World NAT Topology, Home-Router Connectivity & Day-0 Mainnet Bootstrap
+# WP-22: Real-World NAT Topology, Home-Router Connectivity & Day-0 Mainnet Bootstrap
 
 - **Status:** `SKETCH` *(Absorbs former optional [`WP-09`](./WP-09-optional-ethy0-rendezvous-and-dns-infra.md) per **D-158**; requires dedicated Coordinator audit round to promote `SKETCH` → `READY_FOR_PLANNING` before Planner handoff)*
 - **Holistic Domain:** `#7 Real-World Network Topology, NAT & Day-0 Bootstrap` ([`HOLISTIC-MATRIX.md`](../HOLISTIC-MATRIX.md))
-- **Dependencies:** `WP-16c`–`WP-16g` (`DONE`), `WP-17`
+- **Dependencies:** `WP-16c`–`WP-16g` (`DONE`), `WP-17` (`DONE`), `WP-20`
 - **Coordinator:** Gemini 4 Neon
 - **Planner:** *(unassigned until scoping closes)*
 - **Implementer:** *(unassigned)*

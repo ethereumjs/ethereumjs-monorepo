@@ -163,9 +163,9 @@ export class DirtyOverlayStore {
       )
     }
     fs.mkdirSync(path.dirname(this.journalPath), { recursive: true })
-    fs.writeFileSync(
-      this.journalPath,
-      lines.length > 0 ? `${lines.map((l) => `${l}\n`).join('')}` : '',
-    )
+    const tmpPath = `${this.journalPath}.tmp.${process.pid}`
+    fs.writeFileSync(tmpPath, lines.length > 0 ? `${lines.map((l) => `${l}\n`).join('')}` : '')
+    fs.renameSync(tmpPath, this.journalPath)
+    this.pendingLines.length = 0
   }
 }

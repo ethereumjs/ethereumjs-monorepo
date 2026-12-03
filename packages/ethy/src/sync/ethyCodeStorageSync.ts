@@ -83,7 +83,7 @@ export class EthyCodeStorageSynchronizer {
   private readonly accountsFinished = new Set<number>()
   private readonly codePlaneCompleted = new Set<number>()
   private readonly storagePlaneCompleted = new Set<number>()
-  private readonly maxInMemoryTasks = MAX_IN_MEMORY_CONTRACT_TASKS
+  private readonly maxInMemoryTasks: number
   private readonly spillByBucket = new Map<number, ContractSpillFile>()
 
   constructor(opts: {
@@ -97,6 +97,7 @@ export class EthyCodeStorageSynchronizer {
     onCodeBatchForBucket?: (bucketIndex: number) => void
     onStorageBatchForBucket?: (bucketIndex: number) => void
     verifyPool?: SnapVerifyPool
+    maxInMemoryTasks?: number
   }) {
     this.spine = opts.spine
     this.client = opts.client
@@ -106,6 +107,7 @@ export class EthyCodeStorageSynchronizer {
     this.getPeers = opts.getPeers
     this.waitForAccountsFinish = opts.waitForAccountsFinish === true
     this.verifyPool = opts.verifyPool
+    this.maxInMemoryTasks = opts.maxInMemoryTasks ?? MAX_IN_MEMORY_CONTRACT_TASKS
     this.onCodePlaneComplete = opts.onCodeBatchForBucket
     this.onStoragePlaneComplete = opts.onStorageBatchForBucket
     for (const b of opts.buckets) {
@@ -185,19 +187,14 @@ export class EthyCodeStorageSynchronizer {
 
       if (alreadyCode && alreadyStorage) continue
 
-      if (
-        !fromSpill &&
-        !alreadyCode &&
-        !alreadyStorage &&
-        this.inMemoryTaskCount() >= this.maxInMemoryTasks
-      ) {
+      if (!fromSpill && this.inMemoryTaskCount() >= this.maxInMemoryTasks) {
         const spill = this.spillForBucket(bucket)
         if (spill !== undefined) {
           spill.appendRow(
             encodeContractSpillRow(
               accountHash,
-              needCode ? codeHash : KECCAK256_NULL,
-              needStorage ? storageRoot : KECCAK256_RLP,
+              needCode && !alreadyCode ? codeHash : KECCAK256_NULL,
+              needStorage && !alreadyStorage ? storageRoot : KECCAK256_RLP,
             ),
           )
           continue
@@ -255,7 +252,7 @@ export class EthyCodeStorageSynchronizer {
     this.clearFlightTimeout(key)
     this.pending.delete(key)
     if (row.kind === 0) {
-      void this.ingestCodeResponse(decoded, row.bucketHint).then(() => {
+      void this.ingestCodeResponse(decoded, row.bucketHint, row.codeHashesHex).then(() => {
         this.decFlight(this.codeFlights, row.bucketHint)
         this.maybeCompleteCodePlane(row.bucketHint)
         this.schedule()
@@ -287,14 +284,28 @@ export class EthyCodeStorageSynchronizer {
     })
   }
 
-  private async ingestCodeResponse(decoded: unknown[], bucketHint: number): Promise<void> {
+  private async ingestCodeResponse(
+    decoded: unknown[],
+    bucketHint: number,
+    requestedHexKeys?: string[],
+  ): Promise<void> {
     const pairs = parseProvenCodePairs(decoded)
     const queue = this.codeQueueByBucket.get(bucketHint)
+    const verified = new Set<string>()
     for (const [hash, bytecode] of pairs) {
       if (bytecode.length === 0) continue
       if (!equalsBytes(ethyKeccak256(bytecode), hash)) continue
       this.snapStore?.appendCode(hash, bytecode)
-      queue?.delete(bytesToUnprefixedHex(hash))
+      const hex = bytesToUnprefixedHex(hash)
+      verified.add(hex)
+      queue?.delete(hex)
+    }
+    if (requestedHexKeys !== undefined && queue !== undefined) {
+      for (const hex of requestedHexKeys) {
+        if (!verified.has(hex)) {
+          queue.add(hex)
+        }
+      }
     }
   }
 
@@ -408,14 +419,16 @@ export class EthyCodeStorageSynchronizer {
     }
     if (hasRight && last instanceof Uint8Array) {
       const nextOrigin = incrementKey32(last)
-      const row = this.storageKind1ByBucket.get(bucketHint)
-      if (row?.has(accountKey)) {
-        row.set(accountKey, {
-          accountHash: task.accountHash,
-          storageRoot: task.storageRoot,
-          originSlotHash: nextOrigin,
-        })
+      let row = this.storageKind1ByBucket.get(bucketHint)
+      if (row === undefined) {
+        row = new Map()
+        this.storageKind1ByBucket.set(bucketHint, row)
       }
+      row.set(accountKey, {
+        accountHash: task.accountHash,
+        storageRoot: task.storageRoot,
+        originSlotHash: nextOrigin,
+      })
       return
     }
     queue?.delete(accountKey)
@@ -446,8 +459,9 @@ export class EthyCodeStorageSynchronizer {
     for (const bucket of order) {
       while (this.flightCount(this.codeFlights, bucket) < MAX_FLIGHTS_PER_BUCKET) {
         const peer = pickEthyCustodianForBucket(peers, bucket, 'code')
+        if (peer === undefined) break
         const drained = this.drainCodeBatch(bucket, true)
-        if (peer === undefined || drained.hashes.length === 0) break
+        if (drained.hashes.length === 0) break
         const reqId = this.allocReqId()
         this.incFlight(this.codeFlights, bucket)
         const key = this.reqKey(peer.id, reqId)
@@ -469,8 +483,9 @@ export class EthyCodeStorageSynchronizer {
       }
       while (this.flightCount(this.storageFlights, bucket) < MAX_FLIGHTS_PER_BUCKET) {
         const peer = pickEthyCustodianForBucket(peers, bucket, 'storage')
+        if (peer === undefined) break
         const drainedPairs = this.drainStoragePairs(bucket, true)
-        if (peer === undefined || drainedPairs.pairs.length === 0) break
+        if (drainedPairs.pairs.length === 0) break
         const reqId = this.allocReqId()
         this.incFlight(this.storageFlights, bucket)
         const accountKeys = drainedPairs.pairs.map((p) => bytesToUnprefixedHex(p[0]))
@@ -494,8 +509,9 @@ export class EthyCodeStorageSynchronizer {
       }
       while (this.flightCount(this.storageKind1Flights, bucket) < MAX_FLIGHTS_PER_BUCKET) {
         const peer = pickEthyCustodianForBucket(peers, bucket, 'storage')
+        if (peer === undefined) break
         const crawl = this.drainStorageKind1(bucket, true)
-        if (peer === undefined || crawl === undefined) break
+        if (crawl === undefined) break
         const reqId = this.allocReqId()
         this.incFlight(this.storageKind1Flights, bucket)
         const acctKey = bytesToUnprefixedHex(crawl.accountHash)
@@ -578,6 +594,7 @@ export class EthyCodeStorageSynchronizer {
   private maybeCompleteCodePlane(bucket: number): void {
     if (this.codePlaneCompleted.has(bucket)) return
     if (this.waitForAccountsFinish && !this.accountsFinished.has(bucket)) return
+    if ((this.spillByBucket.get(bucket)?.remainingRows() ?? 0) > 0) return
     const queue = this.codeQueueByBucket.get(bucket)
     if (queue === undefined || queue.size > 0) return
     if (this.flightCount(this.codeFlights, bucket) > 0) return
@@ -589,6 +606,7 @@ export class EthyCodeStorageSynchronizer {
   private maybeCompleteStoragePlane(bucket: number): void {
     if (this.storagePlaneCompleted.has(bucket)) return
     if (this.waitForAccountsFinish && !this.accountsFinished.has(bucket)) return
+    if ((this.spillByBucket.get(bucket)?.remainingRows() ?? 0) > 0) return
     const queue = this.storageQueueByBucket.get(bucket)
     const kind1 = this.storageKind1ByBucket.get(bucket)
     if (queue === undefined || queue.size > 0) return

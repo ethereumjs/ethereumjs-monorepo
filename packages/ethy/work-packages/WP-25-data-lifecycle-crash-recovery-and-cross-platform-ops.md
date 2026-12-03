@@ -1,8 +1,8 @@
-# WP-24: Data Lifecycle, Crash Recovery, Disk Guardrails & Cross-Platform Ops
+# WP-25: Data Lifecycle, Crash Recovery, Disk Guardrails & Cross-Platform Ops
 
 - **Status:** `SKETCH` *(Requires dedicated Coordinator audit round to promote `SKETCH` → `READY_FOR_PLANNING` before Planner handoff)*
 - **Holistic Domain:** `#10 Data Lifecycle, Packaging, Portability & Ops` ([`HOLISTIC-MATRIX.md`](../HOLISTIC-MATRIX.md))
-- **Dependencies:** `WP-18`, `WP-19`, `WP-22`
+- **Dependencies:** `WP-18` (`DONE`), `WP-19`, `WP-23`
 - **Coordinator:** Gemini 4 Neon
 - **Planner:** *(unassigned until scoping closes)*
 - **Implementer:** *(unassigned)*
