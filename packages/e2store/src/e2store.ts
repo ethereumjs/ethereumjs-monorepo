@@ -58,7 +58,7 @@ export const readEntry = (bytes: Uint8Array): e2StoreEntry => {
   const length = Number(
     new DataView(lengthBytes.buffer, lengthBytes.byteOffset).getBigUint64(0, true),
   )
-  if (length > bytes.length) {
+  if (8 + length > bytes.length) {
     // Check for overflow
     throw EthereumJSErrorWithoutCode(
       `invalid data length, got ${length}, expected max of ${bytes.length - 8}`,
