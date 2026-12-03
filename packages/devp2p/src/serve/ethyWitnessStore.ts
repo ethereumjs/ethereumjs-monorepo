@@ -32,6 +32,8 @@ export type EthyWitnessGenerator = (
 
 const WITNESS_MAGIC = Buffer.from([0x53, 0x54, 0x59, 0x58])
 const MAX_RECORDS_PER_ACCOUNT = 8
+const MAX_WITNESS_CACHE_ACCOUNTS = 4096
+const MAX_WITNESS_CACHE_BYTES = 64 * 1024 * 1024
 
 function compareBytes32(a: Uint8Array, b: Uint8Array): number {
   const len = Math.min(a.length, b.length)
@@ -57,8 +59,36 @@ function scalarBigInt(v: unknown): bigint {
 /** In-worker ETHY/0 witness cache (RAM + optional `witnesses/` disk + live trie hook). */
 export class EthyWitnessStore {
   private readonly _witnesses = new Map<string, EthyWitnessRecord[]>()
+  private _witnessCacheBytes = 0
   private _dataDir: string | undefined
   private _generator: EthyWitnessGenerator | undefined
+
+  private estimateRecordBytes(record: EthyWitnessRecord): number {
+    let n = record.accountRlpOrEmpty.length + 32
+    for (const s of record.slots) {
+      n += s.slotHash.length + s.slotValOrEmpty.length
+    }
+    for (const p of record.proofNodes) n += p.length
+    return n
+  }
+
+  private trimWitnessCache(): void {
+    while (
+      (this._witnesses.size > MAX_WITNESS_CACHE_ACCOUNTS ||
+        this._witnessCacheBytes > MAX_WITNESS_CACHE_BYTES) &&
+      this._witnesses.size > 0
+    ) {
+      const oldest = this._witnesses.keys().next().value as string | undefined
+      if (oldest === undefined) break
+      const list = this._witnesses.get(oldest)
+      if (list !== undefined) {
+        for (const rec of list) {
+          this._witnessCacheBytes -= this.estimateRecordBytes(rec)
+        }
+      }
+      this._witnesses.delete(oldest)
+    }
+  }
 
   setDataDir(dir: string | undefined): void {
     this._dataDir = dir
@@ -84,7 +114,17 @@ export class EthyWitnessStore {
     if (list.length > MAX_RECORDS_PER_ACCOUNT) {
       list.length = MAX_RECORDS_PER_ACCOUNT
     }
+    const prev = this._witnesses.get(key)
+    if (prev !== undefined) {
+      for (const rec of prev) {
+        this._witnessCacheBytes -= this.estimateRecordBytes(rec)
+      }
+    }
     this._witnesses.set(key, list)
+    for (const rec of list) {
+      this._witnessCacheBytes += this.estimateRecordBytes(rec)
+    }
+    this.trimWitnessCache()
   }
 
   private _loadDiskWitness(accountHash: Uint8Array): EthyWitnessRecord[] {

@@ -14,38 +14,18 @@ import type { EthyChunkStore } from './ethyChunkStore.ts'
 import type { EthyStorageStore } from './ethyStorageStore.ts'
 import type { EthySubtreeRootBook } from './ethySubtreeRootBook.ts'
 import type { EthyWitnessQuery, EthyWitnessStore } from './ethyWitnessStore.ts'
+import { type EthyWitnessServeThrottle, allowWitnessServe } from './ethyWitnessThrottle.ts'
 import type { RollingBlockStore } from './rollingBlockStore.ts'
 import { SERVE_SOFT_RESPONSE_BYTES } from './serveGovernor.ts'
 import type { SharedCodeDisk } from './sharedCodeDisk.ts'
+
+export type { EthyWitnessServeThrottle } from './ethyWitnessThrottle.ts'
 
 export type EthyServedReply = {
   code: EthyMessageCodes
   rlp: unknown[]
   bytesEstimate: number
   metric: 'chunk' | 'bal' | 'pex' | 'storage' | 'code' | 'witness' | 'none'
-}
-
-export type EthyWitnessServeThrottle = {
-  windowStartMs: number
-  count: number
-}
-
-const NON_CUSTODIAN_WITNESS_LIMIT = 2
-const NON_CUSTODIAN_WITNESS_WINDOW_MS = 10_000
-
-function allowWitnessServe(
-  remoteBucketsBitmask: number,
-  throttle: EthyWitnessServeThrottle,
-): boolean {
-  if (remoteBucketsBitmask !== 0) return true
-  const now = Date.now()
-  if (now - throttle.windowStartMs > NON_CUSTODIAN_WITNESS_WINDOW_MS) {
-    throttle.windowStartMs = now
-    throttle.count = 0
-  }
-  if (throttle.count >= NON_CUSTODIAN_WITNESS_LIMIT) return false
-  throttle.count++
-  return true
 }
 
 function safeBigInt(raw: unknown): bigint | undefined {
