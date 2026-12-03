@@ -181,6 +181,7 @@ async function main(): Promise<void> {
       snapBootstrap: cli.snapBootstrap,
       shadowRefreshEnabled: cli.shadowRefreshEnabled,
       custodyMissDelegate: node.custodyMissDelegate,
+      dirtyOverlay: node.dirtyOverlay,
       witnessExecutionHeader,
       setConsensusPollInterval: consensus.setPollIntervalMs,
       economy: node.economy,

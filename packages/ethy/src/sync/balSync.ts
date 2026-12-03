@@ -180,6 +180,7 @@ export async function applyBlockBal(
   chain: ChainConfig,
   hardfork: string,
   syncBuckets?: SnapBucket[],
+  opts?: { includeBalJson?: boolean },
 ): Promise<{ ok: boolean; applied: boolean; balJson?: BALJSONBlockAccessList; reason?: string }> {
   const common = new Common({ chain, hardfork })
   const raw = headerRlp instanceof Uint8Array ? RLP.decode(headerRlp) : headerRlp
@@ -215,7 +216,8 @@ export async function applyBlockBal(
     await stateManager.consumeBAL(balRlp)
   }
   noteBalApplyMs(Date.now() - balStarted)
-  const balJson = createBlockLevelAccessListFromRLP(balRlp).toJSON()
+  const balJson =
+    opts?.includeBalJson === false ? undefined : createBlockLevelAccessListFromRLP(balRlp).toJSON()
   return { ok: true, applied: true, balJson }
 }
 

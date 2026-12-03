@@ -67,6 +67,7 @@ import {
 } from '../notify/p2pLink.ts'
 import { copyBalTailRange, truncateBalTailFrom } from '../persist/balTailArchive.ts'
 import type { BalTailBatchEntry } from '../persist/balTailArchive.ts'
+import type { DirtyOverlayStore } from '../persist/dirtyOverlayStore.ts'
 import { resolveEthyDataDir } from '../persist/ethyDataRoot.ts'
 import {
   PEER_BOOK_STARTUP_DIALS,
@@ -292,6 +293,7 @@ export type StartPeerCoordinatorOptions = {
   /** When false, use legacy full ETHY swarm base sync (loopback / tests). */
   custodyFastOnboard?: boolean
   custodyMissDelegate?: CustodyMissDelegate
+  dirtyOverlay?: DirtyOverlayStore
 }
 
 export type PeerCoordinatorHandle = {
@@ -596,6 +598,8 @@ export async function startPeerCoordinator(
             })
           }
           refreshEthyWorkerAdvertisement(clientRef, spine, subtreeRegistry)
+          opts.dirtyOverlay?.pruneAccountsBeforeEpoch(Number(anchorBlock))
+          opts.dirtyOverlay?.flushJournal()
         } catch {
           /* best-effort background macro export */
         } finally {

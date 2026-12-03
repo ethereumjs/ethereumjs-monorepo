@@ -82,6 +82,37 @@ describe('[Ethy/perfInvariants]', () => {
     assert.isBelow(bloom.estimatedFillRatio(), 0.65)
   })
 
+  it('StatyWriteIndex pruneBefore drops rows older than the BAL tail', () => {
+    const writeIndex = new StatyWriteIndex(keccak_256)
+    const addrA = setLengthLeft(new Uint8Array([0x11]), 20)
+    const addrB = setLengthLeft(new Uint8Array([0x22]), 20)
+    const hashA = keccak_256(addrA).reduce((h, b) => h + b.toString(16).padStart(2, '0'), '')
+    const hashB = keccak_256(addrB).reduce((h, b) => h + b.toString(16).padStart(2, '0'), '')
+    writeIndex.ingestVerifiedBal(100, [
+      {
+        address: `0x${Buffer.from(addrA).toString('hex')}`,
+        balanceChanges: [{ blockAccessIndex: '0x1', postBalance: '0x1' }],
+        nonceChanges: [],
+        codeChanges: [],
+        storageChanges: [],
+        storageReads: [],
+      },
+    ])
+    writeIndex.ingestVerifiedBal(5000, [
+      {
+        address: `0x${Buffer.from(addrB).toString('hex')}`,
+        balanceChanges: [{ blockAccessIndex: '0x1', postBalance: '0x2' }],
+        nonceChanges: [],
+        codeChanges: [],
+        storageChanges: [],
+        storageReads: [],
+      },
+    ])
+    writeIndex.pruneBefore(4000)
+    assert.isUndefined(writeIndex.accountIndex(hashA))
+    assert.isDefined(writeIndex.accountIndex(hashB))
+  })
+
   it('RuntimeTelemetry writes spine.runtimeHealth on sample', () => {
     const spine = createSpine('sepolia', 11155111n)
     const rt = new RuntimeTelemetry()

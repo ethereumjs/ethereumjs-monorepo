@@ -13,6 +13,8 @@ const FLUSH_EVERY_LINES = 16
 export class DirtyOverlayStore {
   private readonly _accounts = new Map<string, Uint8Array | null>()
   private readonly _storage = new Map<string, Uint8Array | null>()
+  private readonly _accountEpoch = new Map<string, number>()
+  private readonly _storageEpoch = new Map<string, number>()
   private readonly journalPath?: string
   private readonly pendingLines: string[] = []
 
@@ -26,12 +28,14 @@ export class DirtyOverlayStore {
   putAccount(accountHashHex: string, binary: Uint8Array | undefined, epoch: number): void {
     if (binary === undefined) {
       this._accounts.set(accountHashHex, null)
+      this._accountEpoch.set(accountHashHex, epoch)
       this.queueJournal({ t: 'acc', h: accountHashHex, b: null, e: epoch })
       return
     }
     if (binary.length !== BINARY_ACCOUNT_SIZE) return
     const copy = new Uint8Array(binary)
     this._accounts.set(accountHashHex, copy)
+    this._accountEpoch.set(accountHashHex, epoch)
     this.queueJournal({
       t: 'acc',
       h: accountHashHex,
@@ -43,11 +47,13 @@ export class DirtyOverlayStore {
   putStorage(storageKey: string, value: Uint8Array | undefined, epoch: number): void {
     if (value === undefined || value.length === 0) {
       this._storage.set(storageKey, null)
+      this._storageEpoch.set(storageKey, epoch)
       this.queueJournal({ t: 'sto', k: storageKey, v: null, e: epoch })
       return
     }
     const copy = new Uint8Array(value)
     this._storage.set(storageKey, copy)
+    this._storageEpoch.set(storageKey, epoch)
     this.queueJournal({
       t: 'sto',
       k: storageKey,
@@ -70,8 +76,23 @@ export class DirtyOverlayStore {
     return row
   }
 
-  pruneAccountsBeforeEpoch(_epoch: number): void {
-    // Macro export truncation hook (WP-19): epoch-aware overlay drop lands with G:1,024 export.
+  /** Drop overlay rows at or below the macro slab block (after successful G export). */
+  pruneAccountsBeforeEpoch(maxInclusiveEpoch: number): void {
+    for (const [key, epoch] of this._accountEpoch) {
+      if (epoch <= maxInclusiveEpoch) {
+        this._accounts.delete(key)
+        this._accountEpoch.delete(key)
+      }
+    }
+    for (const [key, epoch] of this._storageEpoch) {
+      if (epoch <= maxInclusiveEpoch) {
+        this._storage.delete(key)
+        this._storageEpoch.delete(key)
+      }
+    }
+    if (this.journalPath !== undefined) {
+      this.rewriteJournal()
+    }
   }
 
   flushJournal(): void {
@@ -98,16 +119,53 @@ export class DirtyOverlayStore {
       } catch {
         continue
       }
+      const epoch = parsed.e ?? 0
       if (parsed.t === 'acc') {
+        this._accountEpoch.set(parsed.h, epoch)
         if (parsed.b === null) this._accounts.set(parsed.h, null)
         else {
           const bin = Buffer.from(parsed.b, 'hex')
           if (bin.length === BINARY_ACCOUNT_SIZE) this._accounts.set(parsed.h, new Uint8Array(bin))
         }
       } else if (parsed.t === 'sto') {
+        this._storageEpoch.set(parsed.k, epoch)
         if (parsed.v === null) this._storage.set(parsed.k, null)
         else this._storage.set(parsed.k, new Uint8Array(Buffer.from(parsed.v, 'hex')))
       }
     }
+  }
+
+  private rewriteJournal(): void {
+    if (this.journalPath === undefined) return
+    const lines: string[] = []
+    for (const [h, epoch] of this._accountEpoch) {
+      const row = this._accounts.get(h)
+      if (row === undefined) continue
+      lines.push(
+        JSON.stringify({
+          t: 'acc',
+          h,
+          b: row === null ? null : Buffer.from(row).toString('hex'),
+          e: epoch,
+        }),
+      )
+    }
+    for (const [k, epoch] of this._storageEpoch) {
+      const row = this._storage.get(k)
+      if (row === undefined) continue
+      lines.push(
+        JSON.stringify({
+          t: 'sto',
+          k,
+          v: row === null ? null : Buffer.from(row).toString('hex'),
+          e: epoch,
+        }),
+      )
+    }
+    fs.mkdirSync(path.dirname(this.journalPath), { recursive: true })
+    fs.writeFileSync(
+      this.journalPath,
+      lines.length > 0 ? `${lines.map((l) => `${l}\n`).join('')}` : '',
+    )
   }
 }
