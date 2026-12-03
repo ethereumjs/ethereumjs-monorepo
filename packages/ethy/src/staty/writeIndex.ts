@@ -74,6 +74,27 @@ export class StatyWriteIndex {
     return this._accounts.get(accountHashHex)
   }
 
+  /** Drop index rows older than the rolling BAL tail (`WP-19`). */
+  pruneBefore(earliestBlock: number): void {
+    if (earliestBlock <= 0) return
+    for (const [key, idx] of this._accounts) {
+      const latest = Math.max(
+        idx.lastBalanceBlock,
+        idx.lastNonceBlock,
+        idx.lastCodeBlock,
+        idx.lastDeletedBlock,
+      )
+      if (latest < earliestBlock) {
+        this._accounts.delete(key)
+      }
+    }
+    for (const [sk, blockNum] of this._slots) {
+      if (blockNum < earliestBlock) {
+        this._slots.delete(sk)
+      }
+    }
+  }
+
   lastSlotWriteBlock(accountHashHex: string, slotHashHex: string): number | undefined {
     return this._slots.get(`${accountHashHex}:${slotHashHex}`)
   }

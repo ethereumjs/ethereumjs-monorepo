@@ -113,6 +113,7 @@ function parseBucketManifest(payload: Uint8Array):
       reqId: bigint
       bucketIndex: number
       entries: ManifestEntry[]
+      hasMore: boolean
     }
   | undefined {
   let decoded: unknown
@@ -138,10 +139,18 @@ function parseBucketManifest(payload: Uint8Array):
       hasRightRaw instanceof Uint8Array && hasRightRaw.length > 0 ? bytesToInt(hasRightRaw) : 0
     entries.push({ originHash: origin, lastHash: last, hasRight })
   }
+  let hasMore = false
+  if (decoded.length >= 4) {
+    const flag = decoded[3]
+    if (flag instanceof Uint8Array) {
+      hasMore = flag.length > 0 && bytesToInt(flag) !== 0
+    }
+  }
   return {
     reqId: bytesToBigInt(reqIdRaw),
     bucketIndex: bytesToInt(bucketRaw),
     entries,
+    hasMore,
   }
 }
 
@@ -563,16 +572,23 @@ export class EthySwarmSynchronizer {
     return `${bucket}:${bytesToUnprefixedHex(origin)}`
   }
 
-  private requestManifest(bucketIndex: number): void {
+  private requestManifest(bucketIndex: number, afterOriginHash?: Uint8Array): void {
     const assign = this.assignmentForBucket(bucketIndex)
     const peerId = assign?.peerId
     if (peerId === undefined) return
-    this.manifestRequested.add(bucketIndex)
+    if (afterOriginHash === undefined) {
+      this.manifestRequested.add(bucketIndex)
+      this.manifestOrigins.set(bucketIndex, [])
+    }
     const reqId = this.nextReqId++
-    const payload = RLP.encode([
-      bigIntToUnpaddedBytes(reqId),
-      intToUnpaddedBytes(bucketIndex),
-    ] as never)
+    const tail: unknown[] = [bigIntToUnpaddedBytes(reqId), intToUnpaddedBytes(bucketIndex)]
+    if (afterOriginHash !== undefined) {
+      tail.push(afterOriginHash)
+    } else {
+      tail.push(new Uint8Array(0))
+    }
+    tail.push(intToUnpaddedBytes(2048))
+    const payload = RLP.encode(tail as never)
     this.opts.client.sendEthyMessage(
       peerIdToBytes(peerId),
       EthyMessageCodes.GET_BUCKET_MANIFEST,
@@ -686,8 +702,15 @@ export class EthySwarmSynchronizer {
   private async onBucketManifest(payload: Uint8Array): Promise<void> {
     const parsed = parseBucketManifest(payload)
     if (parsed === undefined) return
-    const origins = parsed.entries.map((e) => new Uint8Array(e.originHash))
+    const prev = this.manifestOrigins.get(parsed.bucketIndex) ?? []
+    const pageOrigins = parsed.entries.map((e) => new Uint8Array(e.originHash))
+    const origins = prev.concat(pageOrigins)
     this.manifestOrigins.set(parsed.bucketIndex, origins)
+    if (parsed.hasMore && pageOrigins.length > 0) {
+      const last = pageOrigins[pageOrigins.length - 1]!
+      this.requestManifest(parsed.bucketIndex, last)
+      return
+    }
     this.nextOriginCursor.set(parsed.bucketIndex, 0)
     this.nextCommitCursor.set(parsed.bucketIndex, 0)
     this.reorderBuffers.set(parsed.bucketIndex, new Map())

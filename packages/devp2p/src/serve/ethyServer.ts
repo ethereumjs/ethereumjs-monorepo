@@ -1,3 +1,4 @@
+import { RLP } from '@ethereumjs/rlp'
 import {
   bigIntToUnpaddedBytes,
   bytesToBigInt,
@@ -110,8 +111,19 @@ export function tryServeEthyGet(
     if (!Array.isArray(decoded) || decoded.length < 2) return undefined
     const bucketIndex = safeInt(decoded[1])
     if (bucketIndex === undefined || bucketIndex < 0 || bucketIndex > 15) return undefined
-    const manifest = chunks.manifestForBucket(bucketIndex)
-    const entries = manifest.map((e) => [
+    let afterOrigin: Uint8Array | undefined
+    const maybeAfter = decoded[2]
+    if (maybeAfter instanceof Uint8Array) {
+      afterOrigin =
+        maybeAfter.length === 32 ? maybeAfter : maybeAfter.length === 0 ? undefined : undefined
+    }
+    let maxEntries = 2048
+    if (decoded.length >= 4) {
+      const me = safeInt(decoded[3])
+      if (me !== undefined && me > 0) maxEntries = me
+    }
+    const { entries: page, hasMore } = chunks.manifestPage(bucketIndex, afterOrigin, maxEntries)
+    const entries = page.map((e) => [
       e.originHash,
       e.lastHash,
       intToUnpaddedBytes(e.hasRight),
@@ -120,8 +132,16 @@ export function tryServeEthyGet(
       intToUnpaddedBytes(e.accountCount),
       intToUnpaddedBytes(e.slabByteLength),
     ])
-    const rlp = [reqIdB, intToUnpaddedBytes(bucketIndex), entries]
-    return { code: EthyMessageCodes.BUCKET_MANIFEST, rlp, bytesEstimate: 256, metric: 'none' }
+    const rlpParts: unknown[] = [reqIdB, intToUnpaddedBytes(bucketIndex), entries]
+    if (hasMore) rlpParts.push(intToUnpaddedBytes(1))
+    const rlp = rlpParts
+    const encoded = RLP.encode(rlp as never)
+    return {
+      code: EthyMessageCodes.BUCKET_MANIFEST,
+      rlp,
+      bytesEstimate: encoded.length,
+      metric: 'none',
+    }
   }
 
   if (msgName === 'GET_PROVEN_ACCOUNT_CHUNK') {

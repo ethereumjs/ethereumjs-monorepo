@@ -8,6 +8,7 @@ import {
   type BALJSONBlockAccessList,
   createBlockLevelAccessListFromRLP,
   equalsBytes,
+  hashBlockAccessListRLP,
 } from '@ethereumjs/util'
 
 import { ethyKeccak256 } from '../crypto/keccak.ts'
@@ -197,16 +198,21 @@ export async function applyBlockBal(
   if (balRlp === undefined || balRlp.length === 0) {
     return { ok: true, applied: false, reason: 'missing BAL (fallback)' }
   }
-  const bal = createBlockLevelAccessListFromRLP(balRlp)
-  if (!equalsBytes(bal.hash(), balHash)) {
+  if (!equalsBytes(hashBlockAccessListRLP(balRlp), balHash)) {
     return { ok: false, applied: false, reason: 'BAL hash mismatch' }
   }
-  const balJson = bal.toJSON()
-  if (syncBuckets !== undefined) {
-    await applySyncedBalDiff(stateManager, balJson, syncBuckets)
-  } else {
-    await stateManager.consumeBAL(balJson)
+  const blockNum = Number(header.number)
+  if (typeof stateManager.setDirtyEpoch === 'function') {
+    stateManager.setDirtyEpoch(blockNum)
   }
+  if (syncBuckets !== undefined) {
+    await stateManager.consumeBAL(balRlp, {
+      shouldApplyAccount: (address) => shouldApplySyncedAccount(address, syncBuckets),
+    })
+  } else {
+    await stateManager.consumeBAL(balRlp)
+  }
+  const balJson = createBlockLevelAccessListFromRLP(balRlp).toJSON()
   return { ok: true, applied: true, balJson }
 }
 

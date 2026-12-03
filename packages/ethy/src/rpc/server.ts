@@ -191,10 +191,19 @@ export async function startJsonRpcServer(
           )
           return
         }
-        const batch: JsonRpcResponse[] = []
-        for (const row of parsed) {
-          batch.push(await handleOne(ctx, row))
+        const batch: JsonRpcResponse[] = new Array(parsed.length)
+        const BATCH_READ_CONCURRENCY = 4
+        let nextIdx = 0
+        const runRow = async () => {
+          for (;;) {
+            const i = nextIdx++
+            if (i >= parsed.length) return
+            batch[i] = await handleOne(ctx, parsed[i]!)
+          }
         }
+        await Promise.all(
+          Array.from({ length: Math.min(BATCH_READ_CONCURRENCY, parsed.length) }, () => runRow()),
+        )
         res.writeHead(200, { 'Content-Type': 'application/json' })
         res.end(JSON.stringify(batch))
         return

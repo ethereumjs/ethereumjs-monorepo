@@ -78,6 +78,7 @@ function bucketSidecarSignature(accountsDir: string, bucketIndex: number): strin
  * In-worker ETHY/0 account chunk catalog (memory; optional disk sidecar in WP-06c).
  */
 export class EthyChunkStore {
+  private readonly _sortedManifestByBucket = new Map<number, EthyChunkManifestEntry[]>()
   private readonly _byKey = new Map<string, EthyAccountChunkRecord>()
   private _pivotAccountsDir?: string
   private readonly _diskCache = new Map<number, BucketDiskCache>()
@@ -213,6 +214,42 @@ export class EthyChunkStore {
   put(record: EthyAccountChunkRecord): void {
     const key = chunkKey(record.bucketIndex, record.originHash)
     this._byKey.set(key, record)
+    this._sortedManifestByBucket.delete(record.bucketIndex)
+  }
+
+  /** Cached strictly-sorted manifest (by `originHash`) for bucket `b`. */
+  getSortedManifest(bucketIndex: number): EthyChunkManifestEntry[] {
+    const hit = this._sortedManifestByBucket.get(bucketIndex)
+    if (hit !== undefined) return hit
+    const sorted = [...this.manifestForBucketUncached(bucketIndex)].sort((a, b) =>
+      compareHash32(a.originHash, b.originHash),
+    )
+    this._sortedManifestByBucket.set(bucketIndex, sorted)
+    return sorted
+  }
+
+  manifestPage(
+    bucketIndex: number,
+    afterOriginHash: Uint8Array | undefined,
+    maxEntriesIn: number,
+  ): { entries: EthyChunkManifestEntry[]; hasMore: boolean } {
+    const all = this.getSortedManifest(bucketIndex)
+    const maxEntries = Math.max(1, Math.min(2048, maxEntriesIn))
+    let start = 0
+    if (afterOriginHash !== undefined && afterOriginHash.length === 32) {
+      let lo = 0
+      let hi = all.length
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1
+        const cmp = compareHash32(all[mid]!.originHash, afterOriginHash)
+        if (cmp <= 0) lo = mid + 1
+        else hi = mid
+      }
+      start = lo
+    }
+    const page = all.slice(start, start + maxEntries)
+    const hasMore = start + maxEntries < all.length
+    return { entries: page, hasMore }
   }
 
   private ensureBucketDiskCache(bucketIndex: number): BucketDiskCache | undefined {
@@ -333,7 +370,7 @@ export class EthyChunkStore {
     if (targetHash.length !== 32 || bucketIndex < 0 || bucketIndex > 15) return undefined
     const exact = this.get(bucketIndex, targetHash)
     if (exact !== undefined) return exact
-    const manifest = this.manifestForBucket(bucketIndex)
+    const manifest = this.getSortedManifest(bucketIndex)
     if (manifest.length === 0) return undefined
     const first = manifest[0]!
     if (compareHash32(targetHash, first.originHash) < 0) {
@@ -343,11 +380,16 @@ export class EthyChunkStore {
     if (compareHash32(targetHash, last.lastHash) > 0 && last.hasRight === 0) {
       return this.get(bucketIndex, last.originHash)
     }
-    for (const entry of manifest) {
-      if (
-        compareHash32(entry.originHash, targetHash) <= 0 &&
-        compareHash32(targetHash, entry.lastHash) <= 0
-      ) {
+    let lo = 0
+    let hi = manifest.length - 1
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1
+      const entry = manifest[mid]!
+      if (compareHash32(targetHash, entry.originHash) < 0) {
+        hi = mid - 1
+      } else if (compareHash32(targetHash, entry.lastHash) > 0) {
+        lo = mid + 1
+      } else {
         return this.get(bucketIndex, entry.originHash)
       }
     }
@@ -355,6 +397,10 @@ export class EthyChunkStore {
   }
 
   manifestForBucket(bucketIndex: number): EthyChunkManifestEntry[] {
+    return this.getSortedManifest(bucketIndex)
+  }
+
+  private manifestForBucketUncached(bucketIndex: number): EthyChunkManifestEntry[] {
     const prefix = `${bucketIndex}:`
     const out: EthyChunkManifestEntry[] = []
     for (const [key, rec] of this._byKey) {
@@ -386,9 +432,6 @@ export class EthyChunkStore {
         })
       }
     }
-    out.sort((a, b) =>
-      bytesToUnprefixedHex(a.originHash).localeCompare(bytesToUnprefixedHex(b.originHash)),
-    )
     const seen = new Set<string>()
     return out.filter((row) => {
       const k = bytesToUnprefixedHex(row.originHash)
