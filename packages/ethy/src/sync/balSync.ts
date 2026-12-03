@@ -990,6 +990,7 @@ export class BalChainStreamer {
           spine.balCatchUp.total,
           spine.balCatchUp.applied + blocks.length,
         )
+        spine.balCatchUp.lastAppliedAtMs = Date.now()
       }
     }
     this.recordBatchRate(blocks.length)
@@ -1124,6 +1125,7 @@ export class BalChainStreamer {
         this.opts.noteVerifiedBlock?.(fields.number)
         if (spine.balCatchUp !== undefined) {
           spine.balCatchUp.applied = Math.min(spine.balCatchUp.total, spine.balCatchUp.applied + 1)
+          spine.balCatchUp.lastAppliedAtMs = Date.now()
         }
         spine.appliedBalCount = (spine.appliedBalCount ?? 0) + 1
       }

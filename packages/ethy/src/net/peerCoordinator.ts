@@ -498,6 +498,9 @@ export async function startPeerCoordinator(
   let balCatchUpLastApplied = -1
   let balCatchUpNoProgressSince = 0
   let balCatchUpProgressStalled = false
+  let zeroPeersSinceMs = 0
+  let zeroPeersLastWarnMs = 0
+  let zeroPeersLastDials = 0
   let lastSnapProgressAt = Date.now()
   let lastSnapProgressAccounts = spine.totalAccountsSynced
   let resumeHydrateStarted = false
@@ -1955,8 +1958,11 @@ export async function startPeerCoordinator(
     // At 0 peers, keep 4 of RLPx's 6 pending dial slots open for fresh DNS/discv4 discovery peers.
     const maxBatch = peerList.length === 0 ? 2 : peerList.length < 3 ? 3 : 2
     const need = Math.min(maxBatch, target - towardTarget)
+    const requireSnapForVip =
+      !inHeadOrCatchup &&
+      (snapBootstrap || lastMachinePlan?.profile.capabilities.includes('snap1') === true)
     let dialed = 0
-    for (const peer of peerBook.vipDialCandidates(now, 64, { requireSnap: !inHeadOrCatchup })) {
+    for (const peer of peerBook.vipDialCandidates(now, 64, { requireSnap: requireSnapForVip })) {
       const id = bytesToUnprefixedHex(peer.id as Uint8Array).toLowerCase()
       if (connected.has(id)) continue
       const pendingUntil = pendingVipDials.get(id)
@@ -2948,7 +2954,11 @@ export async function startPeerCoordinator(
         hasSnapPeer,
       })
     ) {
-      if (spine.syncTransport === 'unset' && firstEthStatusAtMs > 0) {
+      if (
+        spine.syncTransport === 'unset' &&
+        firstEthStatusAtMs > 0 &&
+        (!custodyFastOnboard || snapBootstrap)
+      ) {
         const elapsed = Date.now() - firstEthStatusAtMs
         if (
           shouldLockSnapAfterGrace(syncMode, spine.syncTransport, elapsed, false, ethyDialInFlight)
@@ -2995,6 +3005,7 @@ export async function startPeerCoordinator(
     }
     if (spine.syncTransport !== 'unset') return
     if (syncMode === 'ethy') return
+    if (custodyFastOnboard && !snapBootstrap) return
     if (firstEthStatusAtMs === 0) return
     const elapsed = Date.now() - firstEthStatusAtMs
     if (
@@ -3035,7 +3046,7 @@ export async function startPeerCoordinator(
   if (peerBook !== undefined) {
     const now = Date.now()
     peerBook.pruneOnStart(now)
-    const requireSnapAtBoot = initialDiskResumeKind !== 'base-complete'
+    const requireSnapAtBoot = snapBootstrap && initialDiskResumeKind !== 'base-complete'
     for (const peer of peerBook.dialCandidates(now, undefined, {
       requireSnap: requireSnapAtBoot,
     })) {
@@ -3328,6 +3339,9 @@ export async function startPeerCoordinator(
       const hasHeadPeers = snap.peers.some((p) => p.latestBlock !== undefined)
       const gap = BigInt(Math.max(0, spine.balCatchUp.total - spine.balCatchUp.applied))
       const now = Date.now()
+      if (!hasHeadPeers) {
+        spine.balCatchUp.blocksPerSec = undefined
+      }
       if (!hasHeadPeers || spine.balCatchUp.applied !== balCatchUpLastApplied) {
         balCatchUpLastApplied = spine.balCatchUp.applied
         balCatchUpNoProgressSince = hasHeadPeers ? now : 0
@@ -3362,6 +3376,32 @@ export async function startPeerCoordinator(
       balCatchUpLastApplied = -1
       balCatchUpNoProgressSince = 0
       balCatchUpProgressStalled = false
+    }
+    if (
+      snap.peers.length === 0 &&
+      (spine.phase === 'P2P_WARMUP' || spine.phase === 'BAL_CATCHUP')
+    ) {
+      const nowZero = Date.now()
+      const totalDials = snap.discovery?.rlpx.dials ?? 0
+      if (zeroPeersSinceMs === 0) {
+        zeroPeersSinceMs = nowZero
+        zeroPeersLastWarnMs = nowZero
+        zeroPeersLastDials = totalDials
+      } else if (nowZero - zeroPeersLastWarnMs >= 30_000) {
+        const sec = Math.round((nowZero - zeroPeersSinceMs) / 1_000)
+        const deltaDials = Math.max(0, totalDials - zeroPeersLastDials)
+        zeroPeersLastWarnMs = nowZero
+        zeroPeersLastDials = totalDials
+        recordDiagnostic(spine, {
+          subsystem: 'devp2p',
+          severity: 'warn',
+          message: `Zero ETH peers for ${sec}s during ${spine.phase} (dials=+${deltaDials} total=${totalDials} statusOk=${snap.discovery?.rlpx.statusOk ?? 0} dns=${snap.discovery?.dns.peersAdded ?? 0} rej=${snap.discovery?.dns.forkRejected ?? 0})`,
+        })
+      }
+    } else {
+      zeroPeersSinceMs = 0
+      zeroPeersLastWarnMs = 0
+      zeroPeersLastDials = 0
     }
     noteRemoteEthyPeers(snap.peers)
     tryLockSyncTransport(snap.peers)

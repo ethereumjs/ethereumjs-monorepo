@@ -236,10 +236,16 @@ function nodePulsePairs(spine: EthySpine): TwoColumnPair[] {
         ? spine.lastVerifiedBlockNumber
         : fallbackCurrent
     const pct = total > 0 ? (applied / total) * 100 : 0
-    const rate = catchUp?.blocksPerSec
+    const rateStale =
+      catchUp?.lastAppliedAtMs !== undefined && Date.now() - catchUp.lastAppliedAtMs > 10_000
+    const noLivePeers = spine.discovery !== undefined && spine.peers.size === 0
+    const rate = noLivePeers || rateStale ? undefined : catchUp?.blocksPerSec
     const etaMin =
       rate !== undefined && rate > 0 && remaining > 0 ? remaining / rate / 60 : undefined
     const rateText = rate !== undefined && rate > 0 ? ` · ${Math.round(rate)}/s` : ''
+    const stateValue = noLivePeers
+      ? `${applied.toLocaleString('en-US')} / ${total.toLocaleString('en-US')} BALs · no peers`
+      : `${applied.toLocaleString('en-US')} / ${total.toLocaleString('en-US')} BALs applied${rateText}`
     const isCustodyWarmup =
       spine.machine?.mode === 'custody-bal-warmup' || spine.custodyBalOnboarding === true
     const balStage =
@@ -257,7 +263,7 @@ function nodePulsePairs(spine: EthySpine): TwoColumnPair[] {
       { label: 'Progress', value: formatProgressBar(pct, etaMin) },
       {
         label: 'State',
-        value: `${applied.toLocaleString('en-US')} / ${total.toLocaleString('en-US')} BALs applied${rateText}`,
+        value: stateValue,
       },
     ]
   }

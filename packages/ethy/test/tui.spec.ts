@@ -758,4 +758,38 @@ describe('[Ethy/TUI]: prompt reducer', () => {
       }
     }
   })
+
+  it('suppresses frozen BAL rate and ETA when live P2P drops to zero peers', () => {
+    const view = createInitialViewState()
+    const spine = createSpine('sepolia', 11155111n)
+    setPhase(spine, 'BAL_CATCHUP')
+    spine.pivotBlockNumber = 12_260_005n
+    spine.lastVerifiedBlockNumber = 12_260_783n
+    spine.balCatchUp = {
+      fromBlock: 12_260_006n,
+      applied: 777,
+      total: 4_095,
+      blocksPerSec: 64,
+      lastAppliedAtMs: Date.now() - 30_000,
+    }
+    spine.discovery = {
+      boundAddress: '0.0.0.0',
+      boundUdpPort: 30310,
+      boundTcpPort: 30310,
+      tablePeers: 0,
+      discoveryMode: 'active',
+      activeCapabilities: ['eth71', 'ethy0'],
+      maxPeers: 12,
+      minEthyPeers: 2,
+      ethyDiscoveryTag: true,
+      bootstrap: { attempts: 0, ok: 0, fail: 0 },
+      dns: { attempts: 1, peersAdded: 10, resolver: 'system' },
+      rlpx: { dials: 10, connected: 0, statusOk: 0, disconnects: {} },
+      dpt: { banSkips: 0, bansIssued: 0 },
+    }
+    const rendered = stripAnsi(renderFrame(spine, view, 160, 30).join('\n'))
+    assert.include(rendered, '777 / 4,095 BALs · no peers')
+    assert.notInclude(rendered, '64/s')
+    assert.notInclude(rendered, '(<1m)')
+  })
 })

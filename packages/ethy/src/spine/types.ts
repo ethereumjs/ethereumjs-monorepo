@@ -261,6 +261,8 @@ export interface EthySpine {
     total: number
     /** Live catch-up throughput for Node Pulse (WP-07e). */
     blocksPerSec?: number
+    /** Wall-clock ms of the last applied BAL batch/block (for stale rate detection). */
+    lastAppliedAtMs?: number
     /** Parallel BAL batch flights in progress (WP-14). */
     balFlightsInAir?: number
   }

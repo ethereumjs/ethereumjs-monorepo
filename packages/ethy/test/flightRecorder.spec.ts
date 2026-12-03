@@ -75,4 +75,57 @@ describe('[Ethy/Persist]: Flight Recorder logs', () => {
     tinyRecorder.stop()
     assert.isTrue(fs.existsSync(paths.generalLogPath.replace(/\.log$/, '.1.log')))
   })
+
+  it('logs actual BAL_CATCHUP progress and RLPx/DNS counters on zero-peer pulses', () => {
+    const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ethy-logs-bal-'))
+    const spine = createSpine('sepolia', 11155111n)
+    spine.phase = 'BAL_CATCHUP'
+    spine.syncTransport = 'ethy'
+    spine.balCatchUp = { fromBlock: 12_260_006n, applied: 777, total: 4_095, blocksPerSec: 0 }
+    spine.discovery = {
+      boundAddress: '0.0.0.0',
+      boundUdpPort: 30310,
+      boundTcpPort: 30310,
+      tablePeers: 32,
+      discoveryMode: 'active',
+      activeCapabilities: ['eth71', 'ethy0'],
+      maxPeers: 12,
+      minEthyPeers: 2,
+      ethyDiscoveryTag: true,
+      bootstrap: { attempts: 2, ok: 2, fail: 0 },
+      dns: { attempts: 18, peersAdded: 280, forkRejected: 12, resolver: 'system' },
+      rlpx: {
+        dials: 317,
+        connected: 59,
+        statusOk: 5,
+        disconnects: {},
+        handshakeRejects: { slots: 55 },
+      },
+      dpt: { banSkips: 0, bansIssued: 0 },
+    }
+    const recorder = new EthyFlightRecorder({
+      dataDir,
+      network: 'sepolia',
+      spine,
+      enabled: true,
+    })
+    recorder.start()
+    recorder.recordPulse()
+    recorder.stop()
+
+    const general = fs.readFileSync(recorder.paths.generalLogPath, 'utf8')
+    assert.include(general, 'phase=BAL_CATCHUP transport=ethy pct=19% ')
+    assert.include(general, 'bal=777/4095')
+    assert.include(general, 'rlpx=317d/59c/5ok/55full dns=280/12rej')
+
+    const pulseRow = fs
+      .readFileSync(recorder.paths.jsonlLogPath, 'utf8')
+      .trim()
+      .split('\n')
+      .map((line) => JSON.parse(line) as Record<string, unknown>)
+      .find((r) => r.kind === 'pulse')
+    assert.equal(pulseRow?.pct, 19)
+    assert.equal(pulseRow?.balTarget, 4095)
+    assert.deepEqual(pulseRow?.dns, { attempts: 18, peersAdded: 280, forkRejected: 12 })
+  })
 })

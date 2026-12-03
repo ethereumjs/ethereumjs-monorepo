@@ -387,11 +387,20 @@ export class RLPx {
     const neighbors = this._peersDeferred.filter((peer) => !isChainDirectoryPeer(peer))
     this._peersDeferred = [...directory, ...neighbors]
     const pending = this._peersDeferred.length
+    const now = Date.now()
     for (let n = 0; n < pending; n++) {
       const peer = this._peersDeferred.shift()
       if (peer?.id === undefined) continue
       const key = bytesToUnprefixedHex(peer.id)
       if (this._peersLRU.has(key)) continue
+      const holdUntil = this._peerDialHoldUntil.get(key)
+      if (holdUntil !== undefined) {
+        if (holdUntil > now) {
+          this._peersDeferred.push(peer)
+          continue
+        }
+        this._peerDialHoldUntil.delete(key)
+      }
       if (this._canStartOutboundDial()) {
         this._peersLRU.set(key, true)
         this._connectToPeer(peer)
@@ -655,16 +664,18 @@ export class RLPx {
           ? helloClientId.toLowerCase()
           : new TextDecoder().decode(helloClientId).toLowerCase()
         : ''
+    const snapWanted = this._wireCapabilityNames.includes('snap1')
+    const isCrawler = clientStr.includes('scout')
     const nonSnapClient =
-      clientStr.includes('eri' + 'gon') || clientStr.includes('scout') || clientStr.includes('reth')
-    if (nonSnapClient) {
+      snapWanted && (clientStr.includes('eri' + 'gon') || clientStr.includes('reth'))
+    if (isCrawler || nonSnapClient) {
       this._peersLRU.set(peerKey, true)
     } else if (reason === DISCONNECT_REASON.TOO_MANY_PEERS) {
       const getProtocols = peer.getProtocols
       const protocols = typeof getProtocols === 'function' ? getProtocols.call(peer) : undefined
       const negotiatedSnap =
         protocols !== undefined && protocols.some((p) => p.constructor.name === 'SNAP')
-      if (protocols !== undefined && !negotiatedSnap) {
+      if (snapWanted && protocols !== undefined && !negotiatedSnap) {
         this._peersLRU.set(peerKey, true)
       } else {
         this._peersLRU.delete(peerKey)
@@ -676,6 +687,9 @@ export class RLPx {
       reason === DISCONNECT_REASON.CLIENT_QUITTING
     ) {
       this._peersLRU.delete(peerKey)
+    } else if (reason === DISCONNECT_REASON.DISCONNECT_REQUESTED || reason === undefined) {
+      this._peersLRU.delete(peerKey)
+      this._peerDialHoldUntil.set(peerKey, Date.now() + TOO_MANY_PEERS_DIAL_HOLD_MS)
     }
     this.events.emit('peer:removed', peer, reason!, disconnectWe)
     this._syncDiscoveryThrottle()
@@ -690,8 +704,13 @@ export class RLPx {
   }
 
   applyNetworkProfile(profile: NetworkProfile): void {
+    const prevSnapWanted = this._wireCapabilityNames.includes('snap1')
     this._capabilities = resolveCapabilities(profile.capabilities)
     this._wireCapabilityNames = [...profile.capabilities]
+    const nextSnapWanted = this._wireCapabilityNames.includes('snap1')
+    if (prevSnapWanted !== nextSnapWanted) {
+      this._peersLRU.clear()
+    }
     this._maxPeers = profile.maxPeers
     if (profile.maxInboundPeers !== undefined) {
       this._maxInboundPeers = profile.maxInboundPeers
