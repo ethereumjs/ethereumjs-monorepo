@@ -11,7 +11,7 @@
     "type": "git",
     "url": "https://github.com/ethereumjs/ethereumjs-monorepo.git"
   },
-  "license": "MIT",
+  "license": "AGPL-3.0-only",
   "author": "Holger Drewes <holger.drewes@gmail.com>",
   "type": "module",
   "sideEffects": false,
@@ -32,7 +32,7 @@
   "bin": {
     "ethy": "bin/ethy.cjs"
   },
-  "files": ["dist", "bin", "src"],
+  "files": ["dist", "bin", "src", "LICENSE", "NOTICE"],
   "scripts": {
     "biome": "npx @biomejs/biome check",
     "biome:fix": "npx @biomejs/biome check --write",

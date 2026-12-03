@@ -63,3 +63,14 @@ This public snapshot summarizes our 10-domain engineering matrix ([`HOLISTIC-MAT
 - [`PROGRESS.md`](./PROGRESS.md) — active roadmap (`WP-17`–`WP-26`), decision log (`D-001`…), and completed foundation (`WP-00`–`WP-16h`)
 - [`work-packages/README.md`](./work-packages/README.md) — full work-package dependency graph & handoff rules
 - [`AGENTS.md`](./AGENTS.md) — entrypoint for coding agents
+
+## License
+
+Copyright (c) 2026 Holger Drewes.
+
+`@ethereumjs/ethy` is licensed under the **GNU Affero General Public License v3.0 only (`AGPL-3.0-only`)** — see [`LICENSE`](./LICENSE) and [`NOTICE`](./NOTICE).
+
+- **Open-source & community use:** Free to run, inspect, modify, and share under `AGPL-3.0-only` (including local JSON-RPC, EVM simulation, custody swarm participation, and local AI).
+- **Commercial licensing:** If you want to embed Ethy in a closed-source wallet/application or operate a proprietary hosted service without `AGPL-3.0` obligations, contact **Holger Drewes** (`holger.drewes@gmail.com`) for a commercial license.
+- **Contributions:** External pull requests to `packages/ethy` require a brief Contributor License Agreement (CLA) so dual-licensing remains clean.
+- **Libraries & protocol spec:** This license applies solely to `packages/ethy`. Underlying `@ethereumjs/*` workspace packages remain under their respective `MPL-2.0` / `MIT` licenses, and the `ETHY/0` protocol specification stays permissively licensed for independent client implementations.
