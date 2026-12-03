@@ -5,7 +5,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ETH } from '../../src/protocol/eth.ts'
 import { ETHY } from '../../src/protocol/ethy.ts'
 import { SNAP } from '../../src/protocol/snap.ts'
-import { RLPx, TOO_MANY_PEERS_DIAL_HOLD_MS } from '../../src/rlpx/rlpx.ts'
+import {
+  MAX_TOO_MANY_PEERS_DIAL_HOLD_MS,
+  RLPx,
+  TOO_MANY_PEERS_DIAL_HOLD_MS,
+} from '../../src/rlpx/rlpx.ts'
 import { DISCONNECT_REASON } from '../../src/types.ts'
 
 import type { Capabilities, PeerInfo } from '../../src/types.ts'
@@ -279,5 +283,107 @@ describe('[Devp2p/RLPx]: TOO_MANY_PEERS dial hold', () => {
     })
 
     expect(rlpx['_peersLRU'].has(key)).toBe(false)
+  })
+
+  it('doubles TOO_MANY_PEERS dial hold on consecutive rejections up to cap', () => {
+    vi.useFakeTimers()
+    const rlpx = createRlpx([ETH.eth71, ETHY.ethy0])
+    open.push(rlpx)
+    const target = peer(111)
+    const dialed: PeerInfo[] = []
+    rlpx['_connectToPeer'] = (p: PeerInfo) => {
+      dialed.push(p)
+    }
+
+    const reject = () => {
+      rlpx._handlePeerDisconnect(
+        {
+          getId: () => target.id,
+          getHelloMessage: () => ({ clientId: 'Geth/v1.17.7' }),
+          getProtocols: () => [{ constructor: { name: 'ETH' } }],
+        } as never,
+        DISCONNECT_REASON.TOO_MANY_PEERS,
+        false,
+      )
+    }
+
+    // 1st rejection: 1x hold (60s)
+    reject()
+    vi.advanceTimersByTime(TOO_MANY_PEERS_DIAL_HOLD_MS + 1)
+    rlpx['_onDiscoveredPeer'](target)
+    expect(dialed).toHaveLength(1)
+
+    // 2nd consecutive rejection: 2x hold (120s)
+    reject()
+    vi.advanceTimersByTime(TOO_MANY_PEERS_DIAL_HOLD_MS + 1)
+    rlpx['_onDiscoveredPeer'](target)
+    expect(dialed).toHaveLength(1)
+    vi.advanceTimersByTime(TOO_MANY_PEERS_DIAL_HOLD_MS)
+    rlpx['_onDiscoveredPeer'](target)
+    expect(dialed).toHaveLength(2)
+
+    // Repeated rejections cap at MAX_TOO_MANY_PEERS_DIAL_HOLD_MS
+    reject()
+    reject()
+    reject()
+    vi.advanceTimersByTime(MAX_TOO_MANY_PEERS_DIAL_HOLD_MS - 10)
+    rlpx['_onDiscoveredPeer'](target)
+    expect(dialed).toHaveLength(2)
+    vi.advanceTimersByTime(20)
+    rlpx['_onDiscoveredPeer'](target)
+    expect(dialed).toHaveLength(3)
+  })
+
+  it('bans rotating-ID scout crawlers by non-loopback IP address', () => {
+    const rlpx = createRlpx([ETH.eth71, ETHY.ethy0])
+    open.push(rlpx)
+    const first = { ...peer(112), address: '146.190.132.182' }
+    const secondDifferentId = { ...peer(113), address: '146.190.132.182' }
+
+    rlpx._handlePeerDisconnect(
+      {
+        getId: () => first.id,
+        getHelloMessage: () => ({ clientId: 'enr' + 'scout/v0.1' }),
+        getProtocols: () => [{ constructor: { name: 'ETH' } }],
+        endpointTcp: () => ({ address: '::ffff:146.190.132.182', tcpPort: 40418 }),
+      } as never,
+      DISCONNECT_REASON.DISCONNECT_REQUESTED,
+      false,
+    )
+
+    expect(rlpx['_crawlerIpBan'].has('146.190.132.182')).toBe(true)
+
+    const dialed: PeerInfo[] = []
+    rlpx['_connectToPeer'] = (p: PeerInfo) => {
+      dialed.push(p)
+    }
+    rlpx['_onDiscoveredPeer'](secondDifferentId)
+    expect(dialed).toHaveLength(0)
+
+    let destroyed = false
+    rlpx._onConnect(
+      {
+        remoteAddress: '::ffff:146.190.132.182',
+        remotePort: 40419,
+        destroy: () => {
+          destroyed = true
+        },
+      } as never,
+      null,
+    )
+    expect(destroyed).toBe(true)
+  })
+
+  it('allows higher outbound pending dial concurrency during cold warmup (< 3 peers)', () => {
+    const rlpx = createRlpx([ETH.eth71, ETHY.ethy0])
+    open.push(rlpx)
+    for (let i = 0; i < 10; i++) {
+      rlpx['_pendingDials'].set(`p${i}`, {} as never)
+    }
+    expect(rlpx._canStartOutboundDial()).toBe(true)
+    for (let i = 10; i < 16; i++) {
+      rlpx['_pendingDials'].set(`p${i}`, {} as never)
+    }
+    expect(rlpx._canStartOutboundDial()).toBe(false)
   })
 })

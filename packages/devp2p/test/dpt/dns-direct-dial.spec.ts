@@ -1,7 +1,11 @@
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { Common, Sepolia } from '@ethereumjs/common'
 import { assert, describe, it, vi } from 'vitest'
 
 import { DPT } from '../../src/dpt/dpt.ts'
+import { JSONNodeStore } from '../../src/dpt/nodeStore.ts'
 import { genPrivateKey } from '../../src/util.ts'
 
 describe('[Devp2p/DPT]: DNS direct dial', () => {
@@ -54,12 +58,17 @@ describe('[Devp2p/DPT]: DNS direct dial', () => {
     addPeerSpy.mockRestore()
   })
 
-  it('bonds up to 4 DNS seeds into DPT when shouldFindNeighbours is enabled and bootstraps stored nodes on listening', async () => {
+  it('bonds up to 4 DNS seeds into DPT when shouldFindNeighbours is enabled and bootstraps verified stored nodes on listening', async () => {
     const storedId = 'aa'.repeat(64)
+    const legacyUnverifiedId = 'bb'.repeat(64)
+    const alienForkId = 'cc'.repeat(64)
+    const removed: string[] = []
     const mockStore = {
       get: () => undefined,
       put: () => {},
-      remove: () => {},
+      remove: (id: string) => {
+        removed.push(id)
+      },
       list: () => [
         {
           id: storedId,
@@ -67,6 +76,22 @@ describe('[Devp2p/DPT]: DNS direct dial', () => {
           udpPort: 30303,
           tcpPort: 30303,
           failCount: 0,
+          forkHash: '0x6c1d9423',
+        },
+        {
+          id: legacyUnverifiedId,
+          address: '10.0.0.2',
+          udpPort: 30303,
+          tcpPort: 30303,
+          failCount: 0,
+        },
+        {
+          id: alienForkId,
+          address: '10.0.0.3',
+          udpPort: 30303,
+          tcpPort: 30303,
+          failCount: 0,
+          forkHash: '0xdeadbeef',
         },
       ],
     }
@@ -80,7 +105,22 @@ describe('[Devp2p/DPT]: DNS direct dial', () => {
 
     const bootstrapSpy = vi.spyOn(dpt, 'bootstrap').mockResolvedValue(undefined)
     dpt['_server'].events.emit('listening')
-    assert.strictEqual(bootstrapSpy.mock.calls.length, 1, 'bootstraps stored node on listening')
+    assert.strictEqual(
+      bootstrapSpy.mock.calls.length,
+      1,
+      'bootstraps only forkHash-verified stored node on listening',
+    )
+
+    // Even if k-bucket already has >= 64 unconfirmed nodes, verified DNS seeds still bond
+    // until _confirmedPeers reaches 64.
+    for (let i = 0; i < 70; i++) {
+      dpt['_kbucket'].add({
+        id: new Uint8Array(64).fill(i + 20),
+        address: `10.1.0.${i + 1}`,
+        udpPort: 30303,
+        tcpPort: 30303,
+      })
+    }
 
     const dnsBatch = Array.from({ length: 6 }, (_, i) => ({
       id: new Uint8Array(64).fill(i + 1),
@@ -92,7 +132,51 @@ describe('[Devp2p/DPT]: DNS direct dial', () => {
     dpt._feedDnsDirectoryPeers(dnsBatch)
     assert.strictEqual(bootstrapSpy.mock.calls.length, 1 + 4, 'bonds up to 4 DNS seeds per refresh')
 
+    dpt.confirmPeer(storedId)
+    dpt.banPeer(storedId, 60_000)
+    assert.isTrue(removed.includes(storedId), 'banPeer removes banned id from nodeStore')
+    assert.isFalse(dpt['_confirmedPeers'].has(storedId), 'banPeer removes banned id from confirmed')
+
     dpt.destroy()
     bootstrapSpy.mockRestore()
+  })
+
+  it('JSONNodeStore bounds node count and debounces disk writes until flush', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'devp2p-node-store-'))
+    const filePath = join(dir, 'discovery-nodes.json')
+    try {
+      const store = new JSONNodeStore(filePath, { maxNodes: 3, flushDebounceMs: 10_000 })
+      for (let i = 1; i <= 5; i++) {
+        store.put({
+          id: i.toString(16).padStart(128, '0'),
+          address: `10.0.0.${i}`,
+          udpPort: 30303,
+          tcpPort: 30303,
+          lastPong: i * 1000,
+          failCount: 0,
+          forkHash: '0x6c1d9423',
+        })
+      }
+      assert.strictEqual(store.list().length, 3, 'caps stored nodes at maxNodes')
+      let existedBeforeFlush = true
+      try {
+        readFileSync(filePath, 'utf8')
+      } catch {
+        existedBeforeFlush = false
+      }
+      assert.isFalse(existedBeforeFlush, 'does not synchronously write on every put')
+
+      store.flush()
+      const saved = JSON.parse(readFileSync(filePath, 'utf8')) as Record<
+        string,
+        { lastPong: number }
+      >
+      const pongs = Object.values(saved)
+        .map((n) => n.lastPong)
+        .sort((a, b) => a - b)
+      assert.deepEqual(pongs, [3000, 4000, 5000], 'retains freshest nodes after eviction')
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 })

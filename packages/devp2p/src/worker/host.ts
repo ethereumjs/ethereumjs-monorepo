@@ -452,7 +452,8 @@ export class Devp2pWorkerHost {
       shouldFindNeighbours,
       shouldGetDnsPeers: dnsOpts?.shouldGetDnsPeers ?? false,
       dnsNetworks: dnsOpts?.dnsNetworks ?? [],
-      maxInFlightPings: opts.maxInFlightPings,
+      onlyConfirmed: shouldFindNeighbours,
+      maxInFlightPings: opts.maxInFlightPings ?? 16,
       discoveryMetrics: this._discoveryMetrics,
       nodeStorePath: opts.nodeStorePath,
       ethyDiscoveryTag: ethyEnabled,
@@ -612,6 +613,12 @@ export class Devp2pWorkerHost {
       if (reject !== undefined) this._discoveryMetrics.recordHandshakeReject(reject)
       const rawId = peer.getId()
       const peerId = rawId instanceof Uint8Array ? bytesToUnprefixedHex(rawId) : undefined
+      if (
+        rawId instanceof Uint8Array &&
+        (reject === 'network' || reject === 'genesis' || reject === 'fork')
+      ) {
+        this._dpt?.banPeer(rawId, 300_000)
+      }
       if (reject === 'reset' && peer.getHelloMessage() !== null) {
         this._discoveryMetrics.recordResetAfterHello()
         notePeerFate(this._discoveryMetrics, peer, 'reset')
