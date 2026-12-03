@@ -1,7 +1,10 @@
 import {
   type Devp2pWorkerClient,
   EthyMessageCodes,
+  type EthyWitnessServeThrottle,
+  ServeGovernor,
   type WorkerPeerSnapshot,
+  allowWitnessServe,
 } from '@ethereumjs/devp2p'
 import { RLP } from '@ethereumjs/rlp'
 import { bigIntToUnpaddedBytes, bytesToUnprefixedHex, intToUnpaddedBytes } from '@ethereumjs/util'
@@ -15,6 +18,31 @@ import { buildLiveWitnessGroup } from './subtreeProofServer.ts'
 import type { WitnessBuildQuery } from './subtreeProofServer.ts'
 
 const MAX_WITNESS_RESPONSE_BYTES = 512 * 1024
+const MAX_LIVE_WITNESS_IN_FLIGHT = 4
+
+const liveWitnessServeGovernor = new ServeGovernor()
+const liveWitnessThrottles = new Map<string, EthyWitnessServeThrottle>()
+let liveWitnessInFlight = 0
+const liveWitnessWaiters: Array<() => void> = []
+
+function scheduleLiveWitness(task: () => Promise<void>): void {
+  const run = (): void => {
+    liveWitnessInFlight += 1
+    void task().finally(() => {
+      liveWitnessInFlight -= 1
+      const next = liveWitnessWaiters.shift()
+      if (next !== undefined) next()
+    })
+  }
+  if (liveWitnessInFlight < MAX_LIVE_WITNESS_IN_FLIGHT) run()
+  else liveWitnessWaiters.push(run)
+}
+
+export function resetLiveWitnessServeLaneForTests(): void {
+  liveWitnessThrottles.clear()
+  liveWitnessInFlight = 0
+  liveWitnessWaiters.length = 0
+}
 
 function fieldToBigInt(field: unknown): bigint | undefined {
   if (typeof field === 'bigint') return field
@@ -175,23 +203,51 @@ export async function answerLiveGetStateWitness(
   return RLP.encode([bigIntToUnpaddedBytes(parsed.reqId), groups] as never)
 }
 
-export async function handleInboundLiveGetStateWitness(
+export function handleInboundLiveGetStateWitness(
   client: Devp2pWorkerClient,
   peerIdHex: string,
   payload: Uint8Array,
   registry: SubtreeCustodyRegistry,
   spine: EthySpine,
   peerIdToBytes: (hex: string) => Uint8Array,
-): Promise<void> {
+  remoteBucketsBitmask: number,
+): void {
+  const peerKey = peerIdHex.toLowerCase()
+  let throttle = liveWitnessThrottles.get(peerKey)
+  if (throttle === undefined) {
+    throttle = { windowStartMs: 0, count: 0 }
+    liveWitnessThrottles.set(peerKey, throttle)
+  }
+  if (!allowWitnessServe(remoteBucketsBitmask, throttle)) return
+
   let decoded: unknown
   try {
     decoded = RLP.decode(payload)
   } catch {
     return
   }
-  const reply = await answerLiveGetStateWitness(registry, spine, decoded, client)
-  if (reply === undefined) return
-  client.sendEthyMessage(peerIdToBytes(peerIdHex), EthyMessageCodes.STATE_WITNESS, reply)
+  const parsed = parseWitnessQueries(decoded)
+  if (parsed === undefined) return
+  const allowed = liveWitnessServeGovernor.bytesAllowed(peerKey, false)
+  const cappedMax = Math.min(parsed.maxBytes, allowed)
+  if (cappedMax <= 0) {
+    const empty = RLP.encode([bigIntToUnpaddedBytes(parsed.reqId), []] as never)
+    client.sendEthyMessage(peerIdToBytes(peerIdHex), EthyMessageCodes.STATE_WITNESS, empty)
+    return
+  }
+  const cappedDecoded: unknown = [
+    bigIntToUnpaddedBytes(parsed.reqId),
+    bigIntToUnpaddedBytes(parsed.minAnchor),
+    intToUnpaddedBytes(cappedMax),
+    parsed.queries.map((q) => [q.accountHash, q.slotHashes]),
+  ]
+
+  scheduleLiveWitness(async () => {
+    const reply = await answerLiveGetStateWitness(registry, spine, cappedDecoded, client)
+    if (reply === undefined) return
+    liveWitnessServeGovernor.record(peerKey, reply.length)
+    client.sendEthyMessage(peerIdToBytes(peerIdHex), EthyMessageCodes.STATE_WITNESS, reply)
+  })
 }
 
 export function anchorBlockFromSubtreeGossip(payload: Uint8Array): bigint | undefined {

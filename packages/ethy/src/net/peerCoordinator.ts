@@ -3247,13 +3247,14 @@ export async function startPeerCoordinator(
         if (claimedMask !== 0 && latestAnchor > 0n) {
           custodyClaimVerifier.maybeProbeOnWitnessRequest(msg.peerId, claimedMask, latestAnchor)
         }
-        void handleInboundLiveGetStateWitness(
+        handleInboundLiveGetStateWitness(
           client,
           msg.peerId,
           msg.payload,
           subtreeRegistry,
           spine,
           peerIdToBytes,
+          claimedMask,
         )
         return
       }
