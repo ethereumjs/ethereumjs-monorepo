@@ -520,6 +520,8 @@ export async function startPeerCoordinator(
       baseSyncComplete: custodyBaseComplete,
     })
   let custodyGapFillGraceStartedMs: number | undefined
+  let lastLoggedGapFillKey = ''
+  let lastGapFillWaitLogMs = 0
   let custodyLiveReached = false
   let custodyOnboardingPivotRequested = false
   const statyWriteIndex = new StatyWriteIndex(ethyKeccak256)
@@ -755,6 +757,8 @@ export async function startPeerCoordinator(
     }
   }
   const shadowRefreshEnabled = opts.shadowRefreshEnabled !== false
+  const effectiveShadowRefreshEnabled =
+    shadowRefreshEnabled && (!custodyFastOnboard || snapBootstrap)
   const processStartedAtMs = Date.now()
   let generationElection: GenerationElectionHandle | undefined
   const minterLiveness = createMinterLivenessBook()
@@ -826,7 +830,7 @@ export async function startPeerCoordinator(
   }
 
   const maybeShadowPivotWork = (clientRef: Devp2pWorkerClient, peers: WorkerPeerSnapshot[]) => {
-    if (!shadowRefreshEnabled || snapStore === undefined) return
+    if (!effectiveShadowRefreshEnabled || snapStore === undefined) return
     if (spine.phase !== 'HEAD_FOLLOWING') return
     const mode = spine.swarm?.shadowRefresh?.mode
     if (mode !== 'ethy-shadow') return
@@ -1007,7 +1011,7 @@ export async function startPeerCoordinator(
   }
 
   const maybeShadowSnapMintWork = (clientRef: Devp2pWorkerClient, peers: WorkerPeerSnapshot[]) => {
-    if (!shadowRefreshEnabled || snapStore === undefined) return
+    if (!effectiveShadowRefreshEnabled || snapStore === undefined) return
     if (spine.phase !== 'HEAD_FOLLOWING') return
     if (shadowPivotSession !== undefined && shadowPivotSession.stage !== 'done') return
     const swarmMode = spine.swarm?.shadowRefresh?.mode
@@ -2691,6 +2695,32 @@ export async function startPeerCoordinator(
     const active = snapGapFill.length > 0
     spine.custodySnapGapFillActive = active
     spine.custodySnapGapFillBuckets = active ? [...snapGapFill] : undefined
+    const gapKey = active ? snapGapFill.map((b) => `#${b.toString(16)}`).join(',') : ''
+    const snapPeerCount = peers.filter((p) => p.snapSession === true).length
+    if (gapKey !== lastLoggedGapFillKey) {
+      lastLoggedGapFillKey = gapKey
+      lastGapFillWaitLogMs = nowMs
+      if (active) {
+        recordDiagnostic(spine, {
+          subsystem: 'ethy',
+          severity: 'info',
+          message: `Custody SNAP gap-fill armed for ${gapKey} (snap peers=${snapPeerCount})`,
+        })
+      } else if (prevSnapBuckets.size > 0) {
+        recordDiagnostic(spine, {
+          subsystem: 'ethy',
+          severity: 'info',
+          message: 'Custody SNAP gap-fill complete; unmounting snap/1',
+        })
+      }
+    } else if (active && snapPeerCount === 0 && nowMs - lastGapFillWaitLogMs >= 30_000) {
+      lastGapFillWaitLogMs = nowMs
+      recordDiagnostic(spine, {
+        subsystem: 'ethy',
+        severity: 'info',
+        message: `Custody ${gapKey} awaiting snap/1 or ethy/0 peers (eth=${peers.length}, snap=0)`,
+      })
+    }
     if (!active) {
       if (snapSync !== undefined || codeSync !== undefined) {
         snapSync?.stop()
@@ -3251,7 +3281,7 @@ export async function startPeerCoordinator(
     refreshSpineSwarmTelemetry({
       spine,
       snapStore,
-      shadowRefreshEnabled,
+      shadowRefreshEnabled: effectiveShadowRefreshEnabled,
       shadowRefreshInProgress,
       nodeId: localNodeId,
       processStartedAtMs,

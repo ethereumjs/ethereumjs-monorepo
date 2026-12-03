@@ -77,6 +77,8 @@ export class RLPx {
   protected _dpt: DPT | null
 
   protected _peersLRU: LRUCache<string, boolean>
+  /** Persistent session blocklist for scout crawler clients surviving profile flips. */
+  protected _crawlerBan = new Set<string>()
   /** Short post-TOO_MANY_PEERS dial skip; cleared from LRU so DNS can retry later. */
   protected _peerDialHoldUntil = new Map<string, number>()
   protected _peersQueue: { peer: PeerInfo; ts: number }[]
@@ -318,6 +320,7 @@ export class RLPx {
     if (peer.id === undefined) return
     // Using deprecated bytesToUnprefixedHex for performance: used as LRU cache keys for peer tracking.
     const key = bytesToUnprefixedHex(peer.id)
+    if (this._crawlerBan.has(key)) return
     if (this._peersLRU.has(key)) return
     const holdUntil = this._peerDialHoldUntil.get(key)
     if (holdUntil !== undefined) {
@@ -392,6 +395,7 @@ export class RLPx {
       const peer = this._peersDeferred.shift()
       if (peer?.id === undefined) continue
       const key = bytesToUnprefixedHex(peer.id)
+      if (this._crawlerBan.has(key)) continue
       if (this._peersLRU.has(key)) continue
       const holdUntil = this._peerDialHoldUntil.get(key)
       if (holdUntil !== undefined) {
@@ -602,6 +606,9 @@ export class RLPx {
 
       // Using deprecated bytesToUnprefixedHex for performance: used as Map keys for peer lookups.
       const peerKey = bytesToUnprefixedHex(id!)
+      if (this._crawlerBan.has(peerKey)) {
+        return peer.disconnect(DISCONNECT_REASON.USELESS_PEER)
+      }
       const item = this._peers.get(peerKey)
       if (item && item instanceof Peer) {
         return peer.disconnect(DISCONNECT_REASON.ALREADY_CONNECTED)
@@ -668,7 +675,14 @@ export class RLPx {
     const isCrawler = clientStr.includes('scout')
     const nonSnapClient =
       snapWanted && (clientStr.includes('eri' + 'gon') || clientStr.includes('reth'))
-    if (isCrawler || nonSnapClient) {
+    if (isCrawler) {
+      if (this._crawlerBan.size >= 4096) {
+        const oldest = this._crawlerBan.values().next().value
+        if (oldest !== undefined) this._crawlerBan.delete(oldest)
+      }
+      this._crawlerBan.add(peerKey)
+      this._peersLRU.set(peerKey, true)
+    } else if (nonSnapClient) {
       this._peersLRU.set(peerKey, true)
     } else if (reason === DISCONNECT_REASON.TOO_MANY_PEERS) {
       const getProtocols = peer.getProtocols
@@ -681,13 +695,13 @@ export class RLPx {
         this._peersLRU.delete(peerKey)
         this._peerDialHoldUntil.set(peerKey, Date.now() + TOO_MANY_PEERS_DIAL_HOLD_MS)
       }
-    } else if (
-      reason === DISCONNECT_REASON.TIMEOUT ||
-      reason === DISCONNECT_REASON.NETWORK_ERROR ||
-      reason === DISCONNECT_REASON.CLIENT_QUITTING
-    ) {
+    } else if (reason === DISCONNECT_REASON.TIMEOUT || reason === DISCONNECT_REASON.NETWORK_ERROR) {
       this._peersLRU.delete(peerKey)
-    } else if (reason === DISCONNECT_REASON.DISCONNECT_REQUESTED || reason === undefined) {
+    } else if (
+      reason === DISCONNECT_REASON.CLIENT_QUITTING ||
+      reason === DISCONNECT_REASON.DISCONNECT_REQUESTED ||
+      reason === undefined
+    ) {
       this._peersLRU.delete(peerKey)
       this._peerDialHoldUntil.set(peerKey, Date.now() + TOO_MANY_PEERS_DIAL_HOLD_MS)
     }

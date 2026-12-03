@@ -4,9 +4,19 @@ import { bytesToUnprefixedHex, unprefixedHexToBytes } from '@ethereumjs/util'
 import { DirtyOverlayStore } from './dirtyOverlayStore.ts'
 import type { SnapPivotStore } from './snapStore.ts'
 
+function bucketIndexFromHexKey(key: string): number | undefined {
+  if (key.length === 0) return undefined
+  const nibble = Number.parseInt(key.slice(0, 1), 16)
+  return Number.isNaN(nibble) || nibble < 0 || nibble > 15 ? undefined : nibble
+}
+
 export function buildCustodyFlatStateHooks(
   snapStore: SnapPivotStore,
   overlay: DirtyOverlayStore,
+  opts?: {
+    /** When provided, only persist evicted dirty accounts/storage for matching buckets. */
+    shouldPersistBucket?: (bucketIndex: number) => boolean
+  },
 ): Pick<
   FlatStateManagerOpts,
   | 'onEvictDirtyAccount'
@@ -16,11 +26,20 @@ export function buildCustodyFlatStateHooks(
   | 'coldAccountBatchLookup'
   | 'coldStorageLookup'
 > {
+  const shouldPersist = opts?.shouldPersistBucket
   return {
     onEvictDirtyAccount: (ev) => {
+      if (shouldPersist !== undefined) {
+        const bucket = bucketIndexFromHexKey(ev.accountHashHex)
+        if (bucket === undefined || !shouldPersist(bucket)) return
+      }
       overlay.putAccount(ev.accountHashHex, ev.binary, ev.epoch)
     },
     onEvictDirtyStorage: (ev) => {
+      if (shouldPersist !== undefined) {
+        const bucket = bucketIndexFromHexKey(ev.storageKey)
+        if (bucket === undefined || !shouldPersist(bucket)) return
+      }
       overlay.putStorage(ev.storageKey, ev.value, ev.epoch)
     },
     onEvictDirtyCode: (ev) => {

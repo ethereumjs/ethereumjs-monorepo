@@ -235,7 +235,7 @@ function nodePulsePairs(spine: EthySpine): TwoColumnPair[] {
       spine.lastVerifiedBlockNumber >= fallbackCurrent
         ? spine.lastVerifiedBlockNumber
         : fallbackCurrent
-    const pct = total > 0 ? (applied / total) * 100 : 0
+    const pct = total > 0 ? (remaining > 0 ? Math.min(99, (applied / total) * 100) : 100) : 0
     const rateStale =
       catchUp?.lastAppliedAtMs !== undefined && Date.now() - catchUp.lastAppliedAtMs > 10_000
     const noLivePeers = spine.discovery !== undefined && spine.peers.size === 0
@@ -414,10 +414,10 @@ function clientFamilies(spine: EthySpine): string {
 }
 
 function avgLatencyMs(spine: EthySpine): number | undefined {
-  const peers = [...spine.peers.values()]
-  if (peers.length === 0) return undefined
-  const sum = peers.reduce((a, p) => a + p.avgLatencyMs, 0)
-  return Math.round(sum / peers.length)
+  const measured = [...spine.peers.values()].filter((p) => p.avgLatencyMs > 0)
+  if (measured.length === 0) return undefined
+  const sum = measured.reduce((a, p) => a + p.avgLatencyMs, 0)
+  return Math.round(sum / measured.length)
 }
 
 function ethHeadPeerCount(spine: EthySpine): number {
@@ -516,16 +516,16 @@ function p2pMetricsPairs(spine: EthySpine): TwoColumnPair[] {
   const planes = spine.machine?.planes
   const showSnap = planes?.snap === 'active' || planes?.snap === 'prewarming' || snapN > 0
   const hop = spine.machine?.hopBuckets
-  const bktText = hop !== undefined ? ` · ${hop}/16 bkt` : ''
+  const bktText = hop !== undefined ? ` · ${hop}/16` : ''
   const breakdown = showSnap
-    ? `${spine.peers.size} conn (${ethy} ethy · ${ethHead} eth · ${snapN} snap${bktText})`
-    : `${spine.peers.size} conn (${ethy} ethy · ${ethHead} eth${bktText})`
+    ? `${spine.peers.size}c (${ethy} ethy · ${ethHead} eth · ${snapN} snap${bktText})`
+    : `${spine.peers.size}c (${ethy} ethy · ${ethHead} eth${bktText})`
   const planeRow =
     planes !== undefined
       ? `eth ${planeGlyph(planes.eth)} · ethy ${planeGlyph(planes.ethy)} · snap ${planeGlyph(planes.snap)} · disc ${planeGlyph(planes.discovery)} · cl ${planeGlyph(planes.cl)}`
       : '—'
   return [
-    { label: 'Peers', value: `${rttText} (${breakdown})` },
+    { label: 'Peers', value: `${rttText} · ${breakdown}` },
     { label: 'Planes', value: planeRow },
     { label: 'Served', value: servedMetric(spine) },
     { label: 'Clients', value: clientFamilies(spine) },

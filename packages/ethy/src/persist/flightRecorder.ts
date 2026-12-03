@@ -161,7 +161,9 @@ export class EthyFlightRecorder {
     const resting = s.snapPeersResting ?? 0
     const balLabel = balCatchUpActive
       ? `${s.balCatchUp!.applied}/${s.balCatchUp!.total}`
-      : `${s.streamedBalCount ?? 0}/${s.appliedBalCount ?? 0}`
+      : (s.streamedBalCount ?? 0) > 0
+        ? `${s.streamedBalCount}/${s.appliedBalCount ?? 0}`
+        : `${s.appliedBalCount ?? 0}`
     const rlpxSnap = s.discovery?.rlpx
     const dnsSnap = s.discovery?.dns
     const netSuffix =
@@ -173,7 +175,13 @@ export class EthyFlightRecorder {
               : ''
           }`
         : ''
-    const summary = `phase=${s.phase} transport=${s.syncTransport ?? 'unset'} pct=${pct}% acc=${s.totalAccountsSynced} rate=${rate}/s buckets=${doneBuckets}/16 peers=${peers.length}(snap:${snapPeers},serving:${servingSnap},resting:${resting},ethy:${ethyPeers}) pivot=${s.pivotBlockNumber?.toString() ?? '-'} steps=${s.pivotStepsCompleted ?? 0} bal=${balLabel} cl=${s.clStatus ?? '-'}${netSuffix}`
+    const p99Ms = s.runtimeHealth?.eventLoopP99Ms
+    const rssMb = s.runtimeHealth?.rssMb
+    const elLagSuffix =
+      p99Ms !== undefined && p99Ms >= 500
+        ? ` elP99=${Math.round(p99Ms)}ms${rssMb !== undefined ? ` rss=${Math.round(rssMb)}MB` : ''}`
+        : ''
+    const summary = `phase=${s.phase} transport=${s.syncTransport ?? 'unset'} pct=${pct}% acc=${s.totalAccountsSynced} rate=${rate}/s buckets=${doneBuckets}/16 peers=${peers.length}(snap:${snapPeers},serving:${servingSnap},resting:${resting},ethy:${ethyPeers}) pivot=${s.pivotBlockNumber?.toString() ?? '-'} steps=${s.pivotStepsCompleted ?? 0} bal=${balLabel} cl=${s.clStatus ?? '-'}${netSuffix}${elLagSuffix}`
     this.generalQueue.push(
       formatHumanLine(
         iso,

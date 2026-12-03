@@ -128,4 +128,36 @@ describe('[Ethy/Persist]: Flight Recorder logs', () => {
     assert.equal(pulseRow?.balTarget, 4095)
     assert.deepEqual(pulseRow?.dns, { attempts: 18, peersAdded: 280, forkRejected: 12 })
   })
+
+  it('prints single applied BAL count in HEAD_FOLLOWING and flags event-loop lag', () => {
+    const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ethy-logs-head-'))
+    const spine = createSpine('sepolia', 11155111n)
+    spine.phase = 'HEAD_FOLLOWING'
+    spine.syncTransport = 'ethy'
+    spine.streamedBalCount = 0
+    spine.appliedBalCount = 4129
+    spine.runtimeHealth = {
+      sampledAtMs: Date.now(),
+      rssMb: 1650.4,
+      heapUsedMb: 710.2,
+      externalMb: 110,
+      arrayBuffersMb: 100,
+      eventLoopP50Ms: 21,
+      eventLoopP99Ms: 1234.6,
+    }
+    const recorder = new EthyFlightRecorder({
+      dataDir,
+      network: 'sepolia',
+      spine,
+      enabled: true,
+    })
+    recorder.start()
+    recorder.recordPulse()
+    recorder.stop()
+
+    const general = fs.readFileSync(recorder.paths.generalLogPath, 'utf8')
+    assert.include(general, 'bal=4129 ')
+    assert.notInclude(general, 'bal=0/4129')
+    assert.include(general, 'elP99=1235ms rss=1650MB')
+  })
 })

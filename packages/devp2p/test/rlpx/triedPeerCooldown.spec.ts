@@ -218,6 +218,51 @@ describe('[Devp2p/RLPx]: TOO_MANY_PEERS dial hold', () => {
     )
 
     expect(rlpx['_peersLRU'].has(key)).toBe(true)
+    expect(rlpx['_crawlerBan'].has(key)).toBe(true)
+
+    // Crawler ban survives applyNetworkProfile snap1 capability changes.
+    rlpx.applyNetworkProfile({
+      capabilities: ['eth71', 'ethy0', 'snap1'],
+      maxPeers: 12,
+      discoveryMode: 'active',
+      ethyDiscoveryTag: true,
+    })
+    const dialed: PeerInfo[] = []
+    rlpx['_connectToPeer'] = (p: PeerInfo) => {
+      dialed.push(p)
+    }
+    rlpx['_onDiscoveredPeer'](target)
+    expect(dialed).toHaveLength(0)
+  })
+
+  it('holds redial for dial-hold window after CLIENT_QUITTING instead of immediate retry', () => {
+    vi.useFakeTimers()
+    const rlpx = createRlpx([ETH.eth71, ETHY.ethy0])
+    open.push(rlpx)
+    const target = peer(106)
+    const key = bytesToUnprefixedHex(target.id!)
+    rlpx['_peersLRU'].set(key, true)
+
+    rlpx._handlePeerDisconnect(
+      {
+        getId: () => target.id,
+        getHelloMessage: () => ({ clientId: 'Geth/v1.17.7' }),
+        getProtocols: () => [{ constructor: { name: 'ETH' } }],
+      } as never,
+      DISCONNECT_REASON.CLIENT_QUITTING,
+      false,
+    )
+
+    const dialed: PeerInfo[] = []
+    rlpx['_connectToPeer'] = (p: PeerInfo) => {
+      dialed.push(p)
+    }
+    rlpx['_onDiscoveredPeer'](target)
+    expect(dialed).toHaveLength(0)
+
+    vi.advanceTimersByTime(TOO_MANY_PEERS_DIAL_HOLD_MS + 1)
+    rlpx['_onDiscoveredPeer'](target)
+    expect(dialed).toHaveLength(1)
   })
 
   it('clears peersLRU when snap1 capability changes in applyNetworkProfile', () => {

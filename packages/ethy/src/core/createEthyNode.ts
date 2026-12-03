@@ -130,7 +130,14 @@ export function createEthyNode(opts: CreateEthyNodeOptions): EthyNode {
     bindRuntimeTelemetry(runtimeTelemetry)
   }
   const custodyFlatHooks =
-    dirtyOverlay === undefined ? {} : buildCustodyFlatStateHooks(snapStore, dirtyOverlay)
+    dirtyOverlay === undefined
+      ? {}
+      : buildCustodyFlatStateHooks(snapStore, dirtyOverlay, {
+          shouldPersistBucket: (bucket) => {
+            const mask = spine.closedBucketsMask ?? snapStore.closedBucketsMaskFromPlanes()
+            return (mask & (1 << bucket)) !== 0
+          },
+        })
   const stateManager = createFlatStateManager(
     demo
       ? { common }

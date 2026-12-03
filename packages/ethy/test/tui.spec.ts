@@ -792,4 +792,37 @@ describe('[Ethy/TUI]: prompt reducer', () => {
     assert.notInclude(rendered, '64/s')
     assert.notInclude(rendered, '(<1m)')
   })
+
+  it('caps BAL_CATCHUP progress at 99% while blocks remain and hides 0ms RTT', () => {
+    const view = createInitialViewState()
+    const spine = createSpine('sepolia', 11155111n)
+    setPhase(spine, 'BAL_CATCHUP')
+    spine.pivotBlockNumber = 12_260_005n
+    spine.lastVerifiedBlockNumber = 12_264_176n
+    spine.balCatchUp = {
+      fromBlock: 12_260_006n,
+      applied: 4_081,
+      total: 4_097,
+      blocksPerSec: 12,
+      lastAppliedAtMs: Date.now(),
+    }
+    spine.peers.set('peer-a', {
+      id: 'peer-a',
+      clientName: 'Nethermind/v2.1.0',
+      caps: ['eth/72'],
+      avgLatencyMs: 0,
+      hasHead: true,
+      latestBlock: 12_264_192n,
+      snapSession: false,
+      snapRequestsSent: 0,
+      snapResponsesOk: 0,
+      snapTimeouts: 0,
+      ethySession: false,
+    })
+    const rendered = stripAnsi(renderFrame(spine, view, 160, 30).join('\n'))
+    assert.include(rendered, '99%')
+    assert.notInclude(rendered, '100%')
+    assert.notInclude(rendered, '0ms')
+    assert.include(rendered, '— · 1c (0 ethy · 1 eth)')
+  })
 })
