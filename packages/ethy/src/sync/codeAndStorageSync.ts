@@ -21,6 +21,7 @@ import { enqueueProtocol } from '../runtime/lanes.ts'
 import { recordDiagnostic } from '../spine/diagnostics.ts'
 import type { EthySpine } from '../spine/types.ts'
 import type { IngestedAccountMeta } from './accountSync.ts'
+import { CONTRACT_SPILL_ROW_BYTES, MAX_IN_MEMORY_CONTRACT_TASKS } from './contractSpillFile.ts'
 import type { SnapPeerFlightTracker } from './snapFlight.ts'
 import { type SnapSchedulePeer, maxInFlightForPeer } from './snapSchedulePolicy.ts'
 import type { SnapTransport } from './snapTransport.ts'
@@ -29,15 +30,14 @@ import { SnapVerifyPool } from './snapVerifyWorker.ts'
 import { isAccountHashSynced } from './syncedAccountHash.ts'
 import { incrementKey32 } from './syntheticPeer.ts'
 
+export { MAX_IN_MEMORY_CONTRACT_TASKS } from './contractSpillFile.ts'
+
 const CODE_RESPONSE_BYTES = 128 * 1024
 const STORAGE_RESPONSE_BYTES = 256 * 1024
 const MAX_CODE_HASHES = 64
 const MAX_STORAGE_ACCOUNTS_PER_REQ = 16
 const CODE_STORAGE_PIPELINE_CAP = 4
 const CONTRACT_RATE_IDLE_SEC = 5
-/** In-memory contract/storage task cap before disk spill (WP-04g). */
-export const MAX_IN_MEMORY_CONTRACT_TASKS = 16_384
-const CONTRACT_SPILL_ROW_BYTES = 96
 const RANGE_TIMEOUT_MS = 20_000
 const STORAGE_LIMIT = new Uint8Array(32).fill(0xff)
 

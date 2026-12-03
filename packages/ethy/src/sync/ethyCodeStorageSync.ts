@@ -28,6 +28,12 @@ import { peerIdToBytes } from '../net/pivotHeader.ts'
 import type { SnapPivotStore } from '../persist/snapStore.ts'
 import type { EthySpine } from '../spine/types.ts'
 import type { IngestedAccountMeta } from './accountSync.ts'
+import {
+  ContractSpillFile,
+  MAX_IN_MEMORY_CONTRACT_TASKS,
+  custodyContractSpillPath,
+  encodeContractSpillRow,
+} from './contractSpillFile.ts'
 import { primaryCustodyBucket } from './custodyActivation.ts'
 import { verifyProvenStorageKind1Job, verifyProvenStorageKind2Slab } from './snapVerifyJob.ts'
 import type { SnapVerifyPool } from './snapVerifyWorker.ts'
@@ -77,6 +83,8 @@ export class EthyCodeStorageSynchronizer {
   private readonly accountsFinished = new Set<number>()
   private readonly codePlaneCompleted = new Set<number>()
   private readonly storagePlaneCompleted = new Set<number>()
+  private readonly maxInMemoryTasks = MAX_IN_MEMORY_CONTRACT_TASKS
+  private readonly spillByBucket = new Map<number, ContractSpillFile>()
 
   constructor(opts: {
     spine: EthySpine
@@ -131,6 +139,7 @@ export class EthyCodeStorageSynchronizer {
     this.accountsFinished.clear()
     this.codePlaneCompleted.clear()
     this.storagePlaneCompleted.clear()
+    for (const spill of this.spillByBucket.values()) spill.flush()
   }
 
   /** Signal that the accounts plane for `bucket` has finished downloading all chunks. */
@@ -146,31 +155,70 @@ export class EthyCodeStorageSynchronizer {
     return this.running
   }
 
-  noteAccounts(entries: IngestedAccountMeta[]): void {
+  noteAccounts(
+    entries: IngestedAccountMeta[],
+    opts?: { fromSpillRefill?: boolean; skipSchedule?: boolean },
+  ): void {
     if (!this.running) return
+    this.queueAccountEntries(entries, opts)
+    if (opts?.skipSchedule !== true) this.schedule()
+  }
+
+  private queueAccountEntries(
+    entries: IngestedAccountMeta[],
+    opts?: { fromSpillRefill?: boolean },
+  ): void {
+    const fromSpill = opts?.fromSpillRefill === true
     for (const { accountHash, codeHash, storageRoot } of entries) {
       const bucket = accountHash[0]! >> 4
       if (!this.buckets.includes(bucket)) continue
-      if (!equalsBytes(codeHash, KECCAK256_NULL)) {
-        const already =
-          this.stateManager.getCodeByHash(codeHash) !== undefined ||
-          this.snapStore?.hasPersistedCode(codeHash) === true
-        if (!already) {
-          this.codeQueueByBucket.get(bucket)?.add(bytesToUnprefixedHex(codeHash))
+      const needCode = !equalsBytes(codeHash, KECCAK256_NULL)
+      const needStorage = !equalsBytes(storageRoot, KECCAK256_RLP)
+      if (!needCode && !needStorage) continue
+
+      const alreadyCode =
+        !needCode ||
+        this.stateManager.getCodeByHash(codeHash) !== undefined ||
+        this.snapStore?.hasPersistedCode(codeHash) === true
+      const alreadyStorage =
+        !needStorage || this.snapStore?.hasPersistedStorageAccount(accountHash) === true
+
+      if (alreadyCode && alreadyStorage) continue
+
+      if (
+        !fromSpill &&
+        !alreadyCode &&
+        !alreadyStorage &&
+        this.inMemoryTaskCount() >= this.maxInMemoryTasks
+      ) {
+        const spill = this.spillForBucket(bucket)
+        if (spill !== undefined) {
+          spill.appendRow(
+            encodeContractSpillRow(
+              accountHash,
+              needCode ? codeHash : KECCAK256_NULL,
+              needStorage ? storageRoot : KECCAK256_RLP,
+            ),
+          )
+          continue
+        }
+        if (this.snapStore !== undefined) {
+          this.snapStore.enableContractScan()
+          continue
         }
       }
-      if (!equalsBytes(storageRoot, KECCAK256_RLP)) {
+
+      if (needCode && !alreadyCode) {
+        this.codeQueueByBucket.get(bucket)?.add(bytesToUnprefixedHex(codeHash))
+      }
+      if (needStorage && !alreadyStorage) {
         const acctKey = bytesToUnprefixedHex(accountHash)
-        const already = this.snapStore?.hasPersistedStorageAccount(accountHash) === true
-        if (!already) {
-          this.storageQueueByBucket.get(bucket)?.set(acctKey, {
-            accountHash: new Uint8Array(accountHash),
-            storageRoot: new Uint8Array(storageRoot),
-          })
-        }
+        this.storageQueueByBucket.get(bucket)?.set(acctKey, {
+          accountHash: new Uint8Array(accountHash),
+          storageRoot: new Uint8Array(storageRoot),
+        })
       }
     }
-    this.schedule()
   }
 
   requestCode(peerId: string, reqId: bigint, codeHash: Uint8Array): void {
@@ -388,6 +436,7 @@ export class EthyCodeStorageSynchronizer {
 
   private schedule(): void {
     if (!this.running) return
+    this.refillSpilledTasks()
     const peers = this.getPeers()
     const primary = primaryCustodyBucket(this.buckets, this.spine, (b) => this.seedersForBucket(b))
     const order =
@@ -600,6 +649,38 @@ export class EthyCodeStorageSynchronizer {
     if (timer !== undefined) {
       clearTimeout(timer)
       this.pendingTimeouts.delete(reqKey)
+    }
+  }
+
+  private inMemoryTaskCount(): number {
+    let n = 0
+    for (const queue of this.codeQueueByBucket.values()) n += queue.size
+    for (const queue of this.storageQueueByBucket.values()) n += queue.size
+    for (const row of this.storageKind1ByBucket.values()) n += row.size
+    return n
+  }
+
+  private spillForBucket(bucket: number): ContractSpillFile | undefined {
+    const root = this.snapStore?.activePivotRootDir()
+    if (root === undefined) return undefined
+    let spill = this.spillByBucket.get(bucket)
+    if (spill === undefined) {
+      spill = new ContractSpillFile(custodyContractSpillPath(root, bucket))
+      this.spillByBucket.set(bucket, spill)
+    }
+    return spill
+  }
+
+  private refillSpilledTasks(): void {
+    const target = Math.floor(this.maxInMemoryTasks / 2)
+    for (const bucket of this.buckets) {
+      const spill = this.spillForBucket(bucket)
+      if (spill === undefined) continue
+      while (this.inMemoryTaskCount() < target && spill.remainingRows() > 0) {
+        const batch = spill.readBatch(256)
+        if (batch.length === 0) break
+        this.queueAccountEntries(batch, { fromSpillRefill: true })
+      }
     }
   }
 
