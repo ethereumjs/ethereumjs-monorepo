@@ -157,12 +157,14 @@ export async function verifyAccountRangeJob(
 
 const STORAGE_KIND1_SLAB_STRIDE = 64
 
+export type ProvenStorageKind2VerifyResult = { ok: true } | { ok: false; reason: string }
+
 /** Verify a complete small-contract `kind=2` storage slab against `storageRoot`. */
 export async function verifyProvenStorageKind2Slab(
   storageRoot: Uint8Array,
   slotsSlab64B: Uint8Array,
   useKeyHashingFunction: HashKeysFunction = ethyKeccak256,
-): Promise<{ ok: true } | { ok: false; reason: string }> {
+): Promise<ProvenStorageKind2VerifyResult> {
   await initEthyKeccak()
   if (slotsSlab64B.length === 0) {
     return equalsBytes(storageRoot, KECCAK256_RLP)

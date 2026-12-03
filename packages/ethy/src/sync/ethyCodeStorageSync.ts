@@ -30,6 +30,7 @@ import type { EthySpine } from '../spine/types.ts'
 import type { IngestedAccountMeta } from './accountSync.ts'
 import { primaryCustodyBucket } from './custodyActivation.ts'
 import { verifyProvenStorageKind1Job, verifyProvenStorageKind2Slab } from './snapVerifyJob.ts'
+import type { SnapVerifyPool } from './snapVerifyWorker.ts'
 import { incrementKey32 } from './syntheticPeer.ts'
 
 const MAX_CODE_BATCH = 64
@@ -71,6 +72,7 @@ export class EthyCodeStorageSynchronizer {
   private readonly storageFlights = new Map<number, number>()
   private readonly storageKind1ByBucket = new Map<number, Map<string, StorageKind1Task>>()
   private readonly storageKind1Flights = new Map<number, number>()
+  private readonly verifyPool?: SnapVerifyPool
   private readonly waitForAccountsFinish: boolean
   private readonly accountsFinished = new Set<number>()
   private readonly codePlaneCompleted = new Set<number>()
@@ -86,6 +88,7 @@ export class EthyCodeStorageSynchronizer {
     waitForAccountsFinish?: boolean
     onCodeBatchForBucket?: (bucketIndex: number) => void
     onStorageBatchForBucket?: (bucketIndex: number) => void
+    verifyPool?: SnapVerifyPool
   }) {
     this.spine = opts.spine
     this.client = opts.client
@@ -94,6 +97,7 @@ export class EthyCodeStorageSynchronizer {
     this.buckets = opts.buckets
     this.getPeers = opts.getPeers
     this.waitForAccountsFinish = opts.waitForAccountsFinish === true
+    this.verifyPool = opts.verifyPool
     this.onCodePlaneComplete = opts.onCodeBatchForBucket
     this.onStoragePlaneComplete = opts.onStorageBatchForBucket
     for (const b of opts.buckets) {
@@ -257,7 +261,12 @@ export class EthyCodeStorageSynchronizer {
     for (const entry of entries) {
       const acctKey = bytesToUnprefixedHex(entry.accountHash)
       if (entry.slotsSlab64B.length === 0) continue
-      const verified = await verifyProvenStorageKind2Slab(entry.storageRoot, entry.slotsSlab64B)
+      const verified = this.verifyPool
+        ? await this.verifyPool.verifyProvenStorageKind2({
+            storageRoot: entry.storageRoot,
+            slotsSlab64B: entry.slotsSlab64B,
+          })
+        : await verifyProvenStorageKind2Slab(entry.storageRoot, entry.slotsSlab64B)
       if (!verified.ok) continue
       const slots = storageSlotsFromKindSlab(entry.slotsSlab64B)
       await this.snapStore?.appendStorageSlots(entry.accountHash, slots)
@@ -317,13 +326,16 @@ export class EthyCodeStorageSynchronizer {
     const slab = (decoded[8] as Uint8Array) ?? new Uint8Array(0)
     const proofs = (decoded[9] as Uint8Array[]) ?? []
     if (!(origin instanceof Uint8Array)) return
-    const verified = await verifyProvenStorageKind1Job({
+    const verifyArgs = {
       storageRoot: task.storageRoot,
       originSlotHash: origin,
       slotsSlab64B: slab,
       proofNodes: proofs,
       hasRightHint: hasRight,
-    })
+    }
+    const verified = this.verifyPool
+      ? await this.verifyPool.verifyProvenStorageKind1(verifyArgs)
+      : await verifyProvenStorageKind1Job(verifyArgs)
     if (!verified.ok) return
     const chunkBlockField = decoded[4]
     const chunkBlockNumber =

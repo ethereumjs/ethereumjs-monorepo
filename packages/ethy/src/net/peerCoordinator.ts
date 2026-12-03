@@ -2396,6 +2396,7 @@ export async function startPeerCoordinator(
         stateRootRing,
         pivotRootDir: snapStore?.activePivotRootDir(),
       }),
+    verifyPool,
   })
   if (opts.custodyMissDelegate !== undefined) {
     Object.assign(opts.custodyMissDelegate, createCustodyResolverHooks(custodyResolver))
@@ -2486,6 +2487,7 @@ export async function startPeerCoordinator(
       snapStore,
       buckets: spine.custodyBuckets ?? [],
       getPeers: () => lastTelemetryPeers,
+      verifyPool,
       waitForAccountsFinish: true,
       onCodeBatchForBucket: (idx) => {
         const head =
