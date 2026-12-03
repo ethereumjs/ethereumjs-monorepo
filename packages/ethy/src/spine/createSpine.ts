@@ -52,7 +52,20 @@ export function evaluateP2pCitizenship(spine: EthySpine): P2pCitizenship {
 
   const base = { assignedBuckets, closedAssigned, assignedMask, closedMask, trieReady }
 
-  if (spine.peers.size === 0) {
+  // Ignore unverified TCP-only handshakes (e.g. peers about to disconnect with TOO_MANY_PEERS
+  // before ETH STATUS) so the P2P cockpit does not flicker between Connecting and Onboarding.
+  let verifiedPeerCount = 0
+  for (const peer of spine.peers.values()) {
+    if (
+      peer.hasHead === true ||
+      peer.ethySession === true ||
+      peer.snapSession === true ||
+      peer.ethyStatus !== undefined
+    ) {
+      verifiedPeerCount++
+    }
+  }
+  if (verifiedPeerCount === 0) {
     return { ...base, kind: 'offline', capabilityStatus: 'locked' }
   }
 

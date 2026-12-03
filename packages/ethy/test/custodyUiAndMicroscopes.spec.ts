@@ -138,7 +138,7 @@ describe('[Ethy/WP-16g]: Custody cockpit and /ethy + /machine microscopes', () =
     assert.include(fullFrame, '████████████████ 16/16 · Trie ✓')
     assert.include(fullFrame, '★ Live · Full 16/16 (Private)')
 
-    // Rolling BALs during custody-bal-warmup keeps P2P partial (◐)
+    // Rolling BALs during custody-bal-warmup keeps P2P partial (◐) with rolling BALs label
     setPhase(spine, 'BAL_CATCHUP')
     spine.machine.mode = 'custody-bal-warmup'
     spine.balCatchUp = { fromBlock: 7_996_000n, applied: 3200, total: 4100 }
@@ -146,7 +146,31 @@ describe('[Ethy/WP-16g]: Custody cockpit and /ethy + /machine microscopes', () =
     assert.equal(spine.capabilities.p2p.status, 'partial')
     const warmupFrame = stripAnsi(renderFrame(spine, view, 180, 36).join('\n'))
     assert.include(warmupFrame, 'Rolling BALs 3,200/4,100')
-    assert.include(warmupFrame, 'Onboarding · awaiting head')
+    assert.include(warmupFrame, 'Onboarding · rolling BALs')
+
+    // Before head is anchored (P2P_WARMUP with verified peer), Role shows Onboarding · awaiting head
+    setPhase(spine, 'P2P_WARMUP')
+    deriveCapabilities(spine)
+    const awaitingHeadFrame = stripAnsi(renderFrame(spine, view, 180, 36).join('\n'))
+    assert.include(awaitingHeadFrame, 'Onboarding · awaiting head')
+
+    // Transient unverified TCP-only peer (before ETH STATUS / TOO_MANY_PEERS) does NOT flicker to Onboarding
+    spine.peers.clear()
+    spine.peers.set('peer-unverified', {
+      id: 'peer-unverified',
+      clientName: 'Nethermind/v2.2',
+      caps: ['eth/72'],
+      hasHead: false,
+      avgLatencyMs: 0,
+      snapRequestsSent: 0,
+      snapResponsesOk: 0,
+      snapTimeouts: 0,
+    })
+    deriveCapabilities(spine)
+    assert.equal(spine.capabilities.p2p.status, 'locked')
+    const unverifiedFrame = stripAnsi(renderFrame(spine, view, 180, 36).join('\n'))
+    assert.include(unverifiedFrame, 'Connecting · awaiting peers')
+    assert.notInclude(unverifiedFrame, 'Onboarding')
   })
 
   it('/ethy renders 16-bucket custody matrix, preface, and debug page', () => {

@@ -415,7 +415,7 @@ export class DPT {
             if (this._discoveryMode !== 'active' || this._banlist.has(peer)) return
             if (this._confirmedPeers.has(idHex)) return
             this.events.emit('peer:new', peer)
-          }, 600)
+          }, 1_200)
           timer.unref?.()
         }
       } else {
@@ -505,6 +505,14 @@ export class DPT {
     if (this._confirmedPeers.size < 5000) {
       this._confirmedPeers.add(id)
     }
+  }
+
+  isConfirmedPeer(id: string): boolean {
+    return this._confirmedPeers.has(id)
+  }
+
+  get shouldFindNeighbours(): boolean {
+    return this._shouldFindNeighbours
   }
 
   getPeer(obj: string | Uint8Array | PeerInfo) {
@@ -606,10 +614,15 @@ export class DPT {
         )
       }
 
+      const fastConfirmedCrawl =
+        this._onlyConfirmed && this._confirmedPeers.size > 0 && this._confirmedPeers.size < 32
+      const selectorMod = fastConfirmedCrawl ? 3 : 10
+      const activeSlot = this._refreshIntervalSelectionCounter % selectorMod
+
       for (const peer of peers) {
         // Randomly distributed selector based on peer ID
         // to decide on subdivided execution
-        const selector = bytesToInt((peer.id as Uint8Array).subarray(0, 1)) % 10
+        const selector = bytesToInt((peer.id as Uint8Array).subarray(0, 1)) % selectorMod
         let confirmed = true
         if (this._onlyConfirmed && this._confirmedPeers.size > 0) {
           // Using deprecated bytesToUnprefixedHex for performance: used as Set keys for peer filtering.
@@ -618,7 +631,7 @@ export class DPT {
             confirmed = false
           }
         }
-        if (confirmed && selector === this._refreshIntervalSelectionCounter) {
+        if (confirmed && selector === activeSlot) {
           this._server.findneighbours(peer, randomBytes(64))
         }
       }

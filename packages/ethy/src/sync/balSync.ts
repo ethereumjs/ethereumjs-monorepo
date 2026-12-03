@@ -719,6 +719,7 @@ export class BalChainStreamer {
     if (seq === undefined || pipe === undefined || pipe.draining) return
     pipe.draining = true
     let stateChanged = false
+    let drainSliceStart = Date.now()
     try {
       for (;;) {
         if (this.catchUp !== seq || seq.pipeline !== pipe) break
@@ -794,6 +795,10 @@ export class BalChainStreamer {
           }
         }
         this.syncPipelineTelemetry()
+        if (pipe.ready.has(pipe.nextCommitBlock.toString()) && Date.now() - drainSliceStart >= 40) {
+          await new Promise<void>((resolve) => setImmediate(resolve))
+          drainSliceStart = Date.now()
+        }
       }
     } finally {
       pipe.committing = undefined

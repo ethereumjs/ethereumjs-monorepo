@@ -485,9 +485,12 @@ function p2pRoleRow(spine: EthySpine, c: P2pCitizenship, ethy: number, snapN: nu
     case 'offline':
       return `${DIM}Connecting · awaiting peers${RESET}`
     case 'onboarding':
-      return assignedN > 0
-        ? `${FG.yellow}Onboarding · awaiting head${RESET}`
-        : `${FG.yellow}Connecting · warming up${RESET}`
+      if (assignedN > 0) {
+        return spine.phase === 'BAL_CATCHUP'
+          ? `${FG.yellow}Onboarding · rolling BALs${RESET}`
+          : `${FG.yellow}Onboarding · awaiting head${RESET}`
+      }
+      return `${FG.yellow}Connecting · warming up${RESET}`
     case 'syncing':
       if (assignedN > 0) {
         if (spine.custodySnapGapFillActive === true) {

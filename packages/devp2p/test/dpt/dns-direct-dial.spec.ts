@@ -4,9 +4,11 @@ import { join } from 'node:path'
 import { Common, Sepolia } from '@ethereumjs/common'
 import { assert, describe, it, vi } from 'vitest'
 
+import { secp256k1 } from '@noble/curves/secp256k1.js'
 import { DPT } from '../../src/dpt/dpt.ts'
+import { encode as encodeDptMessage } from '../../src/dpt/message.ts'
 import { JSONNodeStore } from '../../src/dpt/nodeStore.ts'
-import { genPrivateKey } from '../../src/util.ts'
+import { genPrivateKey, pk2id } from '../../src/util.ts'
 
 describe('[Devp2p/DPT]: DNS direct dial', () => {
   it('_feedDnsDirectoryPeers() emits peer:new and skips addPeer for complete ENR peers', async () => {
@@ -177,6 +179,79 @@ describe('[Devp2p/DPT]: DNS direct dial', () => {
       assert.deepEqual(pongs, [3000, 4000, 5000], 'retains freshest nodes after eviction')
     } finally {
       rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('reverse ping with Common retries ENRRequest instead of prematurely confirming alien peers', () => {
+    vi.useFakeTimers()
+    const dpt = new DPT(genPrivateKey(), {
+      common: new Common({ chain: Sepolia, hardfork: 'amsterdam' }),
+      endpoint: { address: '127.0.0.1', udpPort: 0, tcpPort: 0 },
+      shouldFindNeighbours: true,
+      shouldGetDnsPeers: false,
+    })
+    try {
+      const server = dpt['_server']
+      const remoteKey = genPrivateKey()
+      const remotePeerId = pk2id(secp256k1.getPublicKey(remoteKey, false))
+      const remoteHex = Array.from(remotePeerId, (b) => b.toString(16).padStart(2, '0')).join('')
+      dpt['_kbucket'].add({
+        id: remotePeerId,
+        address: '203.0.113.55',
+        udpPort: 30303,
+        tcpPort: 30303,
+      })
+
+      const requestEnrSpy = vi.spyOn(server, 'requestEnr').mockImplementation(() => {})
+      const sendSpy = vi.spyOn(server as any, '_send').mockImplementation(() => {})
+      const findSpy = vi.spyOn(server, 'findneighbours').mockImplementation(() => {})
+
+      const pingPacket = encodeDptMessage(
+        'ping',
+        {
+          version: 4,
+          from: { address: '203.0.113.55', udpPort: 30303, tcpPort: 30303 },
+          to: { address: '127.0.0.1', udpPort: 30303, tcpPort: 30303 },
+        },
+        remoteKey,
+      )
+      server['_handler'](pingPacket, {
+        address: '203.0.113.55',
+        port: 30303,
+        family: 'IPv4',
+        size: pingPacket.length,
+      })
+
+      assert.isFalse(dpt.isConfirmedPeer(remoteHex), 'does not confirm peer before forkHash check')
+      assert.strictEqual(
+        findSpy.mock.calls.length,
+        0,
+        'does not findneighbours on unconfirmed peer',
+      )
+      vi.advanceTimersByTime(250)
+      assert.strictEqual(
+        requestEnrSpy.mock.calls.length,
+        1,
+        'retries ENRRequest after reverse-ping pong lands',
+      )
+
+      // Once confirmed, a later reverse ping triggers findneighbours instead of re-requesting ENR
+      dpt.confirmPeer(remoteHex)
+      server['_handler'](pingPacket, {
+        address: '203.0.113.55',
+        port: 30303,
+        family: 'IPv4',
+        size: pingPacket.length,
+      })
+      vi.advanceTimersByTime(300)
+      assert.strictEqual(findSpy.mock.calls.length, 1, 'queries findneighbours on confirmed peer')
+
+      requestEnrSpy.mockRestore()
+      sendSpy.mockRestore()
+      findSpy.mockRestore()
+    } finally {
+      dpt.destroy()
+      vi.useRealTimers()
     }
   })
 })
