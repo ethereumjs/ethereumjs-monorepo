@@ -73,6 +73,34 @@ const defaultEthyServeOpts = {
 }
 
 describe('[Devp2p/ETHY]: worker serving', () => {
+  it('manifestPage returns <= 2048 entries with hasMore for large buckets (WP-19)', () => {
+    const chunks = new EthyChunkStore()
+    const bucketIndex = 0
+    for (let i = 0; i < 2500; i++) {
+      const originHash = new Uint8Array(32)
+      originHash[30] = i >> 8
+      originHash[31] = i & 0xff
+      const slab = new Uint8Array(136)
+      chunks.put({
+        bucketIndex,
+        originHash,
+        lastHash: originHash,
+        hasRight: 0,
+        chunkStateRoot: originHash,
+        chunkBlockNumber: 1n,
+        binaryAccountsSlab: slab,
+        proofNodes: [],
+      })
+    }
+    const page1 = chunks.manifestPage(bucketIndex, undefined, 2048)
+    assert.equal(page1.entries.length, 2048)
+    assert.isTrue(page1.hasMore)
+    const tail = page1.entries[page1.entries.length - 1]!.originHash
+    const page2 = chunks.manifestPage(bucketIndex, tail, 2048)
+    assert.equal(page2.entries.length, 452)
+    assert.isFalse(page2.hasMore)
+  })
+
   it('tryServeEthyGet() serves PROVEN_ACCOUNT_CHUNK for verifyMerkleRangeProof', async () => {
     const accountKey = new Uint8Array(32)
     accountKey[31] = 0x42
