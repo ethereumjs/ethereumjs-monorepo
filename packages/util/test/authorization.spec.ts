@@ -11,7 +11,8 @@ import {
   eoaCode7702RecoverAuthority,
   eoaCode7702SignAuthorization,
 } from '../src/authorization.ts'
-import { concatBytes, equalsBytes, hexToBytes } from '../src/bytes.ts'
+import { bigIntToHex, concatBytes, equalsBytes, hexToBigInt, hexToBytes } from '../src/bytes.ts'
+import { SECP256K1_ORDER } from '../src/constants.ts'
 import type {
   EOACode7702AuthorizationListBytesItemUnsigned,
   EOACode7702AuthorizationListItem,
@@ -125,6 +126,25 @@ describe('[Util/Authorization]: EIP-7702', () => {
   it('eoaCode7702RecoverAuthority() rejects tampered signature', () => {
     const tampered = { ...SAMPLE_AUTH, s: `0x${'00'.repeat(32)}` as `0x${string}` }
     assert.throws(() => eoaCode7702RecoverAuthority(tampered))
+  })
+
+  it('eoaCode7702RecoverAuthority() rejects s above secp256k1n / 2', () => {
+    // Same signature with s' = n - s and the other yParity; it recovers the same signer
+    const highS: EOACode7702AuthorizationListItem = {
+      ...SAMPLE_AUTH,
+      yParity: '0x1',
+      s: bigIntToHex(SECP256K1_ORDER - hexToBigInt(SAMPLE_AUTH.s)),
+    }
+    assert.throws(() => eoaCode7702RecoverAuthority(highS), 'Invalid authorization s value')
+  })
+
+  it('eoaCode7702RecoverAuthority() rejects yParity other than 0 or 1', () => {
+    for (const yParity of ['0x2', '0x1b', '0x1c', '0xff'] as const) {
+      assert.throws(
+        () => eoaCode7702RecoverAuthority({ ...SAMPLE_AUTH, yParity }),
+        'Invalid authorization yParity',
+      )
+    }
   })
 
   it('eoaCode7702SignAuthorization() rejects non-Uint8Array private key', () => {
