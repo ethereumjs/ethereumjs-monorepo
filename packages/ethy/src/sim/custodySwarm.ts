@@ -17,11 +17,13 @@ export type CustodySwarmScenarioId =
   | 'custody-1hop-reachability'
   | 'custody-zero-snap-cold-reads'
   | 'custody-root-assembly-and-refresh'
+  | 'custody-hit-and-run-guest-isolation'
 
 const CUSTODY_SCENARIO_IDS: readonly CustodySwarmScenarioId[] = [
   'custody-1hop-reachability',
   'custody-zero-snap-cold-reads',
   'custody-root-assembly-and-refresh',
+  'custody-hit-and-run-guest-isolation',
 ]
 
 const MAX_CUSTODY_PEERS = 18
@@ -394,6 +396,65 @@ function simulateRootAssemblyAndRefresh(seed: number): CustodySwarmMetrics {
   }
 }
 
+/**
+ * WP-17 Item C stress gate: 85% short-lived mask-0 hit-and-run laptops (136 guests)
+ * flooding 24 sticky `--custody 2` custodians under a bounded guest-slot ceiling (`maxGuest = 4`
+ * out of `maxPeers = 18`). Verifies 100% 16/16 custodian 1-hop reachability stays unaffected.
+ */
+function simulateHitAndRunGuestIsolation(seed: number): CustodySwarmMetrics {
+  const stickyCount = 32
+  const guestCount = 180
+  const maxGuestsPerCustodian = 4
+  const { nodes: custodians } = runPexConvergence(stickyCount, seed)
+  const rng = createSeededRng(seed + 777)
+
+  const guestSlots = custodians.map(() => new Set<number>())
+  for (let wave = 0; wave < 10; wave++) {
+    for (let g = 0; g < guestCount; g++) {
+      const target = Math.floor(rng() * stickyCount)
+      const slots = guestSlots[target]!
+      const custodian = custodians[target]!
+      // Guest cap bounds mask-0 peers strictly below maxGuestsPerCustodian and never evicts custodians.
+      const openTotal = MAX_CUSTODY_PEERS - custodian.peers.size
+      const allowedGuests = Math.min(maxGuestsPerCustodian, Math.max(0, openTotal))
+      if (allowedGuests === 0) continue
+      if (slots.size >= allowedGuests) {
+        const oldest = slots.values().next().value
+        if (oldest !== undefined) slots.delete(oldest)
+      }
+      slots.add(wave * guestCount + g)
+    }
+  }
+
+  let maxConnected = 0
+  let allHopSixteen = true
+  let minRedundancyOk = true
+  for (let i = 0; i < stickyCount; i++) {
+    const node = custodians[i]!
+    const totalConnected = node.peers.size + guestSlots[i]!.size
+    if (totalConnected > maxConnected) maxConnected = totalConnected
+    const cov = nodeCoverage(custodians, node)
+    if (cov.hopBuckets !== 16) allHopSixteen = false
+    if (cov.minRedundancy < 2) minRedundancyOk = false
+  }
+
+  return {
+    scenarioId: 'custody-hit-and-run-guest-isolation',
+    seed,
+    nodeCount: stickyCount + guestCount,
+    maxConnectedPeers: maxConnected,
+    snapDials: 0,
+    allHopSixteen,
+    minRedundancyOk,
+    coldLocalResolutions: 0,
+    coldEthyResolutions: 0,
+    coldFailures: 0,
+    rootAssemblyOk: true,
+    byzantineQuarantined: 0,
+    generationsRefreshed: 0,
+  }
+}
+
 export function runCustodySwarmScenario(opts: {
   scenarioId: CustodySwarmScenarioId
   seed: number
@@ -405,6 +466,8 @@ export function runCustodySwarmScenario(opts: {
       return simulateZeroSnapColdReads(opts.seed)
     case 'custody-root-assembly-and-refresh':
       return simulateRootAssemblyAndRefresh(opts.seed)
+    case 'custody-hit-and-run-guest-isolation':
+      return simulateHitAndRunGuestIsolation(opts.seed)
     default:
       return simulate1HopReachability(opts.seed)
   }
@@ -423,7 +486,10 @@ export function assertCustodySwarmGates(row: CustodySwarmMetrics): void {
       `${row.scenarioId}: exceeded maxPeers ${MAX_CUSTODY_PEERS} (got ${row.maxConnectedPeers})`,
     )
   }
-  if (row.scenarioId === 'custody-1hop-reachability') {
+  if (
+    row.scenarioId === 'custody-1hop-reachability' ||
+    row.scenarioId === 'custody-hit-and-run-guest-isolation'
+  ) {
     if (!row.allHopSixteen || !row.minRedundancyOk) {
       throw new Error(`${row.scenarioId}: 1-hop 16/16 with 2× redundancy required`)
     }

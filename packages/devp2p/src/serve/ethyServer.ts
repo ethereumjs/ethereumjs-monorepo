@@ -1,3 +1,4 @@
+import { RLP } from '@ethereumjs/rlp'
 import {
   bigIntToUnpaddedBytes,
   bytesToBigInt,
@@ -13,38 +14,18 @@ import type { EthyChunkStore } from './ethyChunkStore.ts'
 import type { EthyStorageStore } from './ethyStorageStore.ts'
 import type { EthySubtreeRootBook } from './ethySubtreeRootBook.ts'
 import type { EthyWitnessQuery, EthyWitnessStore } from './ethyWitnessStore.ts'
+import { type EthyWitnessServeThrottle, allowWitnessServe } from './ethyWitnessThrottle.ts'
 import type { RollingBlockStore } from './rollingBlockStore.ts'
 import { SERVE_SOFT_RESPONSE_BYTES } from './serveGovernor.ts'
 import type { SharedCodeDisk } from './sharedCodeDisk.ts'
+
+export type { EthyWitnessServeThrottle } from './ethyWitnessThrottle.ts'
 
 export type EthyServedReply = {
   code: EthyMessageCodes
   rlp: unknown[]
   bytesEstimate: number
   metric: 'chunk' | 'bal' | 'pex' | 'storage' | 'code' | 'witness' | 'none'
-}
-
-export type EthyWitnessServeThrottle = {
-  windowStartMs: number
-  count: number
-}
-
-const NON_CUSTODIAN_WITNESS_LIMIT = 2
-const NON_CUSTODIAN_WITNESS_WINDOW_MS = 10_000
-
-function allowWitnessServe(
-  remoteBucketsBitmask: number,
-  throttle: EthyWitnessServeThrottle,
-): boolean {
-  if (remoteBucketsBitmask !== 0) return true
-  const now = Date.now()
-  if (now - throttle.windowStartMs > NON_CUSTODIAN_WITNESS_WINDOW_MS) {
-    throttle.windowStartMs = now
-    throttle.count = 0
-  }
-  if (throttle.count >= NON_CUSTODIAN_WITNESS_LIMIT) return false
-  throttle.count++
-  return true
 }
 
 function safeBigInt(raw: unknown): bigint | undefined {
@@ -110,8 +91,19 @@ export function tryServeEthyGet(
     if (!Array.isArray(decoded) || decoded.length < 2) return undefined
     const bucketIndex = safeInt(decoded[1])
     if (bucketIndex === undefined || bucketIndex < 0 || bucketIndex > 15) return undefined
-    const manifest = chunks.manifestForBucket(bucketIndex)
-    const entries = manifest.map((e) => [
+    let afterOrigin: Uint8Array | undefined
+    const maybeAfter = decoded[2]
+    if (maybeAfter instanceof Uint8Array) {
+      afterOrigin =
+        maybeAfter.length === 32 ? maybeAfter : maybeAfter.length === 0 ? undefined : undefined
+    }
+    let maxEntries = 2048
+    if (decoded.length >= 4) {
+      const me = safeInt(decoded[3])
+      if (me !== undefined && me > 0) maxEntries = me
+    }
+    const { entries: page, hasMore } = chunks.manifestPage(bucketIndex, afterOrigin, maxEntries)
+    const entries = page.map((e) => [
       e.originHash,
       e.lastHash,
       intToUnpaddedBytes(e.hasRight),
@@ -120,8 +112,16 @@ export function tryServeEthyGet(
       intToUnpaddedBytes(e.accountCount),
       intToUnpaddedBytes(e.slabByteLength),
     ])
-    const rlp = [reqIdB, intToUnpaddedBytes(bucketIndex), entries]
-    return { code: EthyMessageCodes.BUCKET_MANIFEST, rlp, bytesEstimate: 256, metric: 'none' }
+    const rlpParts: unknown[] = [reqIdB, intToUnpaddedBytes(bucketIndex), entries]
+    if (hasMore) rlpParts.push(intToUnpaddedBytes(1))
+    const rlp = rlpParts
+    const encoded = RLP.encode(rlp as never)
+    return {
+      code: EthyMessageCodes.BUCKET_MANIFEST,
+      rlp,
+      bytesEstimate: encoded.length,
+      metric: 'none',
+    }
   }
 
   if (msgName === 'GET_PROVEN_ACCOUNT_CHUNK') {

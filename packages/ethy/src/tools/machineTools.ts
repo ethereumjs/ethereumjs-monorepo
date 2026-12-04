@@ -29,7 +29,12 @@ export function machineMicroscopeWidget(spine: EthySpine): WidgetSpec {
       [
         'Planes',
         planes !== undefined
-          ? `eth ${planeGlyph(planes.eth)} · ethy ${planeGlyph(planes.ethy)} · snap ${planeGlyph(planes.snap)} · disc ${planeGlyph(planes.discovery)} · cl ${planeGlyph(planes.cl)}`
+          ? `eth ${planeGlyph(planes.eth)} · ethy ${planeGlyph(planes.ethy)} · snap ${planeGlyph(planes.snap)}${
+              spine.custodySnapGapFillActive === true &&
+              (spine.custodySnapGapFillBuckets?.length ?? 0) > 0
+                ? ` (gap-fill ${spine.custodySnapGapFillBuckets!.map((b) => `b${b}`).join(',')})`
+                : ''
+            } · disc ${planeGlyph(planes.discovery)} · cl ${planeGlyph(planes.cl)}`
           : '—',
       ],
       [

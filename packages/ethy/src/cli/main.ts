@@ -150,6 +150,7 @@ async function main(): Promise<void> {
 
   let coordinatorReady: Promise<void> = Promise.resolve()
   if (!cli.demo) {
+    let onClMismatch: ((blockNumber: bigint) => void) | undefined
     const consensus = startConsensusTracker({
       spine: node.spine,
       network,
@@ -157,6 +158,9 @@ async function main(): Promise<void> {
       notices: node.notices,
       onOptimisticHead: (blockNumber) => {
         noteChainHead?.(blockNumber)
+      },
+      onClExecutionMismatch: (blockNumber) => {
+        onClMismatch?.(blockNumber)
       },
     })
     consensusStop = consensus.stop
@@ -175,8 +179,10 @@ async function main(): Promise<void> {
       syncMode: cli.syncMode,
       custodyCount: cli.custodyCount,
       snapBootstrap: cli.snapBootstrap,
+      snapPolicy: cli.snapPolicy,
       shadowRefreshEnabled: cli.shadowRefreshEnabled,
       custodyMissDelegate: node.custodyMissDelegate,
+      dirtyOverlay: node.dirtyOverlay,
       witnessExecutionHeader,
       setConsensusPollInterval: consensus.setPollIntervalMs,
       economy: node.economy,
@@ -189,6 +195,7 @@ async function main(): Promise<void> {
         }
         bindPeerCoordinator(handle)
         noteChainHead = handle.noteChainHead
+        onClMismatch = handle.handleClMismatch
         if (
           node.spine.clOptimisticBlockNumber !== undefined &&
           node.spine.clOptimisticBlockNumber > 0n
@@ -207,6 +214,10 @@ async function main(): Promise<void> {
       })
   }
 
+  if (!cli.demo) {
+    node.runtimeTelemetry?.start()
+  }
+
   const shutdown = () => {
     shuttingDown = true
     void node.aiRuntime?.stop()
@@ -214,6 +225,8 @@ async function main(): Promise<void> {
     coordinatorStop?.()
     consensusStop?.()
     node.flightRecorder?.stop()
+    node.runtimeTelemetry?.stop()
+    node.dirtyOverlay?.flushJournal()
   }
 
   const shutdownAndWait = async (): Promise<void> => {

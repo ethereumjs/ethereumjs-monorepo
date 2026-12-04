@@ -19,8 +19,8 @@ import { bootNetworkProfile } from '../src/sync/machineOrchestrator.ts'
 const OPEN_BUCKET_ADDRESS = new Address(hexToBytes(`0x${'00'.repeat(20)}`))
 
 describe('custodyPolicyIsolation', () => {
-  it('bootNetworkProfile(auto, snapBootstrap=false) never lists snap/1', () => {
-    const profile = bootNetworkProfile('auto', false)
+  it('bootNetworkProfile(auto) never lists snap/1', () => {
+    const profile = bootNetworkProfile('auto')
     assert.notInclude(profile.capabilities, 'snap1')
     assert.include(profile.capabilities, 'ethy0')
   })

@@ -21,6 +21,14 @@ export class AnchorSnapshotRing {
     return this._anchors.length > 0
   }
 
+  /** True when any live anchor captured a non-empty reverse diff (WP-17 storage eviction). */
+  hasNonEmptyDiff(): boolean {
+    for (const anchor of this._anchors) {
+      if (anchor.diff.size > 0) return true
+    }
+    return false
+  }
+
   size(): number {
     return this._anchors.length
   }

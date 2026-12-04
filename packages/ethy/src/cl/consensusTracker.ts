@@ -23,6 +23,7 @@ export type ConsensusTrackerOpts = {
   disabled?: boolean
   pollIntervalMs?: number
   onOptimisticHead?: (blockNumber: bigint, slot: number) => void
+  onClExecutionMismatch?: (blockNumber: bigint) => void
 }
 
 export type ConsensusTrackerHandle = {
@@ -76,6 +77,7 @@ export function witnessPeerExecutionHeader(
   blockNumber: bigint,
   blockHash: Uint8Array,
   notices?: NoticeBoard,
+  onClExecutionMismatch?: (blockNumber: bigint) => void,
 ): void {
   if (
     spine.clFinalizedBlockHash !== undefined &&
@@ -110,6 +112,7 @@ export function witnessPeerExecutionHeader(
     severity: 'error',
     message: `P2P block hash mismatch at #${blockNumber.toString()}: peer ${bytesToHex(blockHash)} vs CL ${bytesToHex(expectedHash)}`,
   })
+  onClExecutionMismatch?.(blockNumber)
 }
 
 export function startConsensusTracker(opts: ConsensusTrackerOpts): ConsensusTrackerHandle {
@@ -117,7 +120,13 @@ export function startConsensusTracker(opts: ConsensusTrackerOpts): ConsensusTrac
     return {
       stop: () => {},
       notePeerHeader: (blockNumber, blockHash) =>
-        witnessPeerExecutionHeader(opts.spine, blockNumber, blockHash, opts.notices),
+        witnessPeerExecutionHeader(
+          opts.spine,
+          blockNumber,
+          blockHash,
+          opts.notices,
+          opts.onClExecutionMismatch,
+        ),
       setPollIntervalMs: () => {},
     }
   }
@@ -156,7 +165,13 @@ export function startConsensusTracker(opts: ConsensusTrackerOpts): ConsensusTrac
   }
 
   const notePeerHeader = (blockNumber: bigint, blockHash: Uint8Array) =>
-    witnessPeerExecutionHeader(opts.spine, blockNumber, blockHash, opts.notices)
+    witnessPeerExecutionHeader(
+      opts.spine,
+      blockNumber,
+      blockHash,
+      opts.notices,
+      opts.onClExecutionMismatch,
+    )
 
   void (async () => {
     let liveVerified = false
