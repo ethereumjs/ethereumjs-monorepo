@@ -8,9 +8,12 @@ import { Worker } from 'node:worker_threads'
 import {
   type AccountRangeVerifyResult,
   type ProvenChunkVerifyResult,
+  type ProvenStorageKind2VerifyResult,
   type StorageRangeVerifyResult,
   verifyAccountRangeJob,
   verifyProvenAccountChunkJob,
+  verifyProvenStorageKind1Job,
+  verifyProvenStorageKind2Slab,
   verifyStorageRangeJob,
 } from './snapVerifyJob.ts'
 
@@ -45,7 +48,11 @@ function workerExecArgv(entryPath: string, fromModuleUrl: string): string[] {
 
 type Pending = {
   resolve: (
-    value: AccountRangeVerifyResult | StorageRangeVerifyResult | ProvenChunkVerifyResult,
+    value:
+      | AccountRangeVerifyResult
+      | StorageRangeVerifyResult
+      | ProvenChunkVerifyResult
+      | ProvenStorageKind2VerifyResult,
   ) => void
   reject: (err: Error) => void
 }
@@ -71,6 +78,21 @@ type WorkerRequest =
       kind: 'provenChunk'
       chunkStateRoot: Uint8Array
       originHash: Uint8Array
+      payload: Uint8Array
+      proofNodes: Uint8Array[]
+      hasRightHint: boolean
+    }
+  | {
+      id: number
+      kind: 'provenStorageKind2'
+      storageRoot: Uint8Array
+      payload: Uint8Array
+    }
+  | {
+      id: number
+      kind: 'provenStorageKind1'
+      storageRoot: Uint8Array
+      originSlotHash: Uint8Array
       payload: Uint8Array
       proofNodes: Uint8Array[]
       hasRightHint: boolean
@@ -185,6 +207,44 @@ export class SnapVerifyPool {
     }) as Promise<ProvenChunkVerifyResult>
   }
 
+  verifyProvenStorageKind2(opts: {
+    storageRoot: Uint8Array
+    slotsSlab64B: Uint8Array
+  }): Promise<ProvenStorageKind2VerifyResult> {
+    if (this.inProcess) {
+      return verifyProvenStorageKind2Slab(opts.storageRoot, opts.slotsSlab64B)
+    }
+    const payload = this.payloadForWorkerTransfer(opts.slotsSlab64B)
+    return this.runWorker({
+      id: this.nextId++,
+      kind: 'provenStorageKind2',
+      storageRoot: opts.storageRoot,
+      payload,
+    }) as Promise<ProvenStorageKind2VerifyResult>
+  }
+
+  verifyProvenStorageKind1(opts: {
+    storageRoot: Uint8Array
+    originSlotHash: Uint8Array
+    slotsSlab64B: Uint8Array
+    proofNodes: Uint8Array[]
+    hasRightHint: boolean
+  }): Promise<ProvenChunkVerifyResult> {
+    if (this.inProcess) {
+      return verifyProvenStorageKind1Job(opts)
+    }
+    const payload = this.payloadForWorkerTransfer(opts.slotsSlab64B)
+    return this.runWorker({
+      id: this.nextId++,
+      kind: 'provenStorageKind1',
+      storageRoot: opts.storageRoot,
+      originSlotHash: opts.originSlotHash,
+      payload,
+      proofNodes: opts.proofNodes,
+      hasRightHint: opts.hasRightHint,
+    }) as Promise<ProvenChunkVerifyResult>
+  }
+
   async close(): Promise<void> {
     for (const slot of this.slots) {
       await slot.worker.terminate()
@@ -247,9 +307,17 @@ export class SnapVerifyPool {
 
   private runWorker(
     req: WorkerRequest,
-  ): Promise<AccountRangeVerifyResult | StorageRangeVerifyResult | ProvenChunkVerifyResult> {
+  ): Promise<
+    | AccountRangeVerifyResult
+    | StorageRangeVerifyResult
+    | ProvenChunkVerifyResult
+    | ProvenStorageKind2VerifyResult
+  > {
     const promise = new Promise<
-      AccountRangeVerifyResult | StorageRangeVerifyResult | ProvenChunkVerifyResult
+      | AccountRangeVerifyResult
+      | StorageRangeVerifyResult
+      | ProvenChunkVerifyResult
+      | ProvenStorageKind2VerifyResult
     >((resolve, reject) => {
       this.pending.set(req.id, { resolve, reject })
     })

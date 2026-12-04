@@ -28,6 +28,35 @@ export interface FlatStateManagerOpts extends BaseStateManagerOpts {
    * Unset keeps every ingested account in memory (default for unit tests).
    */
   maxResidentAccounts?: number
+  /** Cap in-memory storage slot entries when resident caps are enabled (default `200_000`). */
+  maxResidentStorageSlots?: number
+  /** Cap total resident bytecode bytes when resident caps are enabled (default `64 MiB`). */
+  maxResidentCodeBytes?: number
+  /** Cap `hash → address` reverse index when resident caps are enabled (default `200_000`). */
+  maxHashToAddressEntries?: number
+  /** Cap cached account tombstones when resident caps are enabled. */
+  maxAccountTombstones?: number
+  /** Cap cached storage tombstones when resident caps are enabled. */
+  maxStorageTombstones?: number
+  /**
+   * Invoked synchronously before evicting a post-pivot dirty account from the arena.
+   * Throwing aborts eviction (fail closed).
+   */
+  onEvictDirtyAccount?: (ev: {
+    accountHashHex: string
+    binary: Uint8Array | undefined
+    epoch: number
+  }) => void
+  onEvictDirtyStorage?: (ev: {
+    storageKey: string
+    value: Uint8Array | undefined
+    epoch: number
+  }) => void
+  onEvictDirtyCode?: (ev: {
+    codeHashHex: string
+    bytecode: Uint8Array
+    epoch: number
+  }) => void
   /**
    * Synchronous fallback when a hash is not in the hot resident set (Ethy disk journals).
    * Must return a 104-byte binary account or `undefined`.

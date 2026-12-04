@@ -1,25 +1,8 @@
-import { mkdtempSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+process.stdout.write(`Live Sepolia ETHY/0 dev ring (WP-20):
 
-import { seedDemoEthyPivot } from '../src/sync/seedDemoState.ts'
+  npm run ethy:dev-swarm -- anchor --custody 4
+  npm run ethy:dev-swarm -- joiner --connect <anchor-enode> --verify
 
-async function main(): Promise<void> {
-  const dataDir = mkdtempSync(join(tmpdir(), 'ethy-node-a-'))
-  await seedDemoEthyPivot({ dataDir, network: 'sepolia', chainId: 11155111n })
-
-  process.stdout.write(`Seeded demo ETHY pivot at ${dataDir}\n\n`)
-  process.stdout.write(
-    'Terminal 1 (seeder):\n  npx tsx packages/ethy/src/cli/main.ts sepolia --port 30303 --data-dir ' +
-      dataDir +
-      ' --sync-mode snap\n\n',
-  )
-  process.stdout.write(
-    'Terminal 2 (joiner):\n  npx tsx packages/ethy/src/cli/main.ts sepolia --port 30304 --data-dir /tmp/ethy-node-b --connect <enode-from-/diag> --sync-mode ethy\n',
-  )
-}
-
-main().catch((err: unknown) => {
-  process.stderr.write(`${(err as Error).message}\n`)
-  process.exit(1)
-})
+Flags: --ethy-only (joiner), --snap-bootstrap (anchor), --custody N, --full
+Legacy alias: --sync-mode ethy → --ethy-only · --sync-mode snap → --snap-bootstrap
+`)

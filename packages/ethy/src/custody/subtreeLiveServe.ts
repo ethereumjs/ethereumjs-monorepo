@@ -1,14 +1,50 @@
-import { type Devp2pWorkerClient, EthyMessageCodes } from '@ethereumjs/devp2p'
+import {
+  type Devp2pWorkerClient,
+  EthyMessageCodes,
+  type EthyWitnessServeThrottle,
+  ServeGovernor,
+  type WorkerPeerSnapshot,
+  allowWitnessServe,
+} from '@ethereumjs/devp2p'
 import { RLP } from '@ethereumjs/rlp'
-import { bigIntToUnpaddedBytes, bytesToUnprefixedHex } from '@ethereumjs/util'
+import { bigIntToUnpaddedBytes, bytesToUnprefixedHex, intToUnpaddedBytes } from '@ethereumjs/util'
 
+import { peerIdToBytes } from '../net/pivotHeader.ts'
 import type { EthySpine } from '../spine/types.ts'
 import type { StatyMultiProofGroup } from '../staty/multiProofVerify.ts'
+import type { StateRootRing } from '../sync/stateRootRing.ts'
 import type { SubtreeCustodyRegistry } from './subtreeCustodyRegistry.ts'
 import { buildLiveWitnessGroup } from './subtreeProofServer.ts'
 import type { WitnessBuildQuery } from './subtreeProofServer.ts'
 
 const MAX_WITNESS_RESPONSE_BYTES = 512 * 1024
+const MAX_LIVE_WITNESS_IN_FLIGHT = 4
+const MAX_LIVE_WITNESS_QUEUE = 64
+const MAX_WITNESS_THROTTLE_PEERS = 1024
+
+const liveWitnessServeGovernor = new ServeGovernor()
+const liveWitnessThrottles = new Map<string, EthyWitnessServeThrottle>()
+let liveWitnessInFlight = 0
+const liveWitnessWaiters: Array<() => void> = []
+
+function scheduleLiveWitness(task: () => Promise<void>): void {
+  const run = (): void => {
+    liveWitnessInFlight += 1
+    void task().finally(() => {
+      liveWitnessInFlight -= 1
+      const next = liveWitnessWaiters.shift()
+      if (next !== undefined) next()
+    })
+  }
+  if (liveWitnessInFlight < MAX_LIVE_WITNESS_IN_FLIGHT) run()
+  else if (liveWitnessWaiters.length < MAX_LIVE_WITNESS_QUEUE) liveWitnessWaiters.push(run)
+}
+
+export function resetLiveWitnessServeLaneForTests(): void {
+  liveWitnessThrottles.clear()
+  liveWitnessInFlight = 0
+  liveWitnessWaiters.length = 0
+}
 
 function fieldToBigInt(field: unknown): bigint | undefined {
   if (typeof field === 'bigint') return field
@@ -169,23 +205,133 @@ export async function answerLiveGetStateWitness(
   return RLP.encode([bigIntToUnpaddedBytes(parsed.reqId), groups] as never)
 }
 
-export async function handleInboundLiveGetStateWitness(
+export function handleInboundLiveGetStateWitness(
   client: Devp2pWorkerClient,
   peerIdHex: string,
   payload: Uint8Array,
   registry: SubtreeCustodyRegistry,
   spine: EthySpine,
   peerIdToBytes: (hex: string) => Uint8Array,
-): Promise<void> {
+  remoteBucketsBitmask: number,
+): void {
+  const peerKey = peerIdHex.toLowerCase()
+  let throttle = liveWitnessThrottles.get(peerKey)
+  if (throttle === undefined) {
+    while (liveWitnessThrottles.size >= MAX_WITNESS_THROTTLE_PEERS) {
+      const oldestPeer = liveWitnessThrottles.keys().next().value as string | undefined
+      if (oldestPeer === undefined) break
+      liveWitnessThrottles.delete(oldestPeer)
+    }
+    throttle = { windowStartMs: 0, count: 0 }
+    liveWitnessThrottles.set(peerKey, throttle)
+  } else {
+    liveWitnessThrottles.delete(peerKey)
+    liveWitnessThrottles.set(peerKey, throttle)
+  }
+  if (!allowWitnessServe(remoteBucketsBitmask, throttle)) return
+
   let decoded: unknown
   try {
     decoded = RLP.decode(payload)
   } catch {
     return
   }
-  const reply = await answerLiveGetStateWitness(registry, spine, decoded, client)
-  if (reply === undefined) return
-  client.sendEthyMessage(peerIdToBytes(peerIdHex), EthyMessageCodes.STATE_WITNESS, reply)
+  const parsed = parseWitnessQueries(decoded)
+  if (parsed === undefined) return
+  const allowed = liveWitnessServeGovernor.bytesAllowed(peerKey, false)
+  const cappedMax = Math.min(parsed.maxBytes, allowed)
+  if (cappedMax <= 0) {
+    const empty = RLP.encode([bigIntToUnpaddedBytes(parsed.reqId), []] as never)
+    client.sendEthyMessage(peerIdToBytes(peerIdHex), EthyMessageCodes.STATE_WITNESS, empty)
+    return
+  }
+  const cappedDecoded: unknown = [
+    bigIntToUnpaddedBytes(parsed.reqId),
+    bigIntToUnpaddedBytes(parsed.minAnchor),
+    intToUnpaddedBytes(cappedMax),
+    parsed.queries.map((q) => [q.accountHash, q.slotHashes]),
+  ]
+
+  scheduleLiveWitness(async () => {
+    const reply = await answerLiveGetStateWitness(registry, spine, cappedDecoded, client)
+    if (reply === undefined) return
+    liveWitnessServeGovernor.record(peerKey, reply.length)
+    client.sendEthyMessage(peerIdToBytes(peerIdHex), EthyMessageCodes.STATE_WITNESS, reply)
+  })
+}
+
+export function anchorBlockFromSubtreeGossip(payload: Uint8Array): bigint | undefined {
+  let decoded: unknown
+  try {
+    decoded = RLP.decode(payload)
+  } catch {
+    return undefined
+  }
+  if (!Array.isArray(decoded) || decoded.length < 2) return undefined
+  return fieldToBigInt(decoded[1])
+}
+
+export async function reactiveVerifyAnchorFromGossip(
+  registry: SubtreeCustodyRegistry,
+  ring: StateRootRing,
+  payload: Uint8Array,
+): Promise<void> {
+  const anchor = anchorBlockFromSubtreeGossip(payload)
+  if (anchor === undefined || anchor === 0n) return
+  const root = ring.stateRootAt(Number(anchor))
+  if (root === undefined) return
+  await registry.verifyAnchor(anchor, root)
+}
+
+const pendingPullTimers = new Map<string, ReturnType<typeof setTimeout>>()
+let pullReqSeq = 1n
+
+export function clearPendingSubtreePullTimers(): void {
+  for (const timer of pendingPullTimers.values()) {
+    clearTimeout(timer)
+  }
+  pendingPullTimers.clear()
+}
+
+export function scheduleSubtreeRootsPull(
+  client: Devp2pWorkerClient,
+  registry: SubtreeCustodyRegistry,
+  anchorBlock: bigint,
+  peers: WorkerPeerSnapshot[],
+  jitterMs = 1500,
+): void {
+  const key = anchorBlock.toString()
+  if (pendingPullTimers.has(key)) return
+  const initialMissing = registry.missingCustodyBucketsAtAnchor(anchorBlock)
+  if (initialMissing === 0) return
+  const timer = setTimeout(
+    () => {
+      pendingPullTimers.delete(key)
+      let remaining = registry.missingCustodyBucketsAtAnchor(anchorBlock)
+      if (remaining === 0) return
+      let sent = 0
+      for (const peer of peers) {
+        if (remaining === 0 || sent >= 3) break
+        const claimed = peer.ethyStatus?.trieBucketsBitmask
+        if (claimed === undefined) continue
+        const peerMask = Number.parseInt(claimed, 16)
+        const askMask = peerMask & remaining
+        if (askMask === 0) continue
+        const reqId = pullReqSeq++
+        const payload = RLP.encode([
+          bigIntToUnpaddedBytes(reqId),
+          bigIntToUnpaddedBytes(anchorBlock),
+          intToUnpaddedBytes(askMask),
+        ] as never)
+        client.sendEthyMessage(peerIdToBytes(peer.id), EthyMessageCodes.GET_SUBTREE_ROOTS, payload)
+        remaining &= ~askMask
+        sent++
+      }
+    },
+    jitterMs + Math.floor(Math.random() * 1500),
+  )
+  timer.unref?.()
+  pendingPullTimers.set(key, timer)
 }
 
 export function noteInboundSubtreeRootsGossip(

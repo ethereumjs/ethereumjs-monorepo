@@ -26,10 +26,16 @@ export type PeerBookRow = {
 }
 
 export function tooManyPeersHoldMs(vip: boolean, streak: number): number {
+  if (!vip) {
+    if (streak <= 0) return 60_000
+    if (streak === 1) return 120_000
+    if (streak === 2) return 240_000
+    return PEER_TOO_MANY_PEERS_HOLD_MAX_MS
+  }
   if (streak <= 0) return 15_000
   if (streak === 1) return 30_000
   if (streak === 2) return 60_000
-  return vip ? PEER_TOO_MANY_PEERS_VIP_CAP_MS : PEER_TOO_MANY_PEERS_HOLD_MAX_MS
+  return PEER_TOO_MANY_PEERS_VIP_CAP_MS
 }
 
 /**
@@ -450,6 +456,19 @@ export class PeerBookStore {
       return
     }
 
+    const quittingLike =
+      upper.includes('CLIENT_QUITTING') ||
+      upper.includes('DISCONNECT_REQUESTED') ||
+      upper.endsWith(': EOF') ||
+      upper === 'EOF'
+
+    if (quittingLike) {
+      row.resetStreak++
+      row.dialAfter = Math.max(row.dialAfter, now + timeoutHoldMs(row.resetStreak - 1))
+      this.schedulePersist()
+      return
+    }
+
     const resetLike =
       upper.includes('ECONNRESET') ||
       upper.includes('ECONNREFUSED') ||
@@ -466,6 +485,8 @@ export class PeerBookStore {
         row.dialAfter = now + tooManyPeersHoldMs(vip, row.resetStreak - 1)
       } else if (row.resetStreak >= PEER_RESET_REMOVE_STREAK) {
         this._rows.delete(id)
+      } else {
+        row.dialAfter = Math.max(row.dialAfter, now + timeoutHoldMs(row.resetStreak - 1))
       }
       this.schedulePersist()
     }

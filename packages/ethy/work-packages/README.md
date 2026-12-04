@@ -407,12 +407,84 @@ Every Work Package delivers a **runnable, observable, and live-testable incremen
                                           │ WP-16h: Client-Wide Custody Leverage —  │
                                           │         Priority EVM Pool, False-Zero-  │
                                           │         Safe RPC/Tx, Live ENS & UX      │
+                                          └───────────────────┬─────────────────────┘
+                                                              │
+                                                              ▼
+                                          ┌─────────────────────────────────────────┐
+                                          │ WP-17: Custody Protocol Balance, Active │
+                                          │        Gossip, Cadences & 2-Tier Reorg  │
+                                          │        Safety (DONE)                    │
+                                          └───────────────────┬─────────────────────┘
+                                                              │
+                                                              ▼
+                                          ┌─────────────────────────────────────────┐
+                                          │ WP-18: Mainnet-Scale Binary Storage     │
+                                          │        Engine (DiskPathNodeStore v2,    │
+                                          │        Indexed Storage & Stream Leaves  │
+                                          │        — DONE)                          │
+                                          └───────────────────┬─────────────────────┘
+                                                              │
+                                                              ▼
+                                          ┌─────────────────────────────────────────┐
+                                          │ WP-19: Mainnet Load, Memory Stability,  │
+                                          │        P2P Serving Hardening & 4-Tier   │
+                                          │        Scale Assurance                  │
+                                          │        (READY_FOR_PLANNING)             │
+                                          └───────────────────┬─────────────────────┘
+                                                              │
+                                                              ▼
+                                          ┌─────────────────────────────────────────┐
+                                          │ WP-20: Per-Bucket SNAP/1 Gap-Fill,      │
+                                          │        Sync-Mode Unification & Local    │
+                                          │        Live-Sepolia Dev-Swarm Runner    │
+                                          │        (READY_FOR_PLANNING)             │
+                                          └───────────────────┬─────────────────────┘
+                                                              │
+                                                              ▼ (Holistic Pre-Beta / v1 Tracks — SKETCH)
+                                          ┌─────────────────────────────────────────┐
+                                          │ WP-21: Security, Threat Model &         │
+                                          │        Supply-Chain Hardening (SKETCH)  │
+                                          └───────────────────┬─────────────────────┘
+                                                              │
+                                                              ▼
+                                          ┌─────────────────────────────────────────┐
+                                          │ WP-22: Home-Router NAT Topology &       │
+                                          │        Day-0 Mainnet Bootstrap (SKETCH, │
+                                          │        absorbs WP-09)                   │
+                                          └───────────────────┬─────────────────────┘
+                                                              │
+                                                              ▼
+                                          ┌─────────────────────────────────────────┐
+                                          │ WP-23: Live Hardfork Rollover, CL Weak  │
+                                          │        Subjectivity & Schema Versioning │
+                                          │        (SKETCH)                         │
+                                          └───────────────────┬─────────────────────┘
+                                                              │
+                                                              ▼
+                                          ┌─────────────────────────────────────────┐
+                                          │ WP-24: Wallet/Dapp/Dev RPC Ecosystem &  │
+                                          │        Privacy Boundaries (SKETCH)      │
+                                          └───────────────────┬─────────────────────┘
+                                                              │
+                                                              ▼
+                                          ┌─────────────────────────────────────────┐
+                                          │ WP-25: Data Lifecycle, Crash Recovery,  │
+                                          │        Disk Guardrails & Ops (SKETCH)   │
+                                          └───────────────────┬─────────────────────┘
+                                                              │
+                                                              ▼
+                                          ┌─────────────────────────────────────────┐
+                                          │ WP-26: Holistic Release Readiness Gate  │
+                                          │        (RECURRING_GATE — all 10 domains │
+                                          │        in HOLISTIC-MATRIX.md)           │
                                           └─────────────────────────────────────────┘
 ```
 
 ---
 
 ## How Planners (Grok 4.7) & Implementers (Composer 2.5) Use These Files
+
+> **Number-Ahead Rule & `SKETCH` Guardrail (D-158):** Foundation packages `WP-00`–`WP-16h` are closed (`DONE`). All new or upcoming work advances monotonically from **`WP-17` onward** (`SKETCH` → `READY_FOR_PLANNING` → `PLANNED` → `IN_PROGRESS` → `DONE`, plus recurring release gate `RECURRING_GATE`). Planners **must not** pick up a `SKETCH` package until the Coordinator completes its dedicated scoping round and promotes it to `READY_FOR_PLANNING`.
 
 Each `WP-XX-*.md` file has three structured sections:
 
@@ -423,3 +495,11 @@ Each `WP-XX-*.md` file has three structured sections:
    - Grok updates the WP status in [`../PROGRESS.md`](../PROGRESS.md) from `READY_FOR_PLANNING` to `PLANNED` (and logs any new architectural decisions).
 3. **`## 3. Implementation Notes & Deviations (Implementer — Composer 2.5)`:**
    - When the human assigns the planned WP to Composer 2.5, Composer implements the code and tests, verifies `npm run tsc`, `npm test`, and `npm run spellcheck`, fills out this section with what landed (plus any implementation-time refinements and their reasoning), and marks the WP `DONE` in [`../PROGRESS.md`](../PROGRESS.md).
+
+### Mandatory Turn-End Status Banner
+
+To make handoffs unmistakable for the human, **every** Planner and Implementer turn **must** begin on line 1 with an explicit status header (`COMPLETE` vs `INCOMPLETE`), checklist ratio (`X/X`), gate status (`tsc` / `test` / `spellcheck`), and exact next human action (full template in [`../../../.cursor/rules/ethy-workflow.mdc`](../../../.cursor/rules/ethy-workflow.mdc) §4):
+
+- Planner done → `### WP-XX Status: COMPLETE (PLANNED)`
+- Implementer done (all items + all gates green) → `### WP-XX Status: COMPLETE (READY FOR REVIEW)`
+- Anything still open or failing → `### WP-XX Status: INCOMPLETE — DO NOT HAND OFF YET` (list remaining items/failures so the human knows immediately to reply **"continue"** instead of handing off to the Coordinator).

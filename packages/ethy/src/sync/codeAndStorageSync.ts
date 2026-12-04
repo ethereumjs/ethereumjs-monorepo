@@ -16,11 +16,13 @@ import {
   setLengthLeft,
 } from '@ethereumjs/util'
 import { ethyKeccak256 } from '../crypto/keccak.ts'
+import { storageSlotsToKindSlab } from '../custody/custodyStorageCodec.ts'
 import { type SnapPivotStore, snapBucketsUnfinished } from '../persist/snapStore.ts'
 import { enqueueProtocol } from '../runtime/lanes.ts'
 import { recordDiagnostic } from '../spine/diagnostics.ts'
 import type { EthySpine } from '../spine/types.ts'
 import type { IngestedAccountMeta } from './accountSync.ts'
+import { CONTRACT_SPILL_ROW_BYTES, MAX_IN_MEMORY_CONTRACT_TASKS } from './contractSpillFile.ts'
 import type { SnapPeerFlightTracker } from './snapFlight.ts'
 import { type SnapSchedulePeer, maxInFlightForPeer } from './snapSchedulePolicy.ts'
 import type { SnapTransport } from './snapTransport.ts'
@@ -29,15 +31,14 @@ import { SnapVerifyPool } from './snapVerifyWorker.ts'
 import { isAccountHashSynced } from './syncedAccountHash.ts'
 import { incrementKey32 } from './syntheticPeer.ts'
 
+export { MAX_IN_MEMORY_CONTRACT_TASKS } from './contractSpillFile.ts'
+
 const CODE_RESPONSE_BYTES = 128 * 1024
 const STORAGE_RESPONSE_BYTES = 256 * 1024
 const MAX_CODE_HASHES = 64
 const MAX_STORAGE_ACCOUNTS_PER_REQ = 16
 const CODE_STORAGE_PIPELINE_CAP = 4
 const CONTRACT_RATE_IDLE_SEC = 5
-/** In-memory contract/storage task cap before disk spill (WP-04g). */
-export const MAX_IN_MEMORY_CONTRACT_TASKS = 16_384
-const CONTRACT_SPILL_ROW_BYTES = 96
 const RANGE_TIMEOUT_MS = 20_000
 const STORAGE_LIMIT = new Uint8Array(32).fill(0xff)
 
@@ -101,6 +102,11 @@ export type SnapCodeAndStorageSynchronizerOpts = {
   /** Test-only spill file when no {@link SnapPivotStore} is attached. */
   contractSpillPath?: string
   onBalRefreshAccount?: (accountHash: Uint8Array) => void
+  targetBuckets?: readonly number[]
+  /** Fired once per bucket when its accounts are finished and zero code tasks remain (WP-20). */
+  onCodeBucketDone?: (bucketIndex: number) => void
+  /** Fired once per bucket when its accounts are finished and zero storage tasks remain (WP-20). */
+  onStorageBucketDone?: (bucketIndex: number) => void
 }
 
 export class SnapCodeAndStorageSynchronizer {
@@ -115,6 +121,14 @@ export class SnapCodeAndStorageSynchronizer {
   private readonly maxInMemoryContractTasks: number
   private readonly contractSpillPath?: string
   private readonly onBalRefreshAccount?: (accountHash: Uint8Array) => void
+  private readonly onCodeBucketDone?: (bucketIndex: number) => void
+  private readonly onStorageBucketDone?: (bucketIndex: number) => void
+  private targetBucketSet: Set<number> | undefined
+  private activeBucket: number | undefined
+  private readonly bucketsByCodeHash = new Map<string, Set<number>>()
+  private readonly accountsFinishedBuckets = new Set<number>()
+  private readonly codeDoneBuckets = new Set<number>()
+  private readonly storageDoneBuckets = new Set<number>()
   private contractsSpilledOnDisk = 0
   private contractSpillReadOffset = 0
   private readonly contractSpillBuffer: Uint8Array[] = []
@@ -145,6 +159,77 @@ export class SnapCodeAndStorageSynchronizer {
     this.maxInMemoryContractTasks = opts.maxInMemoryContractTasks ?? MAX_IN_MEMORY_CONTRACT_TASKS
     this.contractSpillPath = opts.contractSpillPath
     this.onBalRefreshAccount = opts.onBalRefreshAccount
+    this.onCodeBucketDone = opts.onCodeBucketDone
+    this.onStorageBucketDone = opts.onStorageBucketDone
+    this.targetBucketSet =
+      opts.targetBuckets !== undefined && opts.targetBuckets.length > 0
+        ? new Set(opts.targetBuckets)
+        : undefined
+  }
+
+  setTargetBuckets(buckets: readonly number[] | undefined): void {
+    this.targetBucketSet =
+      buckets !== undefined && buckets.length > 0 ? new Set(buckets) : undefined
+    if (this.targetBucketSet !== undefined) {
+      for (const [key, task] of this.pendingStorage) {
+        const b = task.accountHash[0]! >> 4
+        if (!this.targetBucketSet.has(b)) {
+          this.pendingStorage.delete(key)
+        }
+      }
+      for (const [codeKey, bucketSet] of this.bucketsByCodeHash) {
+        for (const b of bucketSet) {
+          if (!this.targetBucketSet.has(b)) bucketSet.delete(b)
+        }
+        if (bucketSet.size === 0) {
+          this.bucketsByCodeHash.delete(codeKey)
+          this.codeQueue.delete(codeKey)
+        }
+      }
+    }
+  }
+
+  setActiveBucket(bucketIndex: number | undefined): void {
+    this.activeBucket = bucketIndex
+  }
+
+  markAccountsFinished(bucketIndex: number): void {
+    this.accountsFinishedBuckets.add(bucketIndex)
+    this.checkScopedBucketCompletion()
+  }
+
+  private checkScopedBucketCompletion(): void {
+    if (this.onCodeBucketDone === undefined && this.onStorageBucketDone === undefined) return
+    if (this.contractsBacklogSize() > 0) return
+    for (const b of this.accountsFinishedBuckets) {
+      if (this.targetBucketSet !== undefined && !this.targetBucketSet.has(b)) continue
+      if (!this.codeDoneBuckets.has(b)) {
+        let hasCodeForBucket = false
+        for (const codeKey of this.codeQueue.keys()) {
+          if (this.bucketsByCodeHash.get(codeKey)?.has(b) === true) {
+            hasCodeForBucket = true
+            break
+          }
+        }
+        if (!hasCodeForBucket) {
+          this.codeDoneBuckets.add(b)
+          this.onCodeBucketDone?.(b)
+        }
+      }
+      if (!this.storageDoneBuckets.has(b)) {
+        let hasStorageForBucket = false
+        for (const task of this.pendingStorage.values()) {
+          if (task.accountHash[0]! >> 4 === b) {
+            hasStorageForBucket = true
+            break
+          }
+        }
+        if (!hasStorageForBucket) {
+          this.storageDoneBuckets.add(b)
+          this.onStorageBucketDone?.(b)
+        }
+      }
+    }
   }
 
   start(): void {
@@ -173,6 +258,10 @@ export class SnapCodeAndStorageSynchronizer {
     const fromDiskRefill = opts?.fromDiskRefill === true
     let spilled = false
     for (const { accountHash, codeHash, storageRoot } of entries) {
+      const bucketIndex = accountHash[0]! >> 4
+      if (this.targetBucketSet !== undefined && !this.targetBucketSet.has(bucketIndex)) {
+        continue
+      }
       const ownedHash = new Uint8Array(accountHash)
       let rowSpilled = false
       if (!equalsBytes(codeHash, KECCAK256_NULL)) {
@@ -197,7 +286,20 @@ export class SnapCodeAndStorageSynchronizer {
             spilled = true
           } else {
             this.codeQueue.set(key, { codeHash: new Uint8Array(codeHash), missRetries: 0 })
+            let bucketSet = this.bucketsByCodeHash.get(key)
+            if (bucketSet === undefined) {
+              bucketSet = new Set()
+              this.bucketsByCodeHash.set(key, bucketSet)
+            }
+            bucketSet.add(bucketIndex)
           }
+        } else if (!alreadyHaveCode && this.codeQueue.has(key)) {
+          let bucketSet = this.bucketsByCodeHash.get(key)
+          if (bucketSet === undefined) {
+            bucketSet = new Set()
+            this.bucketsByCodeHash.set(key, bucketSet)
+          }
+          bucketSet.add(bucketIndex)
         }
       }
       if (!equalsBytes(storageRoot, KECCAK256_RLP)) {
@@ -375,8 +477,22 @@ export class SnapCodeAndStorageSynchronizer {
   private nextCodeBatch(max: number): CodeTask[] {
     const claimed = this.codeHashesClaimedByFlights()
     const batch: CodeTask[] = []
-    for (const task of this.codeQueue.values()) {
-      if (claimed.has(codeHashKey(task.codeHash))) continue
+    if (this.activeBucket !== undefined) {
+      for (const [key, task] of this.codeQueue) {
+        if (claimed.has(key)) continue
+        if (this.bucketsByCodeHash.get(key)?.has(this.activeBucket) !== true) continue
+        batch.push(task)
+        if (batch.length >= max) return batch
+      }
+    }
+    for (const [key, task] of this.codeQueue) {
+      if (claimed.has(key)) continue
+      if (
+        this.activeBucket !== undefined &&
+        this.bucketsByCodeHash.get(key)?.has(this.activeBucket) === true
+      ) {
+        continue
+      }
       batch.push(task)
       if (batch.length >= max) break
     }
@@ -385,8 +501,19 @@ export class SnapCodeAndStorageSynchronizer {
 
   private nextStorageBatch(max: number): StorageTask[] {
     const inFlight = this.storageKeysInFlight()
+    const ordered: StorageTask[] = []
+    if (this.activeBucket !== undefined) {
+      for (const task of this.pendingStorage.values()) {
+        if (task.accountHash[0]! >> 4 === this.activeBucket) ordered.push(task)
+      }
+      for (const task of this.pendingStorage.values()) {
+        if (task.accountHash[0]! >> 4 !== this.activeBucket) ordered.push(task)
+      }
+    } else {
+      for (const task of this.pendingStorage.values()) ordered.push(task)
+    }
     const batch: StorageTask[] = []
-    for (const task of this.pendingStorage.values()) {
+    for (const task of ordered) {
       const key = accountHashKey(task.accountHash)
       if (task.verifying || inFlight.has(key)) continue
       if (batch.length === 0) {
@@ -435,8 +562,18 @@ export class SnapCodeAndStorageSynchronizer {
     ) {
       return
     }
-    if (snapBucketsUnfinished(this.spine.snapBuckets)) return
+    if (this.targetBucketSet === undefined) {
+      if (snapBucketsUnfinished(this.spine.snapBuckets)) return
+    } else {
+      const anyScopedDone =
+        this.accountsFinishedBuckets.size > 0 ||
+        this.spine.snapBuckets.some(
+          (b) => this.targetBucketSet!.has(b.index) && b.status === 'done',
+        )
+      if (!anyScopedDone) return
+    }
     this.refillContractTasksFromDisk()
+    this.checkScopedBucketCompletion()
     const now = Date.now()
     this.refreshContractRate(now)
     this.expireStale(now)
@@ -620,6 +757,37 @@ export class SnapCodeAndStorageSynchronizer {
               this.spine.storageSlotsSynced += row.slots.length
               this.snapStore?.appendStorageSlots(task.accountHash, row.slots)
             }
+            const isLastRow = row.accountIndex === rows.length - 1
+            const slab = storageSlotsToKindSlab(row.slots)
+            const isCompleteTrie =
+              !isLastRow ||
+              (!row.hasRight &&
+                isFreshStorageOrigin(flight.origin) &&
+                (result.proofNodes === undefined || result.proofNodes.length === 0))
+            if (isCompleteTrie && slab.length > 0) {
+              this.snapStore?.appendProvenStorageComplete({
+                accountHash: task.accountHash,
+                storageRoot: task.storageRoot,
+                chunkBlockNumber: this.spine.pivotBlockNumber ?? 0n,
+                slotsSlab64B: slab,
+              })
+            } else if (
+              isLastRow &&
+              result.proofNodes !== undefined &&
+              result.proofNodes.length > 0 &&
+              row.lastKey !== undefined
+            ) {
+              this.snapStore?.appendProvenStorageChunk({
+                accountHash: task.accountHash,
+                storageRoot: task.storageRoot,
+                chunkBlockNumber: this.spine.pivotBlockNumber ?? 0n,
+                originSlotHash: flight.origin,
+                lastSlotHash: row.lastKey,
+                hasRight: row.hasRight ? 1 : 0,
+                slotsSlab64B: slab,
+                proofNodes: result.proofNodes,
+              })
+            }
             if (row.hasRight && row.lastKey !== undefined) {
               task.origin = incrementKey32(row.lastKey)
             } else {
@@ -637,6 +805,7 @@ export class SnapCodeAndStorageSynchronizer {
             this.spine.storageSlotsSynced,
           )
           this.publishPending()
+          this.checkScopedBucketCompletion()
         } finally {
           resolve()
         }
@@ -676,7 +845,9 @@ export class SnapCodeAndStorageSynchronizer {
       this.spine.codesSynced++
       this.snapStore?.appendCode(hash, raw)
       requested.splice(idx, 1)
-      this.codeQueue.delete(codeHashKey(hash))
+      const cKey = codeHashKey(hash)
+      this.codeQueue.delete(cKey)
+      this.bucketsByCodeHash.delete(cKey)
     }
     for (const missed of requested) {
       const key = codeHashKey(missed)
@@ -685,6 +856,7 @@ export class SnapCodeAndStorageSynchronizer {
         task.missRetries++
         if (task.missRetries > 1) {
           this.codeQueue.delete(key)
+          this.bucketsByCodeHash.delete(key)
           this.spine.codesSynced++
           recordDiagnostic(this.spine, {
             subsystem: 'snap',
@@ -703,6 +875,7 @@ export class SnapCodeAndStorageSynchronizer {
       this.spine.storageSlotsSynced,
     )
     this.publishPending()
+    this.checkScopedBucketCompletion()
   }
 
   private publishPending(): void {

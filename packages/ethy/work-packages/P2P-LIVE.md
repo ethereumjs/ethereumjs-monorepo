@@ -45,6 +45,37 @@ Measured Sepolia sessions from `packages/devp2p` (`npm run p2p:probe`). Each ent
 - TCP connect has its own timeout, so a dead ENR does not hold a `maxPeers` slot until the OS gives up.
 - Remote `TOO_MANY_PEERS` stays in the dial LRU so the next wave tries a different ENR.
 
+## Live ETHY/0 Testing Ladder (WP-20)
+
+| Ring | Where | Command / unit |
+| --- | --- | --- |
+| **1 — Local anchor + joiner** | Developer machine, Sepolia | `npm run ethy:dev-swarm -- anchor --custody 4` then `npm run ethy:dev-swarm -- joiner --connect <enode> --verify` (optional `hop2`) |
+| **2 — Persistent anchor** | One Sepolia VPS | `ethy sepolia --headless --full --snap-bootstrap --port 30303 --datadir /var/lib/ethy-sepolia` under `systemd` |
+| **3 — Scale / soak** | CI or lab | `npm run perf:scale --workspace=@ethereumjs/ethy` and `npm run perf:soak --workspace=@ethereumjs/ethy` |
+
+Ring 1 joiner runs `--fresh --custody 2 --ethy-only` (strictly zero `snap/1`) and `--verify` polls local JSON-RPC (`ethy_status`, `eth_blockNumber`, `eth_getBalance`) via `evaluateDevSwarmVerify` (`src/tools/devSwarmVerify.ts`).
+
+### Ring 2 — Persistent Sepolia Anchor `systemd` Unit
+
+```ini
+[Unit]
+Description=Ethy Sepolia Full Custody Anchor (ETHY/0)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ethy
+WorkingDirectory=/opt/ethereumjs-monorepo
+ExecStart=/usr/bin/env npx tsx packages/ethy/src/cli/main.ts sepolia --headless --full --snap-bootstrap --port 30303 --rpc-port 8545 --datadir /var/lib/ethy-sepolia
+Restart=on-failure
+RestartSec=10
+LimitNOFILE=65535
+
+[Install]
+WantedBy=multi-user.target
+```
+
 ## What is not working
 
 - Most reachable Sepolia ENRs answer HELLO and then disconnect with `TOO_MANY_PEERS`. That is their peer cap, not our fork id.

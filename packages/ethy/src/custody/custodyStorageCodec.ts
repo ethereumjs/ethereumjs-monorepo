@@ -1,4 +1,4 @@
-import { bytesToBigInt, equalsBytes } from '@ethereumjs/util'
+import { bytesToBigInt, equalsBytes, setLengthLeft } from '@ethereumjs/util'
 import { keccak_256 } from '@noble/hashes/sha3.js'
 
 /** 64-byte ETHY/0 storage slab row: `slotHash || value`. */
@@ -78,6 +78,20 @@ export function parseProvenStorageKind2Entries(decoded: unknown[]): Kind2Storage
     }
   }
   return out
+}
+
+export function storageSlotsToKindSlab(
+  slots: Array<{ slotHash: Uint8Array; value: Uint8Array }> | undefined,
+): Uint8Array {
+  if (slots === undefined || slots.length === 0) return new Uint8Array(0)
+  const slab = new Uint8Array(slots.length * STORAGE_SLAB_STRIDE)
+  for (let i = 0; i < slots.length; i++) {
+    const row = slots[i]!
+    const off = i * STORAGE_SLAB_STRIDE
+    slab.set(row.slotHash.subarray(0, 32), off)
+    slab.set(setLengthLeft(row.value, 32), off + 32)
+  }
+  return slab
 }
 
 export function storageSlotsFromKindSlab(

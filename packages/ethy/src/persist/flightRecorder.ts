@@ -146,7 +146,11 @@ export class EthyFlightRecorder {
     const ethyPeers = peers.filter((p) => p.ethySession === true).length
     const doneBuckets = snapBucketsDoneCount(s.snapBuckets)
     const stalledBuckets = s.snapBuckets.filter((b) => b.status === 'stalled').map((b) => b.prefix)
-    const pct = Math.round(computeSnapProgressPct(s) * 10) / 10
+    const balCatchUpActive =
+      s.phase === 'BAL_CATCHUP' && s.balCatchUp !== undefined && s.balCatchUp.total > 0
+    const pct = balCatchUpActive
+      ? Math.round((s.balCatchUp!.applied / s.balCatchUp!.total) * 1000) / 10
+      : Math.round(computeSnapProgressPct(s) * 10) / 10
     const rate = Math.round(s.accountsPerSec)
 
     const phaseChanged = s.phase !== this.lastPhase
@@ -155,7 +159,29 @@ export class EthyFlightRecorder {
     this.lastPivot = s.pivotBlockNumber
 
     const resting = s.snapPeersResting ?? 0
-    const summary = `phase=${s.phase} transport=${s.syncTransport ?? 'unset'} pct=${pct}% acc=${s.totalAccountsSynced} rate=${rate}/s buckets=${doneBuckets}/16 peers=${peers.length}(snap:${snapPeers},serving:${servingSnap},resting:${resting},ethy:${ethyPeers}) pivot=${s.pivotBlockNumber?.toString() ?? '-'} steps=${s.pivotStepsCompleted ?? 0} bal=${s.streamedBalCount ?? 0}/${s.appliedBalCount ?? 0} cl=${s.clStatus ?? '-'}`
+    const balLabel = balCatchUpActive
+      ? `${s.balCatchUp!.applied}/${s.balCatchUp!.total}`
+      : (s.streamedBalCount ?? 0) > 0
+        ? `${s.streamedBalCount}/${s.appliedBalCount ?? 0}`
+        : `${s.appliedBalCount ?? 0}`
+    const rlpxSnap = s.discovery?.rlpx
+    const dnsSnap = s.discovery?.dns
+    const netSuffix =
+      (peers.length === 0 || s.phase === 'P2P_WARMUP' || s.phase === 'BAL_CATCHUP') &&
+      rlpxSnap !== undefined
+        ? ` rlpx=${rlpxSnap.dials}d/${rlpxSnap.connected}c/${rlpxSnap.statusOk}ok/${rlpxSnap.handshakeRejects?.slots ?? 0}full${
+            dnsSnap !== undefined
+              ? ` dns=${dnsSnap.peersAdded}/${dnsSnap.forkRejected ?? 0}rej`
+              : ''
+          }`
+        : ''
+    const p99Ms = s.runtimeHealth?.eventLoopP99Ms
+    const rssMb = s.runtimeHealth?.rssMb
+    const elLagSuffix =
+      p99Ms !== undefined && p99Ms >= 500
+        ? ` elP99=${Math.round(p99Ms)}ms${rssMb !== undefined ? ` rss=${Math.round(rssMb)}MB` : ''}`
+        : ''
+    const summary = `phase=${s.phase} transport=${s.syncTransport ?? 'unset'} pct=${pct}% acc=${s.totalAccountsSynced} rate=${rate}/s buckets=${doneBuckets}/16 peers=${peers.length}(snap:${snapPeers},serving:${servingSnap},resting:${resting},ethy:${ethyPeers}) pivot=${s.pivotBlockNumber?.toString() ?? '-'} steps=${s.pivotStepsCompleted ?? 0} bal=${balLabel} cl=${s.clStatus ?? '-'}${netSuffix}${elLagSuffix}`
     this.generalQueue.push(
       formatHumanLine(
         iso,
@@ -189,13 +215,22 @@ export class EthyFlightRecorder {
       pivotSteps: s.pivotStepsCompleted ?? 0,
       balStreamed: s.streamedBalCount ?? 0,
       balApplied: s.appliedBalCount ?? 0,
+      ...(balCatchUpActive ? { balTarget: s.balCatchUp!.total } : {}),
       cl: s.clStatus ?? 'p2p_only',
+      runtime: s.runtimeHealth,
       rlpx: s.discovery?.rlpx
         ? {
             dials: s.discovery.rlpx.dials,
             conn: s.discovery.rlpx.connected,
             statusOk: s.discovery.rlpx.statusOk,
             slotsReject: s.discovery.rlpx.handshakeRejects?.slots ?? 0,
+          }
+        : undefined,
+      dns: dnsSnap
+        ? {
+            attempts: dnsSnap.attempts,
+            peersAdded: dnsSnap.peersAdded,
+            forkRejected: dnsSnap.forkRejected ?? 0,
           }
         : undefined,
     }
