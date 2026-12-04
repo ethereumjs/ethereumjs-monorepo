@@ -22,7 +22,15 @@ import {
   encodeAccountJournalRecord,
   readAccountJournalFile,
 } from '../src/persist/journal.ts'
-import { SnapPivotStore, snapBucketsUnfinished } from '../src/persist/snapStore.ts'
+import {
+  STORAGE_BATCH_MAGIC,
+  SnapPivotStore,
+  snapBucketsUnfinished,
+} from '../src/persist/snapStore.ts'
+import {
+  STORAGE_ETY2_INDEX_RECORD_BYTES,
+  storageShardIndexPath,
+} from '../src/persist/storageShardEty2.ts'
 import { createSnapBuckets, syncBucketCursorFields } from '../src/spine/buckets.ts'
 import { createSpine } from '../src/spine/createSpine.ts'
 
@@ -399,7 +407,7 @@ describe('[Ethy/Persist]: snap pivot store', () => {
     assert.equal(bytesToHex(prefixRows[0]!.accountHash), bytesToHex(hashEarly))
   })
 
-  it('lookupStorageByHash reads ETY1-framed storage shards', async () => {
+  it('lookupStorageByHash reads ETY2-framed storage shards', async () => {
     const dir = tempDir()
     const root = new Uint8Array(32)
     root[0] = 0x01
@@ -493,6 +501,106 @@ describe('[Ethy/Persist]: snap pivot store', () => {
     await new Promise((r) => setTimeout(r, 80))
     const refreshed = store.estimateActivePivotBytes()
     assert.isAbove(Number(refreshed), 64)
+  })
+
+  it('ETY2 index grows incrementally on second append, preserves trailing-zero values (1e18), and async/sync lookup agrees', async () => {
+    const dir = tempDir()
+    const root = new Uint8Array(32)
+    root[0] = 0x02
+    const store = openStore(dir)
+    store.activatePivot({ blockNumber: 3n, blockHash: new Uint8Array(32), stateRoot: root })
+    const accountHash = new Uint8Array(32)
+    accountHash[0] = 0x0d
+    const s1 = new Uint8Array(32)
+    s1[31] = 0x01
+    const s2 = new Uint8Array(32)
+    s2[31] = 0x02
+    // 1e18 wei = 0x0de0b6b3a7640000 (contains trailing zero bytes — must NOT be stripped).
+    const oneEth = new Uint8Array([0x0d, 0xe0, 0xb6, 0xb3, 0xa7, 0x64, 0x00, 0x00])
+    const val256 = new Uint8Array([0x01, 0x00])
+    await store.appendStorageSlots(accountHash, [{ slotHash: s1, value: oneEth }])
+    // Lookup before second append populates in-memory index, then second append updates it in place.
+    assert.deepEqual(store.lookupStorageByHash(accountHash, s1), oneEth)
+    await store.appendStorageSlots(accountHash, [{ slotHash: s2, value: val256 }])
+    await store.flushStorageWrites()
+    assert.deepEqual(store.lookupStorageByHash(accountHash, s2), val256)
+
+    const shard = path.join(store.pivotDirForRoot(bytesToHex(root)), 'storage', 'shard-0d.bin')
+    const idx = storageShardIndexPath(shard)
+    assert.isTrue(fs.existsSync(idx))
+    const idxSize = fs.statSync(idx).size
+    assert.isAtLeast(idxSize, 2 * STORAGE_ETY2_INDEX_RECORD_BYTES)
+
+    // Large batch (> 64 rows) exercises bounded binary-search row probes on disk.
+    const bigSlots: Array<{ slotHash: Uint8Array; value: Uint8Array }> = []
+    for (let i = 10; i < 270; i++) {
+      const sh = new Uint8Array(32)
+      sh[30] = (i >> 8) & 0xff
+      sh[31] = i & 0xff
+      bigSlots.push({ slotHash: sh, value: new Uint8Array([i & 0xff, 0x00]) })
+    }
+    await store.appendStorageSlots(accountHash, bigSlots)
+    await store.flushStorageWrites()
+
+    const fresh = openStore(dir)
+    fresh.activatePivot({ blockNumber: 3n, blockHash: new Uint8Array(32), stateRoot: root })
+    const sync1 = fresh.lookupStorageByHash(accountHash, s1)
+    const async1 = await fresh.lookupStorageByHashAsync(accountHash, s1)
+    assert.deepEqual(sync1, oneEth)
+    assert.deepEqual(async1, oneEth)
+    const targetBig = bigSlots[180]!
+    assert.deepEqual(fresh.lookupStorageByHash(accountHash, targetBig.slotHash), targetBig.value)
+    assert.deepEqual(
+      await fresh.lookupStorageByHashAsync(accountHash, targetBig.slotHash),
+      targetBig.value,
+    )
+  })
+
+  it('rebuilds ETY2 index from bin without readFileSync on the shard', async () => {
+    const dir = tempDir()
+    const root = new Uint8Array(32)
+    root[0] = 0x03
+    const store = openStore(dir)
+    store.activatePivot({ blockNumber: 4n, blockHash: new Uint8Array(32), stateRoot: root })
+    const accountHash = new Uint8Array(32)
+    accountHash[0] = 0x0e
+    const slotHash = new Uint8Array(32)
+    slotHash[31] = 0x05
+    await store.appendStorageSlots(accountHash, [{ slotHash, value: new Uint8Array([0xee]) }])
+    await store.flushStorageWrites()
+    const shard = path.join(store.pivotDirForRoot(bytesToHex(root)), 'storage', 'shard-0e.bin')
+    const idx = storageShardIndexPath(shard)
+    fs.unlinkSync(idx)
+    assert.isFalse(fs.existsSync(idx))
+    const fresh = openStore(dir)
+    fresh.activatePivot({ blockNumber: 4n, blockHash: new Uint8Array(32), stateRoot: root })
+    assert.deepEqual(fresh.lookupStorageByHash(accountHash, slotHash), new Uint8Array([0xee]))
+    assert.isTrue(fs.existsSync(idx))
+    assert.isAtLeast(fs.statSync(idx).size, STORAGE_ETY2_INDEX_RECORD_BYTES)
+  })
+
+  it('lookupStorageByHash still serves legacy ETY1 storage batches', () => {
+    const dir = tempDir()
+    const root = new Uint8Array(32)
+    root[0] = 0x04
+    const store = openStore(dir)
+    store.activatePivot({ blockNumber: 5n, blockHash: new Uint8Array(32), stateRoot: root })
+    const accountHash = new Uint8Array(32)
+    accountHash[0] = 0x0f
+    const slotHash = new Uint8Array(32)
+    slotHash[31] = 0x07
+    const value = new Uint8Array([0x21])
+    const batch = Buffer.alloc(8 + 32 + 36 + value.length)
+    batch.set(STORAGE_BATCH_MAGIC, 0)
+    batch.writeUInt32BE(1, 4)
+    batch.set(accountHash, 8)
+    batch.set(slotHash, 40)
+    batch.writeUInt32BE(value.length, 72)
+    batch.set(value, 76)
+    const storageDir = path.join(store.pivotDirForRoot(bytesToHex(root)), 'storage')
+    fs.mkdirSync(storageDir, { recursive: true })
+    fs.writeFileSync(path.join(storageDir, 'shard-0f.bin'), batch)
+    assert.deepEqual(store.lookupStorageByHash(accountHash, slotHash), value)
   })
 
   it('demo store does not touch disk', () => {

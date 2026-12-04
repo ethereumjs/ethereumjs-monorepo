@@ -2,18 +2,25 @@ import { Common, Mainnet } from '@ethereumjs/common'
 import { bytesToUnprefixedHex, randomBytes } from '@ethereumjs/util'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { RLPx, TOO_MANY_PEERS_DIAL_HOLD_MS } from '../../src/rlpx/rlpx.ts'
+import { ETH } from '../../src/protocol/eth.ts'
+import { ETHY } from '../../src/protocol/ethy.ts'
+import { SNAP } from '../../src/protocol/snap.ts'
+import {
+  MAX_TOO_MANY_PEERS_DIAL_HOLD_MS,
+  RLPx,
+  TOO_MANY_PEERS_DIAL_HOLD_MS,
+} from '../../src/rlpx/rlpx.ts'
 import { DISCONNECT_REASON } from '../../src/types.ts'
 
-import type { PeerInfo } from '../../src/types.ts'
+import type { Capabilities, PeerInfo } from '../../src/types.ts'
 
 const privateKey = randomBytes(32)
 
-function createRlpx(): RLPx {
+function createRlpx(capabilities: Capabilities[] = [ETH.eth71, SNAP.snap]): RLPx {
   return new RLPx(privateKey, {
     timeout: 1000,
     maxPeers: 25,
-    capabilities: [],
+    capabilities,
     common: new Common({ chain: Mainnet }),
   })
 }
@@ -68,9 +75,9 @@ describe('[Devp2p/RLPx]: TOO_MANY_PEERS dial hold', () => {
     expect(dialed).toHaveLength(1)
   })
 
-  it('keeps reth in LRU after TOO_MANY_PEERS so DNS does not redial', () => {
+  it('keeps reth in LRU after TOO_MANY_PEERS when snap/1 is mounted', () => {
     vi.useFakeTimers()
-    const rlpx = createRlpx()
+    const rlpx = createRlpx([ETH.eth71, SNAP.snap])
     open.push(rlpx)
     const target = peer(88)
     const key = bytesToUnprefixedHex(target.id!)
@@ -97,9 +104,9 @@ describe('[Devp2p/RLPx]: TOO_MANY_PEERS dial hold', () => {
     expect(dialed).toHaveLength(0)
   })
 
-  it('keeps eth-only peers in LRU when snap was not negotiated on TOO_MANY_PEERS', () => {
+  it('keeps eth-only peers in LRU when snap/1 is mounted and not negotiated on TOO_MANY_PEERS', () => {
     vi.useFakeTimers()
-    const rlpx = createRlpx()
+    const rlpx = createRlpx([ETH.eth71, SNAP.snap])
     open.push(rlpx)
     const target = peer(77)
     const key = bytesToUnprefixedHex(target.id!)
@@ -127,9 +134,9 @@ describe('[Devp2p/RLPx]: TOO_MANY_PEERS dial hold', () => {
     expect(dialed).toHaveLength(0)
   })
 
-  it('keeps non-snap clients (e.g. scout) in LRU after TOO_MANY_PEERS so they never redial', () => {
+  it('keeps non-snap clients in LRU when snap/1 is mounted on TOO_MANY_PEERS', () => {
     vi.useFakeTimers()
-    const rlpx = createRlpx()
+    const rlpx = createRlpx([ETH.eth71, SNAP.snap])
     open.push(rlpx)
     const target = peer(99)
     const key = bytesToUnprefixedHex(target.id!)
@@ -154,5 +161,271 @@ describe('[Devp2p/RLPx]: TOO_MANY_PEERS dial hold', () => {
     vi.advanceTimersByTime(TOO_MANY_PEERS_DIAL_HOLD_MS * 10)
     rlpx['_onDiscoveredPeer'](target)
     expect(dialed).toHaveLength(0)
+  })
+
+  it('releases eth-only and non-snap peers after hold when snap/1 is NOT mounted (default ETHY/0 boot)', () => {
+    vi.useFakeTimers()
+    const rlpx = createRlpx([ETH.eth71, ETHY.ethy0])
+    open.push(rlpx)
+
+    const cases = [
+      { id: 101, clientId: 'Nethermind/v1.31.0' },
+      { id: 102, clientId: 'eri' + 'gon/v3.0.0/linux-amd64' },
+      { id: 103, clientId: 'Reth/v1.2.0/linux-amd64' },
+    ]
+    const dialed: PeerInfo[] = []
+    rlpx['_connectToPeer'] = (p: PeerInfo) => {
+      dialed.push(p)
+    }
+
+    for (const c of cases) {
+      const target = peer(c.id)
+      const key = bytesToUnprefixedHex(target.id!)
+      rlpx['_peersLRU'].set(key, true)
+      rlpx._handlePeerDisconnect(
+        {
+          getId: () => target.id,
+          getHelloMessage: () => ({ clientId: c.clientId }),
+          getProtocols: () => [{ constructor: { name: 'ETH' } }],
+        } as never,
+        DISCONNECT_REASON.TOO_MANY_PEERS,
+        false,
+      )
+      expect(rlpx['_peersLRU'].has(key)).toBe(false)
+      rlpx['_onDiscoveredPeer'](target)
+    }
+    expect(dialed).toHaveLength(0)
+
+    vi.advanceTimersByTime(TOO_MANY_PEERS_DIAL_HOLD_MS + 1)
+    for (const c of cases) {
+      rlpx['_onDiscoveredPeer'](peer(c.id))
+    }
+    expect(dialed).toHaveLength(3)
+  })
+
+  it('always keeps scout crawlers in LRU even when snap/1 is not mounted', () => {
+    vi.useFakeTimers()
+    const rlpx = createRlpx([ETH.eth71, ETHY.ethy0])
+    open.push(rlpx)
+    const target = peer(105)
+    const key = bytesToUnprefixedHex(target.id!)
+    rlpx['_peersLRU'].set(key, true)
+
+    rlpx._handlePeerDisconnect(
+      {
+        getId: () => target.id,
+        getHelloMessage: () => ({ clientId: 'enr' + 'scout/v0.1' }),
+        getProtocols: () => [{ constructor: { name: 'ETH' } }],
+      } as never,
+      DISCONNECT_REASON.DISCONNECT_REQUESTED,
+      false,
+    )
+
+    expect(rlpx['_peersLRU'].has(key)).toBe(true)
+    expect(rlpx['_crawlerBan'].has(key)).toBe(true)
+
+    // Crawler ban survives applyNetworkProfile snap1 capability changes.
+    rlpx.applyNetworkProfile({
+      capabilities: ['eth71', 'ethy0', 'snap1'],
+      maxPeers: 12,
+      discoveryMode: 'active',
+      ethyDiscoveryTag: true,
+    })
+    const dialed: PeerInfo[] = []
+    rlpx['_connectToPeer'] = (p: PeerInfo) => {
+      dialed.push(p)
+    }
+    rlpx['_onDiscoveredPeer'](target)
+    expect(dialed).toHaveLength(0)
+  })
+
+  it('holds redial for dial-hold window after CLIENT_QUITTING instead of immediate retry', () => {
+    vi.useFakeTimers()
+    const rlpx = createRlpx([ETH.eth71, ETHY.ethy0])
+    open.push(rlpx)
+    const target = peer(106)
+    const key = bytesToUnprefixedHex(target.id!)
+    rlpx['_peersLRU'].set(key, true)
+
+    rlpx._handlePeerDisconnect(
+      {
+        getId: () => target.id,
+        getHelloMessage: () => ({ clientId: 'Geth/v1.17.7' }),
+        getProtocols: () => [{ constructor: { name: 'ETH' } }],
+      } as never,
+      DISCONNECT_REASON.CLIENT_QUITTING,
+      false,
+    )
+
+    const dialed: PeerInfo[] = []
+    rlpx['_connectToPeer'] = (p: PeerInfo) => {
+      dialed.push(p)
+    }
+    rlpx['_onDiscoveredPeer'](target)
+    expect(dialed).toHaveLength(0)
+
+    vi.advanceTimersByTime(TOO_MANY_PEERS_DIAL_HOLD_MS + 1)
+    rlpx['_onDiscoveredPeer'](target)
+    expect(dialed).toHaveLength(1)
+  })
+
+  it('clears peersLRU when snap1 capability changes in applyNetworkProfile', () => {
+    const rlpx = createRlpx([ETH.eth71, SNAP.snap])
+    open.push(rlpx)
+    const key = bytesToUnprefixedHex(peer(110).id!)
+    rlpx['_peersLRU'].set(key, true)
+
+    rlpx.applyNetworkProfile({
+      capabilities: ['eth71', 'ethy0'],
+      maxPeers: 12,
+      discoveryMode: 'active',
+      ethyDiscoveryTag: true,
+    })
+
+    expect(rlpx['_peersLRU'].has(key)).toBe(false)
+  })
+
+  it('doubles TOO_MANY_PEERS dial hold on consecutive rejections up to cap', () => {
+    vi.useFakeTimers()
+    const rlpx = createRlpx([ETH.eth71, ETHY.ethy0])
+    open.push(rlpx)
+    const target = peer(111)
+    const dialed: PeerInfo[] = []
+    rlpx['_connectToPeer'] = (p: PeerInfo) => {
+      dialed.push(p)
+    }
+
+    const reject = () => {
+      rlpx._handlePeerDisconnect(
+        {
+          getId: () => target.id,
+          getHelloMessage: () => ({ clientId: 'Geth/v1.17.7' }),
+          getProtocols: () => [{ constructor: { name: 'ETH' } }],
+        } as never,
+        DISCONNECT_REASON.TOO_MANY_PEERS,
+        false,
+      )
+    }
+
+    // 1st rejection: 1x hold (60s)
+    reject()
+    vi.advanceTimersByTime(TOO_MANY_PEERS_DIAL_HOLD_MS + 1)
+    rlpx['_onDiscoveredPeer'](target)
+    expect(dialed).toHaveLength(1)
+
+    // 2nd consecutive rejection: 2x hold (120s)
+    reject()
+    vi.advanceTimersByTime(TOO_MANY_PEERS_DIAL_HOLD_MS + 1)
+    rlpx['_onDiscoveredPeer'](target)
+    expect(dialed).toHaveLength(1)
+    vi.advanceTimersByTime(TOO_MANY_PEERS_DIAL_HOLD_MS)
+    rlpx['_onDiscoveredPeer'](target)
+    expect(dialed).toHaveLength(2)
+
+    // Repeated rejections cap at MAX_TOO_MANY_PEERS_DIAL_HOLD_MS
+    reject()
+    reject()
+    reject()
+    vi.advanceTimersByTime(MAX_TOO_MANY_PEERS_DIAL_HOLD_MS - 10)
+    rlpx['_onDiscoveredPeer'](target)
+    expect(dialed).toHaveLength(2)
+    vi.advanceTimersByTime(20)
+    rlpx['_onDiscoveredPeer'](target)
+    expect(dialed).toHaveLength(3)
+  })
+
+  it('bans rotating-ID scout crawlers by non-loopback IP address', () => {
+    const rlpx = createRlpx([ETH.eth71, ETHY.ethy0])
+    open.push(rlpx)
+    const first = { ...peer(112), address: '146.190.132.182' }
+    const secondDifferentId = { ...peer(113), address: '146.190.132.182' }
+
+    rlpx._handlePeerDisconnect(
+      {
+        getId: () => first.id,
+        getHelloMessage: () => ({ clientId: 'enr' + 'scout/v0.1' }),
+        getProtocols: () => [{ constructor: { name: 'ETH' } }],
+        endpointTcp: () => ({ address: '::ffff:146.190.132.182', tcpPort: 40418 }),
+      } as never,
+      DISCONNECT_REASON.DISCONNECT_REQUESTED,
+      false,
+    )
+
+    expect(rlpx['_crawlerIpBan'].has('146.190.132.182')).toBe(true)
+
+    const dialed: PeerInfo[] = []
+    rlpx['_connectToPeer'] = (p: PeerInfo) => {
+      dialed.push(p)
+    }
+    rlpx['_onDiscoveredPeer'](secondDifferentId)
+    expect(dialed).toHaveLength(0)
+
+    let destroyed = false
+    rlpx._onConnect(
+      {
+        remoteAddress: '::ffff:146.190.132.182',
+        remotePort: 40419,
+        destroy: () => {
+          destroyed = true
+        },
+      } as never,
+      null,
+    )
+    expect(destroyed).toBe(true)
+  })
+
+  it('allows higher outbound pending dial concurrency during cold warmup (< 3 peers)', () => {
+    const rlpx = createRlpx([ETH.eth71, ETHY.ethy0])
+    open.push(rlpx)
+    for (let i = 0; i < 10; i++) {
+      rlpx['_pendingDials'].set(`p${i}`, {} as never)
+    }
+    expect(rlpx._canStartOutboundDial()).toBe(true)
+    for (let i = 10; i < 16; i++) {
+      rlpx['_pendingDials'].set(`p${i}`, {} as never)
+    }
+    expect(rlpx._canStartOutboundDial()).toBe(false)
+  })
+
+  it('keeps high outbound dial concurrency when snap1 is wanted with < 2 snap peers despite >= 3 eth peers', () => {
+    const rlpx = createRlpx([ETH.eth71, ETHY.ethy0, SNAP.snap])
+    open.push(rlpx)
+    // Simulate 4 connected non-SNAP eth peers (e.g. Reth)
+    rlpx['_connectedPeerCount'] = () => 4
+    rlpx['_connectedSnapPeerCount'] = () => 0
+    for (let i = 0; i < 10; i++) {
+      rlpx['_pendingDials'].set(`p${i}`, {} as never)
+    }
+    expect(rlpx._canStartOutboundDial()).toBe(true)
+
+    // Once 2 SNAP peers are connected, outbound pending dial concurrency drops back to steady cap (6)
+    rlpx['_connectedSnapPeerCount'] = () => 2
+    expect(rlpx._canStartOutboundDial()).toBe(false)
+  })
+
+  it('re-enqueues verified DPT peers immediately when snap1 activates in applyNetworkProfile', () => {
+    const rlpx = createRlpx([ETH.eth71, ETHY.ethy0])
+    open.push(rlpx)
+    const dptPeer = peer(114)
+    const key = bytesToUnprefixedHex(dptPeer.id!)
+    rlpx['_peersLRU'].set(key, true)
+    const dialed: PeerInfo[] = []
+    rlpx['_connectToPeer'] = (p: PeerInfo) => {
+      dialed.push(p)
+    }
+    rlpx['_dpt'] = {
+      getPeers: () => [dptPeer],
+      setDiscoveryMode: () => {},
+      setEthyDiscoveryTag: () => {},
+    } as never
+
+    rlpx.applyNetworkProfile({
+      capabilities: ['eth71', 'ethy0', 'snap1'],
+      maxPeers: 20,
+      discoveryMode: 'active',
+      ethyDiscoveryTag: true,
+    })
+
+    expect(dialed.some((p) => p.id !== undefined && bytesToUnprefixedHex(p.id) === key)).toBe(true)
   })
 })

@@ -23,6 +23,7 @@ import type { EthySpine, SnapBucket } from '../spine/types.ts'
 import type { IngestedAccountMeta } from './accountSync.ts'
 import { applyBlockBal, extractBlockAccessListHashFromHeaderRlp, pushBalWindow } from './balSync.ts'
 import { headFieldsFromHeaderRlp } from './blockBundle.ts'
+import { primaryCustodyBucket } from './custodyActivation.ts'
 import {
   type BucketAssignment,
   type EthySeederDescriptor,
@@ -112,6 +113,7 @@ function parseBucketManifest(payload: Uint8Array):
       reqId: bigint
       bucketIndex: number
       entries: ManifestEntry[]
+      hasMore: boolean
     }
   | undefined {
   let decoded: unknown
@@ -137,10 +139,18 @@ function parseBucketManifest(payload: Uint8Array):
       hasRightRaw instanceof Uint8Array && hasRightRaw.length > 0 ? bytesToInt(hasRightRaw) : 0
     entries.push({ originHash: origin, lastHash: last, hasRight })
   }
+  let hasMore = false
+  if (decoded.length >= 4) {
+    const flag = decoded[3]
+    if (flag instanceof Uint8Array) {
+      hasMore = flag.length > 0 && bytesToInt(flag) !== 0
+    }
+  }
   return {
     reqId: bytesToBigInt(reqIdRaw),
     bucketIndex: bytesToInt(bucketRaw),
     entries,
+    hasMore,
   }
 }
 
@@ -272,6 +282,8 @@ export class EthySwarmSynchronizer {
   private readonly chunkFlights = new Map<string, ChunkFlight>()
   private readonly manifestRequested = new Set<number>()
   private readonly manifestOrigins = new Map<number, Uint8Array[]>()
+  private readonly manifestPaging = new Map<number, Uint8Array[]>()
+  private readonly pendingManifestReqId = new Map<number, bigint>()
   private readonly nextOriginCursor = new Map<number, number>()
   private readonly nextCommitCursor = new Map<number, number>()
   private readonly reorderBuffers = new Map<number, Map<number, VerifiedChunkCommit>>()
@@ -562,16 +574,21 @@ export class EthySwarmSynchronizer {
     return `${bucket}:${bytesToUnprefixedHex(origin)}`
   }
 
-  private requestManifest(bucketIndex: number): void {
+  private requestManifest(bucketIndex: number, afterOriginHash?: Uint8Array): void {
     const assign = this.assignmentForBucket(bucketIndex)
     const peerId = assign?.peerId
     if (peerId === undefined) return
-    this.manifestRequested.add(bucketIndex)
+    if (afterOriginHash === undefined) {
+      this.manifestRequested.add(bucketIndex)
+      this.manifestPaging.set(bucketIndex, [])
+    }
     const reqId = this.nextReqId++
-    const payload = RLP.encode([
-      bigIntToUnpaddedBytes(reqId),
-      intToUnpaddedBytes(bucketIndex),
-    ] as never)
+    this.pendingManifestReqId.set(bucketIndex, reqId)
+    const tail: unknown[] = [bigIntToUnpaddedBytes(reqId), intToUnpaddedBytes(bucketIndex)]
+    if (afterOriginHash !== undefined) {
+      tail.push(afterOriginHash, intToUnpaddedBytes(2048))
+    }
+    const payload = RLP.encode(tail as never)
     this.opts.client.sendEthyMessage(
       peerIdToBytes(peerId),
       EthyMessageCodes.GET_BUCKET_MANIFEST,
@@ -657,24 +674,55 @@ export class EthySwarmSynchronizer {
     })
   }
 
+  private seedersForBucket(bucket: number): number {
+    let n = 0
+    for (const s of this.seeders.values()) {
+      if ((s.bucketsBitmask & (1 << bucket)) !== 0) n++
+    }
+    return n
+  }
+
   private pumpAllBuckets(): void {
     if (this.stopped || this.accountsPassComplete) return
+    const required = this.requiredBuckets()
+    const primary = primaryCustodyBucket(required, this.opts.spine, (b) => this.seedersForBucket(b))
+    const order =
+      primary !== undefined ? [primary, ...required.filter((b) => b !== primary)] : [...required]
     for (let pass = 0; pass < 2; pass++) {
-      for (let step = 0; step < 16; step++) {
+      for (const b of order) {
         if (this.chunkFlights.size >= this.maxChunksInFlight) return
-        const b = (this.roundRobinBucket + step) & 0x0f
         if ((this.seedMaskUnion() & (1 << b)) === 0) continue
+        if (!this.bucketInCustody(b)) continue
         if (this.bucketsDone.has(b)) continue
         this.pumpChunks(b)
       }
-      this.roundRobinBucket = (this.roundRobinBucket + 1) & 0x0f
     }
   }
 
   private async onBucketManifest(payload: Uint8Array): Promise<void> {
     const parsed = parseBucketManifest(payload)
     if (parsed === undefined) return
-    const origins = parsed.entries.map((e) => new Uint8Array(e.originHash))
+    const expectedReqId = this.pendingManifestReqId.get(parsed.bucketIndex)
+    if (expectedReqId !== undefined && parsed.reqId !== expectedReqId) return
+    if (expectedReqId === undefined && this.manifestOrigins.has(parsed.bucketIndex)) return
+    const prev = this.manifestPaging.get(parsed.bucketIndex) ?? []
+    const seen = new Set(prev.map((o) => bytesToUnprefixedHex(o)))
+    const pageOrigins: Uint8Array[] = []
+    for (const e of parsed.entries) {
+      const hex = bytesToUnprefixedHex(e.originHash)
+      if (seen.has(hex)) continue
+      seen.add(hex)
+      pageOrigins.push(new Uint8Array(e.originHash))
+    }
+    const origins = prev.concat(pageOrigins)
+    if (parsed.hasMore && pageOrigins.length > 0) {
+      this.manifestPaging.set(parsed.bucketIndex, origins)
+      const last = pageOrigins[pageOrigins.length - 1]!
+      this.requestManifest(parsed.bucketIndex, last)
+      return
+    }
+    this.pendingManifestReqId.delete(parsed.bucketIndex)
+    this.manifestPaging.delete(parsed.bucketIndex)
     this.manifestOrigins.set(parsed.bucketIndex, origins)
     this.nextOriginCursor.set(parsed.bucketIndex, 0)
     this.nextCommitCursor.set(parsed.bucketIndex, 0)

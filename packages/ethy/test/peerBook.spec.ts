@@ -448,4 +448,26 @@ describe('[Ethy/Persist]: peer book', () => {
     assert.equal(book.dialCandidates(now + 1000, 10, { requireSnap: true }).length, 0)
     assert.equal(book.dialCandidates(now + 1000, 10, { requireSnap: false }).length, 1)
   })
+
+  it('backs off CLIENT_QUITTING, non-SNAP ECONNREFUSED, and non-VIP TOO_MANY_PEERS', () => {
+    const dir = tempDir()
+    const book = openBook(dir)
+    const now = 6_000_000
+    const quittingId = '88'.repeat(32)
+    const fullId = '99'.repeat(32)
+
+    book.putRow(sampleRow({ id: quittingId, lastStatusAt: now - 1000, snapResponsesOk: 0 }))
+    book.putRow(sampleRow({ id: fullId, lastStatusAt: now - 1000, snapResponsesOk: 0 }))
+
+    book.noteDisconnect(quittingId, 'Peer 1.2.3.4:30303 Geth disconnected: CLIENT_QUITTING', now)
+    assert.equal(book.getRow(quittingId)?.dialAfter, now + 30_000)
+
+    book.noteDisconnect(quittingId, 'connect ECONNREFUSED 1.2.3.4:30303', now + 35_000)
+    assert.equal(book.getRow(quittingId)?.dialAfter, now + 35_000 + 60_000)
+
+    book.noteDisconnect(fullId, 'TOO_MANY_PEERS (remote dropped us)', now)
+    assert.equal(book.getRow(fullId)?.dialAfter, now + 60_000)
+    book.noteDisconnect(fullId, 'TOO_MANY_PEERS (remote dropped us)', now + 61_000)
+    assert.equal(book.getRow(fullId)?.dialAfter, now + 61_000 + 120_000)
+  })
 })

@@ -3,11 +3,7 @@ import type { EthySpine } from '../spine/types.ts'
 import { seedBalCatchUp } from '../sync/balSync.ts'
 import { onboardingBalStartBlock } from '../sync/blockCalendar.ts'
 
-export function custodyFastPathEnabled(opts: {
-  snapBootstrap: boolean
-  baseSyncComplete: boolean
-}): boolean {
-  if (opts.snapBootstrap) return false
+export function custodyFastPathEnabled(opts: { baseSyncComplete: boolean }): boolean {
   return !opts.baseSyncComplete
 }
 

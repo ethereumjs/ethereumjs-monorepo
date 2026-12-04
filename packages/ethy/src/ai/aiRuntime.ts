@@ -102,6 +102,8 @@ export function createAiRuntimeController(opts: {
 
   const startManagedRunner = (): void => {
     const myEpoch = epoch
+    let lastLoggedPhase: string | undefined
+    let lastDownloadMilestone = -1
     downloadAbort = new AbortController()
     runner = createManagedModelRunner({
       dataDir: opts.dataDir,
@@ -112,11 +114,36 @@ export function createAiRuntimeController(opts: {
         if (epoch !== myEpoch) return
         const spine = opts.node.spine
         const detail = update.model !== undefined ? ` model=${update.model}` : ''
-        recordDiagnostic(spine, {
-          subsystem: 'ai',
-          severity: update.phase === 'needs-runner' ? 'warn' : 'info',
-          message: `managed-ai phase=${update.phase}${detail}`,
-        })
+        if (update.phase === 'downloading') {
+          const dl = spine.managedAi?.phase === 'downloading' ? spine.managedAi : undefined
+          const pct =
+            dl !== undefined &&
+            dl.totalBytes !== undefined &&
+            dl.totalBytes > 0 &&
+            dl.downloadedBytes !== undefined
+              ? Math.min(100, Math.floor((dl.downloadedBytes / dl.totalBytes) * 100))
+              : undefined
+          const milestone = pct !== undefined ? Math.floor(pct / 25) * 25 : 0
+          if (lastLoggedPhase !== 'downloading' || milestone > lastDownloadMilestone) {
+            lastLoggedPhase = 'downloading'
+            lastDownloadMilestone = Math.max(lastDownloadMilestone, milestone)
+            recordDiagnostic(spine, {
+              subsystem: 'ai',
+              severity: 'info',
+              message:
+                pct !== undefined
+                  ? `managed-ai phase=downloading (${pct}%)`
+                  : 'managed-ai phase=downloading',
+            })
+          }
+        } else if (update.phase !== lastLoggedPhase) {
+          lastLoggedPhase = update.phase
+          recordDiagnostic(spine, {
+            subsystem: 'ai',
+            severity: update.phase === 'needs-runner' ? 'warn' : 'info',
+            message: `managed-ai phase=${update.phase}${detail}`,
+          })
+        }
         if (
           update.phase === 'ready' &&
           update.transport !== undefined &&

@@ -566,4 +566,46 @@ describe('[StateManager/FlatStateManager]', () => {
     assert.strictEqual(acc?.nonce, 2n)
     assert.deepEqual(await sm.getStorage(address, slot), setLengthLeft(hexToBytes('0x77'), 32))
   })
+
+  it('evicts dirty accounts through onEvictDirtyAccount without silent pivot rewind', async () => {
+    const overlay = new Map<string, Uint8Array>()
+    const addresses = [0x11, 0x22, 0x33, 0x44].map(
+      (n) => new Address(hexToBytes(`0x${n.toString(16).padStart(2, '0').repeat(20)}`)),
+    )
+    const pivotBinary = accountToBinaryAccount(createAccount({ balance: 0n }))
+    const sm = new FlatStateManager({
+      maxResidentAccounts: 2,
+      onEvictDirtyAccount: (ev) => {
+        if (ev.binary !== undefined) {
+          overlay.set(ev.accountHashHex, new Uint8Array(ev.binary))
+        }
+      },
+      coldAccountLookup: (hash) => {
+        const hex = bytesToHex(hash).slice(2)
+        return overlay.get(hex) ?? pivotBinary
+      },
+    })
+    for (let i = 0; i < addresses.length; i++) {
+      await sm.putAccount(addresses[i]!, createAccount({ balance: BigInt(i + 1) * 1000n }))
+    }
+    for (let i = 0; i < addresses.length; i++) {
+      const acc = await sm.getAccount(addresses[i]!)
+      assert.strictEqual(acc?.balance, BigInt(i + 1) * 1000n)
+    }
+  })
+
+  it('onEvictDirtyAccount throw aborts eviction (fail closed)', async () => {
+    const sm = new FlatStateManager({
+      maxResidentAccounts: 1,
+      onEvictDirtyAccount: () => {
+        throw new Error('refuse')
+      },
+    })
+    const a1 = new Address(hexToBytes(`0x${'aa'.repeat(20)}`))
+    const a2 = new Address(hexToBytes(`0x${'bb'.repeat(20)}`))
+    await sm.putAccount(a1, createAccount({ balance: 1n }))
+    await sm.putAccount(a2, createAccount({ balance: 2n }))
+    assert.strictEqual((await sm.getAccount(a1))?.balance, 1n)
+    assert.strictEqual((await sm.getAccount(a2))?.balance, 2n)
+  })
 })

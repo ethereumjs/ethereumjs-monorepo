@@ -265,6 +265,8 @@ export interface NetworkProfile {
   discoveryLowWaterMark?: number
   /** Reserved RLPx slots for ETHY/0 peers. */
   minEthyPeers?: number
+  /** Max simultaneous `bucketsBitmask === 0` ETHY peers (WP-17 guest cap). */
+  maxGuestEthyPeers?: number
   /** Unified DPT discovery mode. */
   discoveryMode: DiscoveryMode
   /** Whether the local ENR advertises the `ethy` discovery tag. */
@@ -391,6 +393,8 @@ export interface RLPxOptions {
   discoveryLowWaterMark?: number
   /** Reserve ETHY/0 sessions when at {@link maxPeers} (default `0`; Ethy worker passes `4`). */
   minEthyPeers?: number
+  /** Max simultaneous bootstrap ETHY peers (`bucketsBitmask === 0`, default `6`). */
+  maxGuestEthyPeers?: number
 
   discoveryMetrics?: import('./discovery/metrics.ts').DiscoveryMetrics
 }

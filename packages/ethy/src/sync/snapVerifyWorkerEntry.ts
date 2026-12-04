@@ -4,6 +4,8 @@ import { initEthyKeccak } from '../crypto/keccak.ts'
 import {
   verifyAccountRangeJob,
   verifyProvenAccountChunkJob,
+  verifyProvenStorageKind1Job,
+  verifyProvenStorageKind2Slab,
   verifyStorageRangeJob,
 } from './snapVerifyJob.ts'
 
@@ -32,6 +34,21 @@ type WorkerRequest =
       proofNodes: Uint8Array[]
       hasRightHint: boolean
     }
+  | {
+      id: number
+      kind: 'provenStorageKind2'
+      storageRoot: Uint8Array
+      payload: Uint8Array
+    }
+  | {
+      id: number
+      kind: 'provenStorageKind1'
+      storageRoot: Uint8Array
+      originSlotHash: Uint8Array
+      payload: Uint8Array
+      proofNodes: Uint8Array[]
+      hasRightHint: boolean
+    }
 
 type WorkerResponse = {
   id: number
@@ -39,6 +56,7 @@ type WorkerResponse = {
     | Awaited<ReturnType<typeof verifyAccountRangeJob>>
     | Awaited<ReturnType<typeof verifyStorageRangeJob>>
     | Awaited<ReturnType<typeof verifyProvenAccountChunkJob>>
+    | Awaited<ReturnType<typeof verifyProvenStorageKind2Slab>>
 }
 
 if (parentPort === null) {
@@ -72,6 +90,29 @@ port.on('message', async (msg: WorkerRequest) => {
         chunkStateRoot: msg.chunkStateRoot,
         originHash: msg.originHash,
         binaryAccountsSlab: msg.payload,
+        proofNodes: msg.proofNodes,
+        hasRightHint: msg.hasRightHint,
+      })
+      const transfer =
+        result.slab !== undefined &&
+        result.slab.byteOffset === 0 &&
+        result.slab.byteLength === result.slab.buffer.byteLength
+          ? ([result.slab.buffer] as ArrayBuffer[])
+          : []
+      const out: WorkerResponse = { id: msg.id, result }
+      port.postMessage(out, transfer)
+      return
+    }
+    if (msg.kind === 'provenStorageKind2') {
+      const result = await verifyProvenStorageKind2Slab(msg.storageRoot, msg.payload)
+      port.postMessage({ id: msg.id, result } satisfies WorkerResponse)
+      return
+    }
+    if (msg.kind === 'provenStorageKind1') {
+      const result = await verifyProvenStorageKind1Job({
+        storageRoot: msg.storageRoot,
+        originSlotHash: msg.originSlotHash,
+        slotsSlab64B: msg.payload,
         proofNodes: msg.proofNodes,
         hasRightHint: msg.hasRightHint,
       })

@@ -412,11 +412,12 @@ export async function dispatchRpcMethod(
       if ('missing' in resolved) return { result: null }
       const stored = storedFromTag(resolved, ctx)
       if (stored === undefined || stored.receiptsEth69Rlp === undefined) return { result: null }
+      const decodedReceipts = RLP.decode(stored.receiptsEth69Rlp) as unknown
       const out = []
       for (let i = 0; i < stored.rawTxs.length; i++) {
         const raw = stored.rawTxs[i]
         if (raw === undefined) continue
-        const rc = formatRpcReceipt(stored, i, raw, ctx.chain, ctx.hardfork)
+        const rc = formatRpcReceipt(stored, i, raw, ctx.chain, ctx.hardfork, decodedReceipts)
         if (rc !== null) out.push(rc)
       }
       return { result: out }
@@ -471,6 +472,7 @@ export async function dispatchRpcMethod(
       const reward: string[][] | undefined =
         Array.isArray(params[2]) && params[2].length > 0 ? [] : undefined
       const oldest = newest >= count - 1n ? newest - (count - 1n) : 0n
+      const tipMedian = medianTipWei(ctx)
       for (let n = oldest; n <= newest; n++) {
         const stored = ctx.blockWindow.getByNumber(n)
         if (stored === undefined) continue
@@ -484,7 +486,7 @@ export async function dispatchRpcMethod(
           baseFeePerGas.push(quantityHex(header.baseFeePerGas ?? 0n))
           const ratio = header.gasLimit > 0n ? Number(header.gasUsed) / Number(header.gasLimit) : 0
           gasUsedRatio.push(Number.isFinite(ratio) ? ratio : 0)
-          if (reward !== undefined) reward.push([quantityHex(medianTipWei(ctx))])
+          if (reward !== undefined) reward.push([quantityHex(tipMedian)])
         } catch {
           // skip block
         }

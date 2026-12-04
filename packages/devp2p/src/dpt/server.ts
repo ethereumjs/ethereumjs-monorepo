@@ -1,5 +1,10 @@
 import * as dgram from 'dgram'
-import { EthereumJSErrorWithoutCode, bytesToHex, bytesToUnprefixedHex } from '@ethereumjs/util'
+import {
+  EthereumJSErrorWithoutCode,
+  bytesToHex,
+  bytesToUnprefixedHex,
+  randomBytes,
+} from '@ethereumjs/util'
 import debugDefault from 'debug'
 import { EventEmitter } from 'eventemitter3'
 import { LRUCache } from 'lru-cache'
@@ -240,17 +245,46 @@ export class Server {
           },
           hash: msg.subarray(0, 32),
         })
-        // When a remote node pings us (e.g. a bootnode completing its endpoint bond),
-        // confirm it and re-query findneighbours after its ENR/bond completes.
+        // When a remote node pings us (completing its reverse-ping bond):
+        // - With a chain Common set, do NOT confirm before EIP-868 forkHash verification:
+        //   retry ENRRequest after our pong lands (many clients drop ENRRequest sent before
+        //   the reverse-ping bond completes), or query findneighbours if already chain-confirmed.
+        // - Without Common, confirm and query findneighbours as before.
         if (peer !== null && this._dpt.id !== undefined) {
-          this._dpt.confirmPeer(bytesToUnprefixedHex(peerId))
-          setTimeout(() => {
-            try {
-              this.findneighbours(remote, this._dpt.id!)
-            } catch {
-              // ignore if destroyed
+          const idHex = bytesToUnprefixedHex(peerId)
+          if (this._common !== undefined) {
+            if (this._dpt.isConfirmedPeer(idHex)) {
+              const timer = setTimeout(() => {
+                try {
+                  if (this._dpt.shouldFindNeighbours) {
+                    this.findneighbours(remote, randomBytes(64))
+                  }
+                } catch {
+                  // ignore if destroyed
+                }
+              }, 250)
+              timer.unref?.()
+            } else {
+              const timer = setTimeout(() => {
+                try {
+                  this.requestEnr(remote)
+                } catch {
+                  // ignore if destroyed
+                }
+              }, 200)
+              timer.unref?.()
             }
-          }, 250)
+          } else {
+            this._dpt.confirmPeer(idHex)
+            const timer = setTimeout(() => {
+              try {
+                this.findneighbours(remote, this._dpt.id!)
+              } catch {
+                // ignore if destroyed
+              }
+            }, 250)
+            timer.unref?.()
+          }
         }
         break
       }
@@ -346,6 +380,16 @@ export class Server {
           this._dpt.updatePeerEndpoint(peerId, verifiedPeer)
           if (this._common !== undefined) {
             this._dpt.events.emit('peer:new', verifiedPeer)
+            if (this._dpt.shouldFindNeighbours && this._dpt.id !== undefined) {
+              const timer = setTimeout(() => {
+                try {
+                  this.findneighbours(verifiedPeer, randomBytes(64))
+                } catch {
+                  // ignore if destroyed
+                }
+              }, 200)
+              timer.unref?.()
+            }
           }
         }
         break

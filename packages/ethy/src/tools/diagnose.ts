@@ -52,10 +52,19 @@ function buildCustodyMatrixRows(spine: EthySpine): string[][] {
     const isTrie = (trieMask & bit) !== 0
     const isAssigned = assigned.has(b)
     const pct = pctMap[b]
+    const src = spine.custodyBucketSource?.[b]
+    const srcTag =
+      src === 'snap-gap-fill'
+        ? ' (snap→ethy)'
+        : src === 'ethy'
+          ? ' (ethy)'
+          : src === 'disk'
+            ? ' (disk)'
+            : ''
     const localState = isClosed
       ? isTrie
-        ? 'Closed + Trie ✓'
-        : 'Closed Flat'
+        ? `Closed + Trie ✓${srcTag}`
+        : `Closed Flat${srcTag}`
       : isAssigned
         ? pct !== undefined
           ? `Syncing ${pct}%`
@@ -453,6 +462,32 @@ export function diagnosticsTableWidget(spine: EthySpine): WidgetSpec {
             value: `${spine.diagnosticRingBuffer.length}/${DIAGNOSTIC_RING_CAPACITY}`,
           },
         ]
+  const rh = spine.runtimeHealth
+  const runtimeEntries =
+    rh === undefined
+      ? [{ key: 'Runtime', value: 'Sampling not started' }]
+      : [
+          { key: 'RSS', value: `${rh.rssMb} MiB` },
+          { key: 'Heap', value: `${rh.heapUsedMb} MiB · ext ${rh.externalMb}` },
+          {
+            key: 'Event loop',
+            value:
+              rh.eventLoopP50Ms !== undefined || rh.eventLoopP99Ms !== undefined
+                ? `p50 ${rh.eventLoopP50Ms ?? '—'} ms · p99 ${rh.eventLoopP99Ms ?? '—'} ms`
+                : '—',
+          },
+          {
+            key: 'Hot paths',
+            value: `BAL ${rh.balApplyMs ?? '—'} ms · subtree ${rh.subtreeApplyMs ?? '—'} ms · miss ${rh.coldMissMs ?? '—'} ms · disk ${rh.diskReadMs ?? '—'} ms`,
+          },
+          {
+            key: 'RSS trend',
+            value:
+              rh.rssTrendMbPerHour !== undefined
+                ? `${rh.rssTrendMbPerHour >= 0 ? '+' : ''}${rh.rssTrendMbPerHour} MiB/h`
+                : '—',
+          },
+        ]
   return {
     kind: 'table',
     title: 'Diagnostic ring (latest)',
@@ -460,6 +495,7 @@ export function diagnosticsTableWidget(spine: EthySpine): WidgetSpec {
     rows,
     debugPage: [
       { title: 'Discovery', entries: discoveryEntries },
+      { title: 'Runtime health (WP-19)', entries: runtimeEntries },
       {
         title: 'Flight recorder',
         entries: [

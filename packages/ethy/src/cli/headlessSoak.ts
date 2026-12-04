@@ -24,6 +24,7 @@ function writeSoakLine(opts: HeadlessSoakOpts): void {
       spine.pivotStateRoot !== undefined ? bytesToHex(spine.pivotStateRoot) : undefined,
     accountsLoaded: stateManager.accountCount(),
     discovery: spine.discovery ?? null,
+    runtimeHealth: spine.runtimeHealth ?? null,
   }
   process.stdout.write(`${JSON.stringify(line)}\n`)
 }
