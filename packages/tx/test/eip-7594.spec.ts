@@ -6,6 +6,7 @@ import {
   blobsToCommitments,
   bytesToHex,
   commitmentsToVersionedHashes,
+  computeVersionedHash,
   concatBytes,
   createZeroAddress,
   equalsBytes,
@@ -436,6 +437,57 @@ describe('[Tx/EIP-7594]: network wrapper version on decode', () => {
         (error as Error).message,
         /EIP-7594 not enabled on Common for EIP-7594 network wrapper version/,
       )
+    }
+  })
+
+  it('createBlob4844TxFromSerializedNetworkWrapper() rejects a five-item wrapper whose version is not 1', () => {
+    // Proof checks pass, so only the wrapper version decides
+    const stubKzg = { verifyBlobProofBatch: () => true } as unknown as KZG
+    const prague = new Common({
+      chain: Mainnet,
+      hardfork: Hardfork.Prague,
+      customCrypto: { kzg: stubKzg },
+    })
+    const commitment = bytesToHex(new Uint8Array(48))
+    const tx = createBlob4844Tx(
+      {
+        blobVersionedHashes: [computeVersionedHash(commitment, 1)],
+        maxFeePerBlobGas: 1n,
+        to: createZeroAddress(),
+      },
+      { common: prague },
+    )
+    const wrapper = (version: Uint8Array) =>
+      concatBytes(
+        hexToBytes('0x03'),
+        RLP.encode([
+          tx.raw(),
+          version,
+          [new Uint8Array(131072)],
+          [hexToBytes(commitment)],
+          [new Uint8Array(48)],
+        ]),
+      )
+
+    // The four-item EIP-4844 wrapper with the same content decodes
+    const fourItems = concatBytes(
+      hexToBytes('0x03'),
+      RLP.encode([
+        tx.raw(),
+        [new Uint8Array(131072)],
+        [hexToBytes(commitment)],
+        [new Uint8Array(48)],
+      ]),
+    )
+    createBlob4844TxFromSerializedNetworkWrapper(fourItems, { common: prague })
+
+    for (const version of [new Uint8Array(), new Uint8Array([0]), new Uint8Array([2])]) {
+      try {
+        createBlob4844TxFromSerializedNetworkWrapper(wrapper(version), { common: prague })
+        assert.fail(`should throw for version ${bytesToHex(version)}`)
+      } catch (error: unknown) {
+        assert.match((error as Error).message, /Invalid networkWrapperVersion/)
+      }
     }
   })
 })
