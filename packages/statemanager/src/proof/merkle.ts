@@ -186,6 +186,11 @@ export async function addMerkleStateProofData(
 
 /**
  * Verify an EIP-1186 proof. Throws if proof is invalid, otherwise returns true.
+ *
+ * The account proof is checked against the state root of `sm`, and each storage proof
+ * against the `storageHash` of the proven account.
+ *
+ * @param sm State manager whose state root the account proof is checked against
  * @param proof the proof to prove
  */
 export async function verifyMerkleStateProof(
@@ -200,6 +205,7 @@ export async function verifyMerkleStateProof(
   // This returns the account if the proof is valid.
   // Verify that it matches the reported account.
   const value = await verifyMerkleProof(key, accountProof, {
+    root: await sm.getStateRoot(),
     useKeyHashing: true,
   })
 
@@ -245,11 +251,14 @@ export async function verifyMerkleStateProof(
     }
   }
 
+  // The storage hash now equals the storage root of the proven account (or the empty trie root)
+  const storageRoot = hexToBytes(proof.storageHash)
   for (const stProof of proof.storageProof) {
     const storageProof = stProof.proof.map((value: PrefixedHexString) => hexToBytes(value))
     const storageValue = setLengthLeft(hexToBytes(stProof.value), 32)
     const storageKey = hexToBytes(stProof.key)
     const proofValue = await verifyMerkleProof(storageKey, storageProof, {
+      root: storageRoot,
       useKeyHashing: true,
     })
     const reportedValue = setLengthLeft(
