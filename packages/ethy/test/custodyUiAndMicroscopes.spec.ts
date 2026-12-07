@@ -448,5 +448,35 @@ describe('[Ethy/WP-16g]: Custody cockpit and /ethy + /machine microscopes', () =
     }
     const mintFrame = stripAnsi(renderFrame(spine, view, 180, 36).join('\n'))
     assert.include(mintFrame, '4 replies · 2.6 KB · Minting · 1/16')
+
+    // When synced exceeds a stale underestimated total, Stored drops the chasing /total denominator
+    spine.codesSynced = 2_800_000
+    spine.codesTotal = 2_573_543
+    spine.codesQueued = 25_000
+    spine.storageAccountsSynced = 2_700_000
+    spine.storageAccountsTotal = 2_567_356
+    spine.storageQueued = 25_000
+    const noChaseFrame = stripAnsi(renderFrame(spine, view, 180, 36).join('\n'))
+    assert.include(noChaseFrame, 'code 2.8M · stor 2.7M · 960/s')
+    assert.notInclude(noChaseFrame, 'code 2.8M/2.83M')
+    assert.notInclude(noChaseFrame, 'stor 2.7M/2.73M')
+
+    // Once all assigned custody buckets close, Stored exits backfill mode cleanly even if codesTotal > codesSynced
+    spine.custodySnapGapFillActive = false
+    spine.closedBucketsMask = (1 << 0xb) | (1 << 0x3)
+    spine.ethyBucketsBitmask = spine.closedBucketsMask
+    spine.codesSynced = 1_560_000
+    spine.codesTotal = 2_573_543
+    spine.codesQueued = 0
+    spine.storageQueued = 0
+    spine.contractsPerSec = 0
+    spine.machine.mode = 'custody-live-calm'
+    spine.machine.servingEthy = 'serving'
+    deriveCapabilities(spine)
+    const finishedFrame = stripAnsi(renderFrame(spine, view, 180, 36).join('\n'))
+    assert.include(finishedFrame, '★ Live · Custody 2/16 (#b,#3 · Flat)')
+    assert.include(finishedFrame, '★ Full peer')
+    assert.include(finishedFrame, '2.48M acc · 1.56M code')
+    assert.notInclude(finishedFrame, 'code 1.56M/2.57M')
   })
 })

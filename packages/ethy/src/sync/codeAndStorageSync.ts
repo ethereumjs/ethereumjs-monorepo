@@ -120,6 +120,8 @@ type StorageTask = {
 
 type CodeTask = {
   codeHash: Uint8Array
+  /** Reply is in flight or verifying in the worker; must not be requested again yet. */
+  verifying: boolean
   missRetries: number
   scanBatchId?: number
 }
@@ -216,7 +218,7 @@ export class SnapCodeAndStorageSynchronizer {
   private hasRestoredTotals = false
   private lastContractsDone = 0
   private lastContractRateAt = Date.now()
-  private preferStorageNext = false
+  private dispatchSlotCounter = 0
   private reqId = 1n
   private nextScanBatchId = 1
   private activeScanBatchId: number | undefined
@@ -285,11 +287,44 @@ export class SnapCodeAndStorageSynchronizer {
     this.checkScopedBucketCompletion()
   }
 
+  private isBucketBacklogDrained(bucketIndex: number): boolean {
+    if (this.contractsSpilledOnDisk > 0) return false
+    if (this.snapStore !== undefined) {
+      return this.snapStore.isBucketContractScanComplete(bucketIndex)
+    }
+    return true
+  }
+
   private checkScopedBucketCompletion(): void {
+    if (
+      this.contractsBacklogSize() === 0 &&
+      this.codeQueue.size === 0 &&
+      this.pendingStorage.size === 0
+    ) {
+      const codeSynced = this.spine.codesSynced
+      const storSynced = this.spine.storageAccountsSynced ?? 0
+      if (
+        this.spine.codesTotal !== codeSynced ||
+        this.spine.storageAccountsTotal !== storSynced ||
+        (this.spine.contractsPerSec ?? 0) !== 0
+      ) {
+        this.spine.codesTotal = codeSynced
+        this.spine.storageAccountsTotal = storSynced
+        this.spine.contractsPerSec = 0
+        this.spine.storageEtaMinutes = undefined
+        this.snapStore?.persistContractProgress(
+          codeSynced,
+          codeSynced,
+          storSynced,
+          storSynced,
+          this.spine.storageSlotsSynced,
+        )
+      }
+    }
     if (this.onCodeBucketDone === undefined && this.onStorageBucketDone === undefined) return
-    if (this.contractsBacklogSize() > 0) return
     for (const b of this.accountsFinishedBuckets) {
       if (this.targetBucketSet !== undefined && !this.targetBucketSet.has(b)) continue
+      if (!this.isBucketBacklogDrained(b)) continue
       if (!this.codeDoneBuckets.has(b)) {
         let hasCodeForBucket = false
         for (const codeKey of this.codeQueue.keys()) {
@@ -334,6 +369,8 @@ export class SnapCodeAndStorageSynchronizer {
 
   stop(): void {
     this.flushContractSpillBuffer()
+    this.spine.contractsPerSec = 0
+    this.spine.storageEtaMinutes = undefined
     this.snapStore?.persistContractProgress(
       this.spine.codesTotal ?? 0,
       this.spine.codesSynced,
@@ -458,6 +495,7 @@ export class SnapCodeAndStorageSynchronizer {
               if (scanBatchId !== undefined) this.trackScanBatchTask(scanBatchId)
               this.codeQueue.set(key, {
                 codeHash: new Uint8Array(codeHash),
+                verifying: false,
                 missRetries: 0,
                 scanBatchId,
               })
@@ -596,6 +634,9 @@ export class SnapCodeAndStorageSynchronizer {
   refreshAfterPivotHeal(): void {
     this.storageInFlight.clear()
     this.codesInFlight.clear()
+    for (const task of this.codeQueue.values()) {
+      task.verifying = false
+    }
     for (const [key, task] of this.pendingStorage) {
       const binary = this.stateManager.getBinaryAccountByHash(task.accountHash)
       if (binary === undefined) {
@@ -703,14 +744,14 @@ export class SnapCodeAndStorageSynchronizer {
     const batch: CodeTask[] = []
     if (this.activeBucket !== undefined) {
       for (const [key, task] of this.codeQueue) {
-        if (claimed.has(key)) continue
+        if (task.verifying || claimed.has(key)) continue
         if (this.bucketsByCodeHash.get(key)?.has(this.activeBucket) !== true) continue
         batch.push(task)
         if (batch.length >= max) return batch
       }
     }
     for (const [key, task] of this.codeQueue) {
-      if (claimed.has(key)) continue
+      if (task.verifying || claimed.has(key)) continue
       if (
         this.activeBucket !== undefined &&
         this.bucketsByCodeHash.get(key)?.has(this.activeBucket) === true
@@ -909,6 +950,7 @@ export class SnapCodeAndStorageSynchronizer {
       if (!this.flightTracker.tryClaim(peerId, { kind: 'byteCodes', reqId, sentAt: now }, depth)) {
         return false
       }
+      for (const t of codeBatch) t.verifying = true
       for (const h of hashes) claimedCodes.add(codeHashKey(h))
       const flightKey = inFlightKey(peerId, reqId)
       this.codesInFlight.set(flightKey, {
@@ -958,10 +1000,19 @@ export class SnapCodeAndStorageSynchronizer {
       if (this.peerBusy(peer.id)) continue
       const depth = Math.min(CODE_STORAGE_PIPELINE_CAP, maxCodeStorageInFlightForPeer(peer))
       while (this.flightTracker.inFlightCount(peer.id) < depth) {
-        // Interleave bytecodes and storage ranges across pipeline slots so worker-thread storage
-        // verification runs in parallel with bytecode downloads instead of oscillating.
-        const tryStorageFirst = this.preferStorageNext && this.pendingStorage.size > 0
-        this.preferStorageNext = !this.preferStorageNext
+        // Weight storage higher when storage backlog dominates (storage ranges carry trie
+        // proof/multi-page overhead and outnumber unique bytecodes ~2:1 on Sepolia/mainnet).
+        const slot = this.dispatchSlotCounter++
+        let tryStorageFirst = false
+        if (this.pendingStorage.size > 0) {
+          if (this.pendingStorage.size > this.codeQueue.size * 2) {
+            tryStorageFirst = (slot & 3) !== 0
+          } else if (this.pendingStorage.size > this.codeQueue.size) {
+            tryStorageFirst = slot % 3 !== 0
+          } else {
+            tryStorageFirst = (slot & 1) === 1
+          }
+        }
         if (tryStorageFirst) {
           if (dispatchStorage(peer.id, depth)) continue
           if (dispatchCode(peer.id, depth)) continue
@@ -992,6 +1043,10 @@ export class SnapCodeAndStorageSynchronizer {
       this.codesInFlight.delete(key)
       this.flightTracker.release(peerId, flight.reqId)
       this.onPeerTimeout?.(peerId)
+      for (const h of flight.hashes) {
+        const task = this.codeQueue.get(codeHashKey(h))
+        if (task !== undefined) task.verifying = false
+      }
     }
   }
 
@@ -1215,6 +1270,13 @@ export class SnapCodeAndStorageSynchronizer {
     })
   }
 
+  private releaseCodeFlightVerifying(hashes: ReadonlyArray<Uint8Array>): void {
+    for (const h of hashes) {
+      const task = this.codeQueue.get(codeHashKey(h))
+      if (task !== undefined) task.verifying = false
+    }
+  }
+
   private async handleByteCodes(peerId: string, payload: Uint8Array): Promise<void> {
     const replyId = snapReplyRequestId(payload)
     if (replyId === undefined) return
@@ -1224,6 +1286,7 @@ export class SnapCodeAndStorageSynchronizer {
     if (flight.rootGeneration !== this.flightTracker.rootGeneration) {
       this.codesInFlight.delete(flightKey)
       this.flightTracker.release(peerId, flight.reqId)
+      this.releaseCodeFlightVerifying(flight.hashes)
       return
     }
     this.codesInFlight.delete(flightKey)
@@ -1236,9 +1299,13 @@ export class SnapCodeAndStorageSynchronizer {
         payload,
       })
     } catch {
+      this.releaseCodeFlightVerifying(flight.hashes)
       return
     }
-    if (!result.ok) return
+    if (!result.ok) {
+      this.releaseCodeFlightVerifying(flight.hashes)
+      return
+    }
 
     await new Promise<void>((resolve) => {
       enqueueProtocol(() => {
@@ -1255,6 +1322,7 @@ export class SnapCodeAndStorageSynchronizer {
             const raw = result.packedCodes.subarray(off, off + len)
             const cKey = codeHashKey(hash)
             const doneTask = this.codeQueue.get(cKey)
+            if (doneTask === undefined) continue
             if (this.snapStore === undefined) {
               this.stateManager.putCodeByHash(hash, new Uint8Array(raw), { clean: false })
             }
@@ -1262,7 +1330,7 @@ export class SnapCodeAndStorageSynchronizer {
             verifiedCodes.push({ codeHash: hash, code: raw })
             this.codeQueue.delete(cKey)
             this.bucketsByCodeHash.delete(cKey)
-            this.releaseScanBatchTask(doneTask?.scanBatchId)
+            this.releaseScanBatchTask(doneTask.scanBatchId)
           }
           if (verifiedCodes.length > 0) {
             this.onPeerResponse?.(peerId, Math.max(1, Date.now() - flight.sentAt))
@@ -1281,6 +1349,7 @@ export class SnapCodeAndStorageSynchronizer {
               const key = codeHashKey(missed)
               const task = this.codeQueue.get(key)
               if (task !== undefined) {
+                task.verifying = false
                 task.missRetries++
                 if (task.missRetries >= 3) {
                   this.codeQueue.delete(key)
@@ -1298,6 +1367,7 @@ export class SnapCodeAndStorageSynchronizer {
               }
             }
           }
+          this.releaseCodeFlightVerifying(flight.hashes)
           this.snapStore?.persistContractProgress(
             this.spine.codesTotal ?? 0,
             this.spine.codesSynced,

@@ -1330,8 +1330,7 @@ export async function startPeerCoordinator(
           ) {
             return
           }
-          const head =
-            spine.lastVerifiedBlockNumber ?? spine.headBlockNumber ?? spine.pivotBlockNumber ?? 0n
+          const head = spine.lastVerifiedBlockNumber ?? spine.headBlockNumber ?? 0n
           noteCustodyPlaneComplete({
             snapStore,
             stateManager,
@@ -1350,8 +1349,7 @@ export async function startPeerCoordinator(
           ) {
             return
           }
-          const head =
-            spine.lastVerifiedBlockNumber ?? spine.headBlockNumber ?? spine.pivotBlockNumber ?? 0n
+          const head = spine.lastVerifiedBlockNumber ?? spine.headBlockNumber ?? 0n
           noteCustodyPlaneComplete({
             snapStore,
             stateManager,
@@ -1423,6 +1421,15 @@ export async function startPeerCoordinator(
       snapSync?.setTargetBuckets(gapBuckets)
       codeSync?.setTargetBuckets(gapBuckets)
       codeSync?.setActiveBucket(gapBuckets[0])
+      const planes = snapStore?.getCustodyMeta()?.custodyPlanes
+      for (const b of gapBuckets) {
+        if (
+          spine.snapBuckets[b]?.status === 'done' ||
+          planes?.[b.toString(16)]?.accounts === true
+        ) {
+          codeSync?.markAccountsFinished(b)
+        }
+      }
     }
     if (spine.syncTransport === 'ethy' && codeSync.pendingDone() && getSnapPeers().length === 0) {
       codeSync.clearPending()
@@ -2765,6 +2772,12 @@ export async function startPeerCoordinator(
       },
     })
     custodyCodeSync.start()
+    const restoredCustodyPlanes = snapStore?.getCustodyMeta()?.custodyPlanes
+    for (const b of spine.custodyBuckets ?? []) {
+      if (restoredCustodyPlanes?.[b.toString(16)]?.accounts === true) {
+        custodyCodeSync.markAccountsFinished(b)
+      }
+    }
     ethySwarm.start()
     spine.custodyBackgroundActive = true
     recordDiagnostic(spine, {
@@ -3304,6 +3317,29 @@ export async function startPeerCoordinator(
     }
 
     if (spine.custodyBuckets !== undefined && spine.custodyBuckets.length > 0) {
+      const persistedClosed = snapStore?.closedBucketsMaskFromPlanes() ?? 0
+      const currentClosed = spine.closedBucketsMask ?? 0
+      const pendingFlipMask = persistedClosed & ~currentClosed
+      if (pendingFlipMask !== 0) {
+        const verifiedHead = spine.lastVerifiedBlockNumber ?? spine.headBlockNumber
+        if (verifiedHead !== undefined) {
+          for (const b of spine.custodyBuckets) {
+            if (b < 0 || b > 15) continue
+            if ((pendingFlipMask & (1 << b)) !== 0) {
+              noteCustodyPlaneComplete({
+                snapStore,
+                stateManager,
+                spine,
+                client,
+                bucketIndex: b,
+                plane: 'storage',
+                headBlock: verifiedHead,
+                subtreeRegistry,
+              })
+            }
+          }
+        }
+      }
       const pctMap: Record<number, number> = {}
       const closedMask = spine.closedBucketsMask ?? 0
       const gapSet =
@@ -3331,16 +3367,25 @@ export async function startPeerCoordinator(
           const frac = bucketCursorFraction(snapBucket)
           let snapPct: number
           if (snapBucket.status === 'done') {
-            const codeTotal = Math.max(spine.codesTotal ?? 0, spine.codesSynced + spine.codesQueued)
-            const storTotal = Math.max(
-              spine.storageAccountsTotal ?? 0,
-              (spine.storageAccountsSynced ?? 0) + spine.storageQueued,
-            )
-            const contractTotal = codeTotal + storTotal
-            const contractDone =
-              Math.min(spine.codesSynced, codeTotal) +
-              Math.min(spine.storageAccountsSynced ?? 0, storTotal)
-            const contractFrac = contractTotal > 0 ? Math.min(1, contractDone / contractTotal) : 0
+            const diskScanFrac = snapStore?.bucketContractScanFraction(b)
+            let contractFrac: number
+            if (diskScanFrac !== undefined) {
+              contractFrac = diskScanFrac
+            } else {
+              const codeTotal = Math.max(
+                spine.codesTotal ?? 0,
+                spine.codesSynced + spine.codesQueued,
+              )
+              const storTotal = Math.max(
+                spine.storageAccountsTotal ?? 0,
+                (spine.storageAccountsSynced ?? 0) + spine.storageQueued,
+              )
+              const contractTotal = codeTotal + storTotal
+              const contractDone =
+                Math.min(spine.codesSynced, codeTotal) +
+                Math.min(spine.storageAccountsSynced ?? 0, storTotal)
+              contractFrac = contractTotal > 0 ? Math.min(1, contractDone / contractTotal) : 0
+            }
             // Accounts = 0..50%, code + storage = 50..99% so multi-million contract sync visibly advances.
             snapPct = Math.min(99, 50 + Math.floor(contractFrac * 49))
           } else {

@@ -263,6 +263,16 @@ function nodePulsePairs(spine: EthySpine): TwoColumnPair[] {
     const codeTotal = Math.max(spine.codesTotal ?? 0, spine.codesSynced + spine.codesQueued)
     const storSynced = spine.storageAccountsSynced ?? 0
     const storTotal = Math.max(spine.storageAccountsTotal ?? 0, storSynced + spine.storageQueued)
+    const codeLabel =
+      (spine.codesTotal ?? 0) > 0 &&
+      spine.codesSynced + spine.codesQueued <= (spine.codesTotal ?? 0)
+        ? `${formatCompactCount(spine.codesSynced)}/${formatCompactCount(spine.codesTotal ?? 0)}`
+        : formatCompactCount(spine.codesSynced)
+    const storLabel =
+      (spine.storageAccountsTotal ?? 0) > 0 &&
+      storSynced + spine.storageQueued <= (spine.storageAccountsTotal ?? 0)
+        ? `${formatCompactCount(storSynced)}/${formatCompactCount(spine.storageAccountsTotal ?? 0)}`
+        : formatCompactCount(storSynced)
     const bytecodePending = codeTotal > 0 && spine.codesSynced < codeTotal
     const stage = bytecodePending
       ? `${CAPABILITY_FG.state}Snap Sync${RESET} · Bytecode`
@@ -278,7 +288,7 @@ function nodePulsePairs(spine: EthySpine): TwoColumnPair[] {
       },
       {
         label: 'Stored',
-        value: `code ${formatCompactCount(spine.codesSynced)}/${formatCompactCount(codeTotal)} · stor ${formatCompactCount(storSynced)}/${formatCompactCount(storTotal)} (${formatCompactCount(spine.storageSlotsSynced)} slots)${rate}`,
+        value: `code ${codeLabel} · stor ${storLabel} (${formatCompactCount(spine.storageSlotsSynced)} slots)${rate}`,
       },
     ]
   }
@@ -422,7 +432,10 @@ function nodePulsePairs(spine: EthySpine): TwoColumnPair[] {
       spine.custodySnapGapFillActive === true && spine.accountsPerSec > 0
         ? ` · ${formatCompactCount(Math.round(spine.accountsPerSec))}/s`
         : ''
+    const custodyComplete =
+      isCustodyMachineMode(mode) && assignedN > 0 && closedAssigned === assignedN
     const showContractBackfillStored =
+      !custodyComplete &&
       contractBackfillPending &&
       !(
         spine.custodySnapGapFillActive === true &&
@@ -430,8 +443,17 @@ function nodePulsePairs(spine: EthySpine): TwoColumnPair[] {
         storSynced === 0 &&
         (spine.contractsPerSec ?? 0) === 0
       )
+    const storedCodeLabel =
+      (spine.codesTotal ?? 0) > 0 && codeCount + spine.codesQueued <= (spine.codesTotal ?? 0)
+        ? `${formatCompactCount(codeCount)}/${formatCompactCount(spine.codesTotal ?? 0)}`
+        : formatCompactCount(codeCount)
+    const storedStorLabel =
+      (spine.storageAccountsTotal ?? 0) > 0 &&
+      storSynced + spine.storageQueued <= (spine.storageAccountsTotal ?? 0)
+        ? `${formatCompactCount(storSynced)}/${formatCompactCount(spine.storageAccountsTotal ?? 0)}`
+        : formatCompactCount(storSynced)
     const storedValue = showContractBackfillStored
-      ? `code ${formatCompactCount(codeCount)}/${formatCompactCount(codeTotal)} · stor ${formatCompactCount(storSynced)}/${formatCompactCount(storTotal)}${contractRateText}`
+      ? `code ${storedCodeLabel} · stor ${storedStorLabel}${contractRateText}`
       : spine.totalAccountsSynced > 0
         ? codeCount > 0
           ? `${acc} acc${snapRate} · ${formatCompactCount(codeCount)} code${stateWarning !== undefined ? ` · ${stateWarning}` : ''}`

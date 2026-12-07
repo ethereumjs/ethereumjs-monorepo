@@ -652,4 +652,160 @@ describe('[Ethy/Sync]: code and storage snap helpers', () => {
     assert.isTrue(sync.pendingDone())
     sync.stop()
   })
+
+  it('does not re-dispatch or double-count bytecodes while async verification is in flight', async () => {
+    const spine = createSpine('sepolia', 11155111n)
+    spine.pivotBlockNumber = 500n
+    spine.pivotStateRoot = new Uint8Array(32).fill(0x66)
+    for (const b of spine.snapBuckets) {
+      b.status = 'done'
+      b.currentLastHash = new Uint8Array(b.limitHash)
+      b.subRanges = []
+    }
+    const sm = createFlatStateManager()
+    let onByteCodes: (peerId: string, payload: Uint8Array) => void = () => {}
+    const sentCodeReqs: Array<{ peerId: string; payload: Uint8Array }> = []
+    const peerA = {
+      id: 'peer-a',
+      caps: ['snap/1'],
+      snapResponsesOk: 10,
+      snapTimeouts: 0,
+      avgLatencyMs: 20,
+      clientFamily: 'Nethermind' as const,
+      snapScore: 100,
+    }
+    const peerB = { ...peerA, id: 'peer-b' }
+    const transport: SnapTransport = {
+      snapPeers: () => [],
+      sendAccountRange: () => {},
+      onAccountRange: () => () => {},
+      sendStorageRanges: () => {},
+      onStorageRanges: () => () => {},
+      sendByteCodes: (peerId, payload) => sentCodeReqs.push({ peerId, payload }),
+      onByteCodes: (cb) => {
+        onByteCodes = cb
+        return () => {}
+      },
+    }
+    let releaseVerify: (() => void) | undefined
+    const verifyHold = new Promise<void>((r) => {
+      releaseVerify = r
+    })
+    const code = new Uint8Array([0x60, 0x01, 0x60, 0x00, 0x55])
+    const codeHash = keccak_256(code)
+    const verifyPool = {
+      verifyByteCodes: async () => {
+        await verifyHold
+        return {
+          ok: true as const,
+          matchedIndices: Uint32Array.from([0]),
+          offsets: Uint32Array.from([0]),
+          lengths: Uint32Array.from([code.length]),
+          packedCodes: code,
+          receivedCount: 1,
+          receivedBytes: code.length,
+        }
+      },
+      verifyStorageRange: async () => ({ ok: false as const, reason: 'unused' }),
+      close: async () => {},
+    }
+    const sync = new SnapCodeAndStorageSynchronizer({
+      spine,
+      stateManager: sm,
+      transport,
+      flightTracker: new SnapPeerFlightTracker(),
+      getSnapPeers: () => [peerA, peerB],
+      peerBusy: () => false,
+      verifyPool: verifyPool as never,
+    })
+
+    const acct = new Uint8Array(32).fill(0x88)
+    sync.noteAccounts([{ accountHash: acct, codeHash, storageRoot: KECCAK256_RLP }])
+    sync.start()
+    assert.equal(sentCodeReqs.length, 1, 'initial dispatch sends once')
+
+    const req = RLP.decode(sentCodeReqs[0]!.payload) as Uint8Array[]
+    // Trigger reply -> flight is removed from codesInFlight while verifyPool is still awaiting verifyHold
+    onByteCodes(sentCodeReqs[0]!.peerId, RLP.encode([req[0]!, [code]] as never))
+
+    // Running schedule() while verifying MUST NOT re-dispatch the same hash to peer-b
+    ;(sync as unknown as { schedule: () => void }).schedule()
+    assert.equal(sentCodeReqs.length, 1, 'verifying guard prevents duplicate GetByteCodes dispatch')
+
+    releaseVerify?.()
+    await new Promise((r) => setTimeout(r, 30))
+    assert.equal(spine.codesSynced, 1, 'counted exactly once')
+    assert.equal(spine.codesQueued, 0)
+    sync.stop()
+  })
+
+  it('closes an earlier custody bucket as soon as its scan completes without waiting for later buckets', () => {
+    const spine = createSpine('sepolia', 11155111n)
+    const sm = createFlatStateManager()
+    const codeDone: number[] = []
+    const storageDone: number[] = []
+    let scanBucket = 0x8
+    let scanComplete = false
+    const fakeSnapStore = {
+      contractScanRemaining: () => !scanComplete,
+      isBucketContractScanComplete: (b: number) => scanComplete || scanBucket > b,
+      persistContractProgress: () => {},
+      hasPersistedCode: () => false,
+      hasPersistedStorageAccount: () => false,
+      snapshotContractScanCursor: () => undefined,
+      nextContractScanBatch: () => [],
+      setSafeContractScanCursor: () => {},
+      contractScanFraction: () => (scanComplete ? 1 : 0.5),
+      enableContractScan: () => {},
+      writeBackpressure: () => false,
+    }
+    const transport: SnapTransport = {
+      snapPeers: () => [],
+      sendAccountRange: () => {},
+      onAccountRange: () => () => {},
+      sendStorageRanges: () => {},
+      onStorageRanges: () => () => {},
+      sendByteCodes: () => {},
+      onByteCodes: () => () => {},
+    }
+    const sync = new SnapCodeAndStorageSynchronizer({
+      spine,
+      stateManager: sm,
+      transport,
+      flightTracker: new SnapPeerFlightTracker(),
+      snapStore: fakeSnapStore as never,
+      getSnapPeers: () => [],
+      peerBusy: () => false,
+      targetBuckets: [0x8, 0xf],
+      onCodeBucketDone: (b) => codeDone.push(b),
+      onStorageBucketDone: (b) => storageDone.push(b),
+    })
+
+    sync.markAccountsFinished(0x8)
+    sync.markAccountsFinished(0xf)
+    // Scan is still inside bucket 0x8 -> neither closes yet
+    assert.deepEqual(codeDone, [])
+    assert.deepEqual(storageDone, [])
+
+    // Scan advances to bucket 0xf -> bucket 0x8 closes immediately while 0xf stays open
+    scanBucket = 0xf
+    ;(sync as unknown as { checkScopedBucketCompletion: () => void }).checkScopedBucketCompletion()
+    assert.deepEqual(codeDone, [0x8])
+    assert.deepEqual(storageDone, [0x8])
+
+    // Scan finishes all buckets -> bucket 0xf closes and totals reconcile cleanly
+    spine.codesTotal = 100
+    spine.codesSynced = 42
+    spine.storageAccountsTotal = 90
+    spine.storageAccountsSynced = 50
+    spine.contractsPerSec = 500
+    scanComplete = true
+    ;(sync as unknown as { checkScopedBucketCompletion: () => void }).checkScopedBucketCompletion()
+    assert.deepEqual(codeDone, [0x8, 0xf])
+    assert.deepEqual(storageDone, [0x8, 0xf])
+    assert.equal(spine.codesTotal, 42)
+    assert.equal(spine.storageAccountsTotal, 50)
+    assert.equal(spine.contractsPerSec, 0)
+    sync.stop()
+  })
 })
