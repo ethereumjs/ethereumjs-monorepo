@@ -129,12 +129,14 @@ export class FlatStateManager implements StateManagerInterface {
   private readonly _tombstones = new Set<string>()
   private readonly _pinnedKeys = new Set<string>()
   /**
-   * Array-backed FIFO eviction queue for unpinned resident accounts.
-   * Avoids V8 OrderedHashSet front-delete tombstone scans (`O(N)` per eviction)
-   * when `maxResidentAccounts` is large (e.g. 500k during SNAP sync).
+   * Power-of-2 circular ring buffer for FIFO eviction of unpinned resident accounts.
+   * Avoids both V8 OrderedHashSet front-delete tombstone scans (`O(N)` per eviction)
+   * and periodic `.slice()` array reallocations under high-throughput SNAP sync.
    */
-  private _unpinnedQueue: string[] = []
+  private _unpinnedBuf: (string | undefined)[] = []
   private _unpinnedHead = 0
+  private _unpinnedTail = 0
+  private _unpinnedSize = 0
   private readonly _storage = new Map<string, Uint8Array>()
   private readonly _storageTombstones = new Set<string>()
   private readonly _code = new Map<string, Uint8Array>()
@@ -780,17 +782,33 @@ export class FlatStateManager implements StateManagerInterface {
   }
 
   private enqueueUnpinned(key: string): void {
-    this._unpinnedQueue.push(key)
+    let cap = this._unpinnedBuf.length
+    if (this._unpinnedSize === cap) {
+      const nextCap = cap === 0 ? 1024 : cap * 2
+      const next = new Array<string | undefined>(nextCap)
+      if (cap > 0) {
+        const mask = cap - 1
+        for (let i = 0; i < this._unpinnedSize; i++) {
+          next[i] = this._unpinnedBuf[(this._unpinnedHead + i) & mask]
+        }
+      }
+      this._unpinnedBuf = next
+      this._unpinnedHead = 0
+      this._unpinnedTail = this._unpinnedSize
+      cap = nextCap
+    }
+    this._unpinnedBuf[this._unpinnedTail] = key
+    this._unpinnedTail = (this._unpinnedTail + 1) & (cap - 1)
+    this._unpinnedSize++
   }
 
-  private compactUnpinnedQueueIfNeeded(): void {
-    if (this._unpinnedHead >= 65_536 && this._unpinnedHead * 2 >= this._unpinnedQueue.length) {
-      this._unpinnedQueue = this._unpinnedQueue.slice(this._unpinnedHead)
-      this._unpinnedHead = 0
-    } else if (this._unpinnedHead >= this._unpinnedQueue.length) {
-      this._unpinnedQueue.length = 0
-      this._unpinnedHead = 0
-    }
+  private dequeueUnpinned(): string | undefined {
+    if (this._unpinnedSize === 0) return undefined
+    const key = this._unpinnedBuf[this._unpinnedHead]
+    this._unpinnedBuf[this._unpinnedHead] = undefined
+    this._unpinnedHead = (this._unpinnedHead + 1) & (this._unpinnedBuf.length - 1)
+    this._unpinnedSize--
+    return key
   }
 
   private maybeEvictResidents(exemptKey?: string): void {
@@ -798,7 +816,7 @@ export class FlatStateManager implements StateManagerInterface {
       this._maxResidentAccounts === undefined ||
       this._deltaStack.length > 0 ||
       this._slotShards === undefined ||
-      this._unpinnedHead >= this._unpinnedQueue.length
+      this._unpinnedSize === 0
     ) {
       return
     }
@@ -810,8 +828,9 @@ export class FlatStateManager implements StateManagerInterface {
     if (this._slotShards === undefined || this._residentCount <= maxKeep) return 0
     let freed = 0
     let deferred: string[] | undefined
-    while (this._residentCount > maxKeep && this._unpinnedHead < this._unpinnedQueue.length) {
-      const key = this._unpinnedQueue[this._unpinnedHead++]!
+    while (this._residentCount > maxKeep && this._unpinnedSize > 0) {
+      const key = this.dequeueUnpinned()
+      if (key === undefined) break
       if (this._pinnedKeys.has(key)) continue
       const shard = this.slotShard(key)
       const slot = shard.get(key)
@@ -829,9 +848,8 @@ export class FlatStateManager implements StateManagerInterface {
       this._residentCount--
       freed++
     }
-    this.compactUnpinnedQueueIfNeeded()
     if (deferred !== undefined) {
-      for (const k of deferred) this._unpinnedQueue.push(k)
+      for (const k of deferred) this.enqueueUnpinned(k)
     }
     return freed
   }
@@ -1623,8 +1641,10 @@ export class FlatStateManager implements StateManagerInterface {
     this._logicalAccountCount = 0
     this._tombstones.clear()
     this._pinnedKeys.clear()
-    this._unpinnedQueue.length = 0
+    this._unpinnedBuf.length = 0
     this._unpinnedHead = 0
+    this._unpinnedTail = 0
+    this._unpinnedSize = 0
     this._hashToAddress.clear()
     this._storage.clear()
     this._storageTombstones.clear()

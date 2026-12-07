@@ -33,14 +33,69 @@ import { incrementKey32 } from './syntheticPeer.ts'
 
 export { MAX_IN_MEMORY_CONTRACT_TASKS } from './contractSpillFile.ts'
 
-const CODE_RESPONSE_BYTES = 128 * 1024
+const CODE_RESPONSE_BYTES = 256 * 1024
 const STORAGE_RESPONSE_BYTES = 256 * 1024
-const MAX_CODE_HASHES = 64
+const MAX_CODE_HASHES = 32
 const MAX_STORAGE_ACCOUNTS_PER_REQ = 16
 const CODE_STORAGE_PIPELINE_CAP = 4
 const CONTRACT_RATE_IDLE_SEC = 5
 const RANGE_TIMEOUT_MS = 20_000
 const STORAGE_LIMIT = new Uint8Array(32).fill(0xff)
+const CODE_HASH_BLOOM_BITS = 1 << 23 // 8,388,608 bits = 1 MiB fixed memory
+const MISSED_CODE_BLOOM_BITS = 1 << 19 // 524,288 bits = 64 KiB fixed memory
+
+/** Fixed-size, lazily allocated zero-string-alloc Bloom filter for 32-byte hashes. */
+class CodeHashBloom {
+  private bits?: Uint8Array
+  private readonly bitCount: number
+  private readonly mask: number
+
+  constructor(bitCount: number = CODE_HASH_BLOOM_BITS) {
+    this.bitCount = bitCount
+    this.mask = bitCount - 1
+  }
+
+  private indices(h: Uint8Array): [number, number, number] {
+    // Mix all 32 bytes into 3 independent indices (fast, zero-alloc, works for both real keccak and synthetic hashes).
+    let h0 = 0x811c9dc5
+    let h1 = 0x9e3779b9
+    let h2 = 0x85ebca6b
+    for (let i = 0; i < 32; i++) {
+      const b = h[i]!
+      h0 = Math.imul(h0 ^ b, 0x01000193)
+      h1 = Math.imul(h1 ^ b, 0x27d4eb2d)
+      h2 = Math.imul(h2 ^ b, 0x165667b1)
+    }
+    return [(h0 >>> 0) & this.mask, (h1 >>> 0) & this.mask, (h2 >>> 0) & this.mask]
+  }
+
+  has(h: Uint8Array): boolean {
+    const bits = this.bits
+    if (bits === undefined) return false
+    const [i0, i1, i2] = this.indices(h)
+    return (
+      (bits[i0 >>> 3]! & (1 << (i0 & 7))) !== 0 &&
+      (bits[i1 >>> 3]! & (1 << (i1 & 7))) !== 0 &&
+      (bits[i2 >>> 3]! & (1 << (i2 & 7))) !== 0
+    )
+  }
+
+  /** Returns true if the hash was not yet present and inserts it. */
+  addIfNew(h: Uint8Array): boolean {
+    const bits = (this.bits ??= new Uint8Array(this.bitCount >>> 3))
+    const [i0, i1, i2] = this.indices(h)
+    const b0 = 1 << (i0 & 7)
+    const b1 = 1 << (i1 & 7)
+    const b2 = 1 << (i2 & 7)
+    const present =
+      (bits[i0 >>> 3]! & b0) !== 0 && (bits[i1 >>> 3]! & b1) !== 0 && (bits[i2 >>> 3]! & b2) !== 0
+    if (present) return false
+    bits[i0 >>> 3]! |= b0
+    bits[i1 >>> 3]! |= b1
+    bits[i2 >>> 3]! |= b2
+    return true
+  }
+}
 
 type StorageTask = {
   accountHash: Uint8Array
@@ -133,8 +188,12 @@ export class SnapCodeAndStorageSynchronizer {
   private contractSpillReadOffset = 0
   private readonly contractSpillBuffer: Uint8Array[] = []
   private readonly completedStorageAccounts = new Set<string>()
-  private readonly countedCodeHashes = new Set<string>()
-  private readonly countedStorageAccounts = new Set<string>()
+  private readonly seenCodeHashBloom = new CodeHashBloom()
+  private readonly seenStorageAccountBloom = new CodeHashBloom()
+  private readonly missedCodeHashBloom = new CodeHashBloom(MISSED_CODE_BLOOM_BITS)
+  private countedUniqueCodes = 0
+  private countedUniqueStorageAccounts = 0
+  private liveIngestSawSpill = false
   private hasRestoredTotals = false
   private lastContractsDone = 0
   private lastContractRateAt = Date.now()
@@ -256,7 +315,6 @@ export class SnapCodeAndStorageSynchronizer {
 
   noteAccounts(entries: IngestedAccountMeta[], opts?: { fromDiskRefill?: boolean }): void {
     const fromDiskRefill = opts?.fromDiskRefill === true
-    const maxCountedSet = Math.max(4_096, this.maxInMemoryContractTasks * 4)
     let spilled = false
     for (const { accountHash, codeHash, storageRoot } of entries) {
       const bucketIndex = accountHash[0]! >> 4
@@ -279,11 +337,14 @@ export class SnapCodeAndStorageSynchronizer {
         this.snapStore !== undefined &&
         this.pendingStorage.size >= this.maxInMemoryContractTasks
       if (codeSpillFast && storageSpillFast) {
+        this.liveIngestSawSpill = true
         this.snapStore!.enableContractScan()
-        if (hasCode) {
+        if (hasCode && this.seenCodeHashBloom.addIfNew(codeHash)) {
+          this.countedUniqueCodes++
           this.spine.codesTotal = (this.spine.codesTotal ?? 0) + 1
         }
-        if (hasStorage) {
+        if (hasStorage && this.seenStorageAccountBloom.addIfNew(accountHash)) {
+          this.countedUniqueStorageAccounts++
           this.spine.storageAccountsTotal = (this.spine.storageAccountsTotal ?? 0) + 1
         }
         spilled = true
@@ -294,18 +355,23 @@ export class SnapCodeAndStorageSynchronizer {
       let rowSpilled = false
       if (hasCode) {
         if (codeSpillFast) {
+          this.liveIngestSawSpill = true
           this.snapStore!.enableContractScan()
-          this.spine.codesTotal = (this.spine.codesTotal ?? 0) + 1
+          if (this.seenCodeHashBloom.addIfNew(codeHash)) {
+            this.countedUniqueCodes++
+            this.spine.codesTotal = (this.spine.codesTotal ?? 0) + 1
+          }
           spilled = true
-        } else {
+        } else if (!this.missedCodeHashBloom.has(codeHash)) {
           const key = codeHashKey(codeHash)
           const alreadyHaveCode =
             this.stateManager.getCodeByHash(codeHash) !== undefined ||
             this.snapStore?.hasPersistedCode(codeHash) === true
-          if ((!fromDiskRefill || !this.hasRestoredTotals) && !this.countedCodeHashes.has(key)) {
-            if (this.countedCodeHashes.size < maxCountedSet) {
-              this.countedCodeHashes.add(key)
-            }
+          if (
+            (!fromDiskRefill || !this.hasRestoredTotals) &&
+            this.seenCodeHashBloom.addIfNew(codeHash)
+          ) {
+            this.countedUniqueCodes++
             if (!alreadyHaveCode || fromDiskRefill) {
               this.spine.codesTotal = (this.spine.codesTotal ?? 0) + 1
             }
@@ -340,8 +406,12 @@ export class SnapCodeAndStorageSynchronizer {
       }
       if (hasStorage) {
         if (storageSpillFast) {
+          this.liveIngestSawSpill = true
           this.snapStore!.enableContractScan()
-          this.spine.storageAccountsTotal = (this.spine.storageAccountsTotal ?? 0) + 1
+          if (this.seenStorageAccountBloom.addIfNew(accountHash)) {
+            this.countedUniqueStorageAccounts++
+            this.spine.storageAccountsTotal = (this.spine.storageAccountsTotal ?? 0) + 1
+          }
           spilled = true
         } else {
           const key = accountHashKey(ownedHash)
@@ -353,11 +423,9 @@ export class SnapCodeAndStorageSynchronizer {
           }
           if (
             (!fromDiskRefill || !this.hasRestoredTotals) &&
-            !this.countedStorageAccounts.has(key)
+            this.seenStorageAccountBloom.addIfNew(ownedHash)
           ) {
-            if (this.countedStorageAccounts.size < maxCountedSet) {
-              this.countedStorageAccounts.add(key)
-            }
+            this.countedUniqueStorageAccounts++
             if (!alreadyHaveStorage || fromDiskRefill) {
               this.spine.storageAccountsTotal = (this.spine.storageAccountsTotal ?? 0) + 1
             }
@@ -886,8 +954,10 @@ export class SnapCodeAndStorageSynchronizer {
     const codesRaw = decoded[1]
     if (!Array.isArray(codesRaw)) return
     const requested = [...flight.hashes]
+    let receivedBytes = 0
     for (const raw of codesRaw) {
       if (!(raw instanceof Uint8Array)) continue
+      receivedBytes += raw.length
       const hash = ethyKeccak256(raw)
       const idx = requested.findIndex((h) => equalsBytes(h, hash))
       if (idx < 0) continue
@@ -899,21 +969,28 @@ export class SnapCodeAndStorageSynchronizer {
       this.codeQueue.delete(cKey)
       this.bucketsByCodeHash.delete(cKey)
     }
-    for (const missed of requested) {
-      const key = codeHashKey(missed)
-      const task = this.codeQueue.get(key)
-      if (task !== undefined) {
-        task.missRetries++
-        if (task.missRetries > 1) {
-          this.codeQueue.delete(key)
-          this.bucketsByCodeHash.delete(key)
-          this.spine.codesSynced++
-          recordDiagnostic(this.spine, {
-            subsystem: 'snap',
-            severity: 'warn',
-            peerId,
-            message: `bytecode miss for ${bytesToHexShort(missed)}`,
-          })
+    // Per SNAP/1 spec, peers stop filling ByteCodes once they hit the soft byte cap.
+    // Remaining hashes after a near-cap reply were truncated, not missing — keep them queued without penalty.
+    const likelyTruncated =
+      codesRaw.length > 0 && receivedBytes >= Math.floor(CODE_RESPONSE_BYTES * 0.75)
+    if (!likelyTruncated) {
+      for (const missed of requested) {
+        const key = codeHashKey(missed)
+        const task = this.codeQueue.get(key)
+        if (task !== undefined) {
+          task.missRetries++
+          if (task.missRetries >= 3) {
+            this.codeQueue.delete(key)
+            this.bucketsByCodeHash.delete(key)
+            this.missedCodeHashBloom.addIfNew(missed)
+            this.spine.codesSynced++
+            recordDiagnostic(this.spine, {
+              subsystem: 'snap',
+              severity: 'warn',
+              peerId,
+              message: `bytecode miss for ${bytesToHexShort(missed)}`,
+            })
+          }
         }
       }
     }
@@ -975,16 +1052,18 @@ export class SnapCodeAndStorageSynchronizer {
         const batch = this.snapStore.nextContractScanBatch(512)
         if (batch.length === 0) break
         this.noteAccounts(batch, { fromDiskRefill: true })
-        if (!this.hasRestoredTotals) {
+        if (!this.hasRestoredTotals && !this.liveIngestSawSpill) {
           const frac = this.snapStore.contractScanFraction()
           if (frac >= 0.005) {
             this.spine.codesTotal = Math.max(
               this.spine.codesSynced + this.codeQueue.size,
-              Math.round(this.countedCodeHashes.size / frac),
+              this.countedUniqueCodes,
+              Math.round(this.countedUniqueCodes / frac),
             )
             this.spine.storageAccountsTotal = Math.max(
               (this.spine.storageAccountsSynced ?? 0) + this.pendingStorage.size,
-              Math.round(this.countedStorageAccounts.size / frac),
+              this.countedUniqueStorageAccounts,
+              Math.round(this.countedUniqueStorageAccounts / frac),
             )
           }
         }

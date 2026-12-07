@@ -698,8 +698,12 @@ export async function startPeerCoordinator(
     }
   })()
 
+  const localNodeId = pk2id(secp256k1.getPublicKey(privateKey, false))
+  const localPeerIdHex = bytesToUnprefixedHex(localNodeId)
   const custodyMeta = snapStore?.getCustodyMeta()
-  const custodyAssign = loadOrAssignCustody(custodyMeta, privateKey, custodyCount)
+  const custodyAssign = loadOrAssignCustody(custodyMeta, localNodeId, custodyCount, {
+    legacyNodeIdHex: bytesToUnprefixedHex(privateKey),
+  })
   spine.custodyBuckets = custodyAssign.buckets
   spine.closedBucketsMask = snapStore?.closedBucketsMaskFromPlanes() ?? 0
   if (custodyMeta?.custodyBucketSource !== undefined || spine.closedBucketsMask !== 0) {
@@ -727,8 +731,6 @@ export async function startPeerCoordinator(
     )
   }
   spine.custodyBalOnboarding = custodyFastOnboard
-  const localNodeId = pk2id(secp256k1.getPublicKey(privateKey, false))
-  const localPeerIdHex = bytesToUnprefixedHex(localNodeId)
   const appendAssemblyLog = (line: string) => {
     const log = spine.custodyAssemblyLog ?? []
     log.push(line)
@@ -3288,7 +3290,22 @@ export async function startPeerCoordinator(
             snapBucket.status !== 'pending')
         ) {
           const frac = bucketCursorFraction(snapBucket)
-          const snapPct = snapBucket.status === 'done' ? 90 : Math.min(89, Math.round(frac * 85))
+          let snapPct: number
+          if (snapBucket.status === 'done') {
+            const codeTotal = Math.max(spine.codesTotal ?? 0, spine.codesSynced + spine.codesQueued)
+            const storTotal = Math.max(
+              spine.storageAccountsTotal ?? 0,
+              (spine.storageAccountsSynced ?? 0) + spine.storageQueued,
+            )
+            const contractTotal = codeTotal + storTotal
+            const contractDone =
+              Math.min(spine.codesSynced, codeTotal) +
+              Math.min(spine.storageAccountsSynced ?? 0, storTotal)
+            const contractFrac = contractTotal > 0 ? Math.min(1, contractDone / contractTotal) : 0
+            snapPct = Math.min(99, 90 + Math.floor(contractFrac * 9))
+          } else {
+            snapPct = Math.min(89, Math.round(frac * 85))
+          }
           if (snapPct > 0 || snapBucket.accountsLoaded > 0 || snapBucket.status === 'syncing') {
             pctMap[b] = snapPct
           }

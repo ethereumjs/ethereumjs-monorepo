@@ -67,39 +67,46 @@ function countSetBits16(mask: number): number {
 
 /**
  * Build `n` `--custody 2` nodes using real `selectCustodyBuckets(nodeId, 2)`,
- * ensuring every nibble pair `(start, (start + 8) & 0xf)` is populated evenly
- * across the swarm (for `n = 32`, every nibble has 4 custodians).
+ * populating all 16 nibbles evenly (for `n = 32`, every nibble has exact 4 custodians).
  */
 function buildCustody2Nodes(n: number, seed: number): SimCustodyNode[] {
-  const nodes: SimCustodyNode[] = []
-  const targetStartCounts = new Uint8Array(8)
-  const targetPerPair = Math.max(1, Math.floor(n / 8))
-  let nonce = seed * 1024 + 1
-  while (nodes.length < n) {
-    const nodeId = new Uint8Array(32)
-    nodeId[0] = (nonce >>> 24) & 0xff
-    nodeId[1] = (nonce >>> 16) & 0xff
-    nodeId[2] = (nonce >>> 8) & 0xff
-    nodeId[3] = nonce & 0xff
-    nonce++
-    const buckets = selectCustodyBuckets(nodeId, 2)
-    const pairIdx = Math.min(buckets[0]!, buckets[1]!) & 0x7
-    if (nodes.length < targetPerPair * 8 && targetStartCounts[pairIdx]! >= targetPerPair) {
-      continue
+  const cap = Math.max(1, Math.ceil((n * 2) / 16))
+  for (let attempt = 0; attempt < 64; attempt++) {
+    const nodes: SimCustodyNode[] = []
+    const bucketCounts = new Uint8Array(16)
+    let nonce = (seed + attempt * 997) * 1024 + 1
+    let misses = 0
+    while (nodes.length < n && misses < 2_000) {
+      const nodeId = new Uint8Array(32)
+      nodeId[0] = (nonce >>> 24) & 0xff
+      nodeId[1] = (nonce >>> 16) & 0xff
+      nodeId[2] = (nonce >>> 8) & 0xff
+      nodeId[3] = nonce & 0xff
+      nonce++
+      const buckets = selectCustodyBuckets(nodeId, 2)
+      const b0 = buckets[0]!
+      const b1 = buckets[1]!
+      if (bucketCounts[b0]! >= cap || bucketCounts[b1]! >= cap) {
+        misses++
+        continue
+      }
+      misses = 0
+      bucketCounts[b0]!++
+      bucketCounts[b1]!++
+      const idx = nodes.length
+      nodes.push({
+        id: `node-${idx.toString().padStart(2, '0')}`,
+        index: idx,
+        buckets,
+        bucketsBitmask: custodyBitmask(buckets),
+        trieReady: idx % 2 === 0,
+        peers: new Set(),
+        known: new Set(),
+      })
     }
-    targetStartCounts[pairIdx]!++
-    const idx = nodes.length
-    nodes.push({
-      id: `node-${idx.toString().padStart(2, '0')}`,
-      index: idx,
-      buckets,
-      bucketsBitmask: custodyBitmask(buckets),
-      trieReady: idx % 2 === 0,
-      peers: new Set(),
-      known: new Set(),
-    })
+    if (nodes.length === n) return nodes
   }
-  return nodes
+  throw new Error(`failed to build balanced ${n}-node custody swarm for seed=${seed}`)
 }
 
 function connectSymmetric(nodes: SimCustodyNode[], a: number, b: number): boolean {
@@ -181,15 +188,25 @@ function runPexConvergence(
       }
       for (const c of candidates) node.known.add(c)
 
-      // Rank candidates lexicographically: overlap with desired -> trieReady -> index
+      // Rank candidates lexicographically: uncovered buckets -> desired overlap -> lower degree -> trieReady -> index
+      const uncovered = cov.uncoveredBucketsMask
       const ranked = [...candidates]
         .map((idx) => ({
           idx,
+          uncoveredOverlap: countSetBits16(nodes[idx]!.bucketsBitmask & uncovered),
           overlap: countSetBits16(nodes[idx]!.bucketsBitmask & desired),
+          deg: nodes[idx]!.peers.size,
           trie: nodes[idx]!.trieReady ? 1 : 0,
         }))
         .filter((c) => c.overlap > 0)
-        .sort((a, b) => b.overlap - a.overlap || b.trie - a.trie || a.idx - b.idx)
+        .sort(
+          (a, b) =>
+            b.uncoveredOverlap - a.uncoveredOverlap ||
+            b.overlap - a.overlap ||
+            a.deg - b.deg ||
+            b.trie - a.trie ||
+            a.idx - b.idx,
+        )
 
       for (const candidate of ranked.slice(0, 4)) {
         const currentCov = nodeCoverage(nodes, node)
@@ -198,7 +215,8 @@ function runPexConvergence(
           continue
         }
 
-        // Free a slot on local node via Law-1 redundant rotation if full
+        // Compute BOTH local and remote rotations before disconnecting either side
+        let localVictimIdx: number | undefined
         if (node.peers.size >= MAX_CUSTODY_PEERS) {
           const victimId = pickRedundantEthyPeerToRotate({
             closedBucketsMask: node.bucketsBitmask,
@@ -210,31 +228,34 @@ function runPexConvergence(
             })),
           })
           if (victimId === undefined) break
-          const victimIdx = nodes.findIndex((x) => x.id === victimId)
-          if (victimIdx >= 0) disconnectSymmetric(nodes, i, victimIdx)
+          const idx = nodes.findIndex((x) => x.id === victimId)
+          if (idx < 0) break
+          localVictimIdx = idx
         }
 
-        // Also allow target peer to rotate a redundant slot if full and local helps target
         const target = nodes[candidate.idx]!
+        let remoteVictimIdx: number | undefined
         if (target.peers.size >= MAX_CUSTODY_PEERS) {
           const targetCov = nodeCoverage(nodes, target)
-          if (targetCov.desiredEthyBucketsMask !== 0) {
-            const victimId = pickRedundantEthyPeerToRotate({
-              closedBucketsMask: target.bucketsBitmask,
-              desiredEthyBucketsMask: targetCov.desiredEthyBucketsMask,
-              peers: [...target.peers].map((j) => ({
-                id: nodes[j]!.id,
-                ethySession: true as const,
-                bucketsBitmask: nodes[j]!.bucketsBitmask,
-              })),
-            })
-            if (victimId !== undefined) {
-              const victimIdx = nodes.findIndex((x) => x.id === victimId)
-              if (victimIdx >= 0) disconnectSymmetric(nodes, candidate.idx, victimIdx)
-            }
-          }
+          const victimId = pickRedundantEthyPeerToRotate({
+            closedBucketsMask: target.bucketsBitmask,
+            desiredEthyBucketsMask: targetCov.desiredEthyBucketsMask,
+            allowSurplusWhenSatisfied: true,
+            peers: [...target.peers].map((j) => ({
+              id: nodes[j]!.id,
+              ethySession: true as const,
+              bucketsBitmask: nodes[j]!.bucketsBitmask,
+            })),
+          })
+          if (victimId === undefined) continue
+          const idx = nodes.findIndex((x) => x.id === victimId)
+          if (idx < 0) continue
+          remoteVictimIdx = idx
         }
 
+        if (localVictimIdx !== undefined) disconnectSymmetric(nodes, i, localVictimIdx)
+        if (remoteVictimIdx !== undefined)
+          disconnectSymmetric(nodes, candidate.idx, remoteVictimIdx)
         if (connectSymmetric(nodes, i, candidate.idx)) {
           anyChange = true
         }

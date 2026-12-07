@@ -2,6 +2,7 @@ import * as fs from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
 import v8 from 'node:v8'
+import vm from 'node:vm'
 
 import { createFlatStateManager } from '@ethereumjs/statemanager'
 import {
@@ -95,7 +96,11 @@ describe('[Ethy/Scale]: WP-04g budget gates', () => {
       maxInMemoryContractTasks: 2_000,
       contractSpillPath: spill,
     })
-    const gc = (globalThis as { gc?: () => void }).gc
+    let gc = (globalThis as { gc?: () => void }).gc
+    if (gc === undefined) {
+      v8.setFlagsFromString('--expose_gc')
+      gc = vm.runInNewContext('gc') as (() => void) | undefined
+    }
     let heapAt50k = process.memoryUsage().heapUsed
     const totalAccounts = 80_000
     const contractAccounts = 12_000

@@ -727,9 +727,10 @@ function servedMetric(spine: EthySpine, c: P2pCitizenship): string {
     return `Ready · 0 replies (${ethyBuckets}/16)`
   }
   const engineTag = pausedTag ?? `(eth ${ethBlocks}b · ethy ${ethyBuckets}/16)`
-  if (s === undefined) return `0 replies ${engineTag}`
+  const tagSep = pausedTag !== undefined ? ' · ' : ' '
+  if (s === undefined) return `0 replies${tagSep}${engineTag}`
   if (s.totalRequestsServed > 0) {
-    return `${s.totalRequestsServed} replies · ${formatServeBytes(s.totalBytesServed)} ${engineTag}`
+    return `${s.totalRequestsServed} replies · ${formatServeBytes(s.totalBytesServed)}${tagSep}${engineTag}`
   }
   if (ethBlocks > 0 || ethyBuckets > 0) {
     return `0 replies ${engineTag}`

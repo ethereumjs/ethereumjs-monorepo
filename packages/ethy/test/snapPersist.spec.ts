@@ -616,4 +616,51 @@ describe('[Ethy/Persist]: snap pivot store', () => {
     assert.equal(store.loadInto(spine, createFlatStateManager()), 0)
     assert.isFalse(fs.existsSync(path.join(dir, 'meta.json')))
   })
+
+  it('appendVerifiedSlabAsync never injects duplicate magic headers on resume and contract scan recovers from stray mid-file magic', async () => {
+    const dir = tempDir()
+    const root = new Uint8Array(32).fill(0x55)
+    const store1 = openStore(dir)
+    const spine1 = createSpine('sepolia', 11155111n)
+    store1.activatePivot({ blockNumber: 10n, blockHash: new Uint8Array(32), stateRoot: root })
+
+    const makeRow = (bucketByte: number, idByte: number, codeByte: number): Uint8Array => {
+      const row = new Uint8Array(136)
+      row[0] = bucketByte
+      row[31] = idByte
+      // codeHash at offset 32 + 72 = 104
+      row[104] = codeByte
+      row[135] = idByte
+      return row
+    }
+
+    const row1 = makeRow(0x30, 0x01, 0xaa)
+    await store1.appendVerifiedSlabAsync(3, row1, spine1.snapBuckets, '31542231ff47d454')
+
+    // Reopen store via loadInto (simulating process restart) and append another slab to the SAME segment
+    const store2 = openStore(dir)
+    const spine2 = createSpine('sepolia', 11155111n)
+    store2.loadInto(spine2, createFlatStateManager())
+    const row2 = makeRow(0x30, 0x02, 0xbb)
+    await store2.appendVerifiedSlabAsync(3, row2, spine2.snapBuckets, '31542231ff47d454')
+
+    const segFile = path.join(
+      store2.pivotDirForRoot(bytesToHex(root)),
+      'accounts',
+      '3.31542231ff47d454.seg',
+    )
+    const expectedSize = 4 + 2 * 136
+    assert.equal(fs.statSync(segFile).size, expectedSize)
+
+    // Now simulate a legacy pre-fix file with a stray 4-byte magic header (0xe34a0003) before row3
+    const row3 = makeRow(0x30, 0x03, 0xcc)
+    fs.appendFileSync(segFile, Buffer.concat([Buffer.from([0xe3, 0x4a, 0x00, 0x03]), row3]))
+
+    store2.enableContractScan()
+    const scanned = store2.nextContractScanBatch(10)
+    assert.equal(scanned.length, 3)
+    assert.equal(scanned[0]!.codeHash[0], 0xaa)
+    assert.equal(scanned[1]!.codeHash[0], 0xbb)
+    assert.equal(scanned[2]!.codeHash[0], 0xcc)
+  })
 })

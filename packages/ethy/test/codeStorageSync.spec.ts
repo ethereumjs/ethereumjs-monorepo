@@ -1,7 +1,7 @@
 import { MerklePatriciaTrie } from '@ethereumjs/mpt'
 import { RLP } from '@ethereumjs/rlp'
 import { createFlatStateManager } from '@ethereumjs/statemanager'
-import { KECCAK256_NULL, bigIntToUnpaddedBytes } from '@ethereumjs/util'
+import { KECCAK256_NULL, KECCAK256_RLP, bigIntToUnpaddedBytes } from '@ethereumjs/util'
 import { keccak_256 } from '@noble/hashes/sha3'
 import { assert, describe, it } from 'vitest'
 
@@ -293,5 +293,93 @@ describe('[Ethy/Sync]: code and storage snap helpers', () => {
     assert.equal(spine.storageQueued, 4)
     assert.equal(spine.codesTotal, 50)
     assert.equal(spine.storageAccountsTotal, 50)
+
+    // Repeated codeHashes during fast-path spill must be deduplicated in codesTotal
+    const sharedCodeHash = new Uint8Array(32).fill(0x77)
+    const clones = Array.from({ length: 20 }, (_, i) => {
+      const accountHash = new Uint8Array(32)
+      accountHash[0] = 0x10
+      accountHash[31] = i + 1
+      return {
+        accountHash,
+        codeHash: sharedCodeHash,
+        storageRoot: new Uint8Array(32).fill(0x01),
+      }
+    })
+    sync.noteAccounts(clones)
+    assert.equal(spine.codesTotal, 51)
+    assert.equal(spine.storageAccountsTotal, 70)
+  })
+
+  it('does not penalize or drop remaining code hashes when ByteCodes reply hits byte soft cap', () => {
+    const spine = createSpine('sepolia', 11155111n)
+    spine.pivotStateRoot = new Uint8Array(32).fill(0xaa)
+    for (const b of spine.snapBuckets) {
+      b.status = 'done'
+      b.currentLastHash = new Uint8Array(b.limitHash)
+      b.subRanges = []
+    }
+    const sm = createFlatStateManager()
+    let onCodes: (peerId: string, payload: Uint8Array) => void = () => {}
+    const sentCodeReqs: Uint8Array[] = []
+    const peer = {
+      id: 'code-peer',
+      caps: ['snap/1'],
+      snapResponsesOk: 10,
+      snapTimeouts: 0,
+      avgLatencyMs: 20,
+      clientFamily: 'Geth' as const,
+      snapScore: 100,
+    }
+    const transport: SnapTransport = {
+      snapPeers: () => [peer],
+      sendAccountRange: () => {},
+      onAccountRange: () => () => {},
+      sendStorageRanges: () => {},
+      onStorageRanges: () => () => {},
+      sendByteCodes: (_id, payload) => sentCodeReqs.push(payload),
+      onByteCodes: (cb) => {
+        onCodes = cb
+        return () => {}
+      },
+    }
+    const sync = new SnapCodeAndStorageSynchronizer({
+      spine,
+      stateManager: sm,
+      transport,
+      flightTracker: new SnapPeerFlightTracker(),
+      getSnapPeers: () => [peer],
+      peerBusy: () => false,
+    })
+    // 10 large ~22 KB contracts (~220 KB > 75% of 256 KB soft cap) + 1 remaining contract
+    const largeCodes = Array.from({ length: 10 }, (_, i) => {
+      const buf = new Uint8Array(22_000)
+      buf[0] = 0x60
+      buf[1] = i + 1
+      return buf
+    })
+    const remainingCode = new Uint8Array([0x60, 0x2a, 0x00])
+    const allCodes = [...largeCodes, remainingCode]
+    const allHashes = allCodes.map((c) => keccak_256(c))
+    sync.start()
+    sync.noteAccounts(
+      allHashes.map((codeHash, i) => {
+        const accountHash = new Uint8Array(32)
+        accountHash[31] = i + 1
+        return { accountHash, codeHash, storageRoot: KECCAK256_RLP }
+      }),
+    )
+    // Simulate 4 soft-cap truncated replies returning the 10 large codes without remainingCode
+    for (let round = 0; round < 4; round++) {
+      ;(sync as unknown as { schedule: () => void }).schedule()
+      const lastReq = sentCodeReqs[sentCodeReqs.length - 1]!
+      const decoded = RLP.decode(lastReq) as Uint8Array[]
+      const reqIdBytes = decoded[0]!
+      onCodes('code-peer', RLP.encode([reqIdBytes, largeCodes] as never))
+    }
+    sync.stop()
+    // remainingCode must STILL be queued (never falsely dropped as missing after truncated replies)
+    assert.equal(spine.codesQueued, 1)
+    assert.equal(spine.codesSynced, 10)
   })
 })

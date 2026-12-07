@@ -1335,6 +1335,7 @@ export class SnapPivotStore {
         continue
       }
       const fd = fs.openSync(file, 'r')
+      const maybeMisaligned = (stat.size - BINARY_ACCOUNT_JOURNAL_MAGIC.length) % rowSize !== 0
       try {
         while (out.length < maxRows && this.contractScan.byteOffset + rowSize <= stat.size) {
           const remainingBytes = stat.size - this.contractScan.byteOffset
@@ -1346,6 +1347,17 @@ export class SnapPivotStore {
           if (rowsRead <= 0) break
           for (let r = 0; r < rowsRead; r++) {
             const base = r * rowSize
+            if (
+              maybeMisaligned &&
+              chunkBuf[base] === BINARY_ACCOUNT_JOURNAL_MAGIC[0] &&
+              chunkBuf[base + 1] === BINARY_ACCOUNT_JOURNAL_MAGIC[1] &&
+              chunkBuf[base + 2] === BINARY_ACCOUNT_JOURNAL_MAGIC[2] &&
+              chunkBuf[base + 3] === BINARY_ACCOUNT_JOURNAL_MAGIC[3]
+            ) {
+              // Recover cleanly from legacy pre-fix mid-file magic headers by skipping 4 bytes and re-reading aligned rows.
+              this.contractScan.byteOffset += BINARY_ACCOUNT_JOURNAL_MAGIC.length
+              break
+            }
             this.contractScan.byteOffset += rowSize
             const binaryAccount = chunkBuf.subarray(base + 32, base + rowSize)
             if (
@@ -2262,35 +2274,31 @@ export class SnapPivotStore {
     }
     this.lastBuckets = buckets
     const file = this.accountJournalPath(bucketIndex, root, journal)
-    const needMagic = !this.initializedAccountFiles.has(file)
-    if (needMagic) this.initializedAccountFiles.add(file)
     const prior = this.accountWriteChains.get(file) ?? Promise.resolve()
     const next = prior.then(async () => {
-      try {
-        const priorSize = fs.existsSync(file) ? fs.statSync(file).size : 0
-        const slabByteOffset = needMagic
-          ? priorSize + BINARY_ACCOUNT_JOURNAL_MAGIC.length
-          : priorSize
-        const body = needMagic
-          ? Buffer.concat([Buffer.from(BINARY_ACCOUNT_JOURNAL_MAGIC), Buffer.from(slab)])
-          : slab
-        await fs.promises.appendFile(file, body)
-        if (proof !== undefined) {
-          const proofFile = proofSidecarPathForJournal(file)
-          appendProofRecordSync(proofFile, {
-            ...proof,
-            slabByteOffset,
-            slabByteLength: slab.length,
-          })
-        }
-        this.dirtyAccountBuckets.add(bucketIndex)
-        this.invalidateAccountJournalMeta(bucketIndex)
-        this.pendingMetadataFlush = true
-        this.maybeFlushMetadata(false)
-      } catch (err) {
-        if (needMagic) this.initializedAccountFiles.delete(file)
-        throw err
+      const priorSize = fs.existsSync(file) ? fs.statSync(file).size : 0
+      const writeMagic = priorSize === 0
+      if (writeMagic) {
+        await fs.promises.mkdir(path.dirname(file), { recursive: true })
       }
+      const slabByteOffset = writeMagic ? BINARY_ACCOUNT_JOURNAL_MAGIC.length : priorSize
+      const body = writeMagic
+        ? Buffer.concat([Buffer.from(BINARY_ACCOUNT_JOURNAL_MAGIC), Buffer.from(slab)])
+        : slab
+      await fs.promises.appendFile(file, body)
+      this.initializedAccountFiles.add(file)
+      if (proof !== undefined) {
+        const proofFile = proofSidecarPathForJournal(file)
+        appendProofRecordSync(proofFile, {
+          ...proof,
+          slabByteOffset,
+          slabByteLength: slab.length,
+        })
+      }
+      this.dirtyAccountBuckets.add(bucketIndex)
+      this.invalidateAccountJournalMeta(bucketIndex)
+      this.pendingMetadataFlush = true
+      this.maybeFlushMetadata(false)
     })
     this.accountWriteChains.set(file, next)
     return next

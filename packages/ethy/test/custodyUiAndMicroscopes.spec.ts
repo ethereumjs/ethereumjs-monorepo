@@ -387,5 +387,26 @@ describe('[Ethy/WP-16g]: Custody cockpit and /ethy + /machine microscopes', () =
     // Stored stays on accounts/rate/BALs during account pass instead of showing 0/220.9k code
     assert.include(frame, '2.5M acc · 65k/s · 505 BALs')
     assert.notInclude(frame, 'code 0/220.9k')
+
+    // Partial-minting Served row separates bytes and Minting tag cleanly with a middle dot
+    spine.machine.servingEthy = 'partial-minting'
+    spine.ethyBucketsBitmask = 1 << 0x3
+    spine.serving = {
+      blocksStored: 0,
+      headersServed: 0,
+      bodiesServed: 0,
+      receiptsServed: 0,
+      accessListsServed: 0,
+      totalRequestsServed: 4,
+      totalBytesServed: 2_662,
+      ethyChunksServed: 0,
+      ethyBalBlocksServed: 0,
+      ethyBytesServed: 0,
+      ethyStorageServed: 0,
+      ethyCodesServed: 0,
+      ethyWitnessesServed: 0,
+    }
+    const mintFrame = stripAnsi(renderFrame(spine, view, 180, 36).join('\n'))
+    assert.include(mintFrame, '4 replies · 2.6 KB · Minting · 1/16')
   })
 })
