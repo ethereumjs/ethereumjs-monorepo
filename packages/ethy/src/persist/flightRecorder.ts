@@ -202,7 +202,12 @@ export class EthyFlightRecorder {
       effectivePct = custodyPct
       custodySuffix = ` custody=${closedAssigned}/${assignedCustody.length}(${custodyPct}%)`
     }
-    const summary = `phase=${s.phase} transport=${s.syncTransport ?? 'unset'} pct=${effectivePct}% acc=${s.totalAccountsSynced} rate=${rate}/s buckets=${doneBuckets}/16${custodySuffix} peers=${peers.length}(snap:${snapPeers},serving:${servingSnap},resting:${resting},ethy:${ethyPeers}) pivot=${s.pivotBlockNumber?.toString() ?? '-'} steps=${s.pivotStepsCompleted ?? 0} bal=${balLabel} cl=${s.clStatus ?? '-'}${netSuffix}${elLagSuffix}`
+    const cRate = Math.round(s.contractsPerSec ?? 0)
+    const contractSuffix =
+      cRate > 0 || (custodyActive && (s.codesTotal ?? 0) > 0)
+        ? ` code=${s.codesSynced}/${s.codesTotal ?? 0} stor=${s.storageAccountsSynced ?? 0}/${s.storageAccountsTotal ?? 0} cRate=${cRate}/s`
+        : ''
+    const summary = `phase=${s.phase} transport=${s.syncTransport ?? 'unset'} pct=${effectivePct}% acc=${s.totalAccountsSynced} rate=${rate}/s buckets=${doneBuckets}/16${custodySuffix}${contractSuffix} peers=${peers.length}(snap:${snapPeers},serving:${servingSnap},resting:${resting},ethy:${ethyPeers}) pivot=${s.pivotBlockNumber?.toString() ?? '-'} steps=${s.pivotStepsCompleted ?? 0} bal=${balLabel} cl=${s.clStatus ?? '-'}${netSuffix}${elLagSuffix}`
     this.generalQueue.push(
       formatHumanLine(
         iso,

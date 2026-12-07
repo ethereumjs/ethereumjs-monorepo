@@ -712,4 +712,44 @@ describe('[Ethy/Persist]: snap pivot store', () => {
     assert.equal(spine2.snapBuckets[8]!.status, 'done')
     assert.equal(spine2.snapBuckets[8]!.subRanges?.length ?? 0, 0)
   })
+
+  it('safe contract-scan watermark prevents contract-scan.json from outrunning unfinished tasks', async () => {
+    const dir = tempDir()
+    const root = new Uint8Array(32).fill(0x77)
+    const store = openStore(dir)
+    const spine = createSpine('sepolia', 11155111n)
+    store.activatePivot({ blockNumber: 25n, blockHash: new Uint8Array(32), stateRoot: root })
+
+    const row = new Uint8Array(136)
+    row[0] = 0x80
+    row[104] = 0xaa // non-empty codeHash
+    await store.appendVerifiedSlabAsync(8, row, spine.snapBuckets)
+
+    store.enableContractScan()
+    const startCursor = store.snapshotContractScanCursor()
+    assert.isDefined(startCursor)
+    // Simulate pulling the last batch (advances read-head to completion) while tasks are still in-flight
+    store.setSafeContractScanCursor(startCursor)
+    const pulled = store.nextContractScanBatch(10)
+    assert.equal(pulled.length, 1)
+
+    const scanPath = path.join(store.pivotDirForRoot(bytesToHex(root)), 'contract-scan.json')
+    const savedDuringFlight = JSON.parse(fs.readFileSync(scanPath, 'utf8')) as {
+      done?: boolean
+      bucket?: number
+      byteOffset?: number
+    }
+    assert.isUndefined(
+      savedDuringFlight.done,
+      'must not mark scan done while safe watermark is active',
+    )
+    assert.equal(savedDuringFlight.bucket, startCursor!.bucket)
+    assert.equal(savedDuringFlight.byteOffset, startCursor!.byteOffset)
+
+    // Clearing the safe watermark once in-flight tasks finish allows done:true to persist
+    store.setSafeContractScanCursor(undefined)
+    store.persistContractProgress(1, 1, 0, 0, 0, { force: true })
+    const savedAfterDone = JSON.parse(fs.readFileSync(scanPath, 'utf8')) as { done?: boolean }
+    assert.isTrue(savedAfterDone.done)
+  })
 })

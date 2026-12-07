@@ -17,7 +17,11 @@ import {
 } from '@ethereumjs/util'
 import { ethyKeccak256 } from '../crypto/keccak.ts'
 import { storageSlotsToKindSlab } from '../custody/custodyStorageCodec.ts'
-import { type SnapPivotStore, snapBucketsUnfinished } from '../persist/snapStore.ts'
+import {
+  type ContractScanCursor,
+  type SnapPivotStore,
+  snapBucketsUnfinished,
+} from '../persist/snapStore.ts'
 import { enqueueProtocol } from '../runtime/lanes.ts'
 import { recordDiagnostic } from '../spine/diagnostics.ts'
 import type { EthySpine } from '../spine/types.ts'
@@ -107,11 +111,14 @@ type StorageTask = {
   missRetries: number
   /** Brief delay after retry #1 so an account-refresh cursor can update a stale storageRoot. */
   retryAfterMs?: number
+  /** Disk-scan batch watermark id so `contract-scan.json` never outruns unfinished tasks. */
+  scanBatchId?: number
 }
 
 type CodeTask = {
   codeHash: Uint8Array
   missRetries: number
+  scanBatchId?: number
 }
 
 type InFlightStorage = {
@@ -202,6 +209,12 @@ export class SnapCodeAndStorageSynchronizer {
   private lastContractRateAt = Date.now()
   private preferStorageNext = false
   private reqId = 1n
+  private nextScanBatchId = 1
+  private activeScanBatchId: number | undefined
+  private readonly scanBatchWatermarks = new Map<
+    number,
+    { cursor: ContractScanCursor; remaining: number }
+  >()
   private readonly codeQueue = new Map<string, CodeTask>()
   private readonly pendingStorage = new Map<string, StorageTask>()
   private storageInFlight = new Map<string, InFlightStorage>()
@@ -406,9 +419,11 @@ export class SnapCodeAndStorageSynchronizer {
           spilled = true
         } else if (!this.missedCodeHashBloom.has(codeHash)) {
           const key = codeHashKey(codeHash)
+          const inCodeQueue = this.codeQueue.has(key)
           const alreadyHaveCode =
-            this.stateManager.getCodeByHash(codeHash) !== undefined ||
-            this.snapStore?.hasPersistedCode(codeHash) === true
+            !inCodeQueue &&
+            (this.stateManager.getCodeByHash(codeHash) !== undefined ||
+              this.snapStore?.hasPersistedCode(codeHash) === true)
           if (
             (!fromDiskRefill || !this.hasRestoredTotals) &&
             this.seenCodeHashBloom.addIfNew(codeHash)
@@ -418,7 +433,7 @@ export class SnapCodeAndStorageSynchronizer {
               this.spine.codesTotal = (this.spine.codesTotal ?? 0) + 1
             }
           }
-          if (!alreadyHaveCode && !this.codeQueue.has(key)) {
+          if (!alreadyHaveCode && !inCodeQueue) {
             if (!fromDiskRefill && this.codeQueue.size >= this.maxInMemoryContractTasks) {
               if (this.snapStore !== undefined) {
                 this.snapStore.enableContractScan()
@@ -428,7 +443,13 @@ export class SnapCodeAndStorageSynchronizer {
               }
               spilled = true
             } else {
-              this.codeQueue.set(key, { codeHash: new Uint8Array(codeHash), missRetries: 0 })
+              const scanBatchId = fromDiskRefill ? this.activeScanBatchId : undefined
+              if (scanBatchId !== undefined) this.trackScanBatchTask(scanBatchId)
+              this.codeQueue.set(key, {
+                codeHash: new Uint8Array(codeHash),
+                missRetries: 0,
+                scanBatchId,
+              })
               let bucketSet = this.bucketsByCodeHash.get(key)
               if (bucketSet === undefined) {
                 bucketSet = new Set()
@@ -436,7 +457,7 @@ export class SnapCodeAndStorageSynchronizer {
               }
               bucketSet.add(bucketIndex)
             }
-          } else if (!alreadyHaveCode && this.codeQueue.has(key)) {
+          } else if (!alreadyHaveCode && inCodeQueue) {
             let bucketSet = this.bucketsByCodeHash.get(key)
             if (bucketSet === undefined) {
               bucketSet = new Set()
@@ -493,12 +514,15 @@ export class SnapCodeAndStorageSynchronizer {
               }
               spilled = true
             } else {
+              const scanBatchId = fromDiskRefill ? this.activeScanBatchId : undefined
+              if (scanBatchId !== undefined) this.trackScanBatchTask(scanBatchId)
               this.pendingStorage.set(key, {
                 accountHash: ownedHash,
                 storageRoot: new Uint8Array(storageRoot),
                 origin: new Uint8Array(32),
                 verifying: false,
                 missRetries: 0,
+                scanBatchId,
               })
             }
           }
@@ -842,10 +866,33 @@ export class SnapCodeAndStorageSynchronizer {
     }
   }
 
+  private trackScanBatchTask(batchId: number): void {
+    const entry = this.scanBatchWatermarks.get(batchId)
+    if (entry !== undefined) entry.remaining++
+  }
+
+  private releaseScanBatchTask(batchId: number | undefined): void {
+    if (batchId === undefined) return
+    const entry = this.scanBatchWatermarks.get(batchId)
+    if (entry === undefined) return
+    entry.remaining--
+    if (entry.remaining <= 0) {
+      this.scanBatchWatermarks.delete(batchId)
+      this.syncSafeContractScanCursor()
+    }
+  }
+
+  private syncSafeContractScanCursor(): void {
+    if (this.snapStore === undefined) return
+    const oldest = this.scanBatchWatermarks.values().next().value
+    this.snapStore.setSafeContractScanCursor(oldest?.cursor)
+  }
+
   private markStorageAccountDone(accountKey: string, accountHash?: Uint8Array): void {
     const task = this.pendingStorage.get(accountKey)
     const hash = accountHash ?? task?.accountHash
     this.pendingStorage.delete(accountKey)
+    this.releaseScanBatchTask(task?.scanBatchId)
     if (hash !== undefined) {
       this.completedStorageAccountBloom.addIfNew(hash)
     }
@@ -1060,12 +1107,14 @@ export class SnapCodeAndStorageSynchronizer {
       const hash = ethyKeccak256(raw)
       const cKey = codeHashKey(hash)
       if (!requestedByKey.has(cKey)) continue
+      const doneTask = this.codeQueue.get(cKey)
       this.stateManager.putCodeByHash(hash, raw, { clean: this.snapStore !== undefined })
       this.spine.codesSynced++
       verifiedCodes.push({ codeHash: hash, code: raw })
       requestedByKey.delete(cKey)
       this.codeQueue.delete(cKey)
       this.bucketsByCodeHash.delete(cKey)
+      this.releaseScanBatchTask(doneTask?.scanBatchId)
     }
     if (verifiedCodes.length > 0) {
       this.snapStore?.appendCodeBatch(verifiedCodes)
@@ -1084,6 +1133,7 @@ export class SnapCodeAndStorageSynchronizer {
           if (task.missRetries >= 3) {
             this.codeQueue.delete(key)
             this.bucketsByCodeHash.delete(key)
+            this.releaseScanBatchTask(task.scanBatchId)
             this.missedCodeHashBloom.addIfNew(missed)
             this.spine.codesSynced++
             recordDiagnostic(this.spine, {
@@ -1146,15 +1196,40 @@ export class SnapCodeAndStorageSynchronizer {
 
   private refillContractTasksFromDisk(): void {
     this.flushContractSpillBuffer()
+    const refillStartMs = Date.now()
+    let batchesPulled = 0
+    const MAX_REFILL_BATCHES_PER_TICK = 4
+    const MAX_REFILL_BUDGET_MS = 8
     while (
+      batchesPulled < MAX_REFILL_BATCHES_PER_TICK &&
       this.codeQueue.size < this.maxInMemoryContractTasks &&
       this.pendingStorage.size < this.maxInMemoryContractTasks &&
       (this.snapStore?.contractScanRemaining() === true || this.contractsSpilledOnDisk > 0)
     ) {
+      if (batchesPulled > 0 && Date.now() - refillStartMs >= MAX_REFILL_BUDGET_MS) break
       if (this.snapStore !== undefined) {
+        const startCursor = this.snapStore.snapshotContractScanCursor()
         const batch = this.snapStore.nextContractScanBatch(512)
         if (batch.length === 0) break
-        this.noteAccounts(batch, { fromDiskRefill: true })
+        batchesPulled++
+        let batchId: number | undefined
+        if (startCursor !== undefined) {
+          batchId = this.nextScanBatchId++
+          this.scanBatchWatermarks.set(batchId, { cursor: startCursor, remaining: 0 })
+        }
+        this.activeScanBatchId = batchId
+        try {
+          this.noteAccounts(batch, { fromDiskRefill: true })
+        } finally {
+          this.activeScanBatchId = undefined
+        }
+        if (batchId !== undefined) {
+          const entry = this.scanBatchWatermarks.get(batchId)
+          if (entry !== undefined && entry.remaining === 0) {
+            this.scanBatchWatermarks.delete(batchId)
+          }
+          this.syncSafeContractScanCursor()
+        }
         if (!this.hasRestoredTotals && !this.liveIngestSawSpill) {
           const frac = this.snapStore.contractScanFraction()
           if (frac >= 0.005) {
@@ -1181,6 +1256,7 @@ export class SnapCodeAndStorageSynchronizer {
         break
       }
       const batchRows = Math.min(256, Math.floor(availBytes / CONTRACT_SPILL_ROW_BYTES))
+      batchesPulled++
       const buf = Buffer.alloc(batchRows * CONTRACT_SPILL_ROW_BYTES)
       const fd = fs.openSync(this.contractSpillPath, 'r')
       try {

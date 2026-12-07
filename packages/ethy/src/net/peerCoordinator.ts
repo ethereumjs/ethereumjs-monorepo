@@ -3324,9 +3324,10 @@ export async function startPeerCoordinator(
               Math.min(spine.codesSynced, codeTotal) +
               Math.min(spine.storageAccountsSynced ?? 0, storTotal)
             const contractFrac = contractTotal > 0 ? Math.min(1, contractDone / contractTotal) : 0
-            snapPct = Math.min(99, 90 + Math.floor(contractFrac * 9))
+            // Accounts = 0..50%, code + storage = 50..99% so multi-million contract sync visibly advances.
+            snapPct = Math.min(99, 50 + Math.floor(contractFrac * 49))
           } else {
-            snapPct = Math.min(89, Math.round(frac * 85))
+            snapPct = Math.min(49, Math.round(frac * 48))
           }
           if (snapPct > 0 || snapBucket.accountsLoaded > 0 || snapBucket.status === 'syncing') {
             pctMap[b] = snapPct

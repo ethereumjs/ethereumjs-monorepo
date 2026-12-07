@@ -157,7 +157,14 @@ function readStoredDoc<T>(filePath: string): T {
 
 const MAX_PENDING_WRITE_BYTES = 32 * 1024 * 1024
 const MAX_CACHED_STORAGE_ETY2_SHARDS = 4
-const MAX_CACHED_SHARED_CODE_SHARDS = 8
+const MAX_CACHED_SHARED_CODE_SHARDS = 32
+const MAX_CONFIRMED_CODE_LRU = 32_768
+
+export type ContractScanCursor = {
+  bucket: number
+  byteOffset: number
+  segment?: string
+}
 
 type SharedCodeShardCache = {
   idxSize: number
@@ -205,7 +212,8 @@ export class SnapPivotStore {
     }>
   >()
   private readonly pivotBlockNumberCache = new Map<string, bigint>()
-  private contractScan?: { bucket: number; byteOffset: number; segment?: string }
+  private contractScan?: ContractScanCursor
+  private safeContractScan?: ContractScanCursor
   private contractScanComplete = false
   private contractProgress?: {
     codesTotal: number
@@ -227,6 +235,7 @@ export class SnapPivotStore {
   private contractCursorDirty = false
   private readonly persistedCodeBloom = new NegativeLookupBloom()
   private readonly persistedStorageBloom = new NegativeLookupBloom()
+  private readonly confirmedPersistedCodes = new Set<string>()
   private persistedCodeHintCount = 0
   private persistedStorageHintCount = 0
   private hasCodeOnDiskForRoot?: { root: string; present: boolean }
@@ -1339,21 +1348,40 @@ export class SnapPivotStore {
     return cached
   }
 
+  private noteConfirmedPersistedCode(hex: string): void {
+    if (this.confirmedPersistedCodes.has(hex)) {
+      this.confirmedPersistedCodes.delete(hex)
+      this.confirmedPersistedCodes.add(hex)
+      return
+    }
+    this.confirmedPersistedCodes.add(hex)
+    if (this.confirmedPersistedCodes.size > MAX_CONFIRMED_CODE_LRU) {
+      const oldest = this.confirmedPersistedCodes.values().next().value
+      if (oldest !== undefined) this.confirmedPersistedCodes.delete(oldest)
+    }
+  }
+
   hasPersistedCode(codeHash: Uint8Array): boolean {
     if (!this.enabled) return false
     const hex = bytesToHex(codeHash).slice(2).toLowerCase()
     if (this.pendingCodeWrites.has(hex)) return true
+    if (this.confirmedPersistedCodes.has(hex)) {
+      this.noteConfirmedPersistedCode(hex)
+      return true
+    }
     if (this.persistedCodeHintCount > 0 && !this.persistedCodeBloom.mightContain(hex)) return false
     if (this.persistedCodeHintCount === 0 && !this.checkAnyCodeOnDisk()) return false
     const shard = hex.slice(0, 2)
     const shardIdx = this.loadSharedCodeShardIndex(shard)
     if (shardIdx?.entries.has(hex) === true) {
       this.markCodePersisted(hex)
+      this.noteConfirmedPersistedCode(hex)
       return true
     }
     const sharedPath = path.join(this.networkDir, 'code', shard, hex.slice(2))
     if (fs.existsSync(sharedPath)) {
       this.markCodePersisted(hex)
+      this.noteConfirmedPersistedCode(hex)
       return true
     }
     const pivotDir = this.activePivotRootDir()
@@ -1361,6 +1389,7 @@ export class SnapPivotStore {
       const localPath = path.join(pivotDir, 'code', `${hex}.bin`)
       if (fs.existsSync(localPath)) {
         this.markCodePersisted(hex)
+        this.noteConfirmedPersistedCode(hex)
         return true
       }
     }
@@ -1434,6 +1463,31 @@ export class SnapPivotStore {
   enableContractScan(): void {
     if (!this.enabled || this.contractScanComplete || this.contractScan !== undefined) return
     this.contractScan = { bucket: 0, byteOffset: BINARY_ACCOUNT_JOURNAL_MAGIC.length }
+  }
+
+  /** Return a copy of the current journal scan read-head before pulling the next batch. */
+  snapshotContractScanCursor(): ContractScanCursor | undefined {
+    if (!this.enabled || this.contractScanComplete) return undefined
+    if (this.contractScan === undefined) {
+      return { bucket: 0, byteOffset: BINARY_ACCOUNT_JOURNAL_MAGIC.length }
+    }
+    return {
+      bucket: this.contractScan.bucket,
+      byteOffset: this.contractScan.byteOffset,
+      segment: this.contractScan.segment,
+    }
+  }
+
+  /**
+   * Set the safe checkpoint cursor (the oldest in-flight batch whose tasks have not yet finished
+   * downloading and persisting). `contract-scan.json` persists this cursor instead of the
+   * speculative read-ahead offset so restarts never skip in-memory queued contracts.
+   */
+  setSafeContractScanCursor(cursor: ContractScanCursor | undefined): void {
+    this.safeContractScan =
+      cursor !== undefined
+        ? { bucket: cursor.bucket, byteOffset: cursor.byteOffset, segment: cursor.segment }
+        : undefined
   }
 
   /** Pull the next window of contract rows from sorted bucket journals. */
@@ -2664,6 +2718,7 @@ export class SnapPivotStore {
       if (codeHash.length !== 32) continue
       const hex = bytesToHex(codeHash).slice(2).toLowerCase()
       this.markCodePersisted(hex)
+      this.noteConfirmedPersistedCode(hex)
       const copy = new Uint8Array(code)
       this.pendingCodeWrites.set(hex, copy)
       const shard = hex.slice(0, 2)
@@ -3019,9 +3074,11 @@ export class SnapPivotStore {
     maybeYield: () => Promise<void>,
   ): Promise<void> {
     this.contractScanComplete = false
+    this.safeContractScan = undefined
     this.contractProgress = undefined
     this.persistedCodeBloom.clear()
     this.persistedStorageBloom.clear()
+    this.confirmedPersistedCodes.clear()
     this.persistedCodeHintCount = 0
     this.persistedStorageHintCount = 0
     this.hasCodeOnDiskForRoot = undefined
@@ -3287,7 +3344,7 @@ export class SnapPivotStore {
     if (!this.enabled || this.activeStateRoot === undefined) return
     const p = this.contractScanPath(this.activeStateRoot)
     const progress = this.contractProgress
-    if (this.contractScanComplete) {
+    if (this.contractScanComplete && this.safeContractScan === undefined) {
       writeAtomicDoc(p, {
         done: true,
         ...(progress ?? {}),
@@ -3296,11 +3353,12 @@ export class SnapPivotStore {
       this.contractCursorDirty = false
       return
     }
-    if (this.contractScan === undefined) return
+    const cursorToSave = this.safeContractScan ?? this.contractScan
+    if (cursorToSave === undefined) return
     writeAtomicDoc(p, {
-      bucket: this.contractScan.bucket,
-      byteOffset: this.contractScan.byteOffset,
-      segment: this.contractScan.segment,
+      bucket: cursorToSave.bucket,
+      byteOffset: cursorToSave.byteOffset,
+      segment: cursorToSave.segment,
       ...(progress ?? {}),
     })
     this.lastContractCursorFlushAt = Date.now()

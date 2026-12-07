@@ -402,8 +402,31 @@ describe('[Ethy/WP-16g]: Custody cockpit and /ethy + /machine microscopes', () =
     assert.include(frame, '★ Live · Custody 0/2 (#b 2% · #3 10%)')
     assert.include(frame, '6% · 0/2 (#b,#3)')
     // Stored stays on accounts/rate/BALs during account pass instead of showing 0/220.9k code
-    assert.include(frame, '2.5M acc · 65k/s · 505 BALs')
+    assert.include(frame, '2.48M acc · 65k/s · 505 BALs')
     assert.notInclude(frame, 'code 0/220.9k')
+
+    // During code+storage backfill (accountsPerSec=0, contractsPerSec>0), Stored shows 2-decimal
+    // million counts + live rate and P2P Role surfaces the live contract rate instead of static 20.3M
+    spine.accountsPerSec = 0
+    spine.codesSynced = 1_193_114
+    spine.codesTotal = 2_573_543
+    spine.storageAccountsSynced = 1_084_727
+    spine.storageAccountsTotal = 2_567_356
+    spine.contractsPerSec = 960
+    spine.peers.set('snap-live', {
+      id: 'snap-live',
+      clientName: 'Nethermind/v2.2.2',
+      caps: ['eth/72', 'snap/1'],
+      hasHead: true,
+      snapSession: true,
+      avgLatencyMs: 80,
+      snapRequestsSent: 50,
+      snapResponsesOk: 50,
+      snapTimeouts: 0,
+    })
+    const contractFrame = stripAnsi(renderFrame(spine, view, 180, 36).join('\n'))
+    assert.include(contractFrame, 'code 1.19M/2.57M · stor 1.08M/2.57M · 960/s')
+    assert.include(contractFrame, 'Syncing share · snap 960/s')
 
     // Partial-minting Served row separates bytes and Minting tag cleanly with a middle dot
     spine.machine.servingEthy = 'partial-minting'

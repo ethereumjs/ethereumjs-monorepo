@@ -34,9 +34,13 @@ function formatBlockNum(n: bigint): string {
 }
 
 function formatCompactCount(n: number): string {
-  if (n >= 1_000_000) {
+  if (n >= 10_000_000) {
     const scaled = Math.round(n / 100_000) / 10
     return `${Number.isInteger(scaled) ? scaled : scaled.toFixed(1)}M`
+  }
+  if (n >= 1_000_000) {
+    const scaled = Math.round(n / 10_000) / 100
+    return `${Number.isInteger(scaled) ? scaled : scaled.toFixed(2).replace(/0$/, '')}M`
   }
   if (n >= 10_000) {
     const scaled = Math.round(n / 100) / 10
@@ -427,7 +431,7 @@ function nodePulsePairs(spine: EthySpine): TwoColumnPair[] {
         (spine.contractsPerSec ?? 0) === 0
       )
     const storedValue = showContractBackfillStored
-      ? `code ${formatCompactCount(codeCount)}/${formatCompactCount(codeTotal)} · stor ${formatCompactCount(storSynced)}/${formatCompactCount(storTotal)}`
+      ? `code ${formatCompactCount(codeCount)}/${formatCompactCount(codeTotal)} · stor ${formatCompactCount(storSynced)}/${formatCompactCount(storTotal)}${contractRateText}`
       : spine.totalAccountsSynced > 0
         ? codeCount > 0
           ? `${acc} acc${snapRate} · ${formatCompactCount(codeCount)} code${stateWarning !== undefined ? ` · ${stateWarning}` : ''}`
@@ -578,6 +582,9 @@ function p2pRoleRow(spine: EthySpine, c: P2pCitizenship, ethy: number, snapN: nu
           if (snapN > 0) {
             if (spine.accountsPerSec > 0) {
               return `${p2pFg}Syncing share${RESET}${DIM} · snap ${formatCompactCount(Math.round(spine.accountsPerSec))}/s${RESET}`
+            }
+            if ((spine.contractsPerSec ?? 0) > 0) {
+              return `${p2pFg}Syncing share${RESET}${DIM} · snap ${formatCompactCount(Math.round(spine.contractsPerSec ?? 0))}/s${RESET}`
             }
             if (spine.totalAccountsSynced > 0) {
               return `${p2pFg}Syncing share${RESET}${DIM} · snap ${formatCompactCount(spine.totalAccountsSynced)}${RESET}`
