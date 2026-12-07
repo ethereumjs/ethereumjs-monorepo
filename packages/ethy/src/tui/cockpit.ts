@@ -499,7 +499,7 @@ function ethHeadPeerCount(spine: EthySpine): number {
 function snapSessionCount(spine: EthySpine): number {
   let n = 0
   for (const p of spine.peers.values()) {
-    if (p.snapSession === true) n++
+    if (p.snapSession === true && (p.hasHead === true || p.snapResponsesOk > 0)) n++
   }
   return n
 }

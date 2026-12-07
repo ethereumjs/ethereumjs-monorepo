@@ -6,6 +6,7 @@ import { ETH } from '../../src/protocol/eth.ts'
 import { ETHY } from '../../src/protocol/ethy.ts'
 import { SNAP } from '../../src/protocol/snap.ts'
 import {
+  DIAL_FAILURE_HOLD_MS,
   MAX_SNAP_TOO_MANY_PEERS_DIAL_HOLD_MS,
   MAX_TOO_MANY_PEERS_DIAL_HOLD_MS,
   RLPx,
@@ -499,5 +500,38 @@ describe('[Devp2p/RLPx]: TOO_MANY_PEERS dial hold', () => {
     vi.advanceTimersByTime(20)
     rlpx['_onDiscoveredPeer'](target)
     expect(dialed).toHaveLength(2)
+  })
+
+  it('holds unreachable peers for DIAL_FAILURE_HOLD_MS after TCP dial failure', async () => {
+    vi.useFakeTimers()
+    const rlpx = createRlpx([ETH.eth71, SNAP.snap])
+    open.push(rlpx)
+    const target = peer(121)
+    const key = bytesToUnprefixedHex(target.id!)
+    rlpx['_peersLRU'].set(key, true)
+
+    vi.spyOn(rlpx, 'connect').mockRejectedValueOnce(
+      Object.assign(new Error('Connection timeout'), { code: 'ETIMEDOUT' }),
+    )
+    rlpx['_connectToPeer'](target)
+    await Promise.resolve()
+    await Promise.resolve()
+
+    expect(rlpx['_peersLRU'].has(key)).toBe(false)
+    const holdUntil = rlpx['_peerDialHoldUntil'].get(key)
+    expect(holdUntil).toBeDefined()
+    expect(holdUntil! - Date.now()).toBeGreaterThanOrEqual(DIAL_FAILURE_HOLD_MS - 100)
+
+    const dialed: PeerInfo[] = []
+    rlpx['_connectToPeer'] = (p: PeerInfo) => {
+      dialed.push(p)
+    }
+    vi.advanceTimersByTime(TOO_MANY_PEERS_DIAL_HOLD_MS + 1)
+    rlpx['_onDiscoveredPeer'](target)
+    expect(dialed).toHaveLength(0)
+
+    vi.advanceTimersByTime(DIAL_FAILURE_HOLD_MS)
+    rlpx['_onDiscoveredPeer'](target)
+    expect(dialed).toHaveLength(1)
   })
 })

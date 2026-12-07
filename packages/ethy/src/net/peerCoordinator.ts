@@ -2036,7 +2036,9 @@ export async function startPeerCoordinator(
       : countSnapPeersTowardVipTarget(peerList)
     if (!shouldVipReconnect({ snapPeersTowardTarget: towardTarget, target })) return
     const connected = new Set(spine.peers.keys())
-    const snapSessions = peerList.filter((p) => p.snapSession === true).length
+    const snapSessions = peerList.filter(
+      (p) => p.snapSession === true && (p.hasHead === true || p.snapResponsesOk > 0),
+    ).length
     // At 0 peers, keep 4 of RLPx's 6 pending dial slots open for fresh DNS/discv4 discovery peers.
     // During custody SNAP gap-fill with 0 snap sessions, probe known snap-capable book peers aggressively
     // (6 of 16 warmup pending dial slots, leaving 10 slots for fresh DNS/discv4 peers).
@@ -3203,7 +3205,11 @@ export async function startPeerCoordinator(
   ) => {
     let snapDiscoveryHold = false
     if (spine.phase === 'SNAP_SYNCING') {
-      const snapSessions = snap.peers.filter((p) => p.snapSession === true).length
+      const snapSessions = snap.peers.filter(
+        (p) =>
+          p.snapSession === true &&
+          (p.bestHash !== undefined || (spine.peers.get(p.id)?.snapResponsesOk ?? 0) > 0),
+      ).length
       const servingSnapPeers = snap.peers.filter(
         (p) => p.snapSession === true && (spine.peers.get(p.id)?.snapResponsesOk ?? 0) > 0,
       ).length
@@ -3358,7 +3364,11 @@ export async function startPeerCoordinator(
     } else if (
       spine.custodySnapGapFillActive === true &&
       lastAppliedProfile.capabilities.includes('snap1') &&
-      snap.peers.filter((p) => p.snapSession === true).length < 4 &&
+      snap.peers.filter(
+        (p) =>
+          p.snapSession === true &&
+          (p.bestHash !== undefined || (spine.peers.get(p.id)?.snapResponsesOk ?? 0) > 0),
+      ).length < 4 &&
       nowMs - lastCustodyRotateMs >= 15_000
     ) {
       // Prevent confirmed non-SNAP eth-only peers (e.g. Reth) from hogging dial headroom during

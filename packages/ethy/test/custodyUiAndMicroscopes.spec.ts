@@ -90,8 +90,25 @@ describe('[Ethy/WP-16g]: Custody cockpit and /ethy + /machine microscopes', () =
     assert.notInclude(servedLine, '  ·')
     assert.notInclude(servedLine, '  (')
 
-    // SNAP gap-fill active with a snap peer shows snap→ethy role
+    // Transient pre-STATUS snap peer (HELLO only, no head/responses yet) must NOT flash Role green
     spine.custodySnapGapFillActive = true
+    spine.peers.set('peer-snap-transient', {
+      id: 'peer-snap-transient',
+      clientName: 'Nethermind/v1.36.0',
+      caps: ['eth/71', 'snap/1'],
+      snapSession: true,
+      hasHead: false,
+      avgLatencyMs: 0,
+      snapRequestsSent: 0,
+      snapResponsesOk: 0,
+      snapTimeouts: 0,
+    })
+    const transientGapFrame = stripAnsi(renderFrame(spine, view, 180, 36).join('\n'))
+    assert.include(transientGapFrame, 'Waiting · 0 snap peers')
+    assert.notInclude(transientGapFrame, 'Syncing share · snap→ethy')
+    spine.peers.delete('peer-snap-transient')
+
+    // Verified SNAP peer (hasHead=true) shows snap→ethy role
     spine.peers.get('peer-eth-2')!.snapSession = true
     const gapFrame = stripAnsi(renderFrame(spine, view, 180, 36).join('\n'))
     assert.include(gapFrame, 'Syncing share · snap→ethy')

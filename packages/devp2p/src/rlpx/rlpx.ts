@@ -63,6 +63,8 @@ export const MAX_TOO_MANY_PEERS_DIAL_HOLD_MS = 600_000
 export const SNAP_TOO_MANY_PEERS_DIAL_HOLD_MS = 30_000
 /** Backoff cap for SNAP-capable peers rejecting with TOO_MANY_PEERS while snap/1 is active. */
 export const MAX_SNAP_TOO_MANY_PEERS_DIAL_HOLD_MS = 120_000
+/** Dial hold after TCP failure/timeout so unreachable ENRs do not clog pending dial slots. */
+export const DIAL_FAILURE_HOLD_MS = 300_000
 
 function normalizeRemoteIp(address: string | undefined): string | undefined {
   if (address === undefined || address === '') return undefined
@@ -476,7 +478,7 @@ export class RLPx {
       if (dialFailed && peer.id !== undefined) {
         const key = bytesToUnprefixedHex(peer.id)
         this._peersLRU.delete(key)
-        this._peerDialHoldUntil.set(key, Date.now() + TOO_MANY_PEERS_DIAL_HOLD_MS)
+        this._peerDialHoldUntil.set(key, Date.now() + DIAL_FAILURE_HOLD_MS)
       }
     })
   }
