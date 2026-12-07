@@ -59,6 +59,10 @@ const WARMUP_DIAL_PEER_THRESHOLD = 3
 export const TOO_MANY_PEERS_DIAL_HOLD_MS = 60_000
 /** Maximum backoff hold after repeated consecutive TOO_MANY_PEERS rejections from the same peer. */
 export const MAX_TOO_MANY_PEERS_DIAL_HOLD_MS = 600_000
+/** Shorter dial hold for SNAP-capable peers rejecting with TOO_MANY_PEERS while snap/1 is active. */
+export const SNAP_TOO_MANY_PEERS_DIAL_HOLD_MS = 30_000
+/** Backoff cap for SNAP-capable peers rejecting with TOO_MANY_PEERS while snap/1 is active. */
+export const MAX_SNAP_TOO_MANY_PEERS_DIAL_HOLD_MS = 120_000
 
 function normalizeRemoteIp(address: string | undefined): string | undefined {
   if (address === undefined || address === '') return undefined
@@ -748,10 +752,14 @@ export class RLPx {
           if (oldest !== undefined) this._peerTooManyPeersCount.delete(oldest)
         }
         this._peerTooManyPeersCount.set(peerKey, streak)
-        const holdMs = Math.min(
-          TOO_MANY_PEERS_DIAL_HOLD_MS * 2 ** (streak - 1),
-          MAX_TOO_MANY_PEERS_DIAL_HOLD_MS,
-        )
+        const snapPeerHold = snapWanted && negotiatedSnap
+        const baseHoldMs = snapPeerHold
+          ? SNAP_TOO_MANY_PEERS_DIAL_HOLD_MS
+          : TOO_MANY_PEERS_DIAL_HOLD_MS
+        const maxHoldMs = snapPeerHold
+          ? MAX_SNAP_TOO_MANY_PEERS_DIAL_HOLD_MS
+          : MAX_TOO_MANY_PEERS_DIAL_HOLD_MS
+        const holdMs = Math.min(baseHoldMs * 2 ** (streak - 1), maxHoldMs)
         this._peersLRU.delete(peerKey)
         this._peerDialHoldUntil.set(peerKey, Date.now() + holdMs)
       }
@@ -794,6 +802,11 @@ export class RLPx {
     const nextSnapWanted = this._wireCapabilityNames.includes('snap1')
     if (prevSnapWanted !== nextSnapWanted) {
       this._peersLRU.clear()
+      if (nextSnapWanted) {
+        // Clear warmup TOO_MANY_PEERS dial holds so known peers immediately retry with snap/1.
+        this._peerDialHoldUntil.clear()
+        this._peerTooManyPeersCount.clear()
+      }
     }
     this._maxPeers = profile.maxPeers
     if (profile.maxInboundPeers !== undefined) {

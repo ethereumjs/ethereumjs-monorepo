@@ -2038,10 +2038,11 @@ export async function startPeerCoordinator(
     const connected = new Set(spine.peers.keys())
     const snapSessions = peerList.filter((p) => p.snapSession === true).length
     // At 0 peers, keep 4 of RLPx's 6 pending dial slots open for fresh DNS/discv4 discovery peers.
-    // During custody SNAP gap-fill with 0 snap sessions, probe known snap-capable book peers aggressively.
+    // During custody SNAP gap-fill with 0 snap sessions, probe known snap-capable book peers aggressively
+    // (6 of 16 warmup pending dial slots, leaving 10 slots for fresh DNS/discv4 peers).
     const maxBatch =
       needSnapForCustody && snapSessions === 0
-        ? 4
+        ? 6
         : peerList.length === 0
           ? 2
           : peerList.length < 3
@@ -3260,6 +3261,8 @@ export async function startPeerCoordinator(
         message: `Network profile ${plan.mode} (${plan.profile.discoveryMode})`,
       })
       if (!prevSnap && nextSnap) {
+        lastCustodyRotateMs = nowMs
+        peerBook?.resetSnapDialHolds(nowMs)
         maybeVipReconnect(nowMs)
       }
     }
@@ -3354,19 +3357,26 @@ export async function startPeerCoordinator(
       }
     } else if (
       spine.custodySnapGapFillActive === true &&
+      lastAppliedProfile.capabilities.includes('snap1') &&
       snap.peers.filter((p) => p.snapSession === true).length < 4 &&
-      snap.peers.length >= Math.max(4, plan.profile.maxPeers - 2) &&
       nowMs - lastCustodyRotateMs >= 15_000
     ) {
-      // Prevent non-SNAP eth-only peers (e.g. Reth) from crowding out SNAP/1 peers during custody gap-fill.
-      // Keep at least 3 non-SNAP eth peers for BAL/head redundancy while rotating excess eth-only slots.
+      // Prevent confirmed non-SNAP eth-only peers (e.g. Reth) from hogging dial headroom during
+      // custody gap-fill. Never evict peers still handshaking or advertising snap/1 in caps.
+      // Keep 4 non-SNAP eth peers for BAL/head redundancy while rotating excess eth-only slots so RLPx
+      // retains full 16-slot outbound pending dial concurrency for SNAP/1 peers.
       const nonSnapNonEthy = snap.peers.filter(
-        (p) => p.snapSession !== true && p.ethySession !== true,
+        (p) =>
+          p.snapSession !== true &&
+          p.ethySession !== true &&
+          p.clientId.length > 0 &&
+          !p.caps.some((c) => c.startsWith('snap')),
       )
-      const minEthOnlyReserve = snap.peers.some((p) => p.snapSession === true) ? 3 : 2
-      if (nonSnapNonEthy.length > minEthOnlyReserve) {
-        const victim = nonSnapNonEthy[nonSnapNonEthy.length - 1]!
+      const maxEthOnlyReserve = 4
+      if (nonSnapNonEthy.length > maxEthOnlyReserve) {
+        const victim = nonSnapNonEthy[0]!
         lastCustodyRotateMs = nowMs
+        peerBook?.noteRotatedNonSnap(victim.id, nowMs)
         try {
           clientRef.disconnectPeer(peerIdToBytes(victim.id))
           recordDiagnostic(spine, {

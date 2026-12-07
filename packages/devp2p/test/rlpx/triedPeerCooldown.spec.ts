@@ -6,8 +6,10 @@ import { ETH } from '../../src/protocol/eth.ts'
 import { ETHY } from '../../src/protocol/ethy.ts'
 import { SNAP } from '../../src/protocol/snap.ts'
 import {
+  MAX_SNAP_TOO_MANY_PEERS_DIAL_HOLD_MS,
   MAX_TOO_MANY_PEERS_DIAL_HOLD_MS,
   RLPx,
+  SNAP_TOO_MANY_PEERS_DIAL_HOLD_MS,
   TOO_MANY_PEERS_DIAL_HOLD_MS,
 } from '../../src/rlpx/rlpx.ts'
 import { DISCONNECT_REASON } from '../../src/types.ts'
@@ -427,5 +429,75 @@ describe('[Devp2p/RLPx]: TOO_MANY_PEERS dial hold', () => {
     })
 
     expect(dialed.some((p) => p.id !== undefined && bytesToUnprefixedHex(p.id) === key)).toBe(true)
+  })
+
+  it('clears stale warmup dial holds when snap1 activates in applyNetworkProfile', () => {
+    vi.useFakeTimers()
+    const rlpx = createRlpx([ETH.eth71, ETHY.ethy0])
+    open.push(rlpx)
+    const dptPeer = peer(115)
+    const key = bytesToUnprefixedHex(dptPeer.id!)
+    rlpx['_peerDialHoldUntil'].set(key, Date.now() + MAX_TOO_MANY_PEERS_DIAL_HOLD_MS)
+    rlpx['_peerTooManyPeersCount'].set(key, 5)
+    const dialed: PeerInfo[] = []
+    rlpx['_connectToPeer'] = (p: PeerInfo) => {
+      dialed.push(p)
+    }
+    rlpx['_dpt'] = {
+      getPeers: () => [dptPeer],
+      setDiscoveryMode: () => {},
+      setEthyDiscoveryTag: () => {},
+    } as never
+
+    rlpx.applyNetworkProfile({
+      capabilities: ['eth71', 'ethy0', 'snap1'],
+      maxPeers: 20,
+      discoveryMode: 'active',
+      ethyDiscoveryTag: true,
+    })
+
+    expect(rlpx['_peerDialHoldUntil'].has(key)).toBe(false)
+    expect(rlpx['_peerTooManyPeersCount'].has(key)).toBe(false)
+    expect(dialed.some((p) => p.id !== undefined && bytesToUnprefixedHex(p.id) === key)).toBe(true)
+  })
+
+  it('uses gentler TOO_MANY_PEERS backoff for snap/1-negotiating peers when snap1 is wanted', () => {
+    vi.useFakeTimers()
+    const rlpx = createRlpx([ETH.eth71, ETHY.ethy0, SNAP.snap])
+    open.push(rlpx)
+    const target = peer(116)
+    const dialed: PeerInfo[] = []
+    rlpx['_connectToPeer'] = (p: PeerInfo) => {
+      dialed.push(p)
+    }
+
+    const rejectSnap = () => {
+      rlpx._handlePeerDisconnect(
+        {
+          getId: () => target.id,
+          getHelloMessage: () => ({ clientId: 'Nethermind/v2.2.2' }),
+          getProtocols: () => [{ constructor: { name: 'ETH' } }, { constructor: { name: 'SNAP' } }],
+        } as never,
+        DISCONNECT_REASON.TOO_MANY_PEERS,
+        false,
+      )
+    }
+
+    // 1st rejection: 30s (half of non-SNAP 60s)
+    rejectSnap()
+    vi.advanceTimersByTime(SNAP_TOO_MANY_PEERS_DIAL_HOLD_MS + 1)
+    rlpx['_onDiscoveredPeer'](target)
+    expect(dialed).toHaveLength(1)
+
+    // Repeated rejections cap at MAX_SNAP_TOO_MANY_PEERS_DIAL_HOLD_MS (120s)
+    rejectSnap()
+    rejectSnap()
+    rejectSnap()
+    vi.advanceTimersByTime(MAX_SNAP_TOO_MANY_PEERS_DIAL_HOLD_MS - 10)
+    rlpx['_onDiscoveredPeer'](target)
+    expect(dialed).toHaveLength(1)
+    vi.advanceTimersByTime(20)
+    rlpx['_onDiscoveredPeer'](target)
+    expect(dialed).toHaveLength(2)
   })
 })

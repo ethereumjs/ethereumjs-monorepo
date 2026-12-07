@@ -19,6 +19,7 @@ import { networkGenesisHash } from '../src/net/genesisStatus.ts'
 import {
   PEER_BOOK_STARTUP_DIALS,
   PEER_TOO_MANY_PEERS_HOLD_MAX_MS,
+  PEER_TOO_MANY_PEERS_SNAP_CAP_MS,
   PEER_TOO_MANY_PEERS_VIP_CAP_MS,
   type PeerBookRow,
   PeerBookStore,
@@ -317,12 +318,56 @@ describe('[Ethy/P2P]: bundle message routing', () => {
 })
 
 describe('[Ethy/Persist]: VIP peer backoff', () => {
-  it('tooManyPeersHoldMs escalates VIP peers gently', () => {
+  it('tooManyPeersHoldMs escalates VIP and snapCapable peers gently', () => {
     assert.equal(tooManyPeersHoldMs(true, 0), 15_000)
     assert.equal(tooManyPeersHoldMs(true, 1), 30_000)
     assert.equal(tooManyPeersHoldMs(true, 2), 60_000)
     assert.equal(tooManyPeersHoldMs(true, 3), PEER_TOO_MANY_PEERS_VIP_CAP_MS)
+    assert.equal(tooManyPeersHoldMs(false, 0, true), 20_000)
+    assert.equal(tooManyPeersHoldMs(false, 1, true), 40_000)
+    assert.equal(tooManyPeersHoldMs(false, 2, true), 60_000)
+    assert.equal(tooManyPeersHoldMs(false, 3, true), PEER_TOO_MANY_PEERS_SNAP_CAP_MS)
     assert.equal(tooManyPeersHoldMs(false, 3), PEER_TOO_MANY_PEERS_HOLD_MAX_MS)
+  })
+
+  it('resetSnapDialHolds clears warmup dial holds for snapCapable peers and noteRotatedNonSnap holds excess eth peers', () => {
+    const dir = tempDir()
+    const book = PeerBookStore.open({
+      dataDir: dir,
+      network: 'sepolia',
+      expectedForkHash: '0xabc',
+      enabled: true,
+    })
+    const now = 2_000_000
+    book.putRow(
+      sampleRow({
+        id: '22'.repeat(32),
+        snapCapable: true,
+        snapResponsesOk: 0,
+        tooManyPeersStreak: 5,
+        dialAfter: now + 300_000,
+      }),
+    )
+    book.putRow(
+      sampleRow({
+        id: '33'.repeat(32),
+        snapCapable: false,
+        snapResponsesOk: 0,
+        tooManyPeersStreak: 4,
+        dialAfter: now + 300_000,
+      }),
+    )
+
+    book.resetSnapDialHolds(now)
+    const snapRow = book.getRow('22'.repeat(32))
+    const ethRow = book.getRow('33'.repeat(32))
+    assert.equal(snapRow?.dialAfter, 0)
+    assert.equal(snapRow?.tooManyPeersStreak, 0)
+    assert.equal(ethRow?.dialAfter, now + 300_000)
+    assert.equal(ethRow?.tooManyPeersStreak, 4)
+
+    book.noteRotatedNonSnap('33'.repeat(32), now + 500_000)
+    assert.equal(book.getRow('33'.repeat(32))?.dialAfter, now + 620_000)
   })
 
   it('VIP TOO_MANY_PEERS hold is shorter than one hour', () => {

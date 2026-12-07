@@ -2276,24 +2276,38 @@ export class SnapPivotStore {
     const file = this.accountJournalPath(bucketIndex, root, journal)
     const prior = this.accountWriteChains.get(file) ?? Promise.resolve()
     const next = prior.then(async () => {
+      if (!fs.existsSync(this.networkDir)) return
       const priorSize = fs.existsSync(file) ? fs.statSync(file).size : 0
       const writeMagic = priorSize === 0
-      if (writeMagic) {
-        await fs.promises.mkdir(path.dirname(file), { recursive: true })
-      }
-      const slabByteOffset = writeMagic ? BINARY_ACCOUNT_JOURNAL_MAGIC.length : priorSize
-      const body = writeMagic
-        ? Buffer.concat([Buffer.from(BINARY_ACCOUNT_JOURNAL_MAGIC), Buffer.from(slab)])
-        : slab
-      await fs.promises.appendFile(file, body)
-      this.initializedAccountFiles.add(file)
-      if (proof !== undefined) {
-        const proofFile = proofSidecarPathForJournal(file)
-        appendProofRecordSync(proofFile, {
-          ...proof,
-          slabByteOffset,
-          slabByteLength: slab.length,
-        })
+      try {
+        if (writeMagic) {
+          await fs.promises.mkdir(path.dirname(file), { recursive: true })
+        }
+        const slabByteOffset = writeMagic ? BINARY_ACCOUNT_JOURNAL_MAGIC.length : priorSize
+        const body = writeMagic
+          ? Buffer.concat([Buffer.from(BINARY_ACCOUNT_JOURNAL_MAGIC), Buffer.from(slab)])
+          : slab
+        await fs.promises.appendFile(file, body)
+        this.initializedAccountFiles.add(file)
+        if (proof !== undefined) {
+          const proofFile = proofSidecarPathForJournal(file)
+          appendProofRecordSync(proofFile, {
+            ...proof,
+            slabByteOffset,
+            slabByteLength: slab.length,
+          })
+        }
+      } catch (err: unknown) {
+        if (
+          typeof err === 'object' &&
+          err !== null &&
+          'code' in err &&
+          err.code === 'ENOENT' &&
+          !fs.existsSync(this.networkDir)
+        ) {
+          return
+        }
+        throw err
       }
       this.dirtyAccountBuckets.add(bucketIndex)
       this.invalidateAccountJournalMeta(bucketIndex)
