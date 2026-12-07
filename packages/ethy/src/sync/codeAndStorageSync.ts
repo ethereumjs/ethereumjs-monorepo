@@ -37,12 +37,12 @@ const CODE_RESPONSE_BYTES = 512 * 1024
 const STORAGE_RESPONSE_BYTES = 512 * 1024
 const MAX_CODE_HASHES = 128
 const MAX_STORAGE_ACCOUNTS_PER_REQ = 64
-const CODE_STORAGE_PIPELINE_CAP = 8
+const CODE_STORAGE_PIPELINE_CAP = 12
 const STORAGE_REFRESH_RETRY_HOLD_MS = 2_000
 const CONTRACT_RATE_IDLE_SEC = 5
 const RANGE_TIMEOUT_MS = 20_000
 const STORAGE_LIMIT = new Uint8Array(32).fill(0xff)
-const CODE_HASH_BLOOM_BITS = 1 << 23 // 8,388,608 bits = 1 MiB fixed memory
+const CODE_HASH_BLOOM_BITS = 1 << 25 // 33,554,432 bits = 4 MiB fixed memory (<0.7% FP at 2.6M keys)
 const MISSED_CODE_BLOOM_BITS = 1 << 19 // 524,288 bits = 64 KiB fixed memory
 
 /** Fixed-size, lazily allocated zero-string-alloc Bloom filter for 32-byte hashes. */
@@ -200,6 +200,7 @@ export class SnapCodeAndStorageSynchronizer {
   private hasRestoredTotals = false
   private lastContractsDone = 0
   private lastContractRateAt = Date.now()
+  private preferStorageNext = false
   private reqId = 1n
   private readonly codeQueue = new Map<string, CodeTask>()
   private readonly pendingStorage = new Map<string, StorageTask>()
@@ -324,8 +325,12 @@ export class SnapCodeAndStorageSynchronizer {
     if (this.tickTimer !== undefined) clearInterval(this.tickTimer)
   }
 
-  noteAccounts(entries: IngestedAccountMeta[], opts?: { fromDiskRefill?: boolean }): void {
+  noteAccounts(
+    entries: IngestedAccountMeta[],
+    opts?: { fromDiskRefill?: boolean; isRefresh?: boolean },
+  ): void {
     const fromDiskRefill = opts?.fromDiskRefill === true
+    const isRefresh = opts?.isRefresh === true
     let spilled = false
     for (const { accountHash, codeHash, storageRoot } of entries) {
       const bucketIndex = accountHash[0]! >> 4
@@ -334,7 +339,33 @@ export class SnapCodeAndStorageSynchronizer {
       }
       const hasCode = !equalsBytes(codeHash, KECCAK256_NULL)
       const hasStorage = !equalsBytes(storageRoot, KECCAK256_RLP)
-      if (!hasCode && !hasStorage) continue
+      if (!hasCode && !hasStorage) {
+        if (isRefresh && this.pendingStorage.size > 0) {
+          this.pendingStorage.delete(accountHashKey(accountHash))
+        }
+        continue
+      }
+
+      // Single-account refresh replies (from stale storageRoot retries after a pivot step) must
+      // ALWAYS update an existing pendingStorage entry even when the in-memory queue is at cap.
+      if (isRefresh && this.pendingStorage.size > 0) {
+        const key = accountHashKey(accountHash)
+        const existing = this.pendingStorage.get(key)
+        if (existing !== undefined) {
+          if (!hasStorage) {
+            this.pendingStorage.delete(key)
+          } else if (!equalsBytes(existing.storageRoot, storageRoot)) {
+            existing.storageRoot = new Uint8Array(storageRoot)
+            existing.origin = new Uint8Array(32)
+            existing.verifying = false
+            existing.missRetries = 0
+            existing.retryAfterMs = undefined
+          } else {
+            existing.retryAfterMs = undefined
+          }
+          continue
+        }
+      }
 
       // Fast-path when both in-memory queues are full and journal contract-scan is available:
       // arm the disk contract scan without per-row hex allocations, unbounded Set growth,
@@ -607,8 +638,7 @@ export class SnapCodeAndStorageSynchronizer {
     return keys
   }
 
-  private nextCodeBatch(max: number): CodeTask[] {
-    const claimed = this.codeHashesClaimedByFlights()
+  private nextCodeBatch(max: number, claimed: Set<string>): CodeTask[] {
     const batch: CodeTask[] = []
     if (this.activeBucket !== undefined) {
       for (const [key, task] of this.codeQueue) {
@@ -632,27 +662,22 @@ export class SnapCodeAndStorageSynchronizer {
     return batch
   }
 
-  private nextStorageBatch(max: number, now: number): StorageTask[] {
-    const inFlight = this.storageKeysInFlight()
-    const ordered: StorageTask[] = []
-    if (this.activeBucket !== undefined) {
-      for (const task of this.pendingStorage.values()) {
-        if (task.accountHash[0]! >> 4 === this.activeBucket) ordered.push(task)
-      }
-      for (const task of this.pendingStorage.values()) {
-        if (task.accountHash[0]! >> 4 !== this.activeBucket) ordered.push(task)
-      }
-    } else {
-      for (const task of this.pendingStorage.values()) ordered.push(task)
-    }
+  private collectStorageBatch(
+    max: number,
+    now: number,
+    inFlight: Set<string>,
+    bucketFilter: 'active' | 'other' | 'all',
+  ): StorageTask[] {
     const batch: StorageTask[] = []
-    for (const task of ordered) {
-      const key = accountHashKey(task.accountHash)
+    for (const [key, task] of this.pendingStorage) {
+      if (bucketFilter === 'active' && task.accountHash[0]! >> 4 !== this.activeBucket) continue
+      if (bucketFilter === 'other' && task.accountHash[0]! >> 4 === this.activeBucket) continue
       if (task.verifying || inFlight.has(key)) continue
       if (task.retryAfterMs !== undefined && task.retryAfterMs > now) continue
       if (batch.length === 0) {
         batch.push(task)
         if (!isFreshStorageOrigin(task.origin)) break
+        if (batch.length >= max) break
         continue
       }
       if (!isFreshStorageOrigin(task.origin)) break
@@ -660,6 +685,15 @@ export class SnapCodeAndStorageSynchronizer {
       if (batch.length >= max) break
     }
     return batch
+  }
+
+  private nextStorageBatch(max: number, now: number, inFlight: Set<string>): StorageTask[] {
+    if (this.activeBucket !== undefined) {
+      const activeBatch = this.collectStorageBatch(max, now, inFlight, 'active')
+      if (activeBatch.length > 0) return activeBatch
+      return this.collectStorageBatch(max, now, inFlight, 'other')
+    }
+    return this.collectStorageBatch(max, now, inFlight, 'all')
   }
 
   private refreshContractRate(now: number): void {
@@ -711,63 +745,82 @@ export class SnapCodeAndStorageSynchronizer {
     const now = Date.now()
     this.refreshContractRate(now)
     this.expireStale(now)
+    if (this.snapStore?.writeBackpressure() === true) return
     const peers = this.getSnapPeers().filter((p) => p.caps.some((c) => c.startsWith('snap')))
     if (peers.length === 0) return
+
+    const claimedCodes = this.codeHashesClaimedByFlights()
+    const inFlightStorage = this.storageKeysInFlight()
+
+    const dispatchCode = (peerId: string, depth: number): boolean => {
+      const codeBatch = this.nextCodeBatch(MAX_CODE_HASHES, claimedCodes)
+      if (codeBatch.length === 0) return false
+      const hashes = codeBatch.map((t) => t.codeHash)
+      const reqId = this.reqId++
+      if (!this.flightTracker.tryClaim(peerId, { kind: 'byteCodes', reqId, sentAt: now }, depth)) {
+        return false
+      }
+      for (const h of hashes) claimedCodes.add(codeHashKey(h))
+      const flightKey = inFlightKey(peerId, reqId)
+      this.codesInFlight.set(flightKey, {
+        reqId,
+        sentAt: now,
+        hashes,
+        rootGeneration: this.flightTracker.rootGeneration,
+      })
+      this.transport.sendByteCodes(peerId, encodeGetByteCodes(reqId, hashes, CODE_RESPONSE_BYTES))
+      return true
+    }
+
+    const dispatchStorage = (peerId: string, depth: number): boolean => {
+      const batch = this.nextStorageBatch(MAX_STORAGE_ACCOUNTS_PER_REQ, now, inFlightStorage)
+      if (batch.length === 0) return false
+      const reqId = this.reqId++
+      if (!this.flightTracker.tryClaim(peerId, { kind: 'storage', reqId, sentAt: now }, depth)) {
+        return false
+      }
+      const accountKeys = batch.map((t) => accountHashKey(t.accountHash))
+      for (const k of accountKeys) inFlightStorage.add(k)
+      const origin = new Uint8Array(batch[0]!.origin)
+      for (const t of batch) t.verifying = true
+      const flightKey = inFlightKey(peerId, reqId)
+      this.storageInFlight.set(flightKey, {
+        reqId,
+        sentAt: now,
+        accountKeys,
+        origin,
+        rootGeneration: this.flightTracker.rootGeneration,
+      })
+      this.transport.sendStorageRanges(
+        peerId,
+        encodeGetStorageRanges(
+          reqId,
+          this.spine.pivotStateRoot!,
+          batch.map((t) => t.accountHash),
+          origin,
+          STORAGE_LIMIT,
+          STORAGE_RESPONSE_BYTES,
+        ),
+      )
+      return true
+    }
 
     for (const peer of peers) {
       if (this.peerBusy(peer.id)) continue
       const depth = Math.min(CODE_STORAGE_PIPELINE_CAP, maxInFlightForPeer(peer))
       while (this.flightTracker.inFlightCount(peer.id) < depth) {
-        const codeBatch = this.nextCodeBatch(MAX_CODE_HASHES)
-        if (codeBatch.length > 0) {
-          const hashes = codeBatch.map((t) => t.codeHash)
-          const reqId = this.reqId++
-          if (
-            !this.flightTracker.tryClaim(peer.id, { kind: 'byteCodes', reqId, sentAt: now }, depth)
-          ) {
-            break
-          }
-          const flightKey = inFlightKey(peer.id, reqId)
-          this.codesInFlight.set(flightKey, {
-            reqId,
-            sentAt: now,
-            hashes,
-            rootGeneration: this.flightTracker.rootGeneration,
-          })
-          this.transport.sendByteCodes(
-            peer.id,
-            encodeGetByteCodes(reqId, hashes, CODE_RESPONSE_BYTES),
-          )
-          continue
+        // Interleave bytecodes and storage ranges across pipeline slots so worker-thread storage
+        // verification runs in parallel with bytecode downloads instead of oscillating.
+        const tryStorageFirst = this.preferStorageNext && this.pendingStorage.size > 0
+        this.preferStorageNext = !this.preferStorageNext
+        if (tryStorageFirst) {
+          if (dispatchStorage(peer.id, depth)) continue
+          if (dispatchCode(peer.id, depth)) continue
+        } else {
+          if (dispatchCode(peer.id, depth)) continue
+          if (dispatchStorage(peer.id, depth)) continue
         }
-        const batch = this.nextStorageBatch(MAX_STORAGE_ACCOUNTS_PER_REQ, now)
-        if (batch.length === 0) break
-        const reqId = this.reqId++
-        if (!this.flightTracker.tryClaim(peer.id, { kind: 'storage', reqId, sentAt: now }, depth)) {
-          break
-        }
-        const accountKeys = batch.map((t) => accountHashKey(t.accountHash))
-        const origin = new Uint8Array(batch[0]!.origin)
-        for (const t of batch) t.verifying = true
-        const flightKey = inFlightKey(peer.id, reqId)
-        this.storageInFlight.set(flightKey, {
-          reqId,
-          sentAt: now,
-          accountKeys,
-          origin,
-          rootGeneration: this.flightTracker.rootGeneration,
-        })
-        this.transport.sendStorageRanges(
-          peer.id,
-          encodeGetStorageRanges(
-            reqId,
-            this.spine.pivotStateRoot,
-            batch.map((t) => t.accountHash),
-            origin,
-            STORAGE_LIMIT,
-            STORAGE_RESPONSE_BYTES,
-          ),
-        )
+        break
       }
     }
   }
@@ -884,6 +937,16 @@ export class SnapCodeAndStorageSynchronizer {
             return
           }
           const rows = result.perAccount ?? []
+          const storageBatches: Array<{
+            accountHash: Uint8Array
+            slots: Array<{ slotHash: Uint8Array; value: Uint8Array }>
+          }> = []
+          const completeBatches: Array<{
+            accountHash: Uint8Array
+            storageRoot: Uint8Array
+            chunkBlockNumber: bigint
+            slotsSlab64B: Uint8Array
+          }> = []
           for (const row of rows) {
             const task = tasks[row.accountIndex]
             if (task === undefined) continue
@@ -898,7 +961,7 @@ export class SnapCodeAndStorageSynchronizer {
                 clean: this.snapStore !== undefined,
               })
               this.spine.storageSlotsSynced += row.slots.length
-              this.snapStore?.appendStorageSlots(task.accountHash, row.slots)
+              storageBatches.push({ accountHash: task.accountHash, slots: row.slots })
             }
             const isLastRow = row.accountIndex === rows.length - 1
             const slab = storageSlotsToKindSlab(row.slots)
@@ -908,7 +971,7 @@ export class SnapCodeAndStorageSynchronizer {
                 isFreshStorageOrigin(flight.origin) &&
                 (result.proofNodes === undefined || result.proofNodes.length === 0))
             if (isCompleteTrie && slab.length > 0) {
-              this.snapStore?.appendProvenStorageComplete({
+              completeBatches.push({
                 accountHash: task.accountHash,
                 storageRoot: task.storageRoot,
                 chunkBlockNumber: this.spine.pivotBlockNumber ?? 0n,
@@ -936,6 +999,12 @@ export class SnapCodeAndStorageSynchronizer {
             } else {
               this.markStorageAccountDone(accKey)
             }
+          }
+          if (storageBatches.length > 0) {
+            void this.snapStore?.appendStorageSlotsBatch(storageBatches)
+          }
+          if (completeBatches.length > 0) {
+            this.snapStore?.appendProvenStorageCompleteBatch(completeBatches)
           }
           for (const t of tasks) {
             if (t.verifying) t.verifying = false
@@ -979,21 +1048,27 @@ export class SnapCodeAndStorageSynchronizer {
     }
     const codesRaw = decoded[1]
     if (!Array.isArray(codesRaw)) return
-    const requested = [...flight.hashes]
+    const requestedByKey = new Map<string, Uint8Array>()
+    for (const h of flight.hashes) {
+      requestedByKey.set(codeHashKey(h), h)
+    }
+    const verifiedCodes: Array<{ codeHash: Uint8Array; code: Uint8Array }> = []
     let receivedBytes = 0
     for (const raw of codesRaw) {
       if (!(raw instanceof Uint8Array)) continue
       receivedBytes += raw.length
       const hash = ethyKeccak256(raw)
-      const idx = requested.findIndex((h) => equalsBytes(h, hash))
-      if (idx < 0) continue
+      const cKey = codeHashKey(hash)
+      if (!requestedByKey.has(cKey)) continue
       this.stateManager.putCodeByHash(hash, raw, { clean: this.snapStore !== undefined })
       this.spine.codesSynced++
-      this.snapStore?.appendCode(hash, raw)
-      requested.splice(idx, 1)
-      const cKey = codeHashKey(hash)
+      verifiedCodes.push({ codeHash: hash, code: raw })
+      requestedByKey.delete(cKey)
       this.codeQueue.delete(cKey)
       this.bucketsByCodeHash.delete(cKey)
+    }
+    if (verifiedCodes.length > 0) {
+      this.snapStore?.appendCodeBatch(verifiedCodes)
     }
     // Per SNAP/1 spec, peers stop filling ByteCodes once they hit the soft byte cap
     // (commonly 256 KiB or 512 KiB). Remaining hashes after a near-cap reply were truncated,
@@ -1002,8 +1077,7 @@ export class SnapCodeAndStorageSynchronizer {
       codesRaw.length > 0 &&
       receivedBytes >= Math.min(Math.floor(CODE_RESPONSE_BYTES * 0.75), 192 * 1024)
     if (!likelyTruncated) {
-      for (const missed of requested) {
-        const key = codeHashKey(missed)
+      for (const [key, missed] of requestedByKey) {
         const task = this.codeQueue.get(key)
         if (task !== undefined) {
           task.missRetries++

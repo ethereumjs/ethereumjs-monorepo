@@ -100,7 +100,7 @@ type WorkerRequest =
 
 export function defaultSnapVerifyPoolSize(parallelism?: number): number {
   const p = parallelism ?? availableParallelism()
-  return Math.min(6, Math.max(2, p - 2))
+  return Math.min(4, Math.max(2, p - 2))
 }
 
 export type SnapVerifyPoolOpts = {

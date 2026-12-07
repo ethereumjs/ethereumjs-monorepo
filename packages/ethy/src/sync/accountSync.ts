@@ -112,7 +112,7 @@ export type SnapAccountSynchronizerOpts = {
   snapStore?: SnapPivotStore
   peerBook?: PeerBookStore
   verifyPool?: SnapVerifyPool
-  onAccountsIngested?: (entries: IngestedAccountMeta[]) => void
+  onAccountsIngested?: (entries: IngestedAccountMeta[], opts?: { isRefresh?: boolean }) => void
   onSlabCommitted?: (flight: InFlightRange, lastKey: Uint8Array) => void
   onBucketDone?: (bucketIndex: number) => void
   /** Parallel bucket grid (WP-11b background snap-mint); default `spine.snapBuckets`. */
@@ -142,7 +142,10 @@ export class SnapAccountSynchronizer {
   private readonly snapStore?: SnapPivotStore
   private readonly peerBook?: PeerBookStore
   private readonly verifyPool: SnapVerifyPool
-  private readonly onAccountsIngested?: (entries: IngestedAccountMeta[]) => void
+  private readonly onAccountsIngested?: (
+    entries: IngestedAccountMeta[],
+    opts?: { isRefresh?: boolean },
+  ) => void
   private readonly onSlabCommitted?: (flight: InFlightRange, lastKey: Uint8Array) => void
   private readonly onBucketDone?: (bucketIndex: number) => void
   private readonly accountBuckets?: SnapBucket[]
@@ -999,7 +1002,7 @@ export class SnapAccountSynchronizer {
             proof,
           )
         }
-        this.onAccountsIngested?.(ingestedMetaFromBinarySlab(persistSlab))
+        this.onAccountsIngested?.(ingestedMetaFromBinarySlab(persistSlab), { isRefresh })
       }
       if (result.hasRight && result.lastKey instanceof Uint8Array) {
         this.onSlabCommitted?.(flight, result.lastKey)

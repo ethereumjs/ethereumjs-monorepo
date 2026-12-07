@@ -872,4 +872,101 @@ describe('[Devp2p/ETHY]: worker serving', () => {
     )
     assert.equal(codeServed?.metric, 'code')
   })
+
+  it('SharedCodeDisk and EthyStorageStore serve sharded append-only batches with incremental tail reload', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'devp2p-sharded-serve-'))
+    try {
+      const codeDir = path.join(dir, 'code')
+      const storageDir = path.join(dir, 'storage-chunks')
+
+      const codeHash1 = new Uint8Array(32).fill(0x81)
+      const code1 = new Uint8Array([0x60, 0x01, 0x60, 0x02, 0x01])
+      const codeHash2 = new Uint8Array(32).fill(0x81)
+      codeHash2[31] = 0x82
+      const code2 = new Uint8Array([0x60, 0x2a, 0x00])
+      const codeOffsets = new Map<string, number>()
+
+      await SharedCodeDisk.appendShardBatchAsync(
+        codeDir,
+        [{ codeHash: codeHash1, code: code1 }],
+        codeOffsets,
+      )
+      const codeDisk = new SharedCodeDisk()
+      codeDisk.setCodeDir(codeDir)
+      assert.deepEqual(codeDisk.get(codeHash1), code1)
+      assert.isUndefined(codeDisk.get(codeHash2))
+
+      // Append second code to the SAME shard and verify incremental tail reload picks it up
+      await SharedCodeDisk.appendShardBatchAsync(
+        codeDir,
+        [{ codeHash: codeHash2, code: code2 }],
+        codeOffsets,
+      )
+      assert.deepEqual(codeDisk.get(codeHash2), code2)
+
+      // Sharded complete storage (complete-XX) batch + latest-wins overwrite
+      const acct1 = new Uint8Array(32).fill(0x80)
+      const acct2 = new Uint8Array(32).fill(0x80)
+      acct2[31] = 0x02
+      const root1 = new Uint8Array(32).fill(0x11)
+      const root1Updated = new Uint8Array(32).fill(0x12)
+      const root2 = new Uint8Array(32).fill(0x22)
+      const makeSlab = (slotByte: number, valByte: number): Uint8Array => {
+        const slab = new Uint8Array(64)
+        slab[31] = slotByte
+        slab[63] = valByte
+        return slab
+      }
+      const completeOffsets = new Map<string, number>()
+      await EthyStorageStore.writeDiskCompleteBatchAsync(
+        storageDir,
+        [
+          {
+            accountHash: acct1,
+            storageRoot: root1,
+            chunkBlockNumber: 100n,
+            slotsSlab64B: makeSlab(1, 0xaa),
+          },
+          {
+            accountHash: acct2,
+            storageRoot: root2,
+            chunkBlockNumber: 100n,
+            slotsSlab64B: makeSlab(2, 0xbb),
+          },
+        ],
+        completeOffsets,
+      )
+      const stor = new EthyStorageStore()
+      stor.setStorageDir(storageDir)
+      const k2 = stor.entriesKind2(
+        [
+          { accountHash: acct1, storageRoot: root1 },
+          { accountHash: acct2, storageRoot: root2 },
+        ],
+        65_536,
+      )
+      assert.equal(k2.length, 2)
+      assert.equal(k2[0]!.slotsSlab64B[63], 0xaa)
+      assert.equal(k2[1]!.slotsSlab64B[63], 0xbb)
+
+      // Appending an updated root for acct1 supersedes the older index offset on tail reload
+      await EthyStorageStore.writeDiskCompleteBatchAsync(
+        storageDir,
+        [
+          {
+            accountHash: acct1,
+            storageRoot: root1Updated,
+            chunkBlockNumber: 105n,
+            slotsSlab64B: makeSlab(1, 0xcc),
+          },
+        ],
+        completeOffsets,
+      )
+      const updated = stor.entriesKind2([{ accountHash: acct1, storageRoot: root1Updated }], 65_536)
+      assert.equal(updated.length, 1)
+      assert.equal(updated[0]!.slotsSlab64B[63], 0xcc)
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
+  })
 })

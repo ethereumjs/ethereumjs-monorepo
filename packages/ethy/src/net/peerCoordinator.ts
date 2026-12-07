@@ -1367,7 +1367,7 @@ export async function startPeerCoordinator(
         targetBuckets: gapActive ? gapBuckets : undefined,
         backgroundMode: gapActive,
         writeLiveState: true,
-        onAccountsIngested: (entries) => codeSync?.noteAccounts(entries),
+        onAccountsIngested: (entries, ingestOpts) => codeSync?.noteAccounts(entries, ingestOpts),
         onSlabCommitted: (flight, lastKey) => {
           const blocks = headFollower?.appliedBlocksSince(flight.pivotBlockNumber) ?? []
           void replayAppliedBalBlocksForSlab(
@@ -2781,8 +2781,6 @@ export async function startPeerCoordinator(
     if (custodyGapFillGraceStartedMs === undefined) {
       custodyGapFillGraceStartedMs = nowMs
     }
-    const graceElapsed =
-      snapPolicy.immediate || nowMs - custodyGapFillGraceStartedMs >= custodyEthyGraceMs
     const closed = spine.closedBucketsMask ?? 0
     const orderedAssigned = orderCustodyBuckets(
       spine.custodyBuckets,
@@ -2790,6 +2788,15 @@ export async function startPeerCoordinator(
       (b) => seedersForCustodyBucket(peers, b),
       localNodeId,
     )
+    const hasResumedSnapGapFill = orderedAssigned.some(
+      (b) =>
+        spine.custodyBucketSource?.[b] === 'snap-gap-fill' ||
+        (spine.snapBuckets[b]?.accountsLoaded ?? 0) > 0,
+    )
+    const graceElapsed =
+      snapPolicy.immediate ||
+      hasResumedSnapGapFill ||
+      nowMs - custodyGapFillGraceStartedMs >= custodyEthyGraceMs
     const prevSnapBuckets = new Set(spine.custodySnapGapFillBuckets ?? [])
     const { snapGapFill } = partitionCustodyBuckets({
       assigned: orderedAssigned,
@@ -2797,7 +2804,7 @@ export async function startPeerCoordinator(
       seedersPerBucket: (b) => seedersForCustodyBucket(peers, b),
       gapFill: snapPolicy.gapFill,
       graceElapsed,
-      skipGrace: snapPolicy.immediate,
+      skipGrace: snapPolicy.immediate || hasResumedSnapGapFill,
       activeSnapBuckets: prevSnapBuckets,
       snapProgress: (b) => snapSync?.bucketAccountFraction(b) ?? 0,
     })

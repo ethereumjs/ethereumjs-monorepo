@@ -81,19 +81,60 @@ export function extentFromBatch(batch: Uint8Array, offset: number): StorageEty2E
   }
 }
 
+export function encodeEty2IndexRow(accountHash: Uint8Array, extent: StorageEty2Extent): Buffer {
+  const row = Buffer.allocUnsafe(STORAGE_ETY2_INDEX_RECORD_BYTES)
+  row.set(accountHash, 0)
+  row.set(extent.firstSlot, 32)
+  row.set(extent.lastSlot, 64)
+  row.writeBigUInt64BE(BigInt(extent.offset), 96)
+  row.writeUInt32BE(extent.slotCount, 104)
+  return row
+}
+
 export function appendEty2IndexRow(
   idxPath: string,
   accountHash: Uint8Array,
   extent: StorageEty2Extent,
 ): void {
   fs.mkdirSync(path.dirname(idxPath), { recursive: true })
-  const row = Buffer.alloc(STORAGE_ETY2_INDEX_RECORD_BYTES)
-  row.set(accountHash, 0)
-  row.set(extent.firstSlot, 32)
-  row.set(extent.lastSlot, 64)
-  row.writeBigUInt64BE(BigInt(extent.offset), 96)
-  row.writeUInt32BE(extent.slotCount, 104)
-  fs.appendFileSync(idxPath, row)
+  fs.appendFileSync(idxPath, encodeEty2IndexRow(accountHash, extent))
+}
+
+export async function appendEty2IndexRowsAsync(idxPath: string, rows: Buffer): Promise<void> {
+  if (rows.length === 0) return
+  await fs.promises.mkdir(path.dirname(idxPath), { recursive: true })
+  await fs.promises.appendFile(idxPath, rows)
+}
+
+/** Stream account hashes from an `.idx` file into a caller callback without retaining extent Maps in RAM. */
+export async function readEty2IndexAccountHashesAsync(
+  idxPath: string,
+  onAccountHashHex: (hex: string) => void,
+  maybeYield: () => Promise<void>,
+): Promise<void> {
+  let fh: fs.promises.FileHandle | undefined
+  try {
+    fh = await fs.promises.open(idxPath, 'r')
+    const chunkRecords = 512
+    const chunkBuf = Buffer.allocUnsafe(chunkRecords * STORAGE_ETY2_INDEX_RECORD_BYTES)
+    let filePos = 0
+    while (true) {
+      const { bytesRead } = await fh.read(chunkBuf, 0, chunkBuf.length, filePos)
+      const usable =
+        Math.floor(bytesRead / STORAGE_ETY2_INDEX_RECORD_BYTES) * STORAGE_ETY2_INDEX_RECORD_BYTES
+      if (usable <= 0) break
+      for (let off = 0; off < usable; off += STORAGE_ETY2_INDEX_RECORD_BYTES) {
+        onAccountHashHex(chunkBuf.subarray(off, off + 32).toString('hex'))
+      }
+      filePos += usable
+      await maybeYield()
+      if (bytesRead < chunkBuf.length) break
+    }
+  } catch {
+    // ignore missing or truncated idx
+  } finally {
+    await fh?.close()
+  }
 }
 
 /**

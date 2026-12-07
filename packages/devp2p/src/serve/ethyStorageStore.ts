@@ -53,6 +53,13 @@ type CachedDiskRecord = {
 const DISK_RECORD_VERSION = 1
 const MAX_DISK_CACHE = 128
 const MAX_READ_INFLIGHT = 8
+const MAX_COMPLETE_INDEX_CACHE = 16
+const COMPLETE_SHARD_MAGIC = new Uint8Array([0x45, 0x54, 0x59, 0x43])
+const COMPLETE_SHARD_FRAME_HEADER_BYTES = 8
+const COMPLETE_SHARD_INDEX_RECORD_BYTES = 32 + 8 + 4
+
+type CompleteShardEntry = { offset: number; length: number }
+type CompleteShardIndexCache = { idxSize: number; entries: Map<string, CompleteShardEntry> }
 
 const slotHashAt = (slab: Uint8Array, index: number): Uint8Array => {
   const off = index * 64
@@ -174,6 +181,8 @@ export class EthyStorageStore {
   private readonly _entries = new Map<string, EthyStorageEntry>()
   private readonly _diskCache = new Map<string, CachedDiskRecord>()
   private readonly _diskOrder: string[] = []
+  private readonly _completeShardIndex = new Map<string, CompleteShardIndexCache>()
+  private readonly _completeShardOrder: string[] = []
   private _storageDir: string | undefined
   private _readInflight = 0
 
@@ -241,6 +250,92 @@ export class EthyStorageStore {
       ],
     }
     await writeAtomicAsync(diskFilePath(storageDir, opts.accountHash), encodeDiskRecord(rec))
+  }
+
+  /**
+   * Append a batch of complete (`kind = 2`) storage tries into 256 sharded append-only files
+   * (`<storageDir>/complete-XX.bin` + `<storageDir>/complete-XX.idx`). Eliminates millions of
+   * per-account `.rlp` files and collapses per-reply writes to 2 appends per touched shard.
+   */
+  static async writeDiskCompleteBatchAsync(
+    storageDir: string,
+    items: ReadonlyArray<{
+      accountHash: Uint8Array
+      storageRoot: Uint8Array
+      chunkBlockNumber: bigint
+      slotsSlab64B: Uint8Array
+    }>,
+    offsetHint?: Map<string, number>,
+  ): Promise<void> {
+    if (items.length === 0) return
+    const byShard = new Map<string, Array<{ accountHash: Uint8Array; encoded: Uint8Array }>>()
+    for (const opts of items) {
+      if (opts.accountHash.length !== 32 || opts.storageRoot.length !== 32) continue
+      if (opts.slotsSlab64B.length === 0 || opts.slotsSlab64B.length % 64 !== 0) continue
+      const rowCount = Math.floor(opts.slotsSlab64B.length / 64)
+      const originSlotHash = new Uint8Array(slotHashAt(opts.slotsSlab64B, 0))
+      const lastSlotHash = new Uint8Array(slotHashAt(opts.slotsSlab64B, rowCount - 1))
+      const encoded = encodeDiskRecord({
+        accountHash: opts.accountHash,
+        storageRoot: opts.storageRoot,
+        chunkBlockNumber: opts.chunkBlockNumber,
+        complete: true,
+        chunks: [
+          {
+            originSlotHash,
+            lastSlotHash,
+            hasRight: 0,
+            slotsSlab64B: opts.slotsSlab64B,
+            proofNodes: [],
+          },
+        ],
+      })
+      const shard = opts.accountHash[0]!.toString(16).padStart(2, '0')
+      let list = byShard.get(shard)
+      if (list === undefined) {
+        list = []
+        byShard.set(shard, list)
+      }
+      list.push({ accountHash: opts.accountHash, encoded })
+    }
+    if (byShard.size === 0) return
+    await fs.promises.mkdir(storageDir, { recursive: true })
+    for (const [shard, list] of byShard) {
+      const binPath = path.join(storageDir, `complete-${shard}.bin`)
+      const idxPath = path.join(storageDir, `complete-${shard}.idx`)
+      let binOffset = offsetHint?.get(shard)
+      if (binOffset === undefined) {
+        try {
+          binOffset = (await fs.promises.stat(binPath)).size
+        } catch {
+          binOffset = 0
+        }
+      }
+      let totalBinBytes = 0
+      for (const item of list) {
+        totalBinBytes += COMPLETE_SHARD_FRAME_HEADER_BYTES + item.encoded.length
+      }
+      const binBuf = Buffer.allocUnsafe(totalBinBytes)
+      const idxBuf = Buffer.allocUnsafe(list.length * COMPLETE_SHARD_INDEX_RECORD_BYTES)
+      let bPos = 0
+      let iPos = 0
+      let curOffset = binOffset
+      for (const item of list) {
+        binBuf.set(COMPLETE_SHARD_MAGIC, bPos)
+        binBuf.writeUInt32BE(item.encoded.length, bPos + 4)
+        binBuf.set(item.encoded, bPos + COMPLETE_SHARD_FRAME_HEADER_BYTES)
+        const payloadOffset = curOffset + COMPLETE_SHARD_FRAME_HEADER_BYTES
+        idxBuf.set(item.accountHash, iPos)
+        idxBuf.writeBigUInt64BE(BigInt(payloadOffset), iPos + 32)
+        idxBuf.writeUInt32BE(item.encoded.length, iPos + 40)
+        bPos += COMPLETE_SHARD_FRAME_HEADER_BYTES + item.encoded.length
+        curOffset += COMPLETE_SHARD_FRAME_HEADER_BYTES + item.encoded.length
+        iPos += COMPLETE_SHARD_INDEX_RECORD_BYTES
+      }
+      await fs.promises.appendFile(binPath, binBuf)
+      await fs.promises.appendFile(idxPath, idxBuf)
+      offsetHint?.set(shard, curOffset)
+    }
   }
 
   /** Persist or merge a verified `kind = 1` proven storage chunk + boundary proofs onto disk. */
@@ -362,6 +457,8 @@ export class EthyStorageStore {
       this._storageDir = dir
       this._diskCache.clear()
       this._diskOrder.length = 0
+      this._completeShardIndex.clear()
+      this._completeShardOrder.length = 0
     }
   }
 
@@ -427,10 +524,69 @@ export class EthyStorageStore {
     }
   }
 
+  private _touchCompleteShardIndex(shard: string): void {
+    const idx = this._completeShardOrder.indexOf(shard)
+    if (idx >= 0) {
+      this._completeShardOrder.splice(idx, 1)
+      this._completeShardOrder.push(shard)
+    }
+  }
+
+  private _loadCompleteShardIndex(
+    shard: string,
+    idxPath: string,
+  ): CompleteShardIndexCache | undefined {
+    let stat: fs.Stats
+    try {
+      stat = fs.statSync(idxPath)
+    } catch {
+      return undefined
+    }
+    const alignedSize =
+      Math.floor(stat.size / COMPLETE_SHARD_INDEX_RECORD_BYTES) * COMPLETE_SHARD_INDEX_RECORD_BYTES
+    let cached = this._completeShardIndex.get(shard)
+    if (cached !== undefined && cached.idxSize === alignedSize) {
+      this._touchCompleteShardIndex(shard)
+      return cached
+    }
+    if (cached === undefined || alignedSize < cached.idxSize) {
+      cached = { idxSize: 0, entries: new Map() }
+      this._completeShardIndex.set(shard, cached)
+      this._completeShardOrder.push(shard)
+      while (this._completeShardOrder.length > MAX_COMPLETE_INDEX_CACHE) {
+        const evict = this._completeShardOrder.shift()
+        if (evict !== undefined) this._completeShardIndex.delete(evict)
+      }
+    } else {
+      this._touchCompleteShardIndex(shard)
+    }
+    const delta = alignedSize - cached.idxSize
+    if (delta > 0) {
+      const buf = Buffer.allocUnsafe(delta)
+      const fd = fs.openSync(idxPath, 'r')
+      try {
+        const n = fs.readSync(fd, buf, 0, delta, cached.idxSize)
+        const usable =
+          Math.floor(n / COMPLETE_SHARD_INDEX_RECORD_BYTES) * COMPLETE_SHARD_INDEX_RECORD_BYTES
+        for (let off = 0; off < usable; off += COMPLETE_SHARD_INDEX_RECORD_BYTES) {
+          const hex = buf.subarray(off, off + 32).toString('hex')
+          const offset = Number(buf.readBigUInt64BE(off + 32))
+          const length = buf.readUInt32BE(off + 40)
+          cached.entries.set(hex, { offset, length })
+        }
+        cached.idxSize += usable
+      } finally {
+        fs.closeSync(fd)
+      }
+    }
+    return cached
+  }
+
   private _readDiskRecord(accountHash: Uint8Array): DiskStorageRecord | undefined {
     if (this._storageDir === undefined) return undefined
     if (this._readInflight >= MAX_READ_INFLIGHT) return undefined
     const key = bytesToUnprefixedHex(accountHash)
+    const shard = key.slice(0, 2)
     const filePath = diskFilePath(this._storageDir, accountHash)
     this._readInflight++
     try {
@@ -458,6 +614,30 @@ export class EthyStorageStore {
           }
           this._putDiskCache(key, { mtimeMs: 0, size: 0, record: rec })
           return rec
+        }
+      }
+      const completeIdxPath = path.join(this._storageDir, `complete-${shard}.idx`)
+      const completeIdx = this._loadCompleteShardIndex(shard, completeIdxPath)
+      const completeEntry = completeIdx?.entries.get(key)
+      if (completeEntry !== undefined) {
+        const binPath = path.join(this._storageDir, `complete-${shard}.bin`)
+        const fd = fs.openSync(binPath, 'r')
+        const buf = Buffer.allocUnsafe(completeEntry.length)
+        try {
+          const n = fs.readSync(fd, buf, 0, completeEntry.length, completeEntry.offset)
+          if (n === completeEntry.length) {
+            const parsed = decodeDiskRecord(new Uint8Array(buf))
+            if (parsed !== undefined) {
+              this._putDiskCache(key, {
+                mtimeMs: completeEntry.offset,
+                size: completeEntry.length,
+                record: parsed,
+              })
+              return parsed
+            }
+          }
+        } finally {
+          fs.closeSync(fd)
         }
       }
       if (!fs.existsSync(filePath)) return undefined

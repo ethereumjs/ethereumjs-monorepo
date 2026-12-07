@@ -491,4 +491,88 @@ describe('[Ethy/Sync]: code and storage snap helpers', () => {
     assert.equal(task.missRetries, 0)
     sync.stop()
   })
+
+  it('isRefresh updates pendingStorage even when queue is at maxInMemoryContractTasks and writeBackpressure pauses dispatch', () => {
+    const spine = createSpine('sepolia', 11155111n)
+    spine.pivotStateRoot = new Uint8Array(32).fill(0x88)
+    for (const b of spine.snapBuckets) {
+      b.status = 'done'
+      b.subRanges = []
+    }
+    const sm = createFlatStateManager()
+    const sentStorageReqs: Uint8Array[] = []
+    let backpressure = true
+    const fakeStore = {
+      enableContractScan: () => {},
+      contractScanRemaining: () => false,
+      hasPersistedCode: () => false,
+      hasPersistedStorageAccount: () => false,
+      persistContractProgress: () => {},
+      writeBackpressure: () => backpressure,
+    }
+    const peer = {
+      id: 'bp-peer',
+      caps: ['snap/1'],
+      snapResponsesOk: 5,
+      snapTimeouts: 0,
+      avgLatencyMs: 25,
+      clientFamily: 'Nethermind' as const,
+      snapScore: 100,
+    }
+    const transport: SnapTransport = {
+      snapPeers: () => [peer],
+      sendAccountRange: () => {},
+      onAccountRange: () => () => {},
+      sendStorageRanges: (_id, payload) => sentStorageReqs.push(payload),
+      onStorageRanges: () => () => {},
+      sendByteCodes: () => {},
+      onByteCodes: () => () => {},
+    }
+    const sync = new SnapCodeAndStorageSynchronizer({
+      spine,
+      stateManager: sm,
+      transport,
+      flightTracker: new SnapPeerFlightTracker(),
+      getSnapPeers: () => [peer],
+      peerBusy: () => false,
+      snapStore: fakeStore as never,
+      maxInMemoryContractTasks: 2,
+    })
+
+    const acct1 = new Uint8Array(32).fill(0x81)
+    const acct2 = new Uint8Array(32).fill(0x82)
+    const oldRoot = new Uint8Array(32).fill(0x10)
+    const newRoot = new Uint8Array(32).fill(0x20)
+    sync.noteAccounts([
+      { accountHash: acct1, codeHash: KECCAK256_NULL, storageRoot: oldRoot },
+      { accountHash: acct2, codeHash: KECCAK256_NULL, storageRoot: oldRoot },
+    ])
+
+    // Queue is now at cap (2 === maxInMemoryContractTasks); refresh reply MUST still update acct1's root!
+    sync.noteAccounts([{ accountHash: acct1, codeHash: KECCAK256_NULL, storageRoot: newRoot }], {
+      isRefresh: true,
+    })
+    const pending = (
+      sync as unknown as {
+        pendingStorage: Map<string, { storageRoot: Uint8Array }>
+      }
+    ).pendingStorage
+    assert.deepEqual(pending.get(bytesToUnprefixedHex(acct1))?.storageRoot, newRoot)
+
+    // Backpressure=true pauses dispatch; backpressure=false resumes immediately
+    ;(sync as unknown as { schedule: () => void }).schedule()
+    assert.equal(
+      sentStorageReqs.length,
+      0,
+      'pauses SNAP dispatch while disk writeBackpressure is active',
+    )
+    backpressure = false
+    ;(sync as unknown as { schedule: () => void }).schedule()
+    assert.isAtLeast(
+      sentStorageReqs.length,
+      1,
+      'resumes SNAP dispatch once disk writeBackpressure clears',
+    )
+    sync.stop()
+  })
 })

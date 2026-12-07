@@ -663,4 +663,53 @@ describe('[Ethy/Persist]: snap pivot store', () => {
     assert.equal(scanned[1]!.codeHash[0], 0xbb)
     assert.equal(scanned[2]!.codeHash[0], 0xcc)
   })
+
+  it('resume indexes both sharded networks/code/shard-*.idx and legacy per-file code dirs, and drops ephemeral refresh cursors', async () => {
+    const dir = tempDir()
+    const root = new Uint8Array(32).fill(0x66)
+    const store1 = openStore(dir)
+    const spine1 = createSpine('sepolia', 11155111n)
+    store1.activatePivot({ blockNumber: 20n, blockHash: new Uint8Array(32), stateRoot: root })
+
+    const codeHashSharded = new Uint8Array(32).fill(0x42)
+    const codeSharded = new Uint8Array([0x60, 0x42, 0x00])
+    const codeHashLegacy = new Uint8Array(32).fill(0x43)
+    const codeLegacy = new Uint8Array([0x60, 0x43, 0x00])
+    store1.appendCodeBatch([{ codeHash: codeHashSharded, code: codeSharded }])
+    await store1.drainPendingFlushes()
+    assert.equal(store1.pendingWriteBytesCount(), 0)
+
+    // Also place a legacy per-file code entry + orphan .tmp file in networks/sepolia/code/43/
+    const legacyHex = bytesToHex(codeHashLegacy).slice(2)
+    const legacyDir = path.join(store1.sharedCodeDir(), legacyHex.slice(0, 2))
+    fs.mkdirSync(legacyDir, { recursive: true })
+    fs.writeFileSync(path.join(legacyDir, legacyHex.slice(2)), codeLegacy)
+    fs.writeFileSync(path.join(legacyDir, `${legacyHex.slice(2)}.999.1.tmp`), codeLegacy)
+
+    // Attach an ephemeral refresh cursor onto a done bucket and flush buckets.json
+    spine1.snapBuckets[8]!.status = 'done'
+    spine1.snapBuckets[8]!.subRanges = [
+      {
+        id: 999,
+        bucketIndex: 8,
+        origin: new Uint8Array(32).fill(0x81),
+        limit: new Uint8Array(32).fill(0x81),
+        journal: 'refresh-8181818181818181',
+        refresh: true,
+      },
+    ]
+    store1.flushBuckets(spine1.snapBuckets)
+
+    // Reopen asynchronously and confirm both sharded and legacy codes are indexed in Bloom without re-download
+    const store2 = openStore(dir)
+    const spine2 = createSpine('sepolia', 11155111n)
+    await store2.loadIntoAsync(spine2, createFlatStateManager())
+    assert.isTrue(store2.hasPersistedCode(codeHashSharded))
+    assert.isTrue(store2.hasPersistedCode(codeHashLegacy))
+    assert.deepEqual(store2.lookupCodeByHash(codeHashSharded), codeSharded)
+    assert.deepEqual(store2.lookupCodeByHash(codeHashLegacy), codeLegacy)
+    // Ephemeral refresh cursor was dropped on serialize, so bucket 8 resumes cleanly as done
+    assert.equal(spine2.snapBuckets[8]!.status, 'done')
+    assert.equal(spine2.snapBuckets[8]!.subRanges?.length ?? 0, 0)
+  })
 })
