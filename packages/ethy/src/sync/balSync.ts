@@ -966,6 +966,16 @@ export class BalChainStreamer {
       }
       spine.headBlockNumber = row.header.number
       spine.headStateRoot = row.header.stateRoot
+      if (!snapStreaming) {
+        this.recordAppliedLiveBlock({
+          blockNumber: row.header.number,
+          blockHash: row.header.hash,
+          stateRoot: row.header.stateRoot,
+          headerRlp: row.header.headerRlp,
+          balRlp: row.balRlp,
+          balJson: row.balJson,
+        })
+      }
     }
 
     if (balTailBatch.length > 0) {
@@ -1128,11 +1138,21 @@ export class BalChainStreamer {
       } else {
         spine.lastVerifiedBlockNumber = fields.number
         this.opts.noteVerifiedBlock?.(fields.number)
+        if (bundle.headerRlp !== undefined) {
+          this.recordAppliedLiveBlock({
+            blockNumber: fields.number,
+            blockHash,
+            stateRoot: fields.stateRoot,
+            headerRlp: bundle.headerRlp,
+            balRlp: bundle.balRlp,
+          })
+        }
         if (spine.balCatchUp !== undefined) {
           spine.balCatchUp.applied = Math.min(spine.balCatchUp.total, spine.balCatchUp.applied + 1)
           spine.balCatchUp.lastAppliedAtMs = Date.now()
         }
         spine.appliedBalCount = (spine.appliedBalCount ?? 0) + 1
+        this.advancePivotForCustodySnap()
       }
     }
     seq.inFlight = undefined
@@ -1255,6 +1275,58 @@ export class BalChainStreamer {
     if (this.buffered.length === 0) return
     const window = this.buffered.splice(0, this.buffered.length)
     await this.applyBufferedWindow(window, undefined)
+  }
+
+  private recordAppliedLiveBlock(block: VerifiedBalBlock): void {
+    this.appliedBalLog.push({ ...block })
+    if (this.appliedBalLog.length > 128) {
+      this.appliedBalLog.shift()
+    }
+  }
+
+  /**
+   * Keep the SNAP pivot inside Geth/Nethermind's 128-block state window during
+   * `HEAD_FOLLOWING` custody SNAP gap-fill (e.g. right after 4,096-block BAL onboarding
+   * or after ~64 live blocks while downloading custody buckets).
+   */
+  advancePivotForCustodySnap(maxLagBlocks = 64n): boolean {
+    const { spine } = this.opts
+    if (spine.phase !== 'HEAD_FOLLOWING' || spine.custodySnapGapFillActive !== true) {
+      return false
+    }
+    const head = spine.lastVerifiedBlockNumber ?? spine.headBlockNumber
+    if (head === undefined) return false
+    const currentPivot = spine.pivotBlockNumber
+    if (currentPivot !== undefined && head >= currentPivot && head - currentPivot < maxLagBlocks) {
+      return false
+    }
+    const safeCutoff = head > SAFE_HEAD_MARGIN ? head - SAFE_HEAD_MARGIN : head
+    let target: VerifiedBalBlock | undefined
+    for (let i = this.appliedBalLog.length - 1; i >= 0; i--) {
+      const row = this.appliedBalLog[i]!
+      if (row.blockNumber <= safeCutoff) {
+        target = row
+        break
+      }
+    }
+    if (target === undefined && this.appliedBalLog.length > 0) {
+      target = this.appliedBalLog[this.appliedBalLog.length - 1]
+    }
+    if (target !== undefined) {
+      if (currentPivot !== undefined && target.blockNumber <= currentPivot) return false
+      spine.pivotBlockNumber = target.blockNumber
+      spine.pivotStateRoot = target.stateRoot
+      spine.pivotStepsCompleted = (spine.pivotStepsCompleted ?? 0) + 1
+      this.opts.onPivotStep?.(target)
+      return true
+    }
+    if (spine.headStateRoot !== undefined && (currentPivot === undefined || head > currentPivot)) {
+      spine.pivotBlockNumber = head
+      spine.pivotStateRoot = spine.headStateRoot
+      spine.pivotStepsCompleted = (spine.pivotStepsCompleted ?? 0) + 1
+      return true
+    }
+    return false
   }
 
   /** BAL blocks applied during snap for late in-flight snap range replies. */

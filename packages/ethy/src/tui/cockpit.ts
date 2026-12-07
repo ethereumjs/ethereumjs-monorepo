@@ -421,12 +421,16 @@ function nodePulsePairs(spine: EthySpine): TwoColumnPair[] {
       isCustodyMachineMode(mode) && hop > 0
         ? `${hop}/16 1-hop${localPct !== undefined ? ` · ${localPct}` : ''} · ${snapCount} snap`
         : undefined
+    const snapRate =
+      spine.custodySnapGapFillActive === true && spine.accountsPerSec > 0
+        ? ` · ${formatCompactCount(Math.round(spine.accountsPerSec))}/s`
+        : ''
     const storedValue = contractBackfillPending
       ? `code ${formatCompactCount(codeCount)}/${formatCompactCount(codeTotal)} · stor ${formatCompactCount(storSynced)}/${formatCompactCount(storTotal)}`
       : spine.totalAccountsSynced > 0
         ? codeCount > 0
-          ? `${acc} acc · ${formatCompactCount(codeCount)} code${stateWarning !== undefined ? ` · ${stateWarning}` : ''}`
-          : `${acc} acc · ${balCount.toLocaleString('en-US')} BALs${stateWarning !== undefined ? ` · ${stateWarning}` : ''}`
+          ? `${acc} acc${snapRate} · ${formatCompactCount(codeCount)} code${stateWarning !== undefined ? ` · ${stateWarning}` : ''}`
+          : `${acc} acc${snapRate} · ${balCount.toLocaleString('en-US')} BALs${stateWarning !== undefined ? ` · ${stateWarning}` : ''}`
         : codeCount > 0
           ? `${formatCompactCount(codeCount)} code · BAL working set${stateWarning !== undefined ? ` · ${stateWarning}` : ''}`
           : balCount > 0
@@ -570,9 +574,16 @@ function p2pRoleRow(spine: EthySpine, c: P2pCitizenship, ethy: number, snapN: nu
     case 'syncing':
       if (assignedN > 0) {
         if (spine.custodySnapGapFillActive === true) {
-          return snapN > 0
-            ? `${p2pFg}Syncing share${RESET}${DIM} · snap→ethy${RESET}`
-            : `${DIM}Waiting · 0 snap peers${RESET}`
+          if (snapN > 0) {
+            if (spine.accountsPerSec > 0) {
+              return `${p2pFg}Syncing share${RESET}${DIM} · snap ${formatCompactCount(Math.round(spine.accountsPerSec))}/s${RESET}`
+            }
+            if (spine.totalAccountsSynced > 0) {
+              return `${p2pFg}Syncing share${RESET}${DIM} · snap ${formatCompactCount(spine.totalAccountsSynced)}${RESET}`
+            }
+            return `${p2pFg}Syncing share${RESET}${DIM} · snap→ethy${RESET}`
+          }
+          return `${DIM}Waiting · 0 snap peers${RESET}`
         }
         if (ethy > 0) return `${p2pFg}Syncing share${RESET}${DIM} · ethy/0${RESET}`
         if (spine.ethyOnly === true) return `${DIM}Waiting · ethy-only${RESET}`
@@ -617,9 +628,10 @@ function p2pCustodyRow(spine: EthySpine, c: P2pCitizenship): string {
         }
       }
       const overallPct = Math.min(99, Math.floor(sum / assignedN))
-      const bar = formatCompactCustodyBar(overallPct)
+      const displayPct = overallPct === 0 && spine.totalAccountsSynced > 0 ? 1 : overallPct
+      const bar = formatCompactCustodyBar(displayPct)
       const hint =
-        assignedN <= 2 && overallPct === 0
+        assignedN <= 2 && displayPct === 0
           ? ` (${formatBucketList(assigned)})`
           : activeBucket !== undefined && assignedN <= 4
             ? ` (#${activeBucket.toString(16)})`

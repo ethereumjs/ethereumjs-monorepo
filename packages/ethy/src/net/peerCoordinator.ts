@@ -1251,9 +1251,13 @@ export async function startPeerCoordinator(
         pivotStateRoot: spine.pivotStateRoot,
         diskHydrated,
         handoffCatchup,
+        custodyGapFillActive: gapActive,
       })
     ) {
       return
+    }
+    if (gapActive) {
+      headFollower?.advancePivotForCustodySnap()
     }
     const transport = createLiveSnapTransport(clientRef)
     const getSnapPeers = () =>
@@ -1330,6 +1334,7 @@ export async function startPeerCoordinator(
         verifyPool,
         targetBuckets: gapActive ? gapBuckets : undefined,
         backgroundMode: gapActive,
+        writeLiveState: true,
         onAccountsIngested: (entries) => codeSync?.noteAccounts(entries),
         onSlabCommitted: (flight, lastKey) => {
           const blocks = headFollower?.appliedBlocksSince(flight.pivotBlockNumber) ?? []
@@ -1450,6 +1455,8 @@ export async function startPeerCoordinator(
     spine.diskHydrated = true
     pendingRestoredHealBlocks = []
     restoredContractsDrained = true
+    custodyOnboardingPivotRequested = false
+    handoffCatchup = false
     setPhase(spine, 'P2P_WARMUP')
   }
 
@@ -1686,8 +1693,13 @@ export async function startPeerCoordinator(
       severity: 'warn',
       message: `Saved snap pivot #${savedPivot.toString()} is ${gap.toString()} blocks behind head with no usable serve — anchoring fresh`,
     })
-    const best = pickBestPeer(peers, pivotBlockedPeers)
-    if (best !== undefined) requestPivotFromPeer(best)
+    raiseBestPeerHead(spine, headBlock)
+    if (custodyFastOnboard) {
+      maybeRequestCustodyOnboardingPivot(peers)
+    } else {
+      const best = pickBestPeer(peers, pivotBlockedPeers)
+      if (best !== undefined) requestPivotFromPeer(best)
+    }
     deriveCapabilities(spine)
   }
 
@@ -1716,12 +1728,18 @@ export async function startPeerCoordinator(
       spine.peers.values(),
       spine.syncTransport,
     )
-    const decision = decideSnapResume({
-      fresh: false,
-      saved: peek,
-      head: headBlock,
-      ethyBalTail: ethyTail,
-    })
+    const decision =
+      custodyFastOnboard && !peek.baseSyncComplete
+        ? headBlock > peek.pivotBlockNumber &&
+          headBlock - peek.pivotBlockNumber > BAL_CATCHUP_STALE_WARN_GAP
+          ? 'reset-stale'
+          : 'resume-snap'
+        : decideSnapResume({
+            fresh: false,
+            saved: peek,
+            head: headBlock,
+            ethyBalTail: ethyTail,
+          })
     resumeDecided = true
     if (decision === 'reset-stale' && !resumeHydrateStarted) {
       const anchor = pickEthyAnchorForStaleResume(peers, headBlock, peek.pivotBlockNumber, syncMode)

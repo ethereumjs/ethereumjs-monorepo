@@ -5,9 +5,11 @@ import { assert, describe, it } from 'vitest'
 
 import { parseEthyArgs } from '../src/cli/args.ts'
 import { ethyKeccak256 } from '../src/crypto/keccak.ts'
+import { activeHardfork, chainConfigForNetwork } from '../src/net/chainHardfork.ts'
 import { createSnapBuckets } from '../src/spine/buckets.ts'
 import { createSpine, setPhase } from '../src/spine/createSpine.ts'
 import { SnapAccountSynchronizer } from '../src/sync/accountSync.ts'
+import { BalChainStreamer } from '../src/sync/balSync.ts'
 import { SnapCodeAndStorageSynchronizer } from '../src/sync/codeAndStorageSync.ts'
 import {
   DEFAULT_SNAP_GAP_FILL,
@@ -23,10 +25,14 @@ import {
   snapDormancyReason,
   stepMachineOrchestrator,
 } from '../src/sync/machineOrchestrator.ts'
+import { shouldEnsureSnapSync } from '../src/sync/resumePolicy.ts'
 import { SnapPeerFlightTracker } from '../src/sync/snapFlight.ts'
 import type { SnapTransport } from '../src/sync/snapTransport.ts'
 import { SnapVerifyPool } from '../src/sync/snapVerifyWorker.ts'
 import { machineMicroscopeWidget } from '../src/tools/machineTools.ts'
+import { stripAnsi } from '../src/tui/ansi.ts'
+import { renderCockpit } from '../src/tui/cockpit.ts'
+import { createInitialViewState } from '../src/tui/prompt.ts'
 
 function mockSnapTransport(overrides: Partial<SnapTransport> = {}): SnapTransport {
   return {
@@ -313,5 +319,94 @@ describe('custodyGapFill (WP-20)', () => {
       const planesRow = widget.rows.find(([field]) => field === 'Planes')
       assert.include(planesRow?.[1] ?? '', '(gap-fill b2,b10)')
     }
+  })
+
+  it('shouldEnsureSnapSync permits custody SNAP gap-fill even while handoffCatchup is true', () => {
+    const root = new Uint8Array(32).fill(0xaa)
+    assert.isFalse(
+      shouldEnsureSnapSync({
+        pivotStateRoot: root,
+        diskHydrated: true,
+        handoffCatchup: true,
+      }),
+    )
+    assert.isTrue(
+      shouldEnsureSnapSync({
+        pivotStateRoot: root,
+        diskHydrated: true,
+        handoffCatchup: true,
+        custodyGapFillActive: true,
+      }),
+    )
+    assert.isFalse(
+      shouldEnsureSnapSync({
+        pivotStateRoot: root,
+        diskHydrated: false,
+        handoffCatchup: true,
+        custodyGapFillActive: true,
+      }),
+    )
+  })
+
+  it('BalChainStreamer.advancePivotForCustodySnap steps an aged onboarding pivot forward into Geth 128-block SNAP window', () => {
+    const spine = createSpine('sepolia', 11155111n)
+    setPhase(spine, 'HEAD_FOLLOWING')
+    spine.pivotBlockNumber = 12_283_684n
+    spine.pivotStateRoot = new Uint8Array(32).fill(0x11)
+    spine.lastVerifiedBlockNumber = 12_287_780n
+    spine.headBlockNumber = 12_287_780n
+    spine.headStateRoot = new Uint8Array(32).fill(0x22)
+    spine.custodySnapGapFillActive = true
+
+    const chain = chainConfigForNetwork('sepolia')
+    const streamer = new BalChainStreamer({
+      spine,
+      stateManager: createFlatStateManager(),
+      chain,
+      hardfork: activeHardfork(chain),
+      getClient: () => {
+        throw new Error('no network')
+      },
+      sendEthMessage: () => {},
+      pickEthPeer: () => undefined,
+      putServableBlock: () => {},
+    })
+
+    assert.isTrue(streamer.advancePivotForCustodySnap())
+    assert.equal(spine.pivotBlockNumber, 12_287_780n)
+    assert.equal(spine.pivotStateRoot?.[0], 0x22)
+    assert.equal(spine.pivotStepsCompleted, 1)
+    // Calling again while already fresh is a no-op
+    assert.isFalse(streamer.advancePivotForCustodySnap())
+  })
+
+  it('renderCockpit surfaces live SNAP gap-fill rate and non-zero custody bar once accounts flow', () => {
+    const spine = createSpine('sepolia', 11155111n)
+    setPhase(spine, 'HEAD_FOLLOWING')
+    spine.custodyBuckets = [11, 3]
+    spine.closedBucketsMask = 0
+    spine.custodySnapGapFillActive = true
+    spine.custodySnapGapFillBuckets = [3, 11]
+    spine.totalAccountsSynced = 25_000
+    spine.accountsPerSec = 12_400
+    spine.appliedBalCount = 29
+    spine.lastVerifiedBlockNumber = 12_287_808n
+    spine.bestPeerHead = 12_287_808n
+    spine.peers.set('peer-snap', {
+      id: 'peer-snap',
+      clientName: 'Geth/v1.17.7',
+      caps: ['eth/72', 'snap/1'],
+      hasHead: true,
+      snapSession: true,
+      avgLatencyMs: 85,
+      snapRequestsSent: 5,
+      snapResponsesOk: 5,
+      snapTimeouts: 0,
+    })
+
+    const out = stripAnsi(renderCockpit(spine, createInitialViewState(), 160).join('\n'))
+    assert.include(out, 'Syncing share · snap 12.4k/s')
+    assert.include(out, '25k acc · 12.4k/s')
+    assert.include(out, '  1% · 0/2')
   })
 })

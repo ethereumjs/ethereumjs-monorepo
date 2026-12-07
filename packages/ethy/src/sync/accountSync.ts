@@ -121,6 +121,12 @@ export type SnapAccountSynchronizerOpts = {
   pivotAnchor?: { blockNumber: bigint; stateRoot: Uint8Array }
   /** Low-priority mint: do not switch spine phase; cap global in-flight ranges. */
   backgroundMode?: boolean
+  /**
+   * Write verified slabs into live `stateManager` and update `spine` account/rate counters.
+   * Defaults to `!backgroundMode`; custody SNAP gap-fill sets `backgroundMode: true, writeLiveState: true`
+   * so the node stays in `HEAD_FOLLOWING` while actively ingesting and reporting its custody share.
+   */
+  writeLiveState?: boolean
   /** Only schedule buckets with `index <= mintBucketCap` (paced mint). */
   mintBucketCap?: number
   /** When set, schedule only these nibble buckets (WP-20 gap-fill). */
@@ -142,6 +148,7 @@ export class SnapAccountSynchronizer {
   private readonly accountBuckets?: SnapBucket[]
   private readonly pivotAnchor?: { blockNumber: bigint; stateRoot: Uint8Array }
   private readonly backgroundMode: boolean
+  private readonly writeLiveState: boolean
   private mintBucketCap: number
   private targetBucketSet: Set<number> | undefined
   private targetBucketOrder: number[] | undefined
@@ -178,6 +185,7 @@ export class SnapAccountSynchronizer {
     this.accountBuckets = opts.accountBuckets
     this.pivotAnchor = opts.pivotAnchor
     this.backgroundMode = opts.backgroundMode === true
+    this.writeLiveState = opts.writeLiveState ?? !this.backgroundMode
     this.mintBucketCap = opts.mintBucketCap ?? 15
     this.targetBucketOrder =
       opts.targetBuckets !== undefined && opts.targetBuckets.length > 0
@@ -307,7 +315,7 @@ export class SnapAccountSynchronizer {
     this.syncStart = Date.now()
     this.lastRateAt = this.syncStart
     this.lastMinRateAt = this.syncStart
-    this.lastAccountCount = this.backgroundMode ? 0 : this.spine.totalAccountsSynced
+    this.lastAccountCount = this.writeLiveState ? this.spine.totalAccountsSynced : 0
     this.minRateSamples = [
       {
         at: this.syncStart,
@@ -523,7 +531,8 @@ export class SnapAccountSynchronizer {
 
   private fillPeerSlots(peers: SnapSchedulePeer[], now: number): void {
     const BACKGROUND_MAX_IN_FLIGHT = 4
-    if (this.backgroundMode && this.inFlight.size >= BACKGROUND_MAX_IN_FLIGHT) return
+    const throttleShadow = this.backgroundMode && !this.writeLiveState
+    if (throttleShadow && this.inFlight.size >= BACKGROUND_MAX_IN_FLIGHT) return
     for (const bucket of this.buckets()) {
       ensureBucketSubRanges(bucket)
       if (snapBucketCursorExhausted(bucket)) {
@@ -533,7 +542,7 @@ export class SnapAccountSynchronizer {
     const free = () => this.listFreeCursors(now)
     const pivotBlock = this.pivotBlock()
     for (const peer of peers) {
-      if (this.backgroundMode && this.inFlight.size >= BACKGROUND_MAX_IN_FLIGHT) break
+      if (throttleShadow && this.inFlight.size >= BACKGROUND_MAX_IN_FLIGHT) break
       if (now < (this.peerRestUntil.get(peer.id) ?? 0)) continue
       // Only skip a brand-new unproven peer whose initial STATUS block is far (>32 blocks) behind our pivot;
       // proven peers or peers within the 32-block BLOCK_RANGE_UPDATE interval are already at head!
@@ -545,9 +554,9 @@ export class SnapAccountSynchronizer {
       ) {
         continue
       }
-      const maxInFlight = this.backgroundMode ? 1 : maxInFlightForPeer(peer)
+      const maxInFlight = throttleShadow ? 1 : maxInFlightForPeer(peer)
       while (this.flightTracker.inFlightCount(peer.id) < maxInFlight) {
-        if (this.backgroundMode && this.inFlight.size >= BACKGROUND_MAX_IN_FLIGHT) break
+        if (throttleShadow && this.inFlight.size >= BACKGROUND_MAX_IN_FLIGHT) break
         let cursor: SnapRangeCursor | undefined = free()[0]
         const canSplit =
           peer.snapResponsesOk >= 2 || this.flightTracker.inFlightCount(peer.id) === 0
@@ -572,7 +581,7 @@ export class SnapAccountSynchronizer {
       scoped.every((b) => b.status === 'done') &&
       !spineHasActiveRefreshCursors(scoped)
     ) {
-      if (!this.backgroundMode) {
+      if (this.writeLiveState) {
         this.spine.accountsPerSec = 0
         this.spine.accountsPerMin = 0
         this.spine.snapEtaMinutes = undefined
@@ -587,7 +596,7 @@ export class SnapAccountSynchronizer {
     for (const peer of peers) {
       if (now < (this.peerRestUntil.get(peer.id) ?? 0)) resting++
     }
-    if (!this.backgroundMode) {
+    if (this.writeLiveState) {
       this.spine.snapPeersResting = resting
     }
     if (peers.length === 0) return
@@ -933,7 +942,7 @@ export class SnapAccountSynchronizer {
     let persistSlab: Uint8Array | undefined
     if (result.slab !== undefined && result.count > 0) {
       persistSlab = filterAccountSlabWithin(result.slab, flight.origin, clipLimit)
-      if (persistSlab.length > 0 && !this.backgroundMode) {
+      if (persistSlab.length > 0 && this.writeLiveState) {
         this.stateManager.putSnapBinaryAccountsFromSlab(persistSlab)
       }
     }
@@ -942,7 +951,7 @@ export class SnapAccountSynchronizer {
     if (acceptedCount > 0) {
       if (!isRefresh) {
         bucket.accountsLoaded += acceptedCount
-        if (!this.backgroundMode) {
+        if (this.writeLiveState) {
           this.spine.totalAccountsSynced += acceptedCount
         }
       }
@@ -1071,7 +1080,7 @@ export class SnapAccountSynchronizer {
 
   /** Keep TUI speed honest when sync pauses; storage count stays on `totalAccountsSynced`. */
   private refreshAccountRate(now: number): void {
-    if (this.backgroundMode) return
+    if (!this.writeLiveState) return
     const dt = (now - this.lastRateAt) / 1000
     if (dt >= RATE_IDLE_SEC) {
       const delta = this.spine.totalAccountsSynced - this.lastAccountCount
