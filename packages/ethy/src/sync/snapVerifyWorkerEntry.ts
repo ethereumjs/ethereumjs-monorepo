@@ -3,6 +3,7 @@ import { parentPort } from 'node:worker_threads'
 import { initEthyKeccak } from '../crypto/keccak.ts'
 import {
   verifyAccountRangeJob,
+  verifyByteCodesJob,
   verifyProvenAccountChunkJob,
   verifyProvenStorageKind1Job,
   verifyProvenStorageKind2Slab,
@@ -19,11 +20,18 @@ type WorkerRequest =
     }
   | {
       id: number
+      kind: 'byteCodes'
+      expectedHashes: Uint8Array[]
+      payload: Uint8Array
+    }
+  | {
+      id: number
       kind: 'storage'
       origin: Uint8Array
       payload: Uint8Array
       accounts?: Array<{ accountHash: Uint8Array; storageRoot: Uint8Array }>
       storageRoot?: Uint8Array
+      packSlabs?: boolean
     }
   | {
       id: number
@@ -54,6 +62,7 @@ type WorkerResponse = {
   id: number
   result:
     | Awaited<ReturnType<typeof verifyAccountRangeJob>>
+    | Awaited<ReturnType<typeof verifyByteCodesJob>>
     | Awaited<ReturnType<typeof verifyStorageRangeJob>>
     | Awaited<ReturnType<typeof verifyProvenAccountChunkJob>>
     | Awaited<ReturnType<typeof verifyProvenStorageKind2Slab>>
@@ -126,13 +135,43 @@ port.on('message', async (msg: WorkerRequest) => {
       port.postMessage(out, transfer)
       return
     }
+    if (msg.kind === 'byteCodes') {
+      const result = await verifyByteCodesJob({
+        expectedHashes: msg.expectedHashes,
+        replyPayload: msg.payload,
+      })
+      const transfer: ArrayBuffer[] = []
+      if (result.ok) {
+        if (result.packedCodes.byteLength > 0) {
+          transfer.push(result.packedCodes.buffer as ArrayBuffer)
+        }
+        if (result.matchedIndices.byteLength > 0) {
+          transfer.push(result.matchedIndices.buffer as ArrayBuffer)
+        }
+        if (result.offsets.byteLength > 0) {
+          transfer.push(result.offsets.buffer as ArrayBuffer)
+        }
+        if (result.lengths.byteLength > 0) {
+          transfer.push(result.lengths.buffer as ArrayBuffer)
+        }
+      }
+      port.postMessage({ id: msg.id, result } satisfies WorkerResponse, transfer)
+      return
+    }
     const result = await verifyStorageRangeJob({
       storageRoot: msg.storageRoot,
       accounts: msg.accounts,
       origin: msg.origin,
       replyPayload: msg.payload,
+      packSlabs: msg.packSlabs,
     })
-    port.postMessage({ id: msg.id, result } satisfies WorkerResponse)
+    const transfer =
+      result.packedSlotsSlab !== undefined &&
+      result.packedSlotsSlab.byteOffset === 0 &&
+      result.packedSlotsSlab.byteLength === result.packedSlotsSlab.buffer.byteLength
+        ? ([result.packedSlotsSlab.buffer] as ArrayBuffer[])
+        : []
+    port.postMessage({ id: msg.id, result } satisfies WorkerResponse, transfer)
   } catch (err: unknown) {
     port.postMessage({
       id: msg.id,

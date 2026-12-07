@@ -17,12 +17,12 @@ type SearchContext = {
 
 /** EIP-1459 DNS discovery client that walks ENR trees and returns verified peer records. */
 export const SEEN_DNS_ADDRESS_CAP = 500
-export const SEEN_DNS_TTL_MS = 60_000
+export const SEEN_DNS_TTL_MS = 180_000
 
 export class DNS {
   protected _DNSTreeCache: { [key: string]: string }
   protected readonly _errorTolerance: number = 10
-  /** Dedupe ENR TCP endpoints across successive {@link getPeers} calls with a 60s expiry (WP-04f). */
+  /** Dedupe ENR TCP endpoints across successive {@link getPeers} calls so full trees are walked before repeating. */
   protected _seenAddresses = new Map<string, number>()
 
   protected _common?: Common

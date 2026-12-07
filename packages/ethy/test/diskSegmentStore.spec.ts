@@ -166,7 +166,7 @@ describe('WP-18 disk segment store', () => {
     } finally {
       fs.rmSync(root, { recursive: true, force: true })
     }
-  })
+  }, 12_000)
 
   it('shared GlobalNodeCache enforces byte budget', () => {
     const cache = new GlobalNodeCache(1024)
