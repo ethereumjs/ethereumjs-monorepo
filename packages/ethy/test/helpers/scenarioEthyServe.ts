@@ -11,7 +11,7 @@ import {
 } from '@ethereumjs/devp2p'
 import { MerklePatriciaTrie, createMerkleProof } from '@ethereumjs/mpt'
 import { RLP } from '@ethereumjs/rlp'
-import { MapDB, accountToBinaryAccount, setLengthRight } from '@ethereumjs/util'
+import { MapDB, accountToBinaryAccount, setLengthLeft } from '@ethereumjs/util'
 
 import { ethyKeccak256 } from '../../src/crypto/keccak.ts'
 import { compareBytes32 } from '../../src/sync/syntheticPeer.ts'
@@ -113,7 +113,9 @@ async function populateStorageAndCode(
       continue
     }
     const proof = await createMerkleProof(row.storageTrie, row.slotHash)
-    const valPadded = setLengthRight(row.slotValRlp, 32)
+    const rawVal = RLP.decode(row.slotValRlp)
+    const rawBytes = rawVal instanceof Uint8Array ? rawVal : new Uint8Array(0)
+    const valPadded = setLengthLeft(rawBytes, 32)
     const slab64 = new Uint8Array(64)
     slab64.set(row.slotHash, 0)
     slab64.set(valPadded, 32)
@@ -146,10 +148,27 @@ export async function buildScenarioSeederContext(
   const subtree = new EthySubtreeRootBook()
 
   const viewDb = world.snapshotTrieDatabase()
+  const viewTrie = new MerklePatriciaTrie({
+    db: viewDb,
+    root: block.stateRoot,
+    useKeyHashing: false,
+    useKeyHashingFunction: ethyKeccak256,
+  })
   for (let b = 0; b < 16; b++) {
     if ((bucketsBitmask & (1 << b)) === 0) continue
     const rows = block.accounts.filter((a) => a.bucket === b)
     await ingestBucketChunk(chunks, block, viewDb, b, rows)
+    for (const row of rows) {
+      const proofNodes = await createMerkleProof(viewTrie, row.accountHash)
+      witness.putWitness({
+        accountHash: row.accountHash,
+        anchorBlock: block.number,
+        anchorStateRoot: block.stateRoot,
+        accountRlpOrEmpty: row.account.serialize(),
+        slots: [],
+        proofNodes,
+      })
+    }
   }
   populateBalBlocks(blocks, world, world.chainHead())
   await populateStorageAndCode(storage, code, block)

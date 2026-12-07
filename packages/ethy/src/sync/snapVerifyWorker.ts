@@ -195,7 +195,8 @@ export class SnapVerifyPool {
     if (this.inProcess) {
       return verifyProvenAccountChunkJob(opts)
     }
-    const payload = this.payloadForWorkerTransfer(opts.binaryAccountsSlab)
+    // Copy before transferring so the caller's slab buffer is never detached on the main thread.
+    const payload = new Uint8Array(opts.binaryAccountsSlab)
     return this.runWorker({
       id: this.nextId++,
       kind: 'provenChunk',
@@ -214,7 +215,8 @@ export class SnapVerifyPool {
     if (this.inProcess) {
       return verifyProvenStorageKind2Slab(opts.storageRoot, opts.slotsSlab64B)
     }
-    const payload = this.payloadForWorkerTransfer(opts.slotsSlab64B)
+    // Copy before transferring so `opts.slotsSlab64B` remains readable by the caller after `await`.
+    const payload = new Uint8Array(opts.slotsSlab64B)
     return this.runWorker({
       id: this.nextId++,
       kind: 'provenStorageKind2',
@@ -233,7 +235,8 @@ export class SnapVerifyPool {
     if (this.inProcess) {
       return verifyProvenStorageKind1Job(opts)
     }
-    const payload = this.payloadForWorkerTransfer(opts.slotsSlab64B)
+    // Copy before transferring so `opts.slotsSlab64B` remains readable by the caller after `await`.
+    const payload = new Uint8Array(opts.slotsSlab64B)
     return this.runWorker({
       id: this.nextId++,
       kind: 'provenStorageKind1',

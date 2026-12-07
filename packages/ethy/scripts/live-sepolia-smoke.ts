@@ -45,12 +45,27 @@ async function rpcCall(
   }
 }
 
-function runHeadless(args: string[]): ReturnType<typeof spawn> {
+function runHeadless(args: string[]): {
+  child: ReturnType<typeof spawn>
+  parentHashSpinDetected: () => boolean
+} {
   const cli = path.join(root, 'src/cli/main.ts')
-  return spawn('npx', ['tsx', cli, 'sepolia', '--headless', ...args], {
+  const child = spawn('npx', ['tsx', cli, 'sepolia', '--headless', ...args], {
     stdio: ['ignore', 'pipe', 'pipe'],
     cwd: root,
   })
+  let mismatchCount = 0
+  const inspect = (chunk: Buffer) => {
+    const text = chunk.toString('utf8')
+    const hits = text.match(/parentHash mismatch/gi)
+    if (hits !== null) mismatchCount += hits.length
+  }
+  child.stdout?.on('data', inspect)
+  child.stderr?.on('data', inspect)
+  return {
+    child,
+    parentHashSpinDetected: () => mismatchCount >= 4,
+  }
 }
 
 async function waitForHead(
@@ -146,11 +161,19 @@ async function main(): Promise<void> {
         blockNumberHex: head1.blockHex,
         accountsSynced,
         snapMounted: snap1 === 'active',
+        parentHashSpinDetected: solo.parentHashSpinDetected(),
       }),
     })
-    await stopChild(solo)
+    await stopChild(solo.child)
 
-    const restart = runHeadless(['--data-dir', dataDir, '--rpc-port', String(rpcPort), '--custody', '2'])
+    const restart = runHeadless([
+      '--data-dir',
+      dataDir,
+      '--rpc-port',
+      String(rpcPort),
+      '--custody',
+      '2',
+    ])
     const head2 = await waitForHead(rpcUrl, 60_000)
     const phase2 = await machinePhase(rpcUrl)
     const snap2 = await machineSnapPlane(rpcUrl)
@@ -164,9 +187,10 @@ async function main(): Promise<void> {
         blockNumberHex: head2.blockHex,
         accountsSynced: 0,
         snapMounted: snap2 === 'active',
+        parentHashSpinDetected: restart.parentHashSpinDetected(),
       }),
     })
-    await stopChild(restart)
+    await stopChild(restart.child)
 
     const ethyOnlyDir = `${dataDir}-ethy-only`
     fs.mkdirSync(ethyOnlyDir, { recursive: true })
@@ -192,9 +216,10 @@ async function main(): Promise<void> {
         blockNumberHex: head3.blockHex,
         accountsSynced: 0,
         snapMounted: snap3 === 'active',
+        parentHashSpinDetected: ethyOnly.parentHashSpinDetected(),
       }),
     })
-    await stopChild(ethyOnly)
+    await stopChild(ethyOnly.child)
   } finally {
     try {
       fs.rmSync(dataDir, { recursive: true, force: true })

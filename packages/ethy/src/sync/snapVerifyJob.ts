@@ -234,6 +234,24 @@ export async function verifyProvenStorageKind1Job(
     return { ok: false, hasRight: false, count: 0, reason: 'storage chunk origin mismatch' }
   }
   const lastKey = keys[keys.length - 1]!
+  if (
+    opts.proofNodes.length === 0 &&
+    !opts.hasRightHint &&
+    opts.originSlotHash.every((b) => b === 0)
+  ) {
+    const full = await verifyProvenStorageKind2Slab(opts.storageRoot, slab, useKeyHashingFunction)
+    if (!full.ok) {
+      return { ok: false, hasRight: false, count: 0, reason: full.reason }
+    }
+    return {
+      ok: true,
+      hasRight: false,
+      count,
+      lastKey: new Uint8Array(lastKey),
+      slab: new Uint8Array(slab),
+      rangeOrigin: new Uint8Array(opts.originSlotHash),
+    }
+  }
   try {
     const hasRight = await verifyMerkleRangeProof(
       opts.storageRoot,

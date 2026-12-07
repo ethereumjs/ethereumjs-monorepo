@@ -233,6 +233,7 @@ export class SnapAccountSynchronizer {
         if (!this.bucketInScope(flight.bucket)) {
           this.inFlight.delete(key)
           this.inFlightOrigins.delete(originDedupeKey(flight.bucket, flight.origin))
+          this.flightTracker.release(flight.peerId, flight.reqId)
           drop.add(flight.bucket)
         }
       }
@@ -240,10 +241,15 @@ export class SnapAccountSynchronizer {
         const bucket = this.buckets()[b]
         if (bucket !== undefined) {
           for (const c of ensureBucketSubRanges(bucket)) {
-            if (c.inFlightReqKey !== undefined) this.endCursorVerify(c)
+            if (c.inFlightReqKey !== undefined) {
+              c.inFlightReqKey = undefined
+              this.endCursorVerify(c)
+            }
           }
+          this.refreshBucketSyncStatus(bucket)
         }
       }
+      if (drop.size > 0) this.schedule()
     }
   }
 
@@ -882,6 +888,13 @@ export class SnapAccountSynchronizer {
     if (flight.rootGeneration !== this.flightTracker.rootGeneration) {
       this.endCursorVerify(cursor)
       cursor && (cursor.inFlightReqKey = undefined)
+      this.refreshBucketSyncStatus(bucket)
+      return
+    }
+    if (!this.bucketInScope(flight.bucket)) {
+      this.inFlightOrigins.delete(originDedupeKey(flight.bucket, flight.origin))
+      this.endCursorVerify(cursor)
+      if (cursor !== undefined) cursor.inFlightReqKey = undefined
       this.refreshBucketSyncStatus(bucket)
       return
     }

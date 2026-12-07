@@ -305,9 +305,11 @@ describe('[Ethy/Scenario]: Real-world node lifecycle matrix', () => {
       { timeoutMs: 10_000, label: 'run1 full peer completion' },
     )
 
-    // Pick a known account in our first assigned custody bucket and confirm readable before stop
+    // Pick a known non-ticker account in our first assigned custody bucket and confirm readable before stop
     const custodyBucket0 = run1.spine.custodyBuckets![0]!
-    const custodyAcct = world.accountsInBucket(custodyBucket0)[0]!
+    const custodyAcct = world
+      .accountsInBucket(custodyBucket0)
+      .find((a) => a.addressHex !== world.tickerAccount().addressHex)!
     const balBefore = await run1.rpc('eth_getBalance', [custodyAcct.addressHex, 'latest'])
     assert.equal(hexToBigInt(balBefore.result as `0x${string}`), custodyAcct.account.balance)
 

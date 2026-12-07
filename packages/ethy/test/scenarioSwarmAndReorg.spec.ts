@@ -1,4 +1,4 @@
-import { type PrefixedHexString, hexToBigInt } from '@ethereumjs/util'
+import { type PrefixedHexString, bytesToHex, hexToBigInt } from '@ethereumjs/util'
 import { assert, afterEach, describe, it } from 'vitest'
 
 import {
@@ -8,6 +8,9 @@ import {
   assertNodeHonesty,
   waitFor,
 } from './helpers/scenarioWorld.ts'
+
+const SLOT_ONE_KEY = '0x0000000000000000000000000000000000000000000000000000000000000001'
+const SLOT_ONE_EXPECTED = '0x000000000000000000000000000000000000000000000000000000000000002a'
 
 describe('[Ethy/Scenario]: Swarm, reorg & 3-plane closure', () => {
   const worlds: ScenarioWorld[] = []
@@ -47,13 +50,13 @@ describe('[Ethy/Scenario]: Swarm, reorg & 3-plane closure', () => {
     )
   }
 
-  it('1. 3-plane SNAP closure with contracts before and after restart', async () => {
+  it('1. 3-plane SNAP closure with contracts verifies balance, code & storage before and after restart', async () => {
     const world = await createWorld({
       initialHead: 10_601_000n,
       historyBlocks: 160,
       includeContractInAllBuckets: true,
     })
-    const geth = world.addPeer({ personality: 'geth-snap' })
+    world.addPeer({ personality: 'geth-snap' })
     const node = await world.bootNode({ onboardingBalWindowBlocks: 14n, custodyEthyGraceMs: 80 })
 
     await reachHeadFollowing(node, world)
@@ -71,17 +74,40 @@ describe('[Ethy/Scenario]: Swarm, reorg & 3-plane closure', () => {
         contract = world.accountsInBucket(b).find((a) => a.code !== undefined)
       }
       if (eoa === undefined) {
-        eoa = world.accountsInBucket(b).find((a) => a.code === undefined)
+        eoa = world
+          .accountsInBucket(b)
+          .find((a) => a.code === undefined && a.addressHex !== world.tickerAccount().addressHex)
       }
     }
-    assert.isDefined(contract)
+    assert.isDefined(contract, 'expected contract in custody bucket')
+    assert.isDefined(eoa, 'expected non-ticker EOA in custody bucket')
     assert.notEqual(node.spine.closedBucketsMask! & (1 << contract!.bucket), 0)
 
-    eoa = eoa ?? world.accountsInBucket(custody[0] ?? 0)[0]
-    assert.isDefined(eoa)
-    const balBefore = await node.rpc('eth_getBalance', [eoa!.addressHex, 'latest'])
-    assert.isDefined(balBefore.result)
+    const expectedCodeHex = bytesToHex(contract!.code!)
+    const expectedEoaBalHex = `0x${eoa!.account.balance.toString(16)}`
+    const expectedContractBalHex = `0x${contract!.account.balance.toString(16)}`
 
+    // Verify all 3 planes (accounts, code, storage) live before restart.
+    assert.equal(
+      (await node.rpc('eth_getBalance', [eoa!.addressHex, 'latest'])).result,
+      expectedEoaBalHex,
+    )
+    assert.equal(
+      (await node.rpc('eth_getBalance', [contract!.addressHex, 'latest'])).result,
+      expectedContractBalHex,
+    )
+    assert.equal(
+      (await node.rpc('eth_getCode', [contract!.addressHex, 'latest'])).result,
+      expectedCodeHex,
+    )
+    assert.equal(
+      (await node.rpc('eth_getStorageAt', [contract!.addressHex, SLOT_ONE_KEY, 'latest'])).result,
+      SLOT_ONE_EXPECTED,
+    )
+    assert.isAbove(node.spine.codesSynced, 0)
+    assert.isAbove(node.spine.storageSlotsSynced, 0)
+
+    // Restart and verify all 3 planes survive via cold disk lookups without re-mounting snap1.
     const restarted = await node.restart()
     await reachHeadFollowing(restarted, world)
     await waitFor(() => custodyAllDone(restarted), {
@@ -90,7 +116,20 @@ describe('[Ethy/Scenario]: Swarm, reorg & 3-plane closure', () => {
       node: restarted,
     })
 
-    world.setPeerOnline(geth.id, true)
+    assert.isFalse(restarted.activeCapabilities().includes('snap1'))
+    assert.equal(
+      (await restarted.rpc('eth_getBalance', [eoa!.addressHex, 'latest'])).result,
+      expectedEoaBalHex,
+    )
+    assert.equal(
+      (await restarted.rpc('eth_getCode', [contract!.addressHex, 'latest'])).result,
+      expectedCodeHex,
+    )
+    assert.equal(
+      (await restarted.rpc('eth_getStorageAt', [contract!.addressHex, SLOT_ONE_KEY, 'latest']))
+        .result,
+      SLOT_ONE_EXPECTED,
+    )
     await assertNodeHonesty(restarted)
   })
 
@@ -116,21 +155,29 @@ describe('[Ethy/Scenario]: Swarm, reorg & 3-plane closure', () => {
     })
 
     const sources = node.spine.custodyBucketSource ?? {}
-    assert.isTrue(
-      Object.values(sources).some((s) => s === 'ethy'),
-      `expected ethy provenance, got ${JSON.stringify(sources)}`,
-    )
+    for (const b of node.spine.custodyBuckets ?? []) {
+      assert.equal(
+        sources[b],
+        'ethy',
+        `expected bucket 0x${b.toString(16)} to yield to ethy, got ${JSON.stringify(sources)}`,
+      )
+    }
     assert.isAbove(node.wireCounts().ethySent, 0)
   })
 
-  it('2b. ETHY seeder after one bucket finishes on SNAP keeps snap-gap-fill provenance', async () => {
+  it('2b. ETHY seeder mid-flight (>=5% on one bucket, 0% on other) keeps >=5% on SNAP and yields <5% to ETHY', async () => {
     const world = await createWorld({
       initialHead: 10_601_200n,
       historyBlocks: 150,
-      accountsPerBucket: 1,
+      accountsPerBucket: 12,
     })
-    const geth = world.addPeer({ personality: 'geth-snap' })
-    const buckets = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+    // Serve 4 accounts per SNAP reply so 1 reply advances a 12-account bucket well past 5%
+    // (~33% nibble fraction) while keeping it mid-flight (`status !== 'done'`).
+    const geth = world.addPeer({
+      personality: 'geth-snap',
+      holdSnapReplies: true,
+      snapMaxAccountsPerReply: 4,
+    })
     const node = await world.bootNode({
       onboardingBalWindowBlocks: 12n,
       custodyEthyGraceMs: 80,
@@ -143,33 +190,48 @@ describe('[Ethy/Scenario]: Swarm, reorg & 3-plane closure', () => {
       label: 'gap-fill buckets assigned',
       node,
     })
-    const gapBuckets = node.spine.custodySnapGapFillBuckets!
+    const gapBuckets = [...node.spine.custodySnapGapFillBuckets!]
     const snapBucket = gapBuckets[0]!
     const ethyBucket = gapBuckets[1]!
+
+    // Allow only 1 SNAP reply on `snapBucket` (moves cursor >> 5% while keeping it mid-flight),
+    // and keep `ethyBucket` held at 0%.
+    world.setSnapMaxRepliesForBucket(geth.id, snapBucket, 1)
     world.setSnapHoldBuckets(geth.id, [ethyBucket])
 
     await waitFor(
       () =>
-        node.spine.snapBuckets[snapBucket]?.status === 'done' &&
-        (node.spine.closedBucketsMask! & (1 << snapBucket)) !== 0,
-      { timeoutMs: 6_500, label: 'first custody bucket closed on SNAP', node },
+        (node.spine.snapBuckets[snapBucket]?.accountsLoaded ?? 0) >= 4 &&
+        node.spine.snapBuckets[snapBucket]?.status !== 'done',
+      { timeoutMs: 4_500, label: 'snapBucket past 5% mid-flight while still syncing', node },
     )
 
+    // Mid-flight seeder arrives covering ALL buckets:
+    // - `snapBucket` is >= 5% in progress -> MUST stay on SNAP (`snap-gap-fill`)
+    // - `ethyBucket` is at 0% (< 5%) -> MUST yield immediately to ETHY/0 (`ethy`)
     world.addPeer({ personality: 'ethy-seeder', bucketsBitmask: 0xffff })
+    await waitFor(
+      () =>
+        node.spine.custodySnapGapFillBuckets?.includes(snapBucket) === true &&
+        node.spine.custodySnapGapFillBuckets?.includes(ethyBucket) === false,
+      { timeoutMs: 3_500, label: 'mid-flight 5% split between SNAP and ETHY', node },
+    )
+
+    // Release SNAP cap so `snapBucket` finishes on SNAP while `ethyBucket` finishes on ETHY/0.
+    world.setSnapMaxRepliesForBucket(geth.id, snapBucket, undefined)
     world.setSnapHoldBuckets(geth.id, [])
 
-    await waitFor(() => custodyAllDone(node), {
+    await waitFor(() => custodyAllDone(node) && !node.activeCapabilities().includes('snap1'), {
       timeoutMs: 6_000,
-      label: 'second bucket after seeder',
+      label: 'both buckets complete with split provenance',
       node,
     })
 
     assert.equal(node.spine.custodyBucketSource?.[snapBucket], 'snap-gap-fill')
     assert.equal(node.spine.custodyBucketSource?.[ethyBucket], 'ethy')
-    assert.isFalse(buckets.every((b) => node.spine.custodyBucketSource?.[b] === 'ethy'))
   }, 15_000)
 
-  it('3. ethy-only joiner syncs from ethy-seeder with zero SNAP', async () => {
+  it('3. ethy-only joiner syncs all 3 planes from ethy-seeder with zero SNAP before and after restart', async () => {
     const world = await createWorld({
       initialHead: 10_601_300n,
       historyBlocks: 140,
@@ -191,11 +253,57 @@ describe('[Ethy/Scenario]: Swarm, reorg & 3-plane closure', () => {
 
     assert.equal(node.wireCounts().snapSent, 0)
     assert.isFalse(node.profileHistory().some((p) => p.capabilities.includes('snap1')))
-    const contract = world.accountsInBucket(2).find((a) => a.code !== undefined)
-    assert.isDefined(contract)
-    const bal = await node.rpc('eth_getBalance', [contract!.addressHex, 'latest'])
-    assert.isDefined(bal.result)
+    assert.isAbove(node.spine.totalAccountsSynced, 0)
+    assert.isAbove(node.spine.codesSynced, 0)
+    assert.isAbove(node.spine.storageSlotsSynced, 0)
+
+    const custody = node.spine.custodyBuckets ?? []
+    let contract: SyntheticWorldAccount | undefined
+    for (const b of custody) {
+      contract = world.accountsInBucket(b).find((a) => a.code !== undefined)
+      if (contract !== undefined) break
+    }
+    assert.isDefined(contract, 'expected contract in ethy-only custody bucket')
+
+    const expectedBalHex = `0x${contract!.account.balance.toString(16)}`
+    const expectedCodeHex = bytesToHex(contract!.code!)
+    assert.equal(
+      (await node.rpc('eth_getBalance', [contract!.addressHex, 'latest'])).result,
+      expectedBalHex,
+    )
+    assert.equal(
+      (await node.rpc('eth_getCode', [contract!.addressHex, 'latest'])).result,
+      expectedCodeHex,
+    )
+    assert.equal(
+      (await node.rpc('eth_getStorageAt', [contract!.addressHex, SLOT_ONE_KEY, 'latest'])).result,
+      SLOT_ONE_EXPECTED,
+    )
     await assertNodeHonesty(node)
+
+    // Restart `--ethy-only` and verify cold reads still serve exact balance, code & storage with zero SNAP.
+    const restarted = await node.restart({ ethyOnly: true })
+    await reachHeadFollowing(restarted, world)
+    await waitFor(() => custodyAllDone(restarted), {
+      timeoutMs: 4_500,
+      label: 'post-restart ethy-only full peer',
+      node: restarted,
+    })
+    assert.equal(restarted.wireCounts().snapSent, 0)
+    assert.equal(
+      (await restarted.rpc('eth_getBalance', [contract!.addressHex, 'latest'])).result,
+      expectedBalHex,
+    )
+    assert.equal(
+      (await restarted.rpc('eth_getCode', [contract!.addressHex, 'latest'])).result,
+      expectedCodeHex,
+    )
+    assert.equal(
+      (await restarted.rpc('eth_getStorageAt', [contract!.addressHex, SLOT_ONE_KEY, 'latest']))
+        .result,
+      SLOT_ONE_EXPECTED,
+    )
+    await assertNodeHonesty(restarted)
   })
 
   it('4. shallow reorg updates RPC balance and block number on fork B', async () => {
@@ -235,44 +343,60 @@ describe('[Ethy/Scenario]: Swarm, reorg & 3-plane closure', () => {
     await assertNodeHonesty(node)
   })
 
-  it('5. 1-hop cold miss via ethy seeder and honest miss without coverage', async () => {
+  it('5. 1-hop cold miss resolves via ethy seeder and returns honest -32000 miss without coverage', async () => {
     const world = await createWorld({ initialHead: 10_601_500n, historyBlocks: 150 })
     world.addPeer({ personality: 'geth-snap' })
     const node = await world.bootNode({ onboardingBalWindowBlocks: 12n, custodyEthyGraceMs: 80 })
 
     await reachHeadFollowing(node, world)
-    await waitFor(() => custodyAllDone(node), {
+    await waitFor(() => custodyAllDone(node) && !node.activeCapabilities().includes('snap1'), {
       timeoutMs: 4_500,
       label: 'full peer for cold miss',
       node,
     })
 
     const custodySet = new Set(node.spine.custodyBuckets ?? [])
-    let remote: SyntheticWorldAccount | undefined
-    let remoteBucket = -1
+    const tickerHex = world.tickerAccount().addressHex
+    const remoteCandidates: SyntheticWorldAccount[] = []
     for (let b = 0; b < 16; b++) {
       if (custodySet.has(b)) continue
-      const row = world.accountsInBucket(b)[0]
+      const row = world.accountsInBucket(b).find((a) => a.addressHex !== tickerHex)
       if (row !== undefined) {
-        remote = row
-        remoteBucket = b
-        break
+        remoteCandidates.push(row)
+        if (remoteCandidates.length >= 2) break
       }
     }
-    assert.isDefined(remote)
-    assert.isAtLeast(remoteBucket, 0)
+    assert.isAtLeast(remoteCandidates.length, 2, 'expected two non-custody non-ticker accounts')
+    const remoteCovered = remoteCandidates[0]!
+    const remoteUncovered = remoteCandidates[1]!
 
-    const mask = 1 << remoteBucket
-    world.addPeer({ personality: 'ethy-seeder', bucketsBitmask: mask })
+    // 1. Before any seeder covers `remoteCovered.bucket`: MUST fail honestly with -32000 (never lie 0x0).
+    const beforeSeeder = await node.rpc('eth_getBalance', [remoteCovered.addressHex, 'latest'])
+    assert.isDefined(beforeSeeder.error, 'expected -32000 state miss before seeder arrives')
+    assert.equal(beforeSeeder.error?.code, -32000)
+
+    const snapBefore = node.wireCounts().snapSent
+
+    // 2. Add an `ethy-seeder` covering ONLY `remoteCovered.bucket`: MUST resolve 1-hop via ETHY/0!
+    world.addPeer({ personality: 'ethy-seeder', bucketsBitmask: 1 << remoteCovered.bucket })
     await waitFor(
       async () => {
-        const hit = await node.rpc('eth_getBalance', [remote.addressHex, 'latest'])
+        const hit = await node.rpc('eth_getBalance', [remoteCovered.addressHex, 'latest'])
         return hit.error === undefined && hit.result !== undefined
       },
       { timeoutMs: 6_000, label: 'cold-miss balance via ETHY', node },
     )
 
-    const hit = await node.rpc('eth_getBalance', [remote.addressHex, 'latest'])
-    assert.equal(hit.result, `0x${remote.account.balance.toString(16)}`)
+    const hit = await node.rpc('eth_getBalance', [remoteCovered.addressHex, 'latest'])
+    assert.equal(hit.result, `0x${remoteCovered.account.balance.toString(16)}`)
+    const resolved = node.spine.custodyResolve
+    assert.isAbove((resolved?.ethyProof ?? 0) + (resolved?.ethyChunk ?? 0), 0)
+    // Cold miss must NEVER re-mount or send `snap/1`.
+    assert.equal(node.wireCounts().snapSent, snapBefore)
+
+    // 3. Another non-custody bucket with NO covering seeder MUST STILL return honest -32000.
+    const uncoveredMiss = await node.rpc('eth_getBalance', [remoteUncovered.addressHex, 'latest'])
+    assert.isDefined(uncoveredMiss.error, 'expected -32000 for uncovered bucket')
+    assert.equal(uncoveredMiss.error?.code, -32000)
   })
 })

@@ -67,6 +67,14 @@ export type EthySwarmSyncOpts = {
   economy?: ETHEconomyDataManager
   /** Disk-only ETHY fetch into `snapStore` shadow persist root (WP-11b). */
   backgroundMode?: boolean
+  /**
+   * When true, write verified accounts into `stateManager`, increment `totalAccountsSynced`,
+   * and emit `onAccountsIngested` / `onSlabCommitted` even when `backgroundMode` is true.
+   * Defaults to `!backgroundMode`; custody background sync sets `backgroundMode: true, writeLiveState: true`.
+   */
+  writeLiveState?: boolean
+  /** Optional hook after a verified live chunk is written (e.g., replay applied BAL blocks). */
+  onSlabCommitted?: (chunkBlockNumber: bigint, rangeOrigin: Uint8Array, lastKey: Uint8Array) => void
   skipBalCatchUp?: boolean
   persistBuckets?: SnapBucket[]
   backgroundMaxChunksInFlight?: number
@@ -525,6 +533,7 @@ export class EthySwarmSynchronizer {
     const mask = this.seedMaskUnion()
     let seededCount = 0
     for (let b = 0; b < 16; b++) {
+      if (!this.bucketInCustody(b)) continue
       if ((mask & (1 << b)) === 0) continue
       if (this.bucketsDone.has(b)) continue
       seededCount++
@@ -540,10 +549,23 @@ export class EthySwarmSynchronizer {
       message: `ETHY swarm sync started at pivot #${this.getAnchorPivotBlock().toString()} (${seededCount}/16 buckets, ${this.seeders.size} seeders)`,
     })
     for (let b = 0; b < 16; b++) {
+      if (!this.bucketInCustody(b)) continue
       if ((mask & (1 << b)) === 0) continue
       if (this.bucketsDone.has(b)) continue
       this.requestManifest(b)
     }
+  }
+
+  /** Re-evaluate custody bucket eligibility when SNAP gap-fill yields a bucket back to ETHY/0. */
+  refreshCustodyScope(): void {
+    if (!this.started || this.stopped) return
+    if (
+      this.opts.backgroundMode === true &&
+      this.requiredBuckets().some((b) => this.bucketInCustody(b) && !this.bucketsDone.has(b))
+    ) {
+      this.accountsPassComplete = false
+    }
+    this.rebuildAssignments()
   }
 
   stop(): void {
@@ -875,7 +897,7 @@ export class EthySwarmSynchronizer {
       lastKey,
       hasRight,
     } = item
-    const ingestLive = this.opts.backgroundMode !== true
+    const ingestLive = this.opts.writeLiveState ?? this.opts.backgroundMode !== true
     if (bucketSlab.length > 0 && ingestLive) {
       if (
         this.opts.snapStore !== undefined &&
@@ -889,6 +911,9 @@ export class EthySwarmSynchronizer {
         this.opts.stateManager.putSnapBinaryAccountsFromSlab(bucketSlab)
       }
       this.opts.onAccountsIngested?.(ingestedMetaFromBinarySlab(bucketSlab))
+      if (rangeOrigin instanceof Uint8Array && lastKey instanceof Uint8Array) {
+        this.opts.onSlabCommitted?.(chunkBlockNumber, rangeOrigin, lastKey)
+      }
     }
     const buckets = this.persistBuckets()
     const bucket = buckets[bucketIndex]
@@ -1030,9 +1055,17 @@ export class EthySwarmSynchronizer {
     if (this.accountsPassComplete) return
     const mask = this.seedMaskUnion()
     const required = this.requiredBuckets()
-    for (const b of required) {
-      if ((mask & (1 << b)) === 0) continue
-      if (!this.bucketsDone.has(b)) return
+    if (this.opts.backgroundMode === true) {
+      // In custody background mode, keep accepting newly arrived seeders or buckets
+      // preempted from SNAP gap-fill until every required custody bucket is done.
+      for (const b of required) {
+        if (!this.bucketsDone.has(b)) return
+      }
+    } else {
+      for (const b of required) {
+        if ((mask & (1 << b)) === 0) continue
+        if (!this.bucketsDone.has(b)) return
+      }
     }
     this.accountsPassComplete = true
     if (this.opts.backgroundMode === true) {

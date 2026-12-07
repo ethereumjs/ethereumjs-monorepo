@@ -36,6 +36,9 @@ import {
 } from '@ethereumjs/util'
 import { EventEmitter } from 'eventemitter3'
 
+import { FetchLlmTransport } from '../../src/ai/fixtureEngine.ts'
+import { HybridIntentEngine } from '../../src/ai/hybridEngine.ts'
+import { assertLlmBaseUrl, normalizeLlmBase } from '../../src/ai/llmClient.ts'
 import { ethyKeccak256 } from '../../src/crypto/keccak.ts'
 import { createCustodyMissDelegate, missHookOpts } from '../../src/custody/custodyMissDelegate.ts'
 import { ETHEconomyDataManager } from '../../src/economy/economyDataManager.ts'
@@ -47,6 +50,8 @@ import {
   type StartPeerCoordinatorOptions,
   startPeerCoordinator,
 } from '../../src/net/peerCoordinator.ts'
+import { DirtyOverlayStore } from '../../src/persist/dirtyOverlayStore.ts'
+import { buildCustodyFlatStateHooks } from '../../src/persist/flatStateCustodyHooks.ts'
 import { SnapPivotStore } from '../../src/persist/snapStore.ts'
 import { RpcBlockWindowStore } from '../../src/rpc/blockWindowStore.ts'
 import { headBlockNumber } from '../../src/rpc/executionContext.ts'
@@ -102,6 +107,8 @@ export type ScenarioPeerSpec = {
   bucketsBitmask?: number
   emptySnapReplies?: boolean
   holdSnapReplies?: boolean
+  /** Cap accounts returned per `GET_ACCOUNT_RANGE` reply (default 10). */
+  snapMaxAccountsPerReply?: number
   ethyCorrupt?: 'chunk-proof' | 'witness-empty'
 }
 
@@ -121,6 +128,10 @@ export type ScenarioPeerHandle = {
   emptySnapReplies: boolean
   holdSnapReplies: boolean
   snapHoldBuckets: Set<number>
+  snapMaxAccountsPerReply: number
+  snapMaxRepliesPerBucket: Map<number, number>
+  snapRepliesPerBucket: Map<number, number>
+  snapBucketWaiters: Map<number, Array<() => void>>
   ethyCorrupt?: 'chunk-proof' | 'witness-empty'
 }
 
@@ -466,6 +477,8 @@ export class ScenarioNode {
   public readonly client: ScenarioWorkerClient
   public readonly coordinator: PeerCoordinatorHandle
   public readonly dataDir: string
+  public readonly hybridEngine?: HybridIntentEngine
+  private readonly dirtyOverlay?: DirtyOverlayStore
   private readonly nodeOpts: ScenarioNodeOptions
   private stopped = false
 
@@ -479,6 +492,8 @@ export class ScenarioNode {
     client: ScenarioWorkerClient
     coordinator: PeerCoordinatorHandle
     dataDir: string
+    hybridEngine?: HybridIntentEngine
+    dirtyOverlay?: DirtyOverlayStore
     nodeOpts: ScenarioNodeOptions
   }) {
     this.world = params.world
@@ -490,6 +505,8 @@ export class ScenarioNode {
     this.client = params.client
     this.coordinator = params.coordinator
     this.dataDir = params.dataDir
+    this.hybridEngine = params.hybridEngine
+    this.dirtyOverlay = params.dirtyOverlay
     this.nodeOpts = params.nodeOpts
   }
 
@@ -498,6 +515,17 @@ export class ScenarioNode {
     params: unknown[] = [],
   ): Promise<{ result?: unknown; error?: { code: number; message: string } }> {
     return dispatchRpcMethod(this.rpcCtx, method, params)
+  }
+
+  async executeIntent(text: string): Promise<import('../../src/ai/intentEngine.ts').IntentResult> {
+    if (this.hybridEngine === undefined) {
+      throw new Error('ScenarioNode booted without hybridEngine')
+    }
+    return this.hybridEngine.handle({
+      text,
+      spine: this.spine,
+      lastQuerySlot: this.spine.currentSlot,
+    })
   }
 
   cockpitLines(width = 120): string[] {
@@ -573,6 +601,7 @@ export class ScenarioNode {
     this.stopped = true
     this.world.unregisterClient(this.client)
     await this.coordinator.stop()
+    this.dirtyOverlay?.flushJournal()
   }
 
   async restart(overrideOpts: Partial<ScenarioNodeOptions> = {}): Promise<ScenarioNode> {
@@ -792,6 +821,22 @@ export class ScenarioWorld {
     }
   }
 
+  /** Cap SNAP account-range replies for a bucket (`undefined` removes the cap and resumes paused requests). */
+  setSnapMaxRepliesForBucket(peerId: string, bucket: number, maxReplies: number | undefined): void {
+    const peer = this.peers.get(peerId.toLowerCase())
+    if (peer === undefined) return
+    if (maxReplies === undefined) {
+      peer.snapMaxRepliesPerBucket.delete(bucket)
+      const waiters = peer.snapBucketWaiters.get(bucket)
+      if (waiters !== undefined) {
+        peer.snapBucketWaiters.delete(bucket)
+        for (const w of waiters) w()
+      }
+    } else {
+      peer.snapMaxRepliesPerBucket.set(bucket, maxReplies)
+    }
+  }
+
   pushDisconnect(peerId: string, message: string): void {
     const peer = this.peers.get(peerId.toLowerCase())
     if (peer !== undefined) {
@@ -923,6 +968,10 @@ export class ScenarioWorld {
       emptySnapReplies: spec.emptySnapReplies ?? false,
       holdSnapReplies: spec.holdSnapReplies ?? false,
       snapHoldBuckets: new Set<number>(),
+      snapMaxAccountsPerReply: Math.max(1, spec.snapMaxAccountsPerReply ?? 10),
+      snapMaxRepliesPerBucket: new Map<number, number>(),
+      snapRepliesPerBucket: new Map<number, number>(),
+      snapBucketWaiters: new Map<number, Array<() => void>>(),
       ethyCorrupt: spec.ethyCorrupt,
     }
     this.peers.set(id, handle)
@@ -1207,6 +1256,16 @@ export class ScenarioWorld {
       if (peer.holdSnapReplies || peer.snapHoldBuckets.has(bucket)) {
         return undefined
       }
+      const replyCap = peer.snapMaxRepliesPerBucket.get(bucket)
+      const servedSoFar = peer.snapRepliesPerBucket.get(bucket) ?? 0
+      if (replyCap !== undefined && servedSoFar >= replyCap) {
+        await new Promise<void>((resolve) => {
+          const list = peer.snapBucketWaiters.get(bucket) ?? []
+          list.push(resolve)
+          peer.snapBucketWaiters.set(bucket, list)
+        })
+        if (!peer.online) return undefined
+      }
       if (peer.emptySnapReplies) {
         return {
           code: SnapMessageCodes.ACCOUNT_RANGE,
@@ -1231,17 +1290,19 @@ export class ScenarioWorld {
         useKeyHashing: false,
         useKeyHashingFunction: ethyKeccak256,
       })
+      const maxPerReply = peer.snapMaxAccountsPerReply
       const fromOrigin = block.accounts.filter((a) => compareBytes32(a.accountHash, origin) >= 0)
       const withinLimit = fromOrigin.filter((a) => compareBytes32(a.accountHash, limit) <= 0)
-      let slice = withinLimit.slice(0, 10)
+      let slice = withinLimit.slice(0, maxPerReply)
       // Per snap/1 spec, include the first account past `limit` when available so the receiver
       // can cryptographically prove there are no remaining accounts between `lastInBucket` and `limit`.
-      if (slice.length < 10) {
+      if (slice.length < maxPerReply) {
         const firstPastLimit = fromOrigin.find((a) => compareBytes32(a.accountHash, limit) > 0)
         if (firstPastLimit !== undefined) {
           slice = [...slice, firstPastLimit]
         }
       }
+      peer.snapRepliesPerBucket.set(bucket, servedSoFar + 1)
       if (slice.length === 0) {
         const proof = await createMerkleProof(viewTrie, origin)
         return {
@@ -1350,16 +1411,29 @@ export class ScenarioWorld {
     if (opts.llmUrl !== undefined && opts.llmUrl.length > 0) {
       spine.aiMode = 'local'
     }
-    const custodyMiss = createCustodyMissDelegate()
-    const stateManager = new FlatStateManager({
-      ...missHookOpts(custodyMiss.delegate),
-    })
     const snapStore = SnapPivotStore.open({
       dataDir,
       network: 'sepolia',
       chainId: 11155111n,
       genesisHash: networkGenesisHash('sepolia'),
       enabled: opts.persist ?? true,
+    })
+    if (opts.fresh === true) {
+      snapStore.discardPivots()
+    }
+    const dirtyOverlay = new DirtyOverlayStore(path.join(dataDir, 'dirty-overlay.jsonl'))
+    const custodyFlatHooks = buildCustodyFlatStateHooks(snapStore, dirtyOverlay, {
+      shouldPersistBucket: (bucket) => {
+        const mask = spine.closedBucketsMask ?? snapStore.closedBucketsMaskFromPlanes()
+        return (mask & (1 << bucket)) !== 0
+      },
+    })
+    const custodyMiss = createCustodyMissDelegate()
+    const stateManager = new FlatStateManager({
+      closedBucketsMask: snapStore.closedBucketsMaskFromPlanes(),
+      coldCodeLookup: (codeHash) => snapStore.lookupCodeByHash(codeHash),
+      ...custodyFlatHooks,
+      ...missHookOpts(custodyMiss.delegate),
     })
     const blockWindow = new RpcBlockWindowStore(this.chain, this.hardfork)
     const sandbox = createEthySandbox({
@@ -1379,6 +1453,23 @@ export class ScenarioWorld {
             sandbox,
           })
         : undefined
+    let hybridEngine: HybridIntentEngine | undefined
+    if (opts.llmUrl !== undefined && opts.llmUrl.length > 0) {
+      const base = normalizeLlmBase(assertLlmBaseUrl(opts.llmUrl, false))
+      const transport = new FetchLlmTransport(base, { provider: 'openai-compatible' })
+      hybridEngine = new HybridIntentEngine({
+        stateManager,
+        snapStore,
+        transport,
+        llmBase: base,
+        llmProvider: 'openai-compatible',
+        memoryMode: 'ephemeral',
+        economy,
+        chain: this.chain,
+        sandbox,
+        dataDir,
+      })
+    }
     const rpcCtx: RpcHandlerContext = {
       spine,
       stateManager,
@@ -1386,6 +1477,7 @@ export class ScenarioWorld {
       hardfork: this.hardfork,
       demo: false,
       blockWindow,
+      economy,
       sandbox,
     }
     const client = new ScenarioWorkerClient(this, opts.telemetryIntervalMs ?? 40)
@@ -1396,6 +1488,7 @@ export class ScenarioWorld {
       spine,
       stateManager,
       snapStore,
+      dirtyOverlay,
       dataDir,
       fresh: opts.fresh ?? false,
       snapPolicy: {
@@ -1427,6 +1520,8 @@ export class ScenarioWorld {
       client,
       coordinator,
       dataDir,
+      hybridEngine,
+      dirtyOverlay,
       nodeOpts: opts,
     })
     this.activeNodes.add(node)
@@ -1434,6 +1529,13 @@ export class ScenarioWorld {
   }
 
   async close(): Promise<void> {
+    for (const peer of this.peers.values()) {
+      peer.online = false
+      for (const waiters of peer.snapBucketWaiters.values()) {
+        for (const w of waiters) w()
+      }
+      peer.snapBucketWaiters.clear()
+    }
     for (const node of [...this.activeNodes]) {
       await node.stop()
       this.activeNodes.delete(node)

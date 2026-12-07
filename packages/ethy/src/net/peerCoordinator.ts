@@ -1300,7 +1300,12 @@ export async function startPeerCoordinator(
         peerBusy: (peerId) => snapSync?.peerBusy(peerId) ?? false,
         onBalRefreshAccount: (hash) => snapSync?.enqueueAccountRefreshCursor(hash),
         onCodeBucketDone: (bucketIndex) => {
-          if (spine.custodySnapGapFillActive !== true) return
+          if (
+            spine.custodySnapGapFillActive !== true ||
+            spine.custodySnapGapFillBuckets?.includes(bucketIndex) !== true
+          ) {
+            return
+          }
           const head =
             spine.lastVerifiedBlockNumber ?? spine.headBlockNumber ?? spine.pivotBlockNumber ?? 0n
           noteCustodyPlaneComplete({
@@ -1315,7 +1320,12 @@ export async function startPeerCoordinator(
           })
         },
         onStorageBucketDone: (bucketIndex) => {
-          if (spine.custodySnapGapFillActive !== true) return
+          if (
+            spine.custodySnapGapFillActive !== true ||
+            spine.custodySnapGapFillBuckets?.includes(bucketIndex) !== true
+          ) {
+            return
+          }
           const head =
             spine.lastVerifiedBlockNumber ?? spine.headBlockNumber ?? spine.pivotBlockNumber ?? 0n
           noteCustodyPlaneComplete({
@@ -1361,7 +1371,10 @@ export async function startPeerCoordinator(
           )
         },
         onBucketDone: (bucketIndex) => {
-          if (spine.custodySnapGapFillActive === true) {
+          if (
+            spine.custodySnapGapFillActive === true &&
+            spine.custodySnapGapFillBuckets?.includes(bucketIndex) === true
+          ) {
             markCustodyBucketSource(bucketIndex, 'snap-gap-fill')
             const head =
               spine.lastVerifiedBlockNumber ?? spine.headBlockNumber ?? spine.pivotBlockNumber ?? 0n
@@ -2649,7 +2662,18 @@ export async function startPeerCoordinator(
       balThroughBlock: head,
       custodyBuckets: spine.custodyBuckets,
       backgroundMode: true,
+      writeLiveState: true,
       skipBalCatchUp: true,
+      onSlabCommitted: (chunkBlockNumber, rangeOrigin, lastKey) => {
+        const blocks = headFollower?.appliedBlocksSince(chunkBlockNumber) ?? []
+        void replayAppliedBalBlocksForSlab(
+          blocks,
+          stateManager,
+          spine.snapBuckets,
+          rangeOrigin,
+          lastKey,
+        )
+      },
       onAccountsIngested: (entries) => {
         codeSync?.noteAccounts(entries)
         custodyCodeSync?.noteAccounts(entries)
@@ -2802,6 +2826,10 @@ export async function startPeerCoordinator(
         snapSync = undefined
         codeSync = undefined
       }
+    }
+    const releasedFromSnap = [...prevSnapBuckets].some((b) => !snapGapFill.includes(b))
+    if (releasedFromSnap && ethySwarm !== undefined) {
+      ethySwarm.refreshCustodyScope()
     }
   }
 
@@ -3615,10 +3643,10 @@ export async function startPeerCoordinator(
     if (spine.phase === 'HEAD_FOLLOWING' && spine.custodyBalOnboarding === true) {
       spine.custodyBalOnboarding = false
     }
+    updateCustodyGapFillState(snap.peers, nowTelemetry)
     if (spine.phase === 'HEAD_FOLLOWING' && custodyFastOnboard && !custodyLiveReached) {
       startCustodyBackgroundSync(snap.peers)
     }
-    updateCustodyGapFillState(snap.peers, nowTelemetry)
     reconcileMachine(client, snap, nowTelemetry)
     custodyClaimVerifier.sweepTimeouts(nowTelemetry)
     ensureSnapSync(client)

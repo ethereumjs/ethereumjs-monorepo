@@ -188,3 +188,19 @@ Vitest covers the reducer only. Three checks: fresh solo (~90s), SIGINT restart 
 **Tests.** `scenarioSwarmAndReorg.spec.ts` (6) + `scenarioResilienceAndModes.spec.ts` (5) join Round-1 for **23** scenario tests (~11s trio). `liveSepoliaSmoke.ts` + `npm run ethy:live-smoke` (opt-in; reducer unit tests only in CI).
 
 **Deviations.** Shallow-reorg RPC balance on EOA ticker only (not storage slot persistence across restart). Cold-miss scenario asserts ETHY-covered balance after seeder join (pre-seeder miss timing varies with flat cache). `diskSegmentStore` 500-namespace case timeout raised to 12s under full-suite CPU load.
+
+---
+
+## 4. Review & Hardening (Coordinator — Gemini 4 Neon, D-172)
+
+Forensic review tightened the relaxed Track A–C assertions and harness stubs (`scenarioEthyServe.ts` big-endian left-padded storage values + real `EthyWitnessStore` proofs, `scenarioWorld.ts` `DirtyOverlayStore` + `buildCustodyFlatStateHooks` + `coldCodeLookup` + `HybridIntentEngine` refused-LLM execution + mid-flight per-bucket SNAP cap/resume, `scenarioSwarmAndReorg.spec.ts` full `eth_getCode`/`eth_getStorageAt` before & after restart + true mid-flight `>=5%` preemption split + non-ticker `-32000` cold-miss checks, `scenarioResilienceAndModes.spec.ts` `snapTimeouts`/`lastStallReason` quarantine + real refused-LLM check), uncovering and fixing **9 real production bugs**:
+
+1. **`ethySwarmSync.ts` + `peerCoordinator.ts`:** Custody background `ETHY/0` sync (`backgroundMode: true`) skipped `putSnapBinaryAccountsFromSlab`, `totalAccountsSynced`, and `onAccountsIngested`, causing `--ethy-only` / `ETHY/0` joiners to close buckets with zero accounts, code, or storage. Added `writeLiveState?: boolean` (`true` for custody background sync, `false` for shadow pivot refresh) and `onSlabCommitted` BAL replay.
+2. **`snapVerifyWorker.ts`:** `verifyProvenStorageKind2` / `verifyProvenStorageKind1` / `verifyProvenAccountChunk` zero-copy transferred caller `ArrayBuffer`s to worker threads, silently detaching `entry.slotsSlab64B` to `0` bytes on the main thread before `ethyCodeStorageSync` read or persisted it. Fixed by copying before worker transfer.
+3. **`ethyCodeStorageSync.ts`:** Wired live `putCodeByHash` / `putSnapStorageBatch`, `codesSynced` / `storageSlotsSynced`, and `persistContractProgress`; fixed Kind-2 fallback to track `verifiedKeys` instead of raw slab length; added bounded Kind-1 proof-failure retry.
+4. **`snapVerifyJob.ts`:** Added complete-trie verification in `verifyProvenStorageKind1Job` when `proofNodes.length === 0`, `origin === 0`, and `!hasRightHint`.
+5. **`accountSync.ts`:** `setTargetBuckets` now calls `flightTracker.release(...)`, clears `cursor.inFlightReqKey`, and calls `schedule()` so preempting a `<5%` bucket never leaks the SNAP peer's flight slot; `commitVerifiedAccountRange` also drops out-of-scope async worker replies.
+6. **`peerCoordinator.ts`:** Ordered `updateCustodyGapFillState` before `startCustodyBackgroundSync`, guarded gap-fill completion callbacks on `custodySnapGapFillBuckets.includes(bucketIndex)`, and invoked `ethySwarm.refreshCustodyScope()` when SNAP yields buckets.
+7. **`ethySwarmSync.ts`:** Scoped `start()` to `bucketInCustody(b)` and kept `accountsPassComplete` open in background mode until all `requiredBuckets()` finish.
+8. **`cli/main.ts`:** Wired `onRpcBlockWindowRewind` to `node.blockWindow.truncateAbove` in production.
+9. **`scripts/live-sepolia-smoke.ts`:** Wired `parentHashSpinDetected` inspection on child stdout/stderr.
