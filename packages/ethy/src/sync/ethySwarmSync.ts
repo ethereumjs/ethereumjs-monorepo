@@ -823,10 +823,15 @@ export class EthySwarmSynchronizer {
       proofNodes: proofCopy,
       hasRightHint: parsed.hasRight !== 0,
     }
-    const result =
-      this.opts.verifyPool !== undefined
-        ? await this.opts.verifyPool.verifyProvenAccountChunk(verifyArgs)
-        : await verifyProvenAccountChunkJob(verifyArgs)
+    let result: Awaited<ReturnType<typeof verifyProvenAccountChunkJob>>
+    try {
+      result =
+        this.opts.verifyPool !== undefined
+          ? await this.opts.verifyPool.verifyProvenAccountChunk(verifyArgs)
+          : await verifyProvenAccountChunkJob(verifyArgs)
+    } catch {
+      return
+    }
     if (this.stopped) return
     if (!result.ok || result.slab === undefined || result.count === 0) {
       this.noteChunkFailure(

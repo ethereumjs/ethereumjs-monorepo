@@ -334,12 +334,17 @@ export class EthyCodeStorageSynchronizer {
     for (const entry of entries) {
       const acctKey = bytesToUnprefixedHex(entry.accountHash)
       if (entry.slotsSlab64B.length === 0) continue
-      const verified = this.verifyPool
-        ? await this.verifyPool.verifyProvenStorageKind2({
-            storageRoot: entry.storageRoot,
-            slotsSlab64B: entry.slotsSlab64B,
-          })
-        : await verifyProvenStorageKind2Slab(entry.storageRoot, entry.slotsSlab64B)
+      let verified: { ok: boolean }
+      try {
+        verified = this.verifyPool
+          ? await this.verifyPool.verifyProvenStorageKind2({
+              storageRoot: entry.storageRoot,
+              slotsSlab64B: entry.slotsSlab64B,
+            })
+          : await verifyProvenStorageKind2Slab(entry.storageRoot, entry.slotsSlab64B)
+      } catch {
+        return
+      }
       if (!verified.ok) continue
       const slots = storageSlotsFromKindSlab(entry.slotsSlab64B)
       if (slots.length > 0) {
@@ -419,9 +424,14 @@ export class EthyCodeStorageSynchronizer {
       proofNodes: proofs,
       hasRightHint: hasRight,
     }
-    const verified = this.verifyPool
-      ? await this.verifyPool.verifyProvenStorageKind1(verifyArgs)
-      : await verifyProvenStorageKind1Job(verifyArgs)
+    let verified: Awaited<ReturnType<typeof verifyProvenStorageKind1Job>>
+    try {
+      verified = this.verifyPool
+        ? await this.verifyPool.verifyProvenStorageKind1(verifyArgs)
+        : await verifyProvenStorageKind1Job(verifyArgs)
+    } catch {
+      return
+    }
     if (!verified.ok) {
       const fails = (this.kind1Failures.get(accountKey) ?? 0) + 1
       this.kind1Failures.set(accountKey, fails)

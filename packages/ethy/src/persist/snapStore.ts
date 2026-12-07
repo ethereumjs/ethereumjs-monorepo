@@ -2576,48 +2576,41 @@ export class SnapPivotStore {
     const epoch = this.pivotEpoch
     const file = this.accountJournalPath(bucketIndex, root, journal)
     const prior = this.accountWriteChains.get(file) ?? Promise.resolve()
-    const next = prior.then(async () => {
-      if (epoch !== this.pivotEpoch || !fs.existsSync(this.networkDir)) return
-      const priorSize = fs.existsSync(file) ? fs.statSync(file).size : 0
-      const writeMagic = priorSize === 0
-      try {
-        if (writeMagic) {
-          await fs.promises.mkdir(path.dirname(file), { recursive: true })
+    const next = prior
+      .catch(() => undefined)
+      .then(async () => {
+        if (epoch !== this.pivotEpoch || !fs.existsSync(this.networkDir)) return
+        const priorSize = fs.existsSync(file) ? fs.statSync(file).size : 0
+        const writeMagic = priorSize === 0
+        try {
+          if (writeMagic) {
+            await fs.promises.mkdir(path.dirname(file), { recursive: true })
+          }
+          const slabByteOffset = writeMagic ? BINARY_ACCOUNT_JOURNAL_MAGIC.length : priorSize
+          const body = writeMagic
+            ? Buffer.concat([Buffer.from(BINARY_ACCOUNT_JOURNAL_MAGIC), Buffer.from(slab)])
+            : slab
+          await fs.promises.appendFile(file, body)
+          this.initializedAccountFiles.add(file)
+          if (proof !== undefined) {
+            const proofFile = proofSidecarPathForJournal(file)
+            appendProofRecordSync(proofFile, {
+              ...proof,
+              slabByteOffset,
+              slabByteLength: slab.length,
+            })
+          }
+        } catch (err: unknown) {
+          if (typeof err === 'object' && err !== null && 'code' in err && err.code === 'ENOENT') {
+            return
+          }
+          throw err
         }
-        const slabByteOffset = writeMagic ? BINARY_ACCOUNT_JOURNAL_MAGIC.length : priorSize
-        const body = writeMagic
-          ? Buffer.concat([Buffer.from(BINARY_ACCOUNT_JOURNAL_MAGIC), Buffer.from(slab)])
-          : slab
-        await fs.promises.appendFile(file, body)
-        this.initializedAccountFiles.add(file)
-        if (proof !== undefined) {
-          const proofFile = proofSidecarPathForJournal(file)
-          appendProofRecordSync(proofFile, {
-            ...proof,
-            slabByteOffset,
-            slabByteLength: slab.length,
-          })
-        }
-      } catch (err: unknown) {
-        if (
-          typeof err === 'object' &&
-          err !== null &&
-          'code' in err &&
-          err.code === 'ENOENT' &&
-          (epoch !== this.pivotEpoch ||
-            this.activeStateRoot !== root ||
-            !fs.existsSync(this.networkDir) ||
-            !fs.existsSync(path.dirname(path.dirname(file))))
-        ) {
-          return
-        }
-        throw err
-      }
-      this.dirtyAccountBuckets.add(bucketIndex)
-      this.invalidateAccountJournalMeta(bucketIndex)
-      this.pendingMetadataFlush = true
-      this.maybeFlushMetadata(false)
-    })
+        this.dirtyAccountBuckets.add(bucketIndex)
+        this.invalidateAccountJournalMeta(bucketIndex)
+        this.pendingMetadataFlush = true
+        this.maybeFlushMetadata(false)
+      })
     this.accountWriteChains.set(file, next)
     return next
   }
