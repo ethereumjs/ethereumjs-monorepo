@@ -103,11 +103,15 @@ export const intToBytes = (i: number): Uint8Array => {
 }
 
 /**
- * Convert a bigint to minimal big-endian bytes (optionally little-endian).
+ * Convert a non-negative bigint to minimal big-endian bytes (optionally little-endian).
  *
  * @param littleEndian When true, reverse the output byte order
+ * @throws If `num` is negative
  */
 export const bigIntToBytes = (num: bigint, littleEndian = false): Uint8Array => {
+  if (num < BIGINT_0) {
+    throw EthereumJSErrorWithoutCode(`Cannot convert negative bigint to Uint8Array. Given: ${num}`)
+  }
   const bytes = hexToBytes(`0x${padToEven(num.toString(16))}`)
 
   return littleEndian ? bytes.reverse() : bytes
@@ -327,10 +331,14 @@ export const validateNoLeadingZeroes = (values: { [key: string]: Uint8Array | un
 }
 
 /**
- * Converts a `bigint` to a `0x` prefixed hex string
+ * Converts a non-negative `bigint` to a `0x` prefixed hex string
  * @param num the bigint to convert
+ * @throws If `num` is negative
  */
 export const bigIntToHex = (num: bigint): PrefixedHexString => {
+  if (num < BIGINT_0) {
+    throw EthereumJSErrorWithoutCode(`Cannot convert negative bigint to hex. Given: ${num}`)
+  }
   return `0x${num.toString(16)}`
 }
 
