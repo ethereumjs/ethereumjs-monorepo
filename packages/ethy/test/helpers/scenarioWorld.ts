@@ -37,6 +37,8 @@ import {
 import { EventEmitter } from 'eventemitter3'
 
 import { ethyKeccak256 } from '../../src/crypto/keccak.ts'
+import { createCustodyMissDelegate, missHookOpts } from '../../src/custody/custodyMissDelegate.ts'
+import { ETHEconomyDataManager } from '../../src/economy/economyDataManager.ts'
 import { type EthySandbox, createEthySandbox } from '../../src/evm/sandbox.ts'
 import { activeHardfork, chainConfigForNetwork } from '../../src/net/chainHardfork.ts'
 import { networkGenesisHash } from '../../src/net/genesisStatus.ts'
@@ -55,8 +57,14 @@ import type { EthySpine } from '../../src/spine/types.ts'
 import { compareBytes32 } from '../../src/sync/syntheticPeer.ts'
 import { stripAnsi } from '../../src/tui/ansi.ts'
 import { renderCockpit } from '../../src/tui/cockpit.ts'
+import { renderLiveHeadPlazaUIComponent } from '../../src/tui/components/LiveHeadPlazaUIComponent.ts'
 import { capabilityBarClockLabel } from '../../src/tui/headerClock.ts'
 import { createInitialViewState } from '../../src/tui/prompt.ts'
+import {
+  type ScenarioSeederContext,
+  buildScenarioSeederContext,
+  serveScenarioEthyGet,
+} from './scenarioEthyServe.ts'
 
 export type ScenarioPeerPersonality = 'geth-snap' | 'eth-only' | 'ethy-seeder' | 'unverified-tcp'
 
@@ -91,6 +99,10 @@ export type ScenarioPeerSpec = {
   dropAfterEthRequests?: number
   /** When true, peer starts disconnected until `setPeerOnline(id, true)` is called. */
   offline?: boolean
+  bucketsBitmask?: number
+  emptySnapReplies?: boolean
+  holdSnapReplies?: boolean
+  ethyCorrupt?: 'chunk-proof' | 'witness-empty'
 }
 
 export type ScenarioPeerHandle = {
@@ -105,6 +117,11 @@ export type ScenarioPeerHandle = {
   ethRequestsServed: number
   snapRequestsServed: number
   dropAfterEthRequests?: number
+  bucketsBitmask: number
+  emptySnapReplies: boolean
+  holdSnapReplies: boolean
+  snapHoldBuckets: Set<number>
+  ethyCorrupt?: 'chunk-proof' | 'witness-empty'
 }
 
 export type SyntheticWorldAccount = {
@@ -154,6 +171,8 @@ export type ScenarioNodeOptions = {
   onboardingBalWindowBlocks?: bigint
   custodyStaleGapBlocks?: bigint
   telemetryIntervalMs?: number
+  withEconomy?: boolean
+  llmUrl?: string
   extraCoordinatorOpts?: Partial<StartPeerCoordinatorOptions>
 }
 
@@ -398,15 +417,15 @@ export class ScenarioWorkerClient {
     const payloadCopy = new Uint8Array(rlpPayload)
     setImmediate(() => {
       if (this.stopped) return
-      const reply = this.world.handleEthyMessage(peerIdHex, code, payloadCopy)
-      if (reply !== undefined) {
+      void this.world.handleEthyMessage(peerIdHex, code, payloadCopy).then((reply) => {
+        if (this.stopped || reply === undefined) return
         this.events.emit('protocol', {
           protocol: 'ethy',
           peerId: peerIdHex,
           code: reply.code,
           payload: reply.payload,
         })
-      }
+      })
     })
   }
 
@@ -495,6 +514,16 @@ export class ScenarioNode {
     return capabilityBarClockLabel(this.spine)
   }
 
+  renderPlaza(width = 120): string[] {
+    return renderLiveHeadPlazaUIComponent(this.spine, width, Math.max(40, width - 8), 0, undefined)
+  }
+
+  plazaText(width = 120): string {
+    return this.renderPlaza(width)
+      .map((line) => stripAnsi(line))
+      .join('\n')
+  }
+
   activeCapabilities(): string[] {
     return [...this.client.activeProfile.capabilities]
   }
@@ -578,6 +607,8 @@ export class ScenarioWorld {
   private _snapRootRetentionBlocks: bigint
   private _peerSeq = 1
   private _forkNonce = 0
+  private readonly seederContexts = new Map<string, Promise<ScenarioSeederContext>>()
+  private readonly pendingDiagnostics: Array<{ subsystem: string; message: string }> = []
 
   private constructor(params: {
     trie: MerklePatriciaTrie
@@ -730,6 +761,76 @@ export class ScenarioWorld {
     return this._head
   }
 
+  earliestBlockNumber(): bigint {
+    let min: bigint | undefined
+    for (const n of this.blocksByNumber.keys()) {
+      if (min === undefined || n < min) min = n
+    }
+    return min ?? 0n
+  }
+
+  snapshotTrieDatabase(): MapDB<string, Uint8Array> {
+    return this.db
+  }
+
+  private invalidateSeederContexts(): void {
+    this.seederContexts.clear()
+  }
+
+  setSnapHold(peerId: string, held: boolean): void {
+    const peer = this.peers.get(peerId.toLowerCase())
+    if (peer !== undefined) {
+      peer.holdSnapReplies = held
+    }
+  }
+
+  setSnapHoldBuckets(peerId: string, buckets: number[]): void {
+    const peer = this.peers.get(peerId.toLowerCase())
+    if (peer !== undefined) {
+      peer.snapHoldBuckets = new Set(buckets)
+      peer.holdSnapReplies = false
+    }
+  }
+
+  pushDisconnect(peerId: string, message: string): void {
+    const peer = this.peers.get(peerId.toLowerCase())
+    if (peer !== undefined) {
+      peer.online = false
+    }
+    this.pendingDiagnostics.push({ subsystem: 'rlpx', message: `${peerId}: ${message}` })
+    this.broadcastTelemetry()
+  }
+
+  private peerIdBytes(peerIdHex: string): Uint8Array {
+    const hex = peerIdHex.startsWith('0x') ? peerIdHex.slice(2) : peerIdHex
+    const bytes = new Uint8Array(32)
+    const clean = hex.padStart(64, '0').slice(-64)
+    for (let i = 0; i < 32; i++) {
+      bytes[i] = Number.parseInt(clean.slice(i * 2, i * 2 + 2), 16)
+    }
+    return bytes
+  }
+
+  private ensureSeederContext(peer: ScenarioPeerHandle): Promise<ScenarioSeederContext> {
+    const existing = this.seederContexts.get(peer.id)
+    if (existing !== undefined) return existing
+    const headNum =
+      peer.fixedHeadBlock !== undefined
+        ? peer.fixedHeadBlock
+        : this._head > peer.lagBlocks
+          ? this._head - peer.lagBlocks
+          : this._head
+    const headBlock = this.blocksByNumber.get(headNum) ?? this.blocksByNumber.get(this._head)!
+    const built = buildScenarioSeederContext(
+      this,
+      headBlock.number,
+      peer.bucketsBitmask,
+      this.peerIdBytes(peer.id),
+    )
+    this.seederContexts.set(peer.id, built)
+    return built
+  }
+
   getBlock(blockNumber: bigint): SyntheticBlock | undefined {
     return this.blocksByNumber.get(blockNumber)
   }
@@ -768,6 +869,7 @@ export class ScenarioWorld {
     const tip = this.blocksByNumber.get(this._head)
     if (tip === undefined) throw new Error('ScenarioWorld missing tip block')
     await this.buildRange(this._head + 1n, deltaBlocks, tip.hash)
+    this.invalidateSeederContexts()
     this.broadcastTelemetry()
     return this._head
   }
@@ -789,6 +891,7 @@ export class ScenarioWorld {
     this.currentAccounts = ancestor.accounts
     this._head = commonAncestorNum
     await this.buildRange(commonAncestorNum + 1n, forkBlocks, ancestor.hash)
+    this.invalidateSeederContexts()
     this.broadcastTelemetry()
     return this._head
   }
@@ -816,8 +919,16 @@ export class ScenarioWorld {
       ethRequestsServed: 0,
       snapRequestsServed: 0,
       dropAfterEthRequests: spec.dropAfterEthRequests,
+      bucketsBitmask: spec.bucketsBitmask ?? 0xffff,
+      emptySnapReplies: spec.emptySnapReplies ?? false,
+      holdSnapReplies: spec.holdSnapReplies ?? false,
+      snapHoldBuckets: new Set<number>(),
+      ethyCorrupt: spec.ethyCorrupt,
     }
     this.peers.set(id, handle)
+    if (handle.personality === 'ethy-seeder') {
+      void this.ensureSeederContext(handle)
+    }
     this.broadcastTelemetry()
     return handle
   }
@@ -887,13 +998,28 @@ export class ScenarioWorld {
         ethySession = true
       }
 
+      let ethyStatus = peer.ethyStatus
+      if (peer.personality === 'ethy-seeder') {
+        const mask = peer.bucketsBitmask
+        ethyStatus = ethyStatus ?? {
+          basePivotBlock: headBlock.number.toString(),
+          basePivotStateRoot: headBlock.stateRootHex,
+          bucketsBitmask: `0x${mask.toString(16).padStart(4, '0')}`,
+          codeBucketsBitmask: '0xffff',
+          storageBucketsBitmask: '0xffff',
+          balEarliestBlock: this.earliestBlockNumber().toString(),
+          balLatestBlock: this._head.toString(),
+          latestBlockHash: headBlock.hashHex,
+        }
+      }
+
       peerSnapshots.push({
         id: peer.id,
         clientId: peer.clientId,
         caps,
         snapSession,
         ethySession,
-        ethyStatus: peer.ethyStatus,
+        ethyStatus,
         rttMs: 8,
         bestHash: headBlock.hashHex,
         latestBlock: headBlock.number.toString(),
@@ -903,9 +1029,15 @@ export class ScenarioWorld {
       })
     }
 
+    const diagnostics = this.pendingDiagnostics.map((d) => ({
+      timestamp: Date.now(),
+      severity: 'warn' as const,
+      message: `${d.subsystem}: ${d.message}`,
+    }))
+
     return {
       peers: peerSnapshots,
-      diagnostics: [],
+      diagnostics,
       discovery: {
         boundAddress: '127.0.0.1',
         boundUdpPort: 30303,
@@ -1071,6 +1203,16 @@ export class ScenarioWorld {
       const rootHash = decoded[1] as Uint8Array
       const origin = decoded[2] as Uint8Array
       const limit = decoded[3] as Uint8Array
+      const bucket = origin[0]! >> 4
+      if (peer.holdSnapReplies || peer.snapHoldBuckets.has(bucket)) {
+        return undefined
+      }
+      if (peer.emptySnapReplies) {
+        return {
+          code: SnapMessageCodes.ACCOUNT_RANGE,
+          payload: RLP.encode([reqId, [], []] as never),
+        }
+      }
       const rootHex = bytesToUnprefixedHex(rootHash).toLowerCase()
       const block = this.blocksByStateRoot.get(rootHex)
 
@@ -1184,12 +1326,17 @@ export class ScenarioWorld {
     return undefined
   }
 
-  handleEthyMessage(
-    _peerIdHex: string,
-    _code: number,
-    _rlpPayload: Uint8Array,
-  ): { code: number; payload: Uint8Array } | undefined {
-    return undefined
+  async handleEthyMessage(
+    peerIdHex: string,
+    code: number,
+    rlpPayload: Uint8Array,
+  ): Promise<{ code: number; payload: Uint8Array } | undefined> {
+    const peer = this.peers.get(peerIdHex)
+    if (peer === undefined || !peer.online || peer.personality !== 'ethy-seeder') {
+      return undefined
+    }
+    const ctx = await this.ensureSeederContext(peer)
+    return serveScenarioEthyGet(ctx, code, rlpPayload, peer.ethyCorrupt)
   }
 
   async bootNode(opts: ScenarioNodeOptions = {}): Promise<ScenarioNode> {
@@ -1200,7 +1347,13 @@ export class ScenarioWorld {
     }
 
     const spine = createSpine('sepolia', 11155111n)
-    const stateManager = new FlatStateManager()
+    if (opts.llmUrl !== undefined && opts.llmUrl.length > 0) {
+      spine.aiMode = 'local'
+    }
+    const custodyMiss = createCustodyMissDelegate()
+    const stateManager = new FlatStateManager({
+      ...missHookOpts(custodyMiss.delegate),
+    })
     const snapStore = SnapPivotStore.open({
       dataDir,
       network: 'sepolia',
@@ -1216,6 +1369,16 @@ export class ScenarioWorld {
       hardfork: this.hardfork,
       blockWindow,
     })
+    const economy =
+      opts.withEconomy === true
+        ? new ETHEconomyDataManager({
+            spine,
+            chain: this.chain,
+            hardfork: this.hardfork,
+            stateManager,
+            sandbox,
+          })
+        : undefined
     const rpcCtx: RpcHandlerContext = {
       spine,
       stateManager,
@@ -1243,7 +1406,12 @@ export class ScenarioWorld {
       custodyEthyGraceMs: opts.custodyEthyGraceMs ?? 80,
       onboardingBalWindowBlocks: opts.onboardingBalWindowBlocks ?? 12n,
       custodyStaleGapBlocks: opts.custodyStaleGapBlocks,
+      economy,
+      custodyMissDelegate: custodyMiss.delegate,
       onRpcBundle: (bundle) => blockWindow.noteBundle(bundle),
+      onRpcBlockWindowRewind: (keepThrough) => {
+        blockWindow.truncateAbove(BigInt(keepThrough))
+      },
       client: client as unknown as Devp2pWorkerClient,
       ...opts.extraCoordinatorOpts,
     })
@@ -1270,6 +1438,8 @@ export class ScenarioWorld {
       await node.stop()
       this.activeNodes.delete(node)
     }
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    await new Promise<void>((resolve) => setTimeout(resolve, 80))
     for (const dir of this.tempDirs) {
       try {
         fs.rmSync(dir, { recursive: true, force: true })
@@ -1337,8 +1507,14 @@ export async function assertNodeHonesty(node: ScenarioNode): Promise<void> {
     }
   }
   if (node.spine.phase === 'HEAD_FOLLOWING') {
-    if (!text.includes('★ Live') && !text.includes('★ Full peer') && !text.includes('Live')) {
-      throw new Error(`Expected Live / Full peer in cockpit during HEAD_FOLLOWING, got:\n${text}`)
+    const liveCue =
+      text.includes('★ Live') ||
+      text.includes('★ Full peer') ||
+      text.includes('Live') ||
+      text.includes('Head Following') ||
+      text.includes('★ Head Following')
+    if (!liveCue) {
+      throw new Error(`Expected live head cockpit cue during HEAD_FOLLOWING, got:\n${text}`)
     }
     if (!clock.includes('Block')) {
       throw new Error(`Expected Block in header clock during HEAD_FOLLOWING, got ${clock}`)

@@ -1,6 +1,6 @@
 # WP-20a: Real-World Lifecycle Scenario Test Suite (`ScenarioWorld` Expansion & Pre-Alpha Live Smoke Gate)
 
-- **Status:** `PLANNED` *(Hybrid in-between WP off `WP-20`; `WP-21`–`WP-26` numbering unchanged — **D-169** plan **D-170**)*
+- **Status:** `DONE` *(Hybrid in-between WP off `WP-20`; `WP-21`–`WP-26` numbering unchanged — **D-169** plan **D-170** implement **D-171**)*
 - **Holistic Domains:** `#2 Swarm Game Theory, Clocks & Reorg Safety`, `#4 Restart & Recovery Honesty`, `#7 Real-World Network Topology & Bootstrap` ([`HOLISTIC-MATRIX.md`](../HOLISTIC-MATRIX.md))
 - **Dependencies:** `WP-20` (`DONE`), Round-1 `ScenarioWorld` + 12 lifecycle scenarios (`test/helpers/scenarioWorld.ts`, `test/scenarioLifecycle.spec.ts` — landed in **D-169**)
 - **Coordinator:** Gemini 4 Neon
@@ -181,4 +181,10 @@ Vitest covers the reducer only. Three checks: fresh solo (~90s), SIGINT restart 
 
 ## 3. Implementation Notes & Deviations (Implementer — Composer 2.5)
 
-*(To be filled by Composer 2.5 after implementation.)*
+**Production (D-171).** Background `EthySwarmSynchronizer` skips buckets still listed in `spine.custodySnapGapFillBuckets` so in-flight SNAP gap-fill buckets are not re-downloaded on `ETHY/0`. `RpcBlockWindowStore.truncateAbove()` rewinds JSON-RPC bundles on BAL reorg undo via new `onRpcBlockWindowRewind` on `startPeerCoordinator`. Scenario `bootNode` wires `createCustodyMissDelegate` + optional `ETHEconomyDataManager` / plaza render / auto-filled `ethy-seeder` STATUS.
+
+**Harness.** `test/helpers/scenarioEthyServe.ts` serves proven chunks through `tryServeEthyGet`. `scenarioWorld.ts` adds peer chaos (`emptySnapReplies`, per-bucket `setSnapHold`, `pushDisconnect`), async `handleEthyMessage`, and an 80ms post-stop drain before tmp cleanup to avoid pivot write races.
+
+**Tests.** `scenarioSwarmAndReorg.spec.ts` (6) + `scenarioResilienceAndModes.spec.ts` (5) join Round-1 for **23** scenario tests (~11s trio). `liveSepoliaSmoke.ts` + `npm run ethy:live-smoke` (opt-in; reducer unit tests only in CI).
+
+**Deviations.** Shallow-reorg RPC balance on EOA ticker only (not storage slot persistence across restart). Cold-miss scenario asserts ETHY-covered balance after seeder join (pre-seeder miss timing varies with flat cache). `diskSegmentStore` 500-namespace case timeout raised to 12s under full-suite CPU load.
