@@ -209,6 +209,8 @@ export class SnapPivotStore {
   private readonly persistedStorageBloom = new NegativeLookupBloom()
   private persistedCodeHintCount = 0
   private persistedStorageHintCount = 0
+  private hasCodeOnDiskForRoot?: { root: string; present: boolean }
+  private hasStorageOnDiskForRoot?: { root: string; present: boolean }
   private readonly codeLookupIndex = new Map<
     string,
     { fileSize: number; entries: Map<string, { offset: number; length: number }> }
@@ -1187,10 +1189,63 @@ export class SnapPivotStore {
     return (b + withinBucket) / 16
   }
 
+  private checkAnyCodeOnDisk(): boolean {
+    const rootKey = this.activeStateRoot ?? ''
+    if (this.hasCodeOnDiskForRoot?.root === rootKey) {
+      return this.hasCodeOnDiskForRoot.present
+    }
+    let present = false
+    const sharedDir = path.join(this.networkDir, 'code')
+    try {
+      if (fs.existsSync(sharedDir) && fs.readdirSync(sharedDir).length > 0) {
+        present = true
+      }
+    } catch {
+      // ignore missing/unreadable dir
+    }
+    if (!present) {
+      const pivotDir = this.activePivotRootDir()
+      if (pivotDir !== undefined) {
+        const localDir = path.join(pivotDir, 'code')
+        try {
+          if (fs.existsSync(localDir) && fs.readdirSync(localDir).length > 0) {
+            present = true
+          }
+        } catch {
+          // ignore
+        }
+      }
+    }
+    this.hasCodeOnDiskForRoot = { root: rootKey, present }
+    return present
+  }
+
+  private checkAnyStorageOnDisk(): boolean {
+    if (this.storageEty2Index.size > 0 || this.storageLookupIndex.size > 0) return true
+    const rootKey = this.activeStateRoot ?? ''
+    if (this.hasStorageOnDiskForRoot?.root === rootKey) {
+      return this.hasStorageOnDiskForRoot.present
+    }
+    let present = false
+    if (this.activeStateRoot !== undefined) {
+      const storageDir = path.join(this.pivotDir(this.activeStateRoot), 'storage')
+      try {
+        if (fs.existsSync(storageDir) && fs.readdirSync(storageDir).length > 0) {
+          present = true
+        }
+      } catch {
+        // ignore
+      }
+    }
+    this.hasStorageOnDiskForRoot = { root: rootKey, present }
+    return present
+  }
+
   hasPersistedCode(codeHash: Uint8Array): boolean {
+    if (!this.enabled) return false
     const hex = bytesToHex(codeHash).slice(2).toLowerCase()
     if (this.persistedCodeHintCount > 0 && !this.persistedCodeBloom.mightContain(hex)) return false
-    if (!this.enabled) return false
+    if (this.persistedCodeHintCount === 0 && !this.checkAnyCodeOnDisk()) return false
     const sharedPath = path.join(this.networkDir, 'code', hex.slice(0, 2), hex.slice(2))
     if (fs.existsSync(sharedPath)) {
       this.markCodePersisted(hex)
@@ -1212,6 +1267,9 @@ export class SnapPivotStore {
     if (this.persistedStorageHintCount > 0 && !this.persistedStorageBloom.mightContain(hex)) {
       return false
     }
+    if (this.persistedStorageHintCount === 0 && !this.checkAnyStorageOnDisk()) {
+      return false
+    }
     if (this.probeStorageAccountPersisted(hex)) {
       this.markStoragePersisted(hex)
       return true
@@ -1222,11 +1280,13 @@ export class SnapPivotStore {
   private markCodePersisted(hex: string): void {
     if (!this.persistedCodeBloom.mightContain(hex)) this.persistedCodeHintCount += 1
     this.persistedCodeBloom.add(hex)
+    this.hasCodeOnDiskForRoot = { root: this.activeStateRoot ?? '', present: true }
   }
 
   private markStoragePersisted(hex: string): void {
     if (!this.persistedStorageBloom.mightContain(hex)) this.persistedStorageHintCount += 1
     this.persistedStorageBloom.add(hex)
+    this.hasStorageOnDiskForRoot = { root: this.activeStateRoot ?? '', present: true }
   }
 
   private probeStorageAccountPersisted(accountHex: string): boolean {
@@ -1432,6 +1492,12 @@ export class SnapPivotStore {
   lookupCodeByHash(codeHash: Uint8Array): Uint8Array | undefined {
     if (!this.enabled) return undefined
     const hashHex = bytesToHex(codeHash).slice(2).toLowerCase()
+    if (this.persistedCodeHintCount > 0 && !this.persistedCodeBloom.mightContain(hashHex)) {
+      return undefined
+    }
+    if (this.persistedCodeHintCount === 0 && !this.checkAnyCodeOnDisk()) {
+      return undefined
+    }
     const sharedPath = path.join(this.networkDir, 'code', hashHex.slice(0, 2), hashHex.slice(2))
     if (fs.existsSync(sharedPath)) {
       try {
@@ -2707,6 +2773,8 @@ export class SnapPivotStore {
     this.persistedStorageBloom.clear()
     this.persistedCodeHintCount = 0
     this.persistedStorageHintCount = 0
+    this.hasCodeOnDiskForRoot = undefined
+    this.hasStorageOnDiskForRoot = undefined
     const p = this.contractScanPath(stateRootHex)
     let doc:
       | {

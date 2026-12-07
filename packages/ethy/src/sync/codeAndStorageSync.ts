@@ -256,36 +256,79 @@ export class SnapCodeAndStorageSynchronizer {
 
   noteAccounts(entries: IngestedAccountMeta[], opts?: { fromDiskRefill?: boolean }): void {
     const fromDiskRefill = opts?.fromDiskRefill === true
+    const maxCountedSet = Math.max(4_096, this.maxInMemoryContractTasks * 4)
     let spilled = false
     for (const { accountHash, codeHash, storageRoot } of entries) {
       const bucketIndex = accountHash[0]! >> 4
       if (this.targetBucketSet !== undefined && !this.targetBucketSet.has(bucketIndex)) {
         continue
       }
+      const hasCode = !equalsBytes(codeHash, KECCAK256_NULL)
+      const hasStorage = !equalsBytes(storageRoot, KECCAK256_RLP)
+      if (!hasCode && !hasStorage) continue
+
+      // Fast-path when both in-memory queues are full and journal contract-scan is available:
+      // arm the disk contract scan without per-row hex allocations, unbounded Set growth,
+      // or disk existence probes on the hot SNAP account-ingestion path.
+      const codeSpillFast =
+        !fromDiskRefill &&
+        this.snapStore !== undefined &&
+        this.codeQueue.size >= this.maxInMemoryContractTasks
+      const storageSpillFast =
+        !fromDiskRefill &&
+        this.snapStore !== undefined &&
+        this.pendingStorage.size >= this.maxInMemoryContractTasks
+      if (codeSpillFast && storageSpillFast) {
+        this.snapStore!.enableContractScan()
+        if (hasCode) {
+          this.spine.codesTotal = (this.spine.codesTotal ?? 0) + 1
+        }
+        if (hasStorage) {
+          this.spine.storageAccountsTotal = (this.spine.storageAccountsTotal ?? 0) + 1
+        }
+        spilled = true
+        continue
+      }
+
       const ownedHash = new Uint8Array(accountHash)
       let rowSpilled = false
-      if (!equalsBytes(codeHash, KECCAK256_NULL)) {
-        const key = codeHashKey(codeHash)
-        const alreadyHaveCode =
-          this.stateManager.getCodeByHash(codeHash) !== undefined ||
-          this.snapStore?.hasPersistedCode(codeHash) === true
-        if ((!fromDiskRefill || !this.hasRestoredTotals) && !this.countedCodeHashes.has(key)) {
-          this.countedCodeHashes.add(key)
-          if (!alreadyHaveCode || fromDiskRefill) {
-            this.spine.codesTotal = (this.spine.codesTotal ?? 0) + 1
-          }
-        }
-        if (!alreadyHaveCode && !this.codeQueue.has(key)) {
-          if (!fromDiskRefill && this.codeQueue.size >= this.maxInMemoryContractTasks) {
-            if (this.snapStore !== undefined) {
-              this.snapStore.enableContractScan()
-            } else {
-              this.spillContractRow(ownedHash, codeHash, storageRoot)
-              rowSpilled = true
+      if (hasCode) {
+        if (codeSpillFast) {
+          this.snapStore!.enableContractScan()
+          this.spine.codesTotal = (this.spine.codesTotal ?? 0) + 1
+          spilled = true
+        } else {
+          const key = codeHashKey(codeHash)
+          const alreadyHaveCode =
+            this.stateManager.getCodeByHash(codeHash) !== undefined ||
+            this.snapStore?.hasPersistedCode(codeHash) === true
+          if ((!fromDiskRefill || !this.hasRestoredTotals) && !this.countedCodeHashes.has(key)) {
+            if (this.countedCodeHashes.size < maxCountedSet) {
+              this.countedCodeHashes.add(key)
             }
-            spilled = true
-          } else {
-            this.codeQueue.set(key, { codeHash: new Uint8Array(codeHash), missRetries: 0 })
+            if (!alreadyHaveCode || fromDiskRefill) {
+              this.spine.codesTotal = (this.spine.codesTotal ?? 0) + 1
+            }
+          }
+          if (!alreadyHaveCode && !this.codeQueue.has(key)) {
+            if (!fromDiskRefill && this.codeQueue.size >= this.maxInMemoryContractTasks) {
+              if (this.snapStore !== undefined) {
+                this.snapStore.enableContractScan()
+              } else {
+                this.spillContractRow(ownedHash, codeHash, storageRoot)
+                rowSpilled = true
+              }
+              spilled = true
+            } else {
+              this.codeQueue.set(key, { codeHash: new Uint8Array(codeHash), missRetries: 0 })
+              let bucketSet = this.bucketsByCodeHash.get(key)
+              if (bucketSet === undefined) {
+                bucketSet = new Set()
+                this.bucketsByCodeHash.set(key, bucketSet)
+              }
+              bucketSet.add(bucketIndex)
+            }
+          } else if (!alreadyHaveCode && this.codeQueue.has(key)) {
             let bucketSet = this.bucketsByCodeHash.get(key)
             if (bucketSet === undefined) {
               bucketSet = new Set()
@@ -293,53 +336,60 @@ export class SnapCodeAndStorageSynchronizer {
             }
             bucketSet.add(bucketIndex)
           }
-        } else if (!alreadyHaveCode && this.codeQueue.has(key)) {
-          let bucketSet = this.bucketsByCodeHash.get(key)
-          if (bucketSet === undefined) {
-            bucketSet = new Set()
-            this.bucketsByCodeHash.set(key, bucketSet)
-          }
-          bucketSet.add(bucketIndex)
         }
       }
-      if (!equalsBytes(storageRoot, KECCAK256_RLP)) {
-        const key = accountHashKey(ownedHash)
-        const alreadyHaveStorage =
-          this.completedStorageAccounts.has(key) ||
-          this.snapStore?.hasPersistedStorageAccount(ownedHash) === true
-        if (alreadyHaveStorage) {
-          this.completedStorageAccounts.add(key)
-        }
-        if ((!fromDiskRefill || !this.hasRestoredTotals) && !this.countedStorageAccounts.has(key)) {
-          this.countedStorageAccounts.add(key)
-          if (!alreadyHaveStorage || fromDiskRefill) {
-            this.spine.storageAccountsTotal = (this.spine.storageAccountsTotal ?? 0) + 1
+      if (hasStorage) {
+        if (storageSpillFast) {
+          this.snapStore!.enableContractScan()
+          this.spine.storageAccountsTotal = (this.spine.storageAccountsTotal ?? 0) + 1
+          spilled = true
+        } else {
+          const key = accountHashKey(ownedHash)
+          const alreadyHaveStorage =
+            this.completedStorageAccounts.has(key) ||
+            this.snapStore?.hasPersistedStorageAccount(ownedHash) === true
+          if (alreadyHaveStorage) {
+            this.completedStorageAccounts.add(key)
           }
-        }
-        if (!alreadyHaveStorage) {
-          const existing = this.pendingStorage.get(key)
-          if (existing !== undefined) {
-            if (!equalsBytes(existing.storageRoot, storageRoot)) {
-              existing.storageRoot = new Uint8Array(storageRoot)
-              existing.origin = new Uint8Array(32)
-              existing.verifying = false
-              existing.missRetries = 0
+          if (
+            (!fromDiskRefill || !this.hasRestoredTotals) &&
+            !this.countedStorageAccounts.has(key)
+          ) {
+            if (this.countedStorageAccounts.size < maxCountedSet) {
+              this.countedStorageAccounts.add(key)
             }
-          } else if (!fromDiskRefill && this.pendingStorage.size >= this.maxInMemoryContractTasks) {
-            if (this.snapStore !== undefined) {
-              this.snapStore.enableContractScan()
-            } else if (!rowSpilled) {
-              this.spillContractRow(ownedHash, codeHash, storageRoot)
+            if (!alreadyHaveStorage || fromDiskRefill) {
+              this.spine.storageAccountsTotal = (this.spine.storageAccountsTotal ?? 0) + 1
             }
-            spilled = true
-          } else {
-            this.pendingStorage.set(key, {
-              accountHash: ownedHash,
-              storageRoot: new Uint8Array(storageRoot),
-              origin: new Uint8Array(32),
-              verifying: false,
-              missRetries: 0,
-            })
+          }
+          if (!alreadyHaveStorage) {
+            const existing = this.pendingStorage.get(key)
+            if (existing !== undefined) {
+              if (!equalsBytes(existing.storageRoot, storageRoot)) {
+                existing.storageRoot = new Uint8Array(storageRoot)
+                existing.origin = new Uint8Array(32)
+                existing.verifying = false
+                existing.missRetries = 0
+              }
+            } else if (
+              !fromDiskRefill &&
+              this.pendingStorage.size >= this.maxInMemoryContractTasks
+            ) {
+              if (this.snapStore !== undefined) {
+                this.snapStore.enableContractScan()
+              } else if (!rowSpilled) {
+                this.spillContractRow(ownedHash, codeHash, storageRoot)
+              }
+              spilled = true
+            } else {
+              this.pendingStorage.set(key, {
+                accountHash: ownedHash,
+                storageRoot: new Uint8Array(storageRoot),
+                origin: new Uint8Array(32),
+                verifying: false,
+                missRetries: 0,
+              })
+            }
           }
         }
       }

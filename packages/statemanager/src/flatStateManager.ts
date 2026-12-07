@@ -128,7 +128,13 @@ export class FlatStateManager implements StateManagerInterface {
   private _residentCount = 0
   private readonly _tombstones = new Set<string>()
   private readonly _pinnedKeys = new Set<string>()
-  private readonly _unpinnedKeys = new Set<string>()
+  /**
+   * Array-backed FIFO eviction queue for unpinned resident accounts.
+   * Avoids V8 OrderedHashSet front-delete tombstone scans (`O(N)` per eviction)
+   * when `maxResidentAccounts` is large (e.g. 500k during SNAP sync).
+   */
+  private _unpinnedQueue: string[] = []
+  private _unpinnedHead = 0
   private readonly _storage = new Map<string, Uint8Array>()
   private readonly _storageTombstones = new Set<string>()
   private readonly _code = new Map<string, Uint8Array>()
@@ -668,7 +674,6 @@ export class FlatStateManager implements StateManagerInterface {
     if (this._parent !== undefined) return
     this._pinnedKeys.delete(key)
     this._pinnedKeys.add(key)
-    this._unpinnedKeys.delete(key)
     if (
       this._onEvictDirtyAccount !== undefined &&
       this._maxResidentAccounts !== undefined &&
@@ -679,7 +684,7 @@ export class FlatStateManager implements StateManagerInterface {
       if (oldest !== undefined && oldest !== key) {
         this._pinnedKeys.delete(oldest)
         if (this._slotShards !== undefined && this.slotShard(oldest).has(oldest)) {
-          this._unpinnedKeys.add(oldest)
+          this.enqueueUnpinned(oldest)
         }
       }
     }
@@ -722,7 +727,7 @@ export class FlatStateManager implements StateManagerInterface {
     shard.set(key, slot)
     this._residentCount++
     if (!this._pinnedKeys.has(key)) {
-      this._unpinnedKeys.add(key)
+      this.enqueueUnpinned(key)
     }
     this.maybeEvictResidents(key)
   }
@@ -752,7 +757,6 @@ export class FlatStateManager implements StateManagerInterface {
         this._residentCount--
         this._logicalAccountCount--
       }
-      this._unpinnedKeys.delete(key)
       this._tombstones.add(key)
       return
     }
@@ -763,7 +767,7 @@ export class FlatStateManager implements StateManagerInterface {
       shard.set(key, slot)
       this._residentCount++
       if (!this._pinnedKeys.has(key)) {
-        this._unpinnedKeys.add(key)
+        this.enqueueUnpinned(key)
       }
       if (snapIngest) {
         this._logicalAccountCount++
@@ -775,41 +779,61 @@ export class FlatStateManager implements StateManagerInterface {
     }
   }
 
+  private enqueueUnpinned(key: string): void {
+    this._unpinnedQueue.push(key)
+  }
+
+  private compactUnpinnedQueueIfNeeded(): void {
+    if (this._unpinnedHead >= 65_536 && this._unpinnedHead * 2 >= this._unpinnedQueue.length) {
+      this._unpinnedQueue = this._unpinnedQueue.slice(this._unpinnedHead)
+      this._unpinnedHead = 0
+    } else if (this._unpinnedHead >= this._unpinnedQueue.length) {
+      this._unpinnedQueue.length = 0
+      this._unpinnedHead = 0
+    }
+  }
+
   private maybeEvictResidents(exemptKey?: string): void {
     if (
       this._maxResidentAccounts === undefined ||
       this._deltaStack.length > 0 ||
       this._slotShards === undefined ||
-      this._unpinnedKeys.size === 0
+      this._unpinnedHead >= this._unpinnedQueue.length
     ) {
       return
     }
-    while (this._residentCount > this._maxResidentAccounts && this._unpinnedKeys.size > 0) {
-      if (!this.evictOneUnpinned(exemptKey)) break
-    }
+    this.evictUnpinnedTo(this._maxResidentAccounts, exemptKey)
     this.trimResidentAuxMaps()
   }
 
-  private evictOneUnpinned(exemptKey?: string): boolean {
-    if (this._slotShards === undefined || this._residentCount === 0) return false
-    for (const key of this._unpinnedKeys) {
-      if (this._pinnedKeys.has(key)) {
-        this._unpinnedKeys.delete(key)
-        continue
-      }
-      if (exemptKey !== undefined && key === exemptKey) continue
-      if (!this.flushDirtyAccountBeforeEvict(key)) continue
-      this._unpinnedKeys.delete(key)
+  private evictUnpinnedTo(maxKeep: number, exemptKey?: string): number {
+    if (this._slotShards === undefined || this._residentCount <= maxKeep) return 0
+    let freed = 0
+    let deferred: string[] | undefined
+    while (this._residentCount > maxKeep && this._unpinnedHead < this._unpinnedQueue.length) {
+      const key = this._unpinnedQueue[this._unpinnedHead++]!
+      if (this._pinnedKeys.has(key)) continue
       const shard = this.slotShard(key)
       const slot = shard.get(key)
-      if (slot !== undefined) {
-        shard.delete(key)
-        this._arena!.release(slot)
-        this._residentCount--
-        return true
+      if (slot === undefined) continue
+      if (exemptKey !== undefined && key === exemptKey) {
+        ;(deferred ??= []).push(key)
+        continue
       }
+      if (!this.flushDirtyAccountBeforeEvict(key)) {
+        ;(deferred ??= []).push(key)
+        continue
+      }
+      shard.delete(key)
+      this._arena!.release(slot)
+      this._residentCount--
+      freed++
     }
-    return false
+    this.compactUnpinnedQueueIfNeeded()
+    if (deferred !== undefined) {
+      for (const k of deferred) this._unpinnedQueue.push(k)
+    }
+    return freed
   }
 
   private writeBinaryAccountKey(
@@ -1510,7 +1534,7 @@ export class FlatStateManager implements StateManagerInterface {
       shard.set(key, slot)
       this._residentCount++
       if (!this._pinnedKeys.has(key)) {
-        this._unpinnedKeys.add(key)
+        this.enqueueUnpinned(key)
       }
     }
     this._arena!.write(slot, binary)
@@ -1599,7 +1623,8 @@ export class FlatStateManager implements StateManagerInterface {
     this._logicalAccountCount = 0
     this._tombstones.clear()
     this._pinnedKeys.clear()
-    this._unpinnedKeys.clear()
+    this._unpinnedQueue.length = 0
+    this._unpinnedHead = 0
     this._hashToAddress.clear()
     this._storage.clear()
     this._storageTombstones.clear()
@@ -1621,12 +1646,7 @@ export class FlatStateManager implements StateManagerInterface {
   /** Evict unpinned residents down to `maxKeep` (memory watchdog). Returns slots freed. */
   trimUnpinnedResident(maxKeep: number): number {
     if (this._slotShards === undefined || this._maxResidentAccounts === undefined) return 0
-    let freed = 0
-    while (this._residentCount > maxKeep) {
-      if (!this.evictOneUnpinned()) break
-      freed++
-    }
-    return freed
+    return this.evictUnpinnedTo(maxKeep)
   }
 
   sampleAccounts(opts?: {

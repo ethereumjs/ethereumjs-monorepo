@@ -181,7 +181,28 @@ export class EthyFlightRecorder {
       p99Ms !== undefined && p99Ms >= 500
         ? ` elP99=${Math.round(p99Ms)}ms${rssMb !== undefined ? ` rss=${Math.round(rssMb)}MB` : ''}`
         : ''
-    const summary = `phase=${s.phase} transport=${s.syncTransport ?? 'unset'} pct=${pct}% acc=${s.totalAccountsSynced} rate=${rate}/s buckets=${doneBuckets}/16 peers=${peers.length}(snap:${snapPeers},serving:${servingSnap},resting:${resting},ethy:${ethyPeers}) pivot=${s.pivotBlockNumber?.toString() ?? '-'} steps=${s.pivotStepsCompleted ?? 0} bal=${balLabel} cl=${s.clStatus ?? '-'}${netSuffix}${elLagSuffix}`
+    const assignedCustody = s.custodyBuckets ?? []
+    const custodyActive = s.custodySnapGapFillActive === true && assignedCustody.length > 0
+    let custodySuffix = ''
+    let effectivePct = pct
+    if (custodyActive) {
+      const closedMask = s.closedBucketsMask ?? 0
+      const pctMap = s.custodyBucketSyncPct ?? {}
+      let sum = 0
+      let closedAssigned = 0
+      for (const b of assignedCustody) {
+        if ((closedMask & (1 << b)) !== 0) {
+          sum += 100
+          closedAssigned += 1
+        } else {
+          sum += Math.min(99, Math.max(0, pctMap[b] ?? 0))
+        }
+      }
+      const custodyPct = Math.min(99, Math.floor(sum / assignedCustody.length))
+      effectivePct = custodyPct
+      custodySuffix = ` custody=${closedAssigned}/${assignedCustody.length}(${custodyPct}%)`
+    }
+    const summary = `phase=${s.phase} transport=${s.syncTransport ?? 'unset'} pct=${effectivePct}% acc=${s.totalAccountsSynced} rate=${rate}/s buckets=${doneBuckets}/16${custodySuffix} peers=${peers.length}(snap:${snapPeers},serving:${servingSnap},resting:${resting},ethy:${ethyPeers}) pivot=${s.pivotBlockNumber?.toString() ?? '-'} steps=${s.pivotStepsCompleted ?? 0} bal=${balLabel} cl=${s.clStatus ?? '-'}${netSuffix}${elLagSuffix}`
     this.generalQueue.push(
       formatHumanLine(
         iso,
@@ -197,7 +218,7 @@ export class EthyFlightRecorder {
       kind: 'pulse',
       phase: s.phase,
       transport: s.syncTransport ?? 'unset',
-      pct,
+      pct: effectivePct,
       accounts: s.totalAccountsSynced,
       rate,
       rateMin: Math.round(s.accountsPerMin ?? 0),

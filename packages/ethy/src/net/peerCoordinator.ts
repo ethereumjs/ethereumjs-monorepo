@@ -3337,15 +3337,17 @@ export async function startPeerCoordinator(
       }
     } else if (
       spine.custodySnapGapFillActive === true &&
-      snap.peers.every((p) => p.snapSession !== true) &&
+      snap.peers.filter((p) => p.snapSession === true).length < 4 &&
       snap.peers.length >= Math.max(4, plan.profile.maxPeers - 2) &&
       nowMs - lastCustodyRotateMs >= 15_000
     ) {
-      // Prevent non-SNAP eth-only peers (e.g. Reth) from filling all slots while hunting for SNAP.
+      // Prevent non-SNAP eth-only peers (e.g. Reth) from crowding out SNAP/1 peers during custody gap-fill.
+      // Keep at least 3 non-SNAP eth peers for BAL/head redundancy while rotating excess eth-only slots.
       const nonSnapNonEthy = snap.peers.filter(
         (p) => p.snapSession !== true && p.ethySession !== true,
       )
-      if (nonSnapNonEthy.length > 2) {
+      const minEthOnlyReserve = snap.peers.some((p) => p.snapSession === true) ? 3 : 2
+      if (nonSnapNonEthy.length > minEthOnlyReserve) {
         const victim = nonSnapNonEthy[nonSnapNonEthy.length - 1]!
         lastCustodyRotateMs = nowMs
         try {

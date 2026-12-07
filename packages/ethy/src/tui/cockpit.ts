@@ -385,15 +385,8 @@ function nodePulsePairs(spine: EthySpine): TwoColumnPair[] {
     const closedAssigned = countBits16(assignedMask & closedMask)
     const trieReady =
       assignedMask !== 0 && ((spine.ethyTrieBucketsBitmask ?? 0) & assignedMask) === assignedMask
-    const activeSyncDetail = (() => {
-      const pctMap = spine.custodyBucketSyncPct
-      for (const b of assignedBuckets) {
-        if ((closedMask & (1 << b)) !== 0) continue
-        const pct = pctMap?.[b]
-        if (pct !== undefined) return `#${b.toString(16)} ${pct}%`
-      }
-      return formatBucketList(assignedBuckets)
-    })()
+    const custodyProgress = computeCustodySyncProgress(spine, assignedBuckets, closedMask)
+    const activeSyncDetail = custodyProgress.stateDetail
     const hop = spine.machine?.hopBuckets ?? 0
     const resolve = spine.custodyResolve
     const localHits = resolve?.local ?? 0
@@ -425,7 +418,15 @@ function nodePulsePairs(spine: EthySpine): TwoColumnPair[] {
       spine.custodySnapGapFillActive === true && spine.accountsPerSec > 0
         ? ` · ${formatCompactCount(Math.round(spine.accountsPerSec))}/s`
         : ''
-    const storedValue = contractBackfillPending
+    const showContractBackfillStored =
+      contractBackfillPending &&
+      !(
+        spine.custodySnapGapFillActive === true &&
+        codeCount === 0 &&
+        storSynced === 0 &&
+        (spine.contractsPerSec ?? 0) === 0
+      )
+    const storedValue = showContractBackfillStored
       ? `code ${formatCompactCount(codeCount)}/${formatCompactCount(codeTotal)} · stor ${formatCompactCount(storSynced)}/${formatCompactCount(storTotal)}`
       : spine.totalAccountsSynced > 0
         ? codeCount > 0
@@ -608,35 +609,56 @@ function p2pRoleRow(spine: EthySpine, c: P2pCitizenship, ethy: number, snapN: nu
   }
 }
 
+function computeCustodySyncProgress(
+  spine: EthySpine,
+  assigned: readonly number[],
+  closedMask: number,
+): { displayPct: number; p2pHint: string; stateDetail: string } {
+  const assignedN = assigned.length
+  if (assignedN === 0) return { displayPct: 0, p2pHint: '', stateDetail: '' }
+  const pctMap = spine.custodyBucketSyncPct ?? {}
+  let sum = 0
+  const unfinished: Array<{ bucket: number; pct: number }> = []
+  for (const b of assigned) {
+    if ((closedMask & (1 << b)) !== 0) {
+      sum += 100
+      continue
+    }
+    const p = Math.min(99, Math.max(0, pctMap[b] ?? 0))
+    sum += p
+    unfinished.push({ bucket: b, pct: p })
+  }
+  const overallPct = Math.min(99, Math.floor(sum / assignedN))
+  const displayPct = overallPct === 0 && spine.totalAccountsSynced > 0 ? 1 : overallPct
+  const p2pHint =
+    unfinished.length === 1 && assignedN <= 4
+      ? `#${unfinished[0]!.bucket.toString(16)}`
+      : unfinished.length === 2 && assignedN <= 4
+        ? formatBucketList(unfinished.map((u) => u.bucket))
+        : assignedN <= 2
+          ? formatBucketList(assigned)
+          : ''
+  const stateDetail =
+    unfinished.length === 1
+      ? `#${unfinished[0]!.bucket.toString(16)} ${unfinished[0]!.pct}%`
+      : unfinished.length === 2
+        ? unfinished.some((u) => u.pct > 0)
+          ? `${unfinished.map((u) => `#${u.bucket.toString(16)} ${u.pct}%`).join(' · ')}`
+          : formatBucketList(unfinished.map((u) => u.bucket))
+        : unfinished.length > 2
+          ? `${displayPct}% · ${unfinished.length} buckets`
+          : formatBucketList(assigned)
+  return { displayPct, p2pHint, stateDetail }
+}
+
 function p2pCustodyRow(spine: EthySpine, c: P2pCitizenship): string {
   const assigned = c.assignedBuckets
   const assignedN = assigned.length
   if (assignedN > 0) {
     if (c.closedAssigned < assignedN) {
-      const pctMap = spine.custodyBucketSyncPct ?? {}
-      let sum = 0
-      let activeBucket: number | undefined
-      for (const b of assigned) {
-        if ((c.closedMask & (1 << b)) !== 0) {
-          sum += 100
-          continue
-        }
-        const p = Math.min(99, Math.max(0, pctMap[b] ?? 0))
-        sum += p
-        if (activeBucket === undefined || (p > 0 && (pctMap[activeBucket] ?? 0) === 0)) {
-          activeBucket = b
-        }
-      }
-      const overallPct = Math.min(99, Math.floor(sum / assignedN))
-      const displayPct = overallPct === 0 && spine.totalAccountsSynced > 0 ? 1 : overallPct
+      const { displayPct, p2pHint } = computeCustodySyncProgress(spine, assigned, c.closedMask)
       const bar = formatCompactCustodyBar(displayPct)
-      const hint =
-        assignedN <= 2 && displayPct === 0
-          ? ` (${formatBucketList(assigned)})`
-          : activeBucket !== undefined && assignedN <= 4
-            ? ` (#${activeBucket.toString(16)})`
-            : ''
-      return `${bar} · ${c.closedAssigned}/${assignedN}${hint}`
+      return `${bar} · ${c.closedAssigned}/${assignedN}${p2pHint.length > 0 ? ` (${p2pHint})` : ''}`
     }
 
     const localMask = c.closedMask | (spine.ethyBucketsBitmask ?? 0)

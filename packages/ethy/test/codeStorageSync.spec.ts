@@ -229,4 +229,69 @@ describe('[Ethy/Sync]: code and storage snap helpers', () => {
     sync.clearPending()
     assert.isTrue(sync.pendingDone())
   })
+
+  it('skips disk existence probes and bounds dedup sets once queues spill to snapStore contract scan', () => {
+    const spine = createSpine('sepolia', 11155111n)
+    const sm = createFlatStateManager()
+    let getCodeCalls = 0
+    const origGetCode = sm.getCodeByHash.bind(sm)
+    sm.getCodeByHash = (h: Uint8Array) => {
+      getCodeCalls += 1
+      return origGetCode(h)
+    }
+    let hasCodeProbes = 0
+    let hasStorageProbes = 0
+    let scanEnabled = 0
+    const fakeStore = {
+      hasPersistedCode: () => {
+        hasCodeProbes += 1
+        return false
+      },
+      hasPersistedStorageAccount: () => {
+        hasStorageProbes += 1
+        return false
+      },
+      enableContractScan: () => {
+        scanEnabled += 1
+      },
+      persistContractProgress: () => {},
+    } as never
+    const transport: SnapTransport = {
+      snapPeers: () => [],
+      sendAccountRange: () => {},
+      onAccountRange: () => () => {},
+      sendStorageRanges: () => {},
+      onStorageRanges: () => () => {},
+      sendByteCodes: () => {},
+      onByteCodes: () => () => {},
+    }
+    const sync = new SnapCodeAndStorageSynchronizer({
+      spine,
+      stateManager: sm,
+      snapStore: fakeStore,
+      maxInMemoryContractTasks: 4,
+      transport,
+      flightTracker: new SnapPeerFlightTracker(),
+      getSnapPeers: () => [],
+      peerBusy: () => false,
+    })
+    const batch = Array.from({ length: 50 }, (_, i) => {
+      const accountHash = new Uint8Array(32)
+      const codeHash = new Uint8Array(32)
+      const storageRoot = new Uint8Array(32).fill(0x01)
+      accountHash[31] = i + 1
+      codeHash[31] = i + 100
+      return { accountHash, codeHash, storageRoot }
+    })
+    sync.noteAccounts(batch)
+    // Only the first 4 entries (filling the cap) should probe code/storage; the remaining 46 spill directly
+    assert.equal(getCodeCalls, 4)
+    assert.equal(hasCodeProbes, 4)
+    assert.equal(hasStorageProbes, 4)
+    assert.isAbove(scanEnabled, 0)
+    assert.equal(spine.codesQueued, 4)
+    assert.equal(spine.storageQueued, 4)
+    assert.equal(spine.codesTotal, 50)
+    assert.equal(spine.storageAccountsTotal, 50)
+  })
 })

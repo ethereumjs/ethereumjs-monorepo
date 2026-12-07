@@ -345,4 +345,47 @@ describe('[Ethy/WP-16g]: Custody cockpit and /ethy + /machine microscopes', () =
     assert.equal(map.get('Snap dormancy'), 'default-off')
     assert.equal(map.get('Subtree apply'), '4 ms/block')
   })
+
+  it('keeps State and P2P cards consistent during parallel 2-bucket custody SNAP account pass', () => {
+    const spine = createSpine('sepolia', 11155111n)
+    spine.phase = 'HEAD_FOLLOWING'
+    spine.headBlockNumber = 10_664_180n
+    spine.lastVerifiedBlockNumber = 10_664_180n
+    spine.appliedBalCount = 505
+    spine.totalAccountsSynced = 2_480_000
+    spine.accountsPerSec = 65_000
+    spine.codesSynced = 0
+    spine.codesTotal = 220_900
+    spine.storageAccountsSynced = 0
+    spine.storageAccountsTotal = 203_100
+    spine.custodyBuckets = [0xb, 0x3]
+    spine.closedBucketsMask = 0
+    spine.custodySnapGapFillActive = true
+    spine.custodyBucketSyncPct = { 0xb: 2, 0x3: 10 }
+    spine.machine = {
+      mode: 'custody-sync',
+      modeReason: 'custody snap gap-fill',
+      nextEventSummary: 'Live',
+      planes: { eth: 'active', ethy: 'active', snap: 'active', discovery: 'active', cl: 'active' },
+      servingEthy: 'serving',
+      ethyDiscoveryTag: true,
+      transitions: [],
+      vipTarget: 8,
+      discoveryMode: 'active',
+      desiredEthyBucketsMask: 0x0808,
+      uncoveredBucketsMask: 0xffff,
+      hopBuckets: 0,
+      snapDormancyReason: undefined,
+      subtreeApplyMs: 0,
+    }
+    deriveCapabilities(spine)
+    const view = createInitialViewState()
+    const frame = stripAnsi(renderFrame(spine, view, 180, 36).join('\n'))
+    // Both unfinished buckets appear in State; P2P shows the combined 6% with both buckets (#b,#3)
+    assert.include(frame, '★ Live · Custody 0/2 (#b 2% · #3 10%)')
+    assert.include(frame, '6% · 0/2 (#b,#3)')
+    // Stored stays on accounts/rate/BALs during account pass instead of showing 0/220.9k code
+    assert.include(frame, '2.5M acc · 65k/s · 505 BALs')
+    assert.notInclude(frame, 'code 0/220.9k')
+  })
 })
