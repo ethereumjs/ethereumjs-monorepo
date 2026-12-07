@@ -791,7 +791,7 @@ export class SnapCodeAndStorageSynchronizer {
       completeMeta: { storageRoot: Uint8Array; chunkBlockNumber: bigint }
     }> = []
     const blockNum = this.spine.pivotBlockNumber ?? 0n
-    for (const [key, task] of [...this.pendingStorage.entries()]) {
+    for (const [key, task] of this.pendingStorage) {
       if (bucketFilter === 'active' && task.accountHash[0]! >> 4 !== this.activeBucket) continue
       if (bucketFilter === 'other' && task.accountHash[0]! >> 4 === this.activeBucket) continue
       if (task.verifying || inFlight.has(key)) continue
@@ -1355,8 +1355,8 @@ export class SnapCodeAndStorageSynchronizer {
     this.flushContractSpillBuffer()
     const refillStartMs = Date.now()
     let batchesPulled = 0
-    const MAX_REFILL_BATCHES_PER_TICK = 12
-    const MAX_REFILL_BUDGET_MS = 10
+    const MAX_REFILL_BATCHES_PER_TICK = 64
+    const MAX_REFILL_BUDGET_MS = 8
     while (
       batchesPulled < MAX_REFILL_BATCHES_PER_TICK &&
       this.codeQueue.size < this.maxInMemoryContractTasks &&

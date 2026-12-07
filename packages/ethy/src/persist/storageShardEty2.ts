@@ -135,10 +135,23 @@ export async function readEty2IndexAccountHashesAsync(
   onAccountHashHex: (hex: string) => void,
   maybeYield: () => Promise<void>,
 ): Promise<void> {
+  await readEty2IndexAccountHashBytesAsync(
+    idxPath,
+    (buf, off) => onAccountHashHex(buf.subarray(off, off + 32).toString('hex')),
+    maybeYield,
+  )
+}
+
+/** Stream raw 32-byte account hash slices from an `.idx` file without per-record hex allocation. */
+export async function readEty2IndexAccountHashBytesAsync(
+  idxPath: string,
+  onAccountHashBytes: (buf: Buffer, offset: number) => void,
+  maybeYield: () => Promise<void>,
+): Promise<void> {
   let fh: fs.promises.FileHandle | undefined
   try {
     fh = await fs.promises.open(idxPath, 'r')
-    const chunkRecords = 512
+    const chunkRecords = 1024
     const chunkBuf = Buffer.allocUnsafe(chunkRecords * STORAGE_ETY2_INDEX_RECORD_BYTES)
     let filePos = 0
     while (true) {
@@ -147,7 +160,7 @@ export async function readEty2IndexAccountHashesAsync(
         Math.floor(bytesRead / STORAGE_ETY2_INDEX_RECORD_BYTES) * STORAGE_ETY2_INDEX_RECORD_BYTES
       if (usable <= 0) break
       for (let off = 0; off < usable; off += STORAGE_ETY2_INDEX_RECORD_BYTES) {
-        onAccountHashHex(chunkBuf.subarray(off, off + 32).toString('hex'))
+        onAccountHashBytes(chunkBuf, off)
       }
       filePos += usable
       await maybeYield()
