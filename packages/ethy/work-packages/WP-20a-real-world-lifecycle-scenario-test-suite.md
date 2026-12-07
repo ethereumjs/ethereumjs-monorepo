@@ -1,6 +1,6 @@
 # WP-20a: Real-World Lifecycle Scenario Test Suite (`ScenarioWorld` Expansion & Pre-Alpha Live Smoke Gate)
 
-- **Status:** `READY_FOR_PLANNING` *(Hybrid in-between WP off `WP-20`; `WP-21`–`WP-26` numbering unchanged — **D-169**)*
+- **Status:** `PLANNED` *(Hybrid in-between WP off `WP-20`; `WP-21`–`WP-26` numbering unchanged — **D-169** plan **D-170**)*
 - **Holistic Domains:** `#2 Swarm Game Theory, Clocks & Reorg Safety`, `#4 Restart & Recovery Honesty`, `#7 Real-World Network Topology & Bootstrap` ([`HOLISTIC-MATRIX.md`](../HOLISTIC-MATRIX.md))
 - **Dependencies:** `WP-20` (`DONE`), Round-1 `ScenarioWorld` + 12 lifecycle scenarios (`test/helpers/scenarioWorld.ts`, `test/scenarioLifecycle.spec.ts` — landed in **D-169**)
 - **Coordinator:** Gemini 4 Neon
@@ -108,7 +108,74 @@ Provide a small, opt-in manual developer script (`npm run ethy:live-smoke`, **ne
 
 ## 2. Concrete Implementation Plan (Planner — Grok 4.7)
 
-*(To be filled by Grok 4.7 when assigned `WP-20a`.)*
+Round 1 stays as-is: [`test/helpers/scenarioWorld.ts`](../test/helpers/scenarioWorld.ts) and the 12 tests in [`test/scenarioLifecycle.spec.ts`](../test/scenarioLifecycle.spec.ts). `handleEthyMessage` is still a stub that returns `undefined`. `includeContractInAllBuckets`, `world.reorg(depth, forkBlocks)`, and personalities `ethy-seeder` / `eth-only` already exist and are unused by those 12 tests.
+
+### Design Refinements (D-170)
+
+- **5% is a cursor fraction, not an account count.** `partitionCustodyBuckets` in [`src/sync/custodyGapFill.ts`](../src/sync/custodyGapFill.ts) keeps a bucket on SNAP only when it is already in `custodySnapGapFillBuckets` and `SnapAccountSynchronizer.bucketAccountFraction` (nibble-range cursor) is `>= 0.05`. Three random accounts jump that cursor on the first reply. Tests hold SNAP replies and place hashes; they do not crank `accountsPerBucket`.
+- **ETHY STATUS is filled every telemetry tick** for `ethy-seeder` peers unless the spec overrides it. Fields match `WorkerEthyPeerStatus` and `isUsableEthySeeder`: `basePivotBlock` and `basePivotStateRoot` from that peer's advertised head block in the synthetic chain, `bucketsBitmask` default `0xffff` (override per test), `balEarliestBlock` at the world's oldest block and `balLatestBlock` at the live head so a pivot behind head still bridges. Masks parse as hex when they start with `0x`.
+- **One pre-planned production seam.** `startCustodyBackgroundSync` builds an `EthySwarmSynchronizer` over every custody bucket, and `bucketInCustody` only checks `custodyBuckets`. A `>= 5%` SNAP bucket would be downloaded again on `ETHY/0`, and an in-flight SNAP reply can still call `onBucketDone` and stamp `custodyBucketSource` as `snap-gap-fill` after the bucket left the snap set. While implementing Track B.2, teach background-mode `EthySwarmSynchronizer` to skip buckets listed in `spine.custodySnapGapFillBuckets`, and teach `SnapAccountSynchronizer.setTargetBuckets` to drop in-flight work for buckets that left the set so they cannot finish on SNAP. Fix production code if a scenario fails. Do not loosen assertions.
+- **Miss hooks on the scenario node.** `bootNode` does not pass `custodyMissDelegate` into `FlatStateManager`, so `eth_getBalance` / `eth_getStorageAt` outside custody cannot reach `CustodyStateResolver`. Wire the same `createCustodyMissDelegate` + `missHookOpts` path [`createEthyNode.ts`](../src/core/createEthyNode.ts) uses, and pass the delegate into `startPeerCoordinator`.
+- **Reorg window.** `world.reorg` already forks the synthetic chain (`forkNonce` changes ticker balances). `reorgTruncationHooks` in [`peerCoordinator.ts`](../src/net/peerCoordinator.ts) truncates the BAL tail and the worker servable window, and `RpcBlockWindowStore` has no rewind. If `eth_blockNumber` or `eth_getBalance` stays on fork A, add a window drop above `keepThrough` and call it from those hooks, then let the streamer note fork B. Depth 3 stays inside the 64-frame undo log.
+- **No new dependencies.** Scenario files stay in-process. The live script is opt-in and never started by `npm test`.
+- **Clock.** `vitest run test/scenarioLifecycle.spec.ts test/scenarioSwarmAndReorg.spec.ts test/scenarioResilienceAndModes.spec.ts` stays under 20 seconds. Keep `custodyEthyGraceMs: 80` and short BAL windows. The 20-second bar is that scenario trio, not the full ethy suite. Full `npm test --workspace=@ethereumjs/ethy` must still pass.
+
+### Track A — Harness ([`scenarioWorld.ts`](../test/helpers/scenarioWorld.ts))
+
+Extend `ScenarioPeerSpec` / `ScenarioPeerHandle` with:
+
+| Field | Purpose |
+| --- | --- |
+| `bucketsBitmask?: number` | Default `0xffff` |
+| `emptySnapReplies?: boolean` | Empty SNAP lists → quarantine reason `empty account range without proof` |
+| `holdSnapReplies?: boolean` + `world.setSnapHold(peerId, held)` | Arm gap-fill at fraction `0`, then release or discard |
+| `snapHashFloorFraction?: number` / `placeAccountCursor(bucket, fraction)` | One bucket crosses 5% while another stays held |
+| `pushDisconnect(peerId, message)` | Queued into `WorkerTelemetrySnapshot.diagnostics` (`TOO_MANY_PEERS`) |
+| `ethyCorrupt?: 'chunk-proof' \| 'witness-empty'` | Malicious seeder replies |
+
+`handleEthyMessage` answers codes the joiner sends, using RLP shapes from `@ethereumjs/devp2p` [`ethyServer.ts`](../../../devp2p/src/serve/ethyServer.ts) and parsers in [`ethySwarmSync.ts`](../src/sync/ethySwarmSync.ts) / [`ethyCodeStorageSync.ts`](../src/sync/ethyCodeStorageSync.ts):
+
+- `GET_BUCKET_MANIFEST` / `BUCKET_MANIFEST`
+- `GET_PROVEN_ACCOUNT_CHUNK` / `PROVEN_ACCOUNT_CHUNK` (`BinaryAccount` slab + Merkle proofs)
+- `GET_PROVEN_STORAGE_OR_CODE` (kind 0 code, kind 2 storage)
+- `GET_BAL_RANGE` / `BAL_RANGE`
+- `GET_STATE_WITNESS` / `STATE_WITNESS`
+- `GET_ETHY_PEERS` / `GET_SUBTREE_ROOTS` — empty successful replies
+
+Refuse replies when the peer is offline, not `ethy-seeder`, or the bucket bit is clear in its mask.
+
+`bootNode` additions on `ScenarioNodeOptions`: `withEconomy: true` → `ETHEconomyDataManager`; `llmUrl` (e.g. `http://127.0.0.1:9`) → local pulse with `stop()` clearing the timer; `renderPlaza()` → `renderLiveHeadPlazaUIComponent`.
+
+### Track B — [`scenarioSwarmAndReorg.spec.ts`](../test/scenarioSwarmAndReorg.spec.ts)
+
+1. **3-plane SNAP closure** — `includeContractInAllBuckets: true`; `eth_getCode` / `eth_getStorageAt` before and after `restart()`.
+2. **Seeder `< 5%`** — held SNAP; mid-session `ethy-seeder`; provenance `ethy`.
+3. **Seeder `>= 5%`** — one bucket past 5% on SNAP, other yields to ETHY; no double-download of SNAP bucket on ETHY.
+4. **`--ethy-only` joiner** — `snapSent === 0`, full RPC on contracts.
+5. **Shallow reorg** — `reorg(3, 4)`; ticker balance and block number on fork B.
+6. **1-hop cold miss** — remote bucket via witness; then `-32000` with no covering peer.
+
+### Track C — [`scenarioResilienceAndModes.spec.ts`](../test/scenarioResilienceAndModes.spec.ts)
+
+1. **`--full` + `--fresh`** — `custodyCount: 16`, re-sync after `fresh: true`.
+2. **Empty SNAP quarantine** — bad + healthy peer.
+3. **Slot saturation** — `eth-only` flood + `TOO_MANY_PEERS`, late healthy `geth-snap`.
+4. **Economy / Plaza / refused AI** — no `unhandledRejection`; honest economy when blocks are empty.
+5. **Honesty sweep** — `assertNodeHonesty` at each phase transition.
+
+### Track D — Live smoke (never CI)
+
+| File | Role |
+| --- | --- |
+| [`src/tools/liveSepoliaSmoke.ts`](../src/tools/liveSepoliaSmoke.ts) | Pure verdict reducer (like `devSwarmVerify`) |
+| [`scripts/live-sepolia-smoke.ts`](../scripts/live-sepolia-smoke.ts) | Three bounded child runs; cleanup in `finally` |
+| `package.json` | `"ethy:live-smoke"` |
+
+Vitest covers the reducer only. Three checks: fresh solo (~90s), SIGINT restart (~60s), `--ethy-only` fresh (~45s).
+
+### Gates (implementer)
+
+`npm run tsc`, `npm test --workspace=@ethereumjs/ethy`, Biome, `npm run spellcheck`. Scenario trio under 20s. Production fixes documented in §3 and `PROGRESS.md`.
 
 ---
 

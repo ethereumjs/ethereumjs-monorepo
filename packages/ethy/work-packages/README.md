@@ -444,7 +444,7 @@ Every Work Package delivers a **runnable, observable, and live-testable incremen
                                           ┌─────────────────────────────────────────┐
                                           │ WP-20a: Real-World Lifecycle Scenario   │
                                           │         Test Suite & Pre-Alpha Live     │
-                                          │         Smoke Gate (READY_FOR_PLANNING) │
+                                          │         Smoke Gate (PLANNED)            │
                                           └───────────────────┬─────────────────────┘
                                                               │
                                                               ▼ (Holistic Pre-Beta / v1 Tracks — SKETCH)
