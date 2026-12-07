@@ -13,6 +13,7 @@ import { applyBalToBucketSubtree } from './balSubtreeApply.ts'
 import { BucketSegmentEngine, removeLegacyTrieLayout } from './bucketSegmentEngine.ts'
 import { BucketSubtreeTrie } from './bucketSubtreeTrie.ts'
 import { DiskBackedSlabLeafStore } from './diskBackedSlabLeafStore.ts'
+import { buildBucketSubtreeParallel } from './parallelSubtreeBuild.ts'
 import {
   type BucketRootCandidates,
   assembleRootBranch,
@@ -243,14 +244,22 @@ export class SubtreeCustodyRegistry {
       }
       const rebuilt = canReopen
         ? await BucketSubtreeTrie.reopen({ bucket, dataDir, leaves })
-        : await BucketSubtreeTrie.fromSortedLeaves({
-            bucket,
-            dataDir,
-            leaves,
-            rows: streamSortedSubtreeSlabRows(store, bucket, {
+        : dataDir !== undefined
+          ? await buildBucketSubtreeParallel({
+              dataDir,
+              bucket,
+              snapStore: store,
+              leaves,
               onProgress: (pct) => this._onBuildProgress?.({ bucket, pct }),
-            }),
-          })
+            })
+          : await BucketSubtreeTrie.fromSortedLeaves({
+              bucket,
+              dataDir,
+              leaves,
+              rows: streamSortedSubtreeSlabRows(store, bucket, {
+                onProgress: (pct) => this._onBuildProgress?.({ bucket, pct }),
+              }),
+            })
       this._tries.set(bucket, rebuilt)
       this._builtFromSlab.add(bucket)
       completed = true

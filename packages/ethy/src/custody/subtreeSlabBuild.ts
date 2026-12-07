@@ -39,24 +39,79 @@ class JournalMergeSource {
   readonly fileIndex: number
   private readonly _fd: number
   private readonly _bucket: number
-  private _row = 0
+  private _row: number
+  private readonly _endRow: number
   private readonly _totalRows: number
   private _window: Buffer
   private _windowStart = -1
   private _windowRows = 0
 
-  private constructor(fd: number, fileIndex: number, bucket: number, totalRows: number) {
+  private constructor(
+    fd: number,
+    fileIndex: number,
+    bucket: number,
+    startRow: number,
+    endRow: number,
+  ) {
     this._fd = fd
     this.fileIndex = fileIndex
     this._bucket = bucket
-    this._totalRows = totalRows
+    this._row = startRow
+    this._endRow = endRow
+    this._totalRows = Math.max(0, endRow - startRow)
     this._window = Buffer.alloc(BINARY_ACCOUNT_JOURNAL_RECORD_SIZE * JOURNAL_READ_WINDOW_ROWS)
+  }
+
+  private static _readKeyAt(fd: number, rowIndex: number, scratch: Buffer): void {
+    const off = BINARY_ACCOUNT_JOURNAL_MAGIC.length + rowIndex * BINARY_ACCOUNT_JOURNAL_RECORD_SIZE
+    fs.readSync(fd, scratch, 0, 32, off)
+  }
+
+  private static _lowerBoundPrefix(
+    fd: number,
+    totalRows: number,
+    byte0: number,
+    hiNibble1: number,
+    scratch: Buffer,
+  ): number {
+    let lo = 0
+    let hi = totalRows
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1
+      JournalMergeSource._readKeyAt(fd, mid, scratch)
+      const b0 = scratch[0]!
+      const n1 = scratch[1]! >> 4
+      if (b0 < byte0 || (b0 === byte0 && n1 < hiNibble1)) lo = mid + 1
+      else hi = mid
+    }
+    return lo
+  }
+
+  private static _upperBoundPrefix(
+    fd: number,
+    totalRows: number,
+    byte0: number,
+    hiNibble1: number,
+    scratch: Buffer,
+  ): number {
+    let lo = 0
+    let hi = totalRows
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1
+      JournalMergeSource._readKeyAt(fd, mid, scratch)
+      const b0 = scratch[0]!
+      const n1 = scratch[1]! >> 4
+      if (b0 < byte0 || (b0 === byte0 && n1 <= hiNibble1)) lo = mid + 1
+      else hi = mid
+    }
+    return lo
   }
 
   static async open(
     file: string,
     fileIndex: number,
     bucket: number,
+    shard?: number,
   ): Promise<JournalMergeSource | undefined> {
     if (!fs.existsSync(file)) return undefined
     const stat = fs.statSync(file)
@@ -84,7 +139,24 @@ class JournalMergeSource {
       fs.closeSync(fd)
       return undefined
     }
-    return new JournalMergeSource(fd, fileIndex, bucket, totalRows)
+    let startRow = 0
+    let endRow = totalRows
+    if (shard !== undefined) {
+      const byte0 = ((bucket & 0x0f) << 4) | ((shard >> 4) & 0x0f)
+      const hiNibble1 = shard & 0x0f
+      const scratch = Buffer.allocUnsafe(32)
+      startRow = JournalMergeSource._lowerBoundPrefix(fd, totalRows, byte0, hiNibble1, scratch)
+      if (startRow >= totalRows) {
+        fs.closeSync(fd)
+        return undefined
+      }
+      endRow = JournalMergeSource._upperBoundPrefix(fd, totalRows, byte0, hiNibble1, scratch)
+      if (endRow <= startRow) {
+        fs.closeSync(fd)
+        return undefined
+      }
+    }
+    return new JournalMergeSource(fd, fileIndex, bucket, startRow, endRow)
   }
 
   close(): void {
@@ -100,7 +172,7 @@ class JournalMergeSource {
   }
 
   private _readWindow(startRow: number): void {
-    const rowsLeft = this._totalRows - startRow
+    const rowsLeft = this._endRow - startRow
     this._windowRows = Math.min(JOURNAL_READ_WINDOW_ROWS, rowsLeft)
     const bytes = this._windowRows * BINARY_ACCOUNT_JOURNAL_RECORD_SIZE
     const off = BINARY_ACCOUNT_JOURNAL_MAGIC.length + startRow * BINARY_ACCOUNT_JOURNAL_RECORD_SIZE
@@ -128,7 +200,7 @@ class JournalMergeSource {
   }
 
   advance(): SubtreeSlabRow | undefined {
-    while (this._row < this._totalRows) {
+    while (this._row < this._endRow) {
       const row = this._rowAt(this._row)
       this._row++
       if (row !== undefined) return row
@@ -242,6 +314,50 @@ export async function* streamSortedSubtreeSlabRows(
         await new Promise<void>((r) => setTimeout(r, 1))
         sliceStart = performance.now()
       }
+    }
+  } finally {
+    for (const s of sources) s.close()
+  }
+}
+
+/**
+ * Streaming k-way merge over ONLY the `[bucket, shard >> 4, shard & 0x0f]` slice of sorted
+ * bucket account journals using O(log N) binary search per file (later files win on equal keys).
+ */
+export async function* streamSortedSubtreeShardRows(
+  journalFiles: readonly string[],
+  bucket: number,
+  shard: number,
+): AsyncGenerator<SubtreeSlabRow> {
+  const sources: JournalMergeSource[] = []
+  for (let fi = 0; fi < journalFiles.length; fi++) {
+    const src = await JournalMergeSource.open(journalFiles[fi]!, fi, bucket, shard)
+    if (src !== undefined) sources.push(src)
+  }
+  if (sources.length === 0) return
+  const heap: MergeHead[] = []
+  for (const src of sources) {
+    const row = src.advance()
+    if (row !== undefined) heapPush(heap, { fileIndex: src.fileIndex, row })
+  }
+  const byIndex = new Map<number, JournalMergeSource>()
+  for (const s of sources) byIndex.set(s.fileIndex, s)
+  try {
+    while (heap.length > 0) {
+      const keyHex = bytesToUnprefixedHex(heap[0]!.row.key)
+      let winner = heap[0]!
+      const tied: MergeHead[] = []
+      while (heap.length > 0 && bytesToUnprefixedHex(heap[0]!.row.key) === keyHex) {
+        const pop = heapPop(heap)!
+        tied.push(pop)
+        if (pop.fileIndex > winner.fileIndex) winner = pop
+      }
+      for (const t of tied) {
+        const src = byIndex.get(t.fileIndex)
+        const nextRow = src?.advance()
+        if (nextRow !== undefined) heapPush(heap, { fileIndex: t.fileIndex, row: nextRow })
+      }
+      yield winner.row
     }
   } finally {
     for (const s of sources) s.close()

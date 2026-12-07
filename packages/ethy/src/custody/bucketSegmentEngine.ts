@@ -107,6 +107,13 @@ export class BucketSegmentEngine {
     return path.join(dataDir, 'tries', bucket.toString(16), 'shards')
   }
 
+  /** Drop cached singleton handle for one bucket (e.g. after parallel worker bulk build). */
+  static invalidateBucketCache(dataDir: string, bucket: number): void {
+    const key = BucketSegmentEngine.shardsDirForBucket(dataDir, bucket)
+    engineCache.delete(key)
+    syncEngineCache.delete(key)
+  }
+
   /**
    * Returns `true` only when the bucket has a valid persisted segment layout AND
    * at least one written frame (`payloadTail > DUAL_HEADER_BYTES`), so a fresh
