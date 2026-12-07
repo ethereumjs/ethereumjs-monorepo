@@ -7,10 +7,12 @@ import { Worker } from 'node:worker_threads'
 
 import {
   type AccountRangeVerifyResult,
+  type ByteCodesVerifyResult,
   type ProvenChunkVerifyResult,
   type ProvenStorageKind2VerifyResult,
   type StorageRangeVerifyResult,
   verifyAccountRangeJob,
+  verifyByteCodesJob,
   verifyProvenAccountChunkJob,
   verifyProvenStorageKind1Job,
   verifyProvenStorageKind2Slab,
@@ -50,6 +52,7 @@ type Pending = {
   resolve: (
     value:
       | AccountRangeVerifyResult
+      | ByteCodesVerifyResult
       | StorageRangeVerifyResult
       | ProvenChunkVerifyResult
       | ProvenStorageKind2VerifyResult,
@@ -67,11 +70,18 @@ type WorkerRequest =
     }
   | {
       id: number
+      kind: 'byteCodes'
+      expectedHashes: Uint8Array[]
+      payload: Uint8Array
+    }
+  | {
+      id: number
       kind: 'storage'
       origin: Uint8Array
       payload: Uint8Array
       accounts?: Array<{ accountHash: Uint8Array; storageRoot: Uint8Array }>
       storageRoot?: Uint8Array
+      packSlabs?: boolean
     }
   | {
       id: number
@@ -100,7 +110,7 @@ type WorkerRequest =
 
 export function defaultSnapVerifyPoolSize(parallelism?: number): number {
   const p = parallelism ?? availableParallelism()
-  return Math.min(4, Math.max(2, p - 2))
+  return Math.min(6, Math.max(2, p - 2))
 }
 
 export type SnapVerifyPoolOpts = {
@@ -160,11 +170,31 @@ export class SnapVerifyPool {
     }) as Promise<AccountRangeVerifyResult>
   }
 
+  verifyByteCodes(opts: {
+    expectedHashes: Uint8Array[]
+    payload: Uint8Array
+  }): Promise<ByteCodesVerifyResult> {
+    if (this.inProcess) {
+      return verifyByteCodesJob({
+        expectedHashes: opts.expectedHashes,
+        replyPayload: opts.payload,
+      })
+    }
+    const payload = this.payloadForWorkerTransfer(opts.payload)
+    return this.runWorker({
+      id: this.nextId++,
+      kind: 'byteCodes',
+      expectedHashes: opts.expectedHashes,
+      payload,
+    }) as Promise<ByteCodesVerifyResult>
+  }
+
   verifyStorageRange(opts: {
     storageRoot?: Uint8Array
     accounts?: Array<{ accountHash: Uint8Array; storageRoot: Uint8Array }>
     origin: Uint8Array
     payload: Uint8Array
+    packSlabs?: boolean
   }): Promise<StorageRangeVerifyResult> {
     if (this.inProcess) {
       return verifyStorageRangeJob({
@@ -172,6 +202,7 @@ export class SnapVerifyPool {
         accounts: opts.accounts,
         origin: opts.origin,
         replyPayload: opts.payload,
+        packSlabs: opts.packSlabs,
       })
     }
     const payload = this.payloadForWorkerTransfer(opts.payload)
@@ -182,6 +213,7 @@ export class SnapVerifyPool {
       accounts: opts.accounts,
       origin: opts.origin,
       payload,
+      packSlabs: opts.packSlabs,
     }) as Promise<StorageRangeVerifyResult>
   }
 

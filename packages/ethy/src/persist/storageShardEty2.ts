@@ -63,6 +63,29 @@ export function encodeEty2Batch(
   return batch
 }
 
+/**
+ * Encode an ETY2 shard batch directly from a pre-sorted 64-byte `(slotHash32, value32)` slab
+ * (zero sorting, zero per-slot copies).
+ */
+export function encodeEty2BatchFromSortedSlab(
+  accountHash: Uint8Array,
+  sortedSlab64B: Uint8Array,
+): Uint8Array {
+  const slotCount = Math.floor(sortedSlab64B.byteLength / STORAGE_ETY2_ROW_BYTES)
+  const payloadBytes = slotCount * STORAGE_ETY2_ROW_BYTES
+  const batch = new Uint8Array(STORAGE_ETY2_HEADER_BYTES + payloadBytes)
+  batch.set(STORAGE_BATCH_MAGIC_V2, 0)
+  new DataView(batch.buffer, batch.byteOffset + 4, 4).setUint32(0, slotCount, false)
+  batch.set(accountHash, 8)
+  batch.set(
+    payloadBytes === sortedSlab64B.byteLength
+      ? sortedSlab64B
+      : sortedSlab64B.subarray(0, payloadBytes),
+    STORAGE_ETY2_HEADER_BYTES,
+  )
+  return batch
+}
+
 export function extentFromBatch(batch: Uint8Array, offset: number): StorageEty2Extent | undefined {
   if (!isEty2StorageShard(batch)) return undefined
   const slotCount = new DataView(batch.buffer, batch.byteOffset + 4, 4).getUint32(0, false)

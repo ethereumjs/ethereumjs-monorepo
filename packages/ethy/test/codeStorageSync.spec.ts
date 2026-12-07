@@ -317,7 +317,7 @@ describe('[Ethy/Sync]: code and storage snap helpers', () => {
     assert.equal(spine.storageAccountsTotal, 70)
   })
 
-  it('does not penalize or drop remaining code hashes when ByteCodes reply hits byte soft cap', () => {
+  it('does not penalize or drop remaining code hashes when ByteCodes reply hits byte soft cap', async () => {
     const spine = createSpine('sepolia', 11155111n)
     spine.pivotStateRoot = new Uint8Array(32).fill(0xaa)
     for (const b of spine.snapBuckets) {
@@ -382,6 +382,7 @@ describe('[Ethy/Sync]: code and storage snap helpers', () => {
       const decoded = RLP.decode(lastReq) as Uint8Array[]
       const reqIdBytes = decoded[0]!
       onCodes('code-peer', RLP.encode([reqIdBytes, largeCodes] as never))
+      await new Promise((r) => setTimeout(r, 15))
     }
     sync.stop()
     // remainingCode must STILL be queued (never falsely dropped as missing after truncated replies)
@@ -456,6 +457,7 @@ describe('[Ethy/Sync]: code and storage snap helpers', () => {
     const req1 = RLP.decode(sentCodeReqs[0]!) as Uint8Array[]
     const firstBatch = codes.slice(0, 256)
     onCodes('pipe-peer', RLP.encode([req1[0]!, firstBatch] as never))
+    await new Promise((r) => setTimeout(r, 15))
     assert.equal(spine.codesSynced, 256)
     assert.equal(peerResponses.length, 1)
     assert.equal(peerResponses[0]!.peerId, 'pipe-peer')

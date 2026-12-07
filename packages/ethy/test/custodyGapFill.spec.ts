@@ -167,7 +167,7 @@ describe('custodyGapFill (WP-20)', () => {
     assert.equal(sync.bucketAccountFraction(10), 0)
   })
 
-  it('SnapCodeAndStorageSynchronizer schedules scoped buckets while other 14 are unfinished and emits per-bucket done callbacks', () => {
+  it('SnapCodeAndStorageSynchronizer schedules scoped buckets while other 14 are unfinished and emits per-bucket done callbacks', async () => {
     const spine = createSpine('sepolia', 11155111n)
     spine.snapBuckets = createSnapBuckets()
     spine.pivotBlockNumber = 100n
@@ -241,6 +241,7 @@ describe('custodyGapFill (WP-20)', () => {
     const reqDecoded = RLP.decode(codeRequests[0]!) as unknown[]
     const reqId = reqDecoded[0] as Uint8Array
     onByteCodesCb?.('peer-a', RLP.encode([reqId, [bytecode]] as never))
+    await new Promise((r) => setTimeout(r, 15))
     assert.deepEqual(codeDone, [2])
 
     // Bucket 10 with zero contracts closes both code and storage immediately upon markAccountsFinished

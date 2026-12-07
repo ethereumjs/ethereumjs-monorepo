@@ -962,12 +962,14 @@ export class SnapCodeAndStorageSynchronizer {
       accountHash: t.accountHash,
       storageRoot: t.storageRoot,
     }))
+    const packSlabs = this.snapStore !== undefined
     let result: Awaited<ReturnType<SnapVerifyPool['verifyStorageRange']>>
     try {
       result = await this.verifyPool.verifyStorageRange({
         accounts,
         origin: flight.origin,
         payload,
+        packSlabs,
       })
     } catch {
       for (const t of tasks) {
@@ -995,9 +997,9 @@ export class SnapCodeAndStorageSynchronizer {
           }
           const rows = result.perAccount ?? []
           let verifiedOkCount = 0
-          const storageBatches: Array<{
+          const storageSlabBatches: Array<{
             accountHash: Uint8Array
-            slots: Array<{ slotHash: Uint8Array; value: Uint8Array }>
+            sortedSlab64B: Uint8Array
           }> = []
           const completeBatches: Array<{
             accountHash: Uint8Array
@@ -1005,6 +1007,7 @@ export class SnapCodeAndStorageSynchronizer {
             chunkBlockNumber: bigint
             slotsSlab64B: Uint8Array
           }> = []
+          const packedSlab = result.packedSlotsSlab
           for (const row of rows) {
             const task = tasks[row.accountIndex]
             if (task === undefined) continue
@@ -1015,17 +1018,26 @@ export class SnapCodeAndStorageSynchronizer {
             }
             verifiedOkCount++
             task.verifying = false
-            if (row.slots !== undefined && row.slots.length > 0) {
-              if (this.snapStore === undefined) {
+            const slotCount = row.slotCount ?? row.slots?.length ?? 0
+            const slab =
+              packedSlab !== undefined &&
+              row.slabOffset !== undefined &&
+              row.slabLength !== undefined &&
+              row.slabLength > 0
+                ? packedSlab.subarray(row.slabOffset, row.slabOffset + row.slabLength)
+                : storageSlotsToKindSlab(row.slots)
+            if (slotCount > 0) {
+              if (this.snapStore === undefined && row.slots !== undefined) {
                 this.stateManager.putSnapStorageBatch(task.accountHash, row.slots, {
                   clean: false,
                 })
               }
-              this.spine.storageSlotsSynced += row.slots.length
-              storageBatches.push({ accountHash: task.accountHash, slots: row.slots })
+              this.spine.storageSlotsSynced += slotCount
+              if (slab.length > 0) {
+                storageSlabBatches.push({ accountHash: task.accountHash, sortedSlab64B: slab })
+              }
             }
             const isLastRow = row.accountIndex === rows.length - 1
-            const slab = storageSlotsToKindSlab(row.slots)
             const isCompleteTrie =
               !isLastRow ||
               (!row.hasRight &&
@@ -1064,8 +1076,8 @@ export class SnapCodeAndStorageSynchronizer {
           if (verifiedOkCount > 0) {
             this.onPeerResponse?.(peerId, Math.max(1, Date.now() - flight.sentAt))
           }
-          if (storageBatches.length > 0) {
-            void this.snapStore?.appendStorageSlotsBatch(storageBatches)
+          if (storageSlabBatches.length > 0) {
+            void this.snapStore?.appendStorageSlabBatch(storageSlabBatches)
           }
           if (completeBatches.length > 0) {
             this.snapStore?.appendProvenStorageCompleteBatch(completeBatches)
@@ -1090,7 +1102,7 @@ export class SnapCodeAndStorageSynchronizer {
     })
   }
 
-  private handleByteCodes(peerId: string, payload: Uint8Array): void {
+  private async handleByteCodes(peerId: string, payload: Uint8Array): Promise<void> {
     const replyId = snapReplyRequestId(payload)
     if (replyId === undefined) return
     const flightKey = inFlightKey(peerId, replyId)
@@ -1104,78 +1116,90 @@ export class SnapCodeAndStorageSynchronizer {
     this.codesInFlight.delete(flightKey)
     this.flightTracker.release(peerId, flight.reqId)
 
-    let decoded: unknown[]
+    let result: Awaited<ReturnType<SnapVerifyPool['verifyByteCodes']>>
     try {
-      decoded = RLP.decode(payload) as unknown[]
+      result = await this.verifyPool.verifyByteCodes({
+        expectedHashes: flight.hashes,
+        payload,
+      })
     } catch {
       return
     }
-    const codesRaw = decoded[1]
-    if (!Array.isArray(codesRaw)) return
-    const requestedByKey = new Map<string, Uint8Array>()
-    for (const h of flight.hashes) {
-      requestedByKey.set(codeHashKey(h), h)
-    }
-    const verifiedCodes: Array<{ codeHash: Uint8Array; code: Uint8Array }> = []
-    let receivedBytes = 0
-    for (const raw of codesRaw) {
-      if (!(raw instanceof Uint8Array)) continue
-      receivedBytes += raw.length
-      const hash = ethyKeccak256(raw)
-      const cKey = codeHashKey(hash)
-      if (!requestedByKey.has(cKey)) continue
-      const doneTask = this.codeQueue.get(cKey)
-      if (this.snapStore === undefined) {
-        this.stateManager.putCodeByHash(hash, raw, { clean: false })
-      }
-      this.spine.codesSynced++
-      verifiedCodes.push({ codeHash: hash, code: raw })
-      requestedByKey.delete(cKey)
-      this.codeQueue.delete(cKey)
-      this.bucketsByCodeHash.delete(cKey)
-      this.releaseScanBatchTask(doneTask?.scanBatchId)
-    }
-    if (verifiedCodes.length > 0) {
-      this.onPeerResponse?.(peerId, Math.max(1, Date.now() - flight.sentAt))
-      this.snapStore?.appendCodeBatch(verifiedCodes)
-    }
-    // Per SNAP/1 spec, peers stop filling ByteCodes once they hit the soft byte cap
-    // (commonly 256 KiB or 512 KiB). Remaining hashes after a near-cap reply were truncated,
-    // not missing — keep them queued without penalty.
-    const likelyTruncated =
-      codesRaw.length > 0 &&
-      receivedBytes >= Math.min(Math.floor(CODE_RESPONSE_BYTES * 0.75), 192 * 1024)
-    if (!likelyTruncated) {
-      for (const [key, missed] of requestedByKey) {
-        const task = this.codeQueue.get(key)
-        if (task !== undefined) {
-          task.missRetries++
-          if (task.missRetries >= 3) {
-            this.codeQueue.delete(key)
-            this.bucketsByCodeHash.delete(key)
-            this.releaseScanBatchTask(task.scanBatchId)
-            this.missedCodeHashBloom.addIfNew(missed)
+    if (!result.ok) return
+
+    await new Promise<void>((resolve) => {
+      enqueueProtocol(() => {
+        try {
+          const matchedSet = new Set<number>()
+          const verifiedCodes: Array<{ codeHash: Uint8Array; code: Uint8Array }> = []
+          for (let i = 0; i < result.matchedIndices.length; i++) {
+            const idx = result.matchedIndices[i]!
+            const hash = flight.hashes[idx]
+            if (hash === undefined) continue
+            matchedSet.add(idx)
+            const off = result.offsets[i]!
+            const len = result.lengths[i]!
+            const raw = result.packedCodes.subarray(off, off + len)
+            const cKey = codeHashKey(hash)
+            const doneTask = this.codeQueue.get(cKey)
+            if (this.snapStore === undefined) {
+              this.stateManager.putCodeByHash(hash, new Uint8Array(raw), { clean: false })
+            }
             this.spine.codesSynced++
-            recordDiagnostic(this.spine, {
-              subsystem: 'snap',
-              severity: 'warn',
-              peerId,
-              message: `bytecode miss for ${bytesToHexShort(missed)}`,
-            })
+            verifiedCodes.push({ codeHash: hash, code: raw })
+            this.codeQueue.delete(cKey)
+            this.bucketsByCodeHash.delete(cKey)
+            this.releaseScanBatchTask(doneTask?.scanBatchId)
           }
+          if (verifiedCodes.length > 0) {
+            this.onPeerResponse?.(peerId, Math.max(1, Date.now() - flight.sentAt))
+            this.snapStore?.appendCodeBatch(verifiedCodes)
+          }
+          // Per SNAP/1 spec, peers stop filling ByteCodes once they hit the soft byte cap
+          // (commonly 256 KiB or 512 KiB). Remaining hashes after a near-cap reply were truncated,
+          // not missing — keep them queued without penalty.
+          const likelyTruncated =
+            result.receivedCount > 0 &&
+            result.receivedBytes >= Math.min(Math.floor(CODE_RESPONSE_BYTES * 0.75), 192 * 1024)
+          if (!likelyTruncated) {
+            for (let i = 0; i < flight.hashes.length; i++) {
+              if (matchedSet.has(i)) continue
+              const missed = flight.hashes[i]!
+              const key = codeHashKey(missed)
+              const task = this.codeQueue.get(key)
+              if (task !== undefined) {
+                task.missRetries++
+                if (task.missRetries >= 3) {
+                  this.codeQueue.delete(key)
+                  this.bucketsByCodeHash.delete(key)
+                  this.releaseScanBatchTask(task.scanBatchId)
+                  this.missedCodeHashBloom.addIfNew(missed)
+                  this.spine.codesSynced++
+                  recordDiagnostic(this.spine, {
+                    subsystem: 'snap',
+                    severity: 'warn',
+                    peerId,
+                    message: `bytecode miss for ${bytesToHexShort(missed)}`,
+                  })
+                }
+              }
+            }
+          }
+          this.snapStore?.persistContractProgress(
+            this.spine.codesTotal ?? 0,
+            this.spine.codesSynced,
+            this.spine.storageAccountsTotal ?? 0,
+            this.spine.storageAccountsSynced ?? 0,
+            this.spine.storageSlotsSynced,
+          )
+          this.publishPending()
+          this.checkScopedBucketCompletion()
+          this.schedule()
+        } finally {
+          resolve()
         }
-      }
-    }
-    this.snapStore?.persistContractProgress(
-      this.spine.codesTotal ?? 0,
-      this.spine.codesSynced,
-      this.spine.storageAccountsTotal ?? 0,
-      this.spine.storageAccountsSynced ?? 0,
-      this.spine.storageSlotsSynced,
-    )
-    this.publishPending()
-    this.checkScopedBucketCompletion()
-    this.schedule()
+      })
+    })
   }
 
   private publishPending(): void {

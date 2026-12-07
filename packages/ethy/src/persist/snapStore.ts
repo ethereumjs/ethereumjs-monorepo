@@ -64,6 +64,7 @@ import {
 import {
   appendEty2IndexRowsAsync,
   encodeEty2Batch,
+  encodeEty2BatchFromSortedSlab,
   encodeEty2IndexRow,
   ensureEty2ShardIndex,
   extentFromBatch,
@@ -3563,6 +3564,56 @@ export class SnapPivotStore {
       const shard = accountHash[0]!.toString(16).padStart(2, '0')
       const file = path.join(storageDir, `shard-${shard}.bin`)
       const batch = encodeEty2Batch(accountHash, slots)
+      const weight = batch.byteLength + 140
+      this.pendingWriteBytes += weight
+      let buf = this.bufferedStorageShards.get(file)
+      if (buf === undefined) {
+        buf = { storageDir, file, bytes: 0, items: [] }
+        this.bufferedStorageShards.set(file, buf)
+      }
+      buf.bytes += weight
+      buf.items.push({ acctHex, accountHash: new Uint8Array(accountHash), batch })
+      if (
+        buf.bytes >= STORAGE_COALESCE_FLUSH_BYTES ||
+        buf.items.length >= STORAGE_COALESCE_FLUSH_COUNT
+      ) {
+        promises.push(this.flushBufferedStorageShard(file))
+      } else {
+        needsTimer = true
+      }
+    }
+    if (needsTimer) {
+      this.scheduleCoalesceFlush()
+    }
+    if (promises.length === 0) return Promise.resolve()
+    return promises.length === 1 ? promises[0]! : Promise.all(promises).then(() => undefined)
+  }
+
+  /**
+   * Append a batch of pre-sorted 64B-per-slot storage slabs directly into coalesced
+   * `storage/shard-XX.{bin,idx}` buffers (zero re-sorting, zero per-slot object traversal).
+   */
+  appendStorageSlabBatch(
+    items: ReadonlyArray<{
+      accountHash: Uint8Array
+      sortedSlab64B: Uint8Array
+    }>,
+  ): Promise<void> {
+    if (!this.enabled || this.activeStateRoot === undefined || items.length === 0) {
+      return Promise.resolve()
+    }
+    const pivot = this.pivotDir(this.activeStateRoot)
+    const storageDir = path.join(pivot, 'storage')
+    const promises: Promise<void>[] = []
+    let needsTimer = false
+    for (const { accountHash, sortedSlab64B } of items) {
+      if (accountHash.length !== 32 || sortedSlab64B.byteLength < 64) continue
+      const acctHex = bytesToHex(accountHash).slice(2).toLowerCase()
+      this.markStoragePersisted(acctHex)
+      this.pendingStorageWrites.set(acctHex, (this.pendingStorageWrites.get(acctHex) ?? 0) + 1)
+      const shard = accountHash[0]!.toString(16).padStart(2, '0')
+      const file = path.join(storageDir, `shard-${shard}.bin`)
+      const batch = encodeEty2BatchFromSortedSlab(accountHash, sortedSlab64B)
       const weight = batch.byteLength + 140
       this.pendingWriteBytes += weight
       let buf = this.bufferedStorageShards.get(file)
