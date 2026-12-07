@@ -33,6 +33,7 @@ export class SharedCodeDisk {
     codeDir: string,
     entries: ReadonlyArray<{ codeHash: Uint8Array; code: Uint8Array }>,
     offsetHint?: Map<string, number>,
+    ensuredDirs?: Set<string>,
   ): Promise<void> {
     if (entries.length === 0) return
     const byShard = new Map<string, Array<{ codeHash: Uint8Array; code: Uint8Array }>>()
@@ -47,7 +48,10 @@ export class SharedCodeDisk {
       list.push(e)
     }
     if (byShard.size === 0) return
-    await fs.promises.mkdir(codeDir, { recursive: true })
+    if (ensuredDirs === undefined || !ensuredDirs.has(codeDir)) {
+      await fs.promises.mkdir(codeDir, { recursive: true })
+      ensuredDirs?.add(codeDir)
+    }
     for (const [shard, list] of byShard) {
       const binPath = path.join(codeDir, `shard-${shard}.bin`)
       const idxPath = path.join(codeDir, `shard-${shard}.idx`)

@@ -1307,6 +1307,22 @@ export async function startPeerCoordinator(
         targetBuckets: gapActive ? gapBuckets : undefined,
         peerBusy: (peerId) => snapSync?.peerBusy(peerId) ?? false,
         onBalRefreshAccount: (hash) => snapSync?.enqueueAccountRefreshCursor(hash),
+        onPeerResponse: (peerId, rttMs) => {
+          const row = spine.peers.get(peerId)
+          if (row !== undefined) {
+            row.snapResponsesOk++
+            row.avgLatencyMs =
+              row.avgLatencyMs === 0 ? rttMs : Math.round(row.avgLatencyMs * 0.7 + rttMs * 0.3)
+          }
+          peerBook?.noteSnapSuccess(peerId, Date.now())
+        },
+        onPeerTimeout: (peerId) => {
+          const row = spine.peers.get(peerId)
+          if (row !== undefined) {
+            row.snapTimeouts++
+          }
+          peerBook?.noteSnapTimeout(peerId)
+        },
         onCodeBucketDone: (bucketIndex) => {
           if (
             spine.custodySnapGapFillActive !== true ||
@@ -3230,6 +3246,7 @@ export async function startPeerCoordinator(
         snapSessions,
         servingSnapPeers,
         held: discoveryHoldActive === true,
+        targetServing: spine.custodySnapGapFillActive === true ? 8 : 4,
       })
     }
     discoveryHoldActive = snapDiscoveryHold
@@ -3382,12 +3399,12 @@ export async function startPeerCoordinator(
         (p) =>
           p.snapSession === true &&
           (p.bestHash !== undefined || (spine.peers.get(p.id)?.snapResponsesOk ?? 0) > 0),
-      ).length < 4 &&
+      ).length < 8 &&
       nowMs - lastCustodyRotateMs >= 15_000
     ) {
       // Prevent confirmed non-SNAP eth-only peers (e.g. Reth) from hogging dial headroom during
       // custody gap-fill. Never evict peers still handshaking or advertising snap/1 in caps.
-      // Keep 4 non-SNAP eth peers for BAL/head redundancy while rotating excess eth-only slots so RLPx
+      // Keep 3 non-SNAP eth peers for BAL/head redundancy while rotating excess eth-only slots so RLPx
       // retains full 16-slot outbound pending dial concurrency for SNAP/1 peers.
       const nonSnapNonEthy = snap.peers.filter(
         (p) =>
@@ -3396,7 +3413,7 @@ export async function startPeerCoordinator(
           p.clientId.length > 0 &&
           !p.caps.some((c) => c.startsWith('snap')),
       )
-      const maxEthOnlyReserve = 4
+      const maxEthOnlyReserve = 3
       if (nonSnapNonEthy.length > maxEthOnlyReserve) {
         const victim = nonSnapNonEthy[0]!
         lastCustodyRotateMs = nowMs

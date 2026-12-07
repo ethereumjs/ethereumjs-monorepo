@@ -82,6 +82,42 @@ describe('[Ethy/P2P]: resume policy', () => {
     assert.equal(wantSnapDiscoveryHold({ snapSessions: 4, servingSnapPeers: 4, held: false }), true)
     assert.equal(wantSnapDiscoveryHold({ snapSessions: 3, servingSnapPeers: 2, held: true }), true)
     assert.equal(wantSnapDiscoveryHold({ snapSessions: 3, servingSnapPeers: 1, held: true }), false)
+    assert.equal(
+      wantSnapDiscoveryHold({
+        snapSessions: 5,
+        servingSnapPeers: 5,
+        held: false,
+        targetServing: 8,
+      }),
+      false,
+    )
+    assert.equal(
+      wantSnapDiscoveryHold({
+        snapSessions: 8,
+        servingSnapPeers: 8,
+        held: false,
+        targetServing: 8,
+      }),
+      true,
+    )
+    assert.equal(
+      wantSnapDiscoveryHold({
+        snapSessions: 6,
+        servingSnapPeers: 6,
+        held: true,
+        targetServing: 8,
+      }),
+      true,
+    )
+    assert.equal(
+      wantSnapDiscoveryHold({
+        snapSessions: 5,
+        servingSnapPeers: 5,
+        held: true,
+        targetServing: 8,
+      }),
+      false,
+    )
   })
 
   it('shouldVipReconnect dials below VIP_SNAP_PEER_TARGET even when discovery is held', () => {

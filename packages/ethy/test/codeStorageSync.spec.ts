@@ -162,10 +162,11 @@ describe('[Ethy/Sync]: code and storage snap helpers', () => {
       peerBusy: () => false,
       onBalRefreshAccount: (h) => refreshed.push(h),
     })
-    // Add 160 storage accounts -> should pipeline 3 batches (64 + 64 + 32) in a single tick!
-    const entries = Array.from({ length: 160 }, (_, i) => {
+    // Add 600 storage accounts -> should pipeline 3 batches (256 + 256 + 88) in a single tick!
+    const entries = Array.from({ length: 600 }, (_, i) => {
       const accountHash = new Uint8Array(32)
-      accountHash[0] = i + 1
+      accountHash[0] = (i >> 8) & 0xff
+      accountHash[1] = (i & 0xff) + 1
       return {
         accountHash,
         codeHash: new Uint8Array(KECCAK256_NULL),
@@ -421,6 +422,7 @@ describe('[Ethy/Sync]: code and storage snap helpers', () => {
         return () => {}
       },
     }
+    const peerResponses: Array<{ peerId: string; rttMs: number }> = []
     const sync = new SnapCodeAndStorageSynchronizer({
       spine,
       stateManager: sm,
@@ -429,11 +431,12 @@ describe('[Ethy/Sync]: code and storage snap helpers', () => {
       getSnapPeers: () => [peer],
       peerBusy: () => false,
       onBalRefreshAccount: (h) => refreshedAccounts.push(new Uint8Array(h)),
+      onPeerResponse: (peerId, rttMs) => peerResponses.push({ peerId, rttMs }),
     })
 
-    // Queue 150 distinct small bytecodes (> 128 per batch -> needs 2 requests).
+    // Queue 300 distinct small bytecodes (> 256 per batch -> needs 2 requests).
     const codes = Array.from(
-      { length: 150 },
+      { length: 300 },
       (_, i) => new Uint8Array([0x60, i & 0xff, (i >> 8) & 0xff]),
     )
     const hashes = codes.map((c) => keccak_256(c))
@@ -449,11 +452,13 @@ describe('[Ethy/Sync]: code and storage snap helpers', () => {
     ;(sync as unknown as { schedule: () => void }).schedule()
     assert.isAtLeast(sentCodeReqs.length, 2, 'pipelines multiple ByteCodes batches on one peer')
 
-    // Replying to batch 1 immediately calls schedule() without waiting for the 50ms interval
+    // Replying to batch 1 immediately calls schedule() and credits onPeerResponse
     const req1 = RLP.decode(sentCodeReqs[0]!) as Uint8Array[]
-    const firstBatch = codes.slice(0, 128)
+    const firstBatch = codes.slice(0, 256)
     onCodes('pipe-peer', RLP.encode([req1[0]!, firstBatch] as never))
-    assert.equal(spine.codesSynced, 128)
+    assert.equal(spine.codesSynced, 256)
+    assert.equal(peerResponses.length, 1)
+    assert.equal(peerResponses[0]!.peerId, 'pipe-peer')
 
     // Verify retryAfterMs hold on retry #1 after storage proof failure
     const acctHash = new Uint8Array(32).fill(0x9a)

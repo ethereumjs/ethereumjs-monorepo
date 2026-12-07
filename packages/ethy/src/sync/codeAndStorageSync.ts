@@ -28,7 +28,7 @@ import type { EthySpine } from '../spine/types.ts'
 import type { IngestedAccountMeta } from './accountSync.ts'
 import { CONTRACT_SPILL_ROW_BYTES, MAX_IN_MEMORY_CONTRACT_TASKS } from './contractSpillFile.ts'
 import type { SnapPeerFlightTracker } from './snapFlight.ts'
-import { type SnapSchedulePeer, maxInFlightForPeer } from './snapSchedulePolicy.ts'
+import { type SnapSchedulePeer, maxCodeStorageInFlightForPeer } from './snapSchedulePolicy.ts'
 import type { SnapTransport } from './snapTransport.ts'
 import { snapReplyRequestId, verifyStorageRangeJob } from './snapVerifyJob.ts'
 import { SnapVerifyPool } from './snapVerifyWorker.ts'
@@ -37,10 +37,10 @@ import { incrementKey32 } from './syntheticPeer.ts'
 
 export { MAX_IN_MEMORY_CONTRACT_TASKS } from './contractSpillFile.ts'
 
-const CODE_RESPONSE_BYTES = 512 * 1024
-const STORAGE_RESPONSE_BYTES = 512 * 1024
-const MAX_CODE_HASHES = 128
-const MAX_STORAGE_ACCOUNTS_PER_REQ = 64
+const CODE_RESPONSE_BYTES = 1024 * 1024
+const STORAGE_RESPONSE_BYTES = 1024 * 1024
+const MAX_CODE_HASHES = 256
+const MAX_STORAGE_ACCOUNTS_PER_REQ = 256
 const CODE_STORAGE_PIPELINE_CAP = 12
 const STORAGE_REFRESH_RETRY_HOLD_MS = 2_000
 const CONTRACT_RATE_IDLE_SEC = 5
@@ -167,6 +167,8 @@ export type SnapCodeAndStorageSynchronizerOpts = {
   /** Test-only spill file when no {@link SnapPivotStore} is attached. */
   contractSpillPath?: string
   onBalRefreshAccount?: (accountHash: Uint8Array) => void
+  onPeerResponse?: (peerId: string, rttMs: number) => void
+  onPeerTimeout?: (peerId: string) => void
   targetBuckets?: readonly number[]
   /** Fired once per bucket when its accounts are finished and zero code tasks remain (WP-20). */
   onCodeBucketDone?: (bucketIndex: number) => void
@@ -186,6 +188,8 @@ export class SnapCodeAndStorageSynchronizer {
   private readonly maxInMemoryContractTasks: number
   private readonly contractSpillPath?: string
   private readonly onBalRefreshAccount?: (accountHash: Uint8Array) => void
+  private readonly onPeerResponse?: (peerId: string, rttMs: number) => void
+  private readonly onPeerTimeout?: (peerId: string) => void
   private readonly onCodeBucketDone?: (bucketIndex: number) => void
   private readonly onStorageBucketDone?: (bucketIndex: number) => void
   private targetBucketSet: Set<number> | undefined
@@ -235,6 +239,8 @@ export class SnapCodeAndStorageSynchronizer {
     this.maxInMemoryContractTasks = opts.maxInMemoryContractTasks ?? MAX_IN_MEMORY_CONTRACT_TASKS
     this.contractSpillPath = opts.contractSpillPath
     this.onBalRefreshAccount = opts.onBalRefreshAccount
+    this.onPeerResponse = opts.onPeerResponse
+    this.onPeerTimeout = opts.onPeerTimeout
     this.onCodeBucketDone = opts.onCodeBucketDone
     this.onStorageBucketDone = opts.onStorageBucketDone
     this.targetBucketSet =
@@ -831,7 +837,7 @@ export class SnapCodeAndStorageSynchronizer {
 
     for (const peer of peers) {
       if (this.peerBusy(peer.id)) continue
-      const depth = Math.min(CODE_STORAGE_PIPELINE_CAP, maxInFlightForPeer(peer))
+      const depth = Math.min(CODE_STORAGE_PIPELINE_CAP, maxCodeStorageInFlightForPeer(peer))
       while (this.flightTracker.inFlightCount(peer.id) < depth) {
         // Interleave bytecodes and storage ranges across pipeline slots so worker-thread storage
         // verification runs in parallel with bytecode downloads instead of oscillating.
@@ -852,8 +858,10 @@ export class SnapCodeAndStorageSynchronizer {
   private expireStale(now: number): void {
     for (const [key, flight] of this.storageInFlight) {
       if (now - flight.sentAt < RANGE_TIMEOUT_MS) continue
+      const peerId = peerIdFromFlightKey(key)
       this.storageInFlight.delete(key)
-      this.flightTracker.release(peerIdFromFlightKey(key), flight.reqId)
+      this.flightTracker.release(peerId, flight.reqId)
+      this.onPeerTimeout?.(peerId)
       for (const accKey of flight.accountKeys) {
         const task = this.pendingStorage.get(accKey)
         if (task !== undefined) task.verifying = false
@@ -861,8 +869,10 @@ export class SnapCodeAndStorageSynchronizer {
     }
     for (const [key, flight] of this.codesInFlight) {
       if (now - flight.sentAt < RANGE_TIMEOUT_MS) continue
+      const peerId = peerIdFromFlightKey(key)
       this.codesInFlight.delete(key)
-      this.flightTracker.release(peerIdFromFlightKey(key), flight.reqId)
+      this.flightTracker.release(peerId, flight.reqId)
+      this.onPeerTimeout?.(peerId)
     }
   }
 
@@ -984,6 +994,7 @@ export class SnapCodeAndStorageSynchronizer {
             return
           }
           const rows = result.perAccount ?? []
+          let verifiedOkCount = 0
           const storageBatches: Array<{
             accountHash: Uint8Array
             slots: Array<{ slotHash: Uint8Array; value: Uint8Array }>
@@ -1002,11 +1013,14 @@ export class SnapCodeAndStorageSynchronizer {
               this.handleStorageProofFailure(task, accKey, peerId, row.reason)
               continue
             }
+            verifiedOkCount++
             task.verifying = false
             if (row.slots !== undefined && row.slots.length > 0) {
-              this.stateManager.putSnapStorageBatch(task.accountHash, row.slots, {
-                clean: this.snapStore !== undefined,
-              })
+              if (this.snapStore === undefined) {
+                this.stateManager.putSnapStorageBatch(task.accountHash, row.slots, {
+                  clean: false,
+                })
+              }
               this.spine.storageSlotsSynced += row.slots.length
               storageBatches.push({ accountHash: task.accountHash, slots: row.slots })
             }
@@ -1046,6 +1060,9 @@ export class SnapCodeAndStorageSynchronizer {
             } else {
               this.markStorageAccountDone(accKey)
             }
+          }
+          if (verifiedOkCount > 0) {
+            this.onPeerResponse?.(peerId, Math.max(1, Date.now() - flight.sentAt))
           }
           if (storageBatches.length > 0) {
             void this.snapStore?.appendStorageSlotsBatch(storageBatches)
@@ -1108,7 +1125,9 @@ export class SnapCodeAndStorageSynchronizer {
       const cKey = codeHashKey(hash)
       if (!requestedByKey.has(cKey)) continue
       const doneTask = this.codeQueue.get(cKey)
-      this.stateManager.putCodeByHash(hash, raw, { clean: this.snapStore !== undefined })
+      if (this.snapStore === undefined) {
+        this.stateManager.putCodeByHash(hash, raw, { clean: false })
+      }
       this.spine.codesSynced++
       verifiedCodes.push({ codeHash: hash, code: raw })
       requestedByKey.delete(cKey)
@@ -1117,6 +1136,7 @@ export class SnapCodeAndStorageSynchronizer {
       this.releaseScanBatchTask(doneTask?.scanBatchId)
     }
     if (verifiedCodes.length > 0) {
+      this.onPeerResponse?.(peerId, Math.max(1, Date.now() - flight.sentAt))
       this.snapStore?.appendCodeBatch(verifiedCodes)
     }
     // Per SNAP/1 spec, peers stop filling ByteCodes once they hit the soft byte cap
@@ -1198,8 +1218,8 @@ export class SnapCodeAndStorageSynchronizer {
     this.flushContractSpillBuffer()
     const refillStartMs = Date.now()
     let batchesPulled = 0
-    const MAX_REFILL_BATCHES_PER_TICK = 4
-    const MAX_REFILL_BUDGET_MS = 8
+    const MAX_REFILL_BATCHES_PER_TICK = 12
+    const MAX_REFILL_BUDGET_MS = 10
     while (
       batchesPulled < MAX_REFILL_BATCHES_PER_TICK &&
       this.codeQueue.size < this.maxInMemoryContractTasks &&
