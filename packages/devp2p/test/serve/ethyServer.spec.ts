@@ -969,4 +969,46 @@ describe('[Devp2p/ETHY]: worker serving', () => {
       fs.rmSync(dir, { recursive: true, force: true })
     }
   })
+
+  it('EthyStorageStore resolves zero-duplication complete-ref-XX.idx directly from ../storage/shard-XX.bin', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'devp2p-complete-ref-'))
+    const storageDir = path.join(dir, 'storage')
+    const chunksDir = path.join(dir, 'storage-chunks')
+    try {
+      fs.mkdirSync(storageDir, { recursive: true })
+      const acct = new Uint8Array(32).fill(0x8a)
+      const root = new Uint8Array(32).fill(0x33)
+      const slab = new Uint8Array(128)
+      slab[31] = 0x01
+      slab[63] = 0xde
+      slab[64 + 31] = 0x02
+      slab[64 + 63] = 0xad
+      // Write a fake ETY2 record (`40B header + 128B sorted slab`) to `storage/shard-8a.bin`
+      const ety2Bin = path.join(storageDir, 'shard-8a.bin')
+      const frame = new Uint8Array(40 + slab.length)
+      frame.set([0x45, 0x54, 0x59, 0x32], 0)
+      frame.set(acct, 8)
+      frame.set(slab, 40)
+      fs.writeFileSync(ety2Bin, frame)
+
+      await EthyStorageStore.writeDiskCompleteRefBatchAsync(chunksDir, [
+        {
+          accountHash: acct,
+          storageRoot: root,
+          chunkBlockNumber: 200n,
+          shardPayloadOffset: 40,
+          slotCount: 2,
+        },
+      ])
+
+      const stor = new EthyStorageStore()
+      stor.setStorageDir(chunksDir)
+      const k2 = stor.entriesKind2([{ accountHash: acct, storageRoot: root }], 65_536)
+      assert.equal(k2.length, 1)
+      assert.deepEqual(k2[0]!.slotsSlab64B, slab)
+      assert.isFalse(fs.existsSync(path.join(chunksDir, 'complete-8a.bin')))
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
+  })
 })

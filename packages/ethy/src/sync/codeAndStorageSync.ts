@@ -48,6 +48,9 @@ const RANGE_TIMEOUT_MS = 20_000
 const STORAGE_LIMIT = new Uint8Array(32).fill(0xff)
 const CODE_HASH_BLOOM_BITS = 1 << 25 // 33,554,432 bits = 4 MiB fixed memory (<0.7% FP at 2.6M keys)
 const MISSED_CODE_BLOOM_BITS = 1 << 19 // 524,288 bits = 64 KiB fixed memory
+const MAX_STORAGE_ROOT_CACHE_ENTRIES = 4_096
+const MAX_STORAGE_ROOT_CACHE_BYTES = 8 * 1024 * 1024
+const MAX_CACHEABLE_SLAB_BYTES = 16_384 // <= 256 slots per cached duplicate storageRoot
 
 /** Fixed-size, lazily allocated zero-string-alloc Bloom filter for 32-byte hashes. */
 class CodeHashBloom {
@@ -205,6 +208,8 @@ export class SnapCodeAndStorageSynchronizer {
   private readonly seenCodeHashBloom = new CodeHashBloom()
   private readonly seenStorageAccountBloom = new CodeHashBloom()
   private readonly missedCodeHashBloom = new CodeHashBloom(MISSED_CODE_BLOOM_BITS)
+  private readonly completedStorageRootCache = new Map<string, Uint8Array>()
+  private completedStorageRootCacheBytes = 0
   private countedUniqueCodes = 0
   private countedUniqueStorageAccounts = 0
   private liveIngestSawSpill = false
@@ -500,6 +505,32 @@ export class SnapCodeAndStorageSynchronizer {
             }
           }
           if (!alreadyHaveStorage) {
+            const cachedSlab = this.lookupCachedStorageRoot(storageRoot)
+            if (cachedSlab !== undefined && !this.pendingStorage.has(key)) {
+              const slotCount = Math.floor(cachedSlab.byteLength / 64)
+              this.spine.storageSlotsSynced += slotCount
+              this.spine.storageAccountsSynced = (this.spine.storageAccountsSynced ?? 0) + 1
+              this.completedStorageAccountBloom.addIfNew(ownedHash)
+              if (this.snapStore !== undefined) {
+                void this.snapStore.appendStorageSlabBatch([
+                  {
+                    accountHash: ownedHash,
+                    sortedSlab64B: cachedSlab,
+                    completeMeta: {
+                      storageRoot: new Uint8Array(storageRoot),
+                      chunkBlockNumber: this.spine.pivotBlockNumber ?? 0n,
+                    },
+                  },
+                ])
+              } else {
+                this.stateManager.putSnapStorageBatch(
+                  ownedHash,
+                  this.decodeSlabToSlots(cachedSlab),
+                  { clean: false },
+                )
+              }
+              continue
+            }
             const existing = this.pendingStorage.get(key)
             if (existing !== undefined) {
               if (!equalsBytes(existing.storageRoot, storageRoot)) {
@@ -692,6 +723,61 @@ export class SnapCodeAndStorageSynchronizer {
     return batch
   }
 
+  private cacheCompleteStorageRoot(storageRoot: Uint8Array, slab: Uint8Array): void {
+    if (slab.byteLength === 0 || slab.byteLength > MAX_CACHEABLE_SLAB_BYTES) return
+    const key = bytesToUnprefixedHex(storageRoot)
+    const existing = this.completedStorageRootCache.get(key)
+    if (existing !== undefined) {
+      this.completedStorageRootCache.delete(key)
+      this.completedStorageRootCache.set(key, existing)
+      return
+    }
+    const copy = new Uint8Array(slab.byteLength)
+    copy.set(slab)
+    this.completedStorageRootCache.set(key, copy)
+    this.completedStorageRootCacheBytes += copy.byteLength
+    while (
+      this.completedStorageRootCache.size > MAX_STORAGE_ROOT_CACHE_ENTRIES ||
+      this.completedStorageRootCacheBytes > MAX_STORAGE_ROOT_CACHE_BYTES
+    ) {
+      const oldestKey = this.completedStorageRootCache.keys().next().value
+      if (oldestKey === undefined) break
+      const oldestVal = this.completedStorageRootCache.get(oldestKey)
+      this.completedStorageRootCache.delete(oldestKey)
+      if (oldestVal !== undefined) {
+        this.completedStorageRootCacheBytes = Math.max(
+          0,
+          this.completedStorageRootCacheBytes - oldestVal.byteLength,
+        )
+      }
+    }
+  }
+
+  private lookupCachedStorageRoot(storageRoot: Uint8Array): Uint8Array | undefined {
+    if (this.completedStorageRootCache.size === 0) return undefined
+    const key = bytesToUnprefixedHex(storageRoot)
+    const hit = this.completedStorageRootCache.get(key)
+    if (hit !== undefined) {
+      this.completedStorageRootCache.delete(key)
+      this.completedStorageRootCache.set(key, hit)
+    }
+    return hit
+  }
+
+  private decodeSlabToSlots(slab: Uint8Array): Array<{ slotHash: Uint8Array; value: Uint8Array }> {
+    const count = Math.floor(slab.byteLength / 64)
+    const out = new Array<{ slotHash: Uint8Array; value: Uint8Array }>(count)
+    for (let i = 0; i < count; i++) {
+      const off = i * 64
+      const slotHash = new Uint8Array(slab.subarray(off, off + 32))
+      const raw32 = slab.subarray(off + 32, off + 64)
+      let start = 0
+      while (start < 32 && raw32[start] === 0) start++
+      out[i] = { slotHash, value: new Uint8Array(raw32.subarray(start)) }
+    }
+    return out
+  }
+
   private collectStorageBatch(
     max: number,
     now: number,
@@ -699,11 +785,39 @@ export class SnapCodeAndStorageSynchronizer {
     bucketFilter: 'active' | 'other' | 'all',
   ): StorageTask[] {
     const batch: StorageTask[] = []
-    for (const [key, task] of this.pendingStorage) {
+    const cacheResolvedBatches: Array<{
+      accountHash: Uint8Array
+      sortedSlab64B: Uint8Array
+      completeMeta: { storageRoot: Uint8Array; chunkBlockNumber: bigint }
+    }> = []
+    const blockNum = this.spine.pivotBlockNumber ?? 0n
+    for (const [key, task] of [...this.pendingStorage.entries()]) {
       if (bucketFilter === 'active' && task.accountHash[0]! >> 4 !== this.activeBucket) continue
       if (bucketFilter === 'other' && task.accountHash[0]! >> 4 === this.activeBucket) continue
       if (task.verifying || inFlight.has(key)) continue
       if (task.retryAfterMs !== undefined && task.retryAfterMs > now) continue
+      if (isFreshStorageOrigin(task.origin)) {
+        const cachedSlab = this.lookupCachedStorageRoot(task.storageRoot)
+        if (cachedSlab !== undefined) {
+          const slotCount = Math.floor(cachedSlab.byteLength / 64)
+          this.spine.storageSlotsSynced += slotCount
+          if (this.snapStore !== undefined) {
+            cacheResolvedBatches.push({
+              accountHash: task.accountHash,
+              sortedSlab64B: cachedSlab,
+              completeMeta: { storageRoot: task.storageRoot, chunkBlockNumber: blockNum },
+            })
+          } else {
+            this.stateManager.putSnapStorageBatch(
+              task.accountHash,
+              this.decodeSlabToSlots(cachedSlab),
+              { clean: false },
+            )
+          }
+          this.markStorageAccountDone(key, task.accountHash)
+          continue
+        }
+      }
       if (batch.length === 0) {
         batch.push(task)
         if (!isFreshStorageOrigin(task.origin)) break
@@ -713,6 +827,11 @@ export class SnapCodeAndStorageSynchronizer {
       if (!isFreshStorageOrigin(task.origin)) break
       batch.push(task)
       if (batch.length >= max) break
+    }
+    if (cacheResolvedBatches.length > 0) {
+      void this.snapStore?.appendStorageSlabBatch(cacheResolvedBatches)
+      this.publishPending()
+      this.checkScopedBucketCompletion()
     }
     return batch
   }
@@ -1000,14 +1119,10 @@ export class SnapCodeAndStorageSynchronizer {
           const storageSlabBatches: Array<{
             accountHash: Uint8Array
             sortedSlab64B: Uint8Array
-          }> = []
-          const completeBatches: Array<{
-            accountHash: Uint8Array
-            storageRoot: Uint8Array
-            chunkBlockNumber: bigint
-            slotsSlab64B: Uint8Array
+            completeMeta?: { storageRoot: Uint8Array; chunkBlockNumber: bigint }
           }> = []
           const packedSlab = result.packedSlotsSlab
+          const chunkBlockNumber = this.spine.pivotBlockNumber ?? 0n
           for (const row of rows) {
             const task = tasks[row.accountIndex]
             if (task === undefined) continue
@@ -1026,6 +1141,12 @@ export class SnapCodeAndStorageSynchronizer {
               row.slabLength > 0
                 ? packedSlab.subarray(row.slabOffset, row.slabOffset + row.slabLength)
                 : storageSlotsToKindSlab(row.slots)
+            const isLastRow = row.accountIndex === rows.length - 1
+            const isCompleteTrie =
+              !isLastRow ||
+              (!row.hasRight &&
+                isFreshStorageOrigin(flight.origin) &&
+                (result.proofNodes === undefined || result.proofNodes.length === 0))
             if (slotCount > 0) {
               if (this.snapStore === undefined && row.slots !== undefined) {
                 this.stateManager.putSnapStorageBatch(task.accountHash, row.slots, {
@@ -1034,22 +1155,17 @@ export class SnapCodeAndStorageSynchronizer {
               }
               this.spine.storageSlotsSynced += slotCount
               if (slab.length > 0) {
-                storageSlabBatches.push({ accountHash: task.accountHash, sortedSlab64B: slab })
+                storageSlabBatches.push({
+                  accountHash: task.accountHash,
+                  sortedSlab64B: slab,
+                  completeMeta: isCompleteTrie
+                    ? { storageRoot: task.storageRoot, chunkBlockNumber }
+                    : undefined,
+                })
               }
             }
-            const isLastRow = row.accountIndex === rows.length - 1
-            const isCompleteTrie =
-              !isLastRow ||
-              (!row.hasRight &&
-                isFreshStorageOrigin(flight.origin) &&
-                (result.proofNodes === undefined || result.proofNodes.length === 0))
             if (isCompleteTrie && slab.length > 0) {
-              completeBatches.push({
-                accountHash: task.accountHash,
-                storageRoot: task.storageRoot,
-                chunkBlockNumber: this.spine.pivotBlockNumber ?? 0n,
-                slotsSlab64B: slab,
-              })
+              this.cacheCompleteStorageRoot(task.storageRoot, slab)
             } else if (
               isLastRow &&
               result.proofNodes !== undefined &&
@@ -1059,7 +1175,7 @@ export class SnapCodeAndStorageSynchronizer {
               this.snapStore?.appendProvenStorageChunk({
                 accountHash: task.accountHash,
                 storageRoot: task.storageRoot,
-                chunkBlockNumber: this.spine.pivotBlockNumber ?? 0n,
+                chunkBlockNumber,
                 originSlotHash: flight.origin,
                 lastSlotHash: row.lastKey,
                 hasRight: row.hasRight ? 1 : 0,
@@ -1078,9 +1194,6 @@ export class SnapCodeAndStorageSynchronizer {
           }
           if (storageSlabBatches.length > 0) {
             void this.snapStore?.appendStorageSlabBatch(storageSlabBatches)
-          }
-          if (completeBatches.length > 0) {
-            this.snapStore?.appendProvenStorageCompleteBatch(completeBatches)
           }
           for (const t of tasks) {
             if (t.verifying) t.verifying = false

@@ -62,6 +62,7 @@ import {
   proofSidecarPathForJournal,
 } from './proofSidecar.ts'
 import {
+  STORAGE_ETY2_HEADER_BYTES,
   appendEty2IndexRowsAsync,
   encodeEty2Batch,
   encodeEty2BatchFromSortedSlab,
@@ -249,9 +250,15 @@ export class SnapPivotStore {
     string,
     {
       storageDir: string
+      chunksDir?: string
       file: string
       bytes: number
-      items: Array<{ acctHex: string; accountHash: Uint8Array; batch: Uint8Array }>
+      items: Array<{
+        acctHex: string
+        accountHash: Uint8Array
+        batch: Uint8Array
+        completeMeta?: { storageRoot: Uint8Array; chunkBlockNumber: bigint }
+      }>
     }
   >()
   private readonly bufferedCompleteShards = new Map<
@@ -473,6 +480,9 @@ export class SnapPivotStore {
     patch: Partial<{ accounts: boolean; code: boolean; storage: boolean }>,
   ): void {
     if (!this.enabled) return
+    if (patch.code === true || patch.storage === true) {
+      this.flushBufferedWrites()
+    }
     const active = this.readActive()
     if (active === undefined) return
     const key = bucketIndex.toString(16)
@@ -2545,7 +2555,7 @@ export class SnapPivotStore {
           err !== null &&
           'code' in err &&
           err.code === 'ENOENT' &&
-          !fs.existsSync(this.networkDir)
+          (!fs.existsSync(this.networkDir) || !fs.existsSync(path.dirname(path.dirname(file))))
         ) {
           return
         }
@@ -2791,7 +2801,7 @@ export class SnapPivotStore {
     const buf = this.bufferedStorageShards.get(file)
     if (buf === undefined || buf.items.length === 0) return Promise.resolve()
     this.bufferedStorageShards.delete(file)
-    const { storageDir, bytes: weight, items: list } = buf
+    const { storageDir, chunksDir, bytes: weight, items: list } = buf
     const idxPath = storageShardIndexPath(file)
     let combinedBinLen = 0
     for (const entry of list) combinedBinLen += entry.batch.byteLength
@@ -2818,6 +2828,13 @@ export class SnapPivotStore {
         }
         const idxRows: Buffer[] = []
         const extents: Array<{ acctHex: string; extent: StorageEty2Extent }> = []
+        const completeRefs: Array<{
+          accountHash: Uint8Array
+          storageRoot: Uint8Array
+          chunkBlockNumber: bigint
+          shardPayloadOffset: number
+          slotCount: number
+        }> = []
         let curOff = offset
         for (const entry of list) {
           const extent = extentFromBatch(entry.batch, curOff)
@@ -2827,12 +2844,28 @@ export class SnapPivotStore {
               acctHex: entry.acctHex,
               extent,
             })
+            if (entry.completeMeta !== undefined && chunksDir !== undefined) {
+              completeRefs.push({
+                accountHash: entry.accountHash,
+                storageRoot: entry.completeMeta.storageRoot,
+                chunkBlockNumber: entry.completeMeta.chunkBlockNumber,
+                shardPayloadOffset: curOff + STORAGE_ETY2_HEADER_BYTES,
+                slotCount: extent.slotCount,
+              })
+            }
           }
           curOff += entry.batch.byteLength
         }
         await fs.promises.appendFile(file, combinedBin)
         if (idxRows.length > 0) {
           await appendEty2IndexRowsAsync(idxPath, Buffer.concat(idxRows))
+        }
+        if (completeRefs.length > 0 && chunksDir !== undefined) {
+          await EthyStorageStore.writeDiskCompleteRefBatchAsync(
+            chunksDir,
+            completeRefs,
+            this.ensuredStorageDirs,
+          )
         }
         this.storageBinOffsets.set(file, curOff)
         const existingIdx = this.storageEty2Index.get(file)
@@ -2892,6 +2925,10 @@ export class SnapPivotStore {
 
   appendCode(codeHash: Uint8Array, code: Uint8Array): void {
     this.appendCodeBatch([{ codeHash, code }])
+    if (codeHash.length === 32) {
+      const shard = codeHash[0]!.toString(16).padStart(2, '0')
+      this.flushBufferedCodeShard(shard)
+    }
   }
 
   /**
@@ -2939,6 +2976,10 @@ export class SnapPivotStore {
     slotsSlab64B: Uint8Array
   }): void {
     this.appendProvenStorageCompleteBatch([opts])
+    if (opts.accountHash.length === 32) {
+      const shard = opts.accountHash[0]!.toString(16).padStart(2, '0')
+      this.flushBufferedCompleteShard(shard)
+    }
   }
 
   /**
@@ -3592,11 +3633,15 @@ export class SnapPivotStore {
   /**
    * Append a batch of pre-sorted 64B-per-slot storage slabs directly into coalesced
    * `storage/shard-XX.{bin,idx}` buffers (zero re-sorting, zero per-slot object traversal).
+   * When `completeMeta` is provided, also emits a zero-duplication 84B pointer row in
+   * `storage-chunks/complete-ref-XX.idx` so `EthyStorageStore` serves `kind=2` slabs directly
+   * from `storage/shard-XX.bin` without duplicating slab bytes to `complete-XX.bin`.
    */
   appendStorageSlabBatch(
     items: ReadonlyArray<{
       accountHash: Uint8Array
       sortedSlab64B: Uint8Array
+      completeMeta?: { storageRoot: Uint8Array; chunkBlockNumber: bigint }
     }>,
   ): Promise<void> {
     if (!this.enabled || this.activeStateRoot === undefined || items.length === 0) {
@@ -3604,9 +3649,10 @@ export class SnapPivotStore {
     }
     const pivot = this.pivotDir(this.activeStateRoot)
     const storageDir = path.join(pivot, 'storage')
+    const chunksDir = path.join(pivot, 'storage-chunks')
     const promises: Promise<void>[] = []
     let needsTimer = false
-    for (const { accountHash, sortedSlab64B } of items) {
+    for (const { accountHash, sortedSlab64B, completeMeta } of items) {
       if (accountHash.length !== 32 || sortedSlab64B.byteLength < 64) continue
       const acctHex = bytesToHex(accountHash).slice(2).toLowerCase()
       this.markStoragePersisted(acctHex)
@@ -3618,11 +3664,24 @@ export class SnapPivotStore {
       this.pendingWriteBytes += weight
       let buf = this.bufferedStorageShards.get(file)
       if (buf === undefined) {
-        buf = { storageDir, file, bytes: 0, items: [] }
+        buf = { storageDir, chunksDir, file, bytes: 0, items: [] }
         this.bufferedStorageShards.set(file, buf)
+      } else if (buf.chunksDir === undefined) {
+        buf.chunksDir = chunksDir
       }
       buf.bytes += weight
-      buf.items.push({ acctHex, accountHash: new Uint8Array(accountHash), batch })
+      buf.items.push({
+        acctHex,
+        accountHash: new Uint8Array(accountHash),
+        batch,
+        completeMeta:
+          completeMeta !== undefined
+            ? {
+                storageRoot: new Uint8Array(completeMeta.storageRoot),
+                chunkBlockNumber: completeMeta.chunkBlockNumber,
+              }
+            : undefined,
+      })
       if (
         buf.bytes >= STORAGE_COALESCE_FLUSH_BYTES ||
         buf.items.length >= STORAGE_COALESCE_FLUSH_COUNT

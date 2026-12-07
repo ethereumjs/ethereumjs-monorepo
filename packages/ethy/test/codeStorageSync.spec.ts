@@ -582,4 +582,74 @@ describe('[Ethy/Sync]: code and storage snap helpers', () => {
     )
     sync.stop()
   })
+
+  it('deduplicates identical storageRoot accounts without extra SNAP/1 round-trips', async () => {
+    const spine = createSpine('sepolia', 11155111n)
+    spine.pivotBlockNumber = 500n
+    spine.pivotStateRoot = new Uint8Array(32).fill(0x55)
+    for (const b of spine.snapBuckets) {
+      b.status = 'done'
+      b.currentLastHash = new Uint8Array(b.limitHash)
+      b.subRanges = []
+    }
+    const sm = createFlatStateManager()
+    let onStorage: (peerId: string, payload: Uint8Array) => void = () => {}
+    const sentStorageReqs: Uint8Array[] = []
+    const peer = {
+      id: 'dedup-peer',
+      caps: ['snap/1'],
+      snapResponsesOk: 10,
+      snapTimeouts: 0,
+      avgLatencyMs: 20,
+      clientFamily: 'Nethermind' as const,
+      snapScore: 100,
+    }
+    const transport: SnapTransport = {
+      snapPeers: () => [],
+      sendAccountRange: () => {},
+      onAccountRange: () => () => {},
+      sendStorageRanges: (_id, payload) => sentStorageReqs.push(payload),
+      onStorageRanges: (cb) => {
+        onStorage = cb
+        return () => {}
+      },
+      sendByteCodes: () => {},
+      onByteCodes: () => () => {},
+    }
+    const sync = new SnapCodeAndStorageSynchronizer({
+      spine,
+      stateManager: sm,
+      transport,
+      flightTracker: new SnapPeerFlightTracker(),
+      getSnapPeers: () => [peer],
+      peerBusy: () => false,
+    })
+
+    // Build a valid 1-slot complete storage trie shared by two distinct accounts
+    const slotKey = new Uint8Array(32).fill(0x42)
+    const slotVal = new Uint8Array([0x09])
+    const slotValRlp = RLP.encode(slotVal)
+    const { computeSortedTrieRoot } = await import('../src/sync/fastTrieRoot.ts')
+    const sharedRoot = computeSortedTrieRoot([slotKey], [slotValRlp], keccak_256)
+
+    const acctA = new Uint8Array(32).fill(0x81)
+    const acctB = new Uint8Array(32).fill(0x82)
+    sync.noteAccounts([{ accountHash: acctA, codeHash: KECCAK256_NULL, storageRoot: sharedRoot }])
+    sync.start()
+    assert.equal(sentStorageReqs.length, 1)
+
+    const req1 = RLP.decode(sentStorageReqs[0]!) as Uint8Array[]
+    onStorage('dedup-peer', RLP.encode([req1[0]!, [[[slotKey, slotValRlp]]], []] as never))
+    await new Promise((r) => setTimeout(r, 20))
+    assert.equal(spine.storageAccountsSynced, 1)
+
+    // Second account with identical storageRoot resolves straight from cache with ZERO SNAP requests!
+    sync.noteAccounts([{ accountHash: acctB, codeHash: KECCAK256_NULL, storageRoot: sharedRoot }])
+    ;(sync as unknown as { schedule: () => void }).schedule()
+    assert.equal(sentStorageReqs.length, 1)
+    assert.equal(spine.storageAccountsSynced, 2)
+    assert.equal(spine.storageSlotsSynced, 2)
+    assert.isTrue(sync.pendingDone())
+    sync.stop()
+  })
 })

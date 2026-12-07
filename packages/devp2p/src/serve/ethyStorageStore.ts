@@ -57,9 +57,18 @@ const MAX_COMPLETE_INDEX_CACHE = 16
 const COMPLETE_SHARD_MAGIC = new Uint8Array([0x45, 0x54, 0x59, 0x43])
 const COMPLETE_SHARD_FRAME_HEADER_BYTES = 8
 const COMPLETE_SHARD_INDEX_RECORD_BYTES = 32 + 8 + 4
+/** Fixed 84-byte pointer row into `../storage/shard-XX.bin`: `[32B accountHash][32B storageRoot][8B chunkBlock][8B payloadOffset][4B slotCount]`. */
+export const COMPLETE_REF_INDEX_RECORD_BYTES = 32 + 32 + 8 + 8 + 4
 
 type CompleteShardEntry = { offset: number; length: number }
 type CompleteShardIndexCache = { idxSize: number; entries: Map<string, CompleteShardEntry> }
+type CompleteRefEntry = {
+  storageRoot: Uint8Array
+  chunkBlockNumber: bigint
+  payloadOffset: number
+  slotCount: number
+}
+type CompleteRefIndexCache = { idxSize: number; entries: Map<string, CompleteRefEntry> }
 
 const slotHashAt = (slab: Uint8Array, index: number): Uint8Array => {
   const off = index * 64
@@ -183,7 +192,10 @@ export class EthyStorageStore {
   private readonly _diskOrder: string[] = []
   private readonly _completeShardIndex = new Map<string, CompleteShardIndexCache>()
   private readonly _completeShardOrder: string[] = []
+  private readonly _completeRefIndex = new Map<string, CompleteRefIndexCache>()
+  private readonly _completeRefOrder: string[] = []
   private _storageDir: string | undefined
+  private _ety2StorageDir: string | undefined
   private _readInflight = 0
 
   /** Persist a verified complete small-contract storage slab (`kind = 2` / whole-trie `kind = 1`). */
@@ -338,6 +350,65 @@ export class EthyStorageStore {
     }
   }
 
+  /**
+   * Append zero-duplication complete (`kind = 2`) pointer rows (`<storageDir>/complete-ref-XX.idx`)
+   * referencing sorted 64B-per-slot slabs already persisted in `../storage/shard-XX.bin`.
+   */
+  static async writeDiskCompleteRefBatchAsync(
+    storageDir: string,
+    items: ReadonlyArray<{
+      accountHash: Uint8Array
+      storageRoot: Uint8Array
+      chunkBlockNumber: bigint
+      shardPayloadOffset: number
+      slotCount: number
+    }>,
+    ensuredDirs?: Set<string>,
+  ): Promise<void> {
+    if (items.length === 0) return
+    const byShard = new Map<
+      string,
+      Array<{
+        accountHash: Uint8Array
+        storageRoot: Uint8Array
+        chunkBlockNumber: bigint
+        shardPayloadOffset: number
+        slotCount: number
+      }>
+    >()
+    for (const item of items) {
+      if (item.accountHash.length !== 32 || item.storageRoot.length !== 32 || item.slotCount <= 0) {
+        continue
+      }
+      const shard = item.accountHash[0]!.toString(16).padStart(2, '0')
+      let list = byShard.get(shard)
+      if (list === undefined) {
+        list = []
+        byShard.set(shard, list)
+      }
+      list.push(item)
+    }
+    if (byShard.size === 0) return
+    if (ensuredDirs === undefined || !ensuredDirs.has(storageDir)) {
+      await fs.promises.mkdir(storageDir, { recursive: true })
+      ensuredDirs?.add(storageDir)
+    }
+    for (const [shard, list] of byShard) {
+      const idxPath = path.join(storageDir, `complete-ref-${shard}.idx`)
+      const buf = Buffer.allocUnsafe(list.length * COMPLETE_REF_INDEX_RECORD_BYTES)
+      let pos = 0
+      for (const item of list) {
+        buf.set(item.accountHash, pos)
+        buf.set(item.storageRoot, pos + 32)
+        buf.writeBigUInt64BE(item.chunkBlockNumber, pos + 64)
+        buf.writeBigUInt64BE(BigInt(item.shardPayloadOffset), pos + 72)
+        buf.writeUInt32BE(item.slotCount, pos + 80)
+        pos += COMPLETE_REF_INDEX_RECORD_BYTES
+      }
+      await fs.promises.appendFile(idxPath, buf)
+    }
+  }
+
   /** Persist or merge a verified `kind = 1` proven storage chunk + boundary proofs onto disk. */
   static writeDiskChunk(
     storageDir: string,
@@ -459,6 +530,17 @@ export class EthyStorageStore {
       this._diskOrder.length = 0
       this._completeShardIndex.clear()
       this._completeShardOrder.length = 0
+      this._completeRefIndex.clear()
+      this._completeRefOrder.length = 0
+    }
+  }
+
+  /** Optional explicit override for the sibling `storage/` directory holding `shard-XX.bin` ETY2 files. */
+  setEty2StorageDir(dir: string | undefined): void {
+    if (this._ety2StorageDir !== dir) {
+      this._ety2StorageDir = dir
+      this._diskCache.clear()
+      this._diskOrder.length = 0
     }
   }
 
@@ -582,6 +664,63 @@ export class EthyStorageStore {
     return cached
   }
 
+  private _touchCompleteRefIndex(shard: string): void {
+    const idx = this._completeRefOrder.indexOf(shard)
+    if (idx >= 0) {
+      this._completeRefOrder.splice(idx, 1)
+      this._completeRefOrder.push(shard)
+    }
+  }
+
+  private _loadCompleteRefIndex(shard: string, idxPath: string): CompleteRefIndexCache | undefined {
+    let stat: fs.Stats
+    try {
+      stat = fs.statSync(idxPath)
+    } catch {
+      return undefined
+    }
+    const alignedSize =
+      Math.floor(stat.size / COMPLETE_REF_INDEX_RECORD_BYTES) * COMPLETE_REF_INDEX_RECORD_BYTES
+    let cached = this._completeRefIndex.get(shard)
+    if (cached !== undefined && cached.idxSize === alignedSize) {
+      this._touchCompleteRefIndex(shard)
+      return cached
+    }
+    if (cached === undefined || alignedSize < cached.idxSize) {
+      cached = { idxSize: 0, entries: new Map() }
+      this._completeRefIndex.set(shard, cached)
+      this._completeRefOrder.push(shard)
+      while (this._completeRefOrder.length > MAX_COMPLETE_INDEX_CACHE) {
+        const evict = this._completeRefOrder.shift()
+        if (evict !== undefined) this._completeRefIndex.delete(evict)
+      }
+    } else {
+      this._touchCompleteRefIndex(shard)
+    }
+    const delta = alignedSize - cached.idxSize
+    if (delta > 0) {
+      const buf = Buffer.allocUnsafe(delta)
+      const fd = fs.openSync(idxPath, 'r')
+      try {
+        const n = fs.readSync(fd, buf, 0, delta, cached.idxSize)
+        const usable =
+          Math.floor(n / COMPLETE_REF_INDEX_RECORD_BYTES) * COMPLETE_REF_INDEX_RECORD_BYTES
+        for (let off = 0; off < usable; off += COMPLETE_REF_INDEX_RECORD_BYTES) {
+          const hex = buf.subarray(off, off + 32).toString('hex')
+          const storageRoot = new Uint8Array(buf.subarray(off + 32, off + 64))
+          const chunkBlockNumber = buf.readBigUInt64BE(off + 64)
+          const payloadOffset = Number(buf.readBigUInt64BE(off + 72))
+          const slotCount = buf.readUInt32BE(off + 80)
+          cached.entries.set(hex, { storageRoot, chunkBlockNumber, payloadOffset, slotCount })
+        }
+        cached.idxSize += usable
+      } finally {
+        fs.closeSync(fd)
+      }
+    }
+    return cached
+  }
+
   private _readDiskRecord(accountHash: Uint8Array): DiskStorageRecord | undefined {
     if (this._storageDir === undefined) return undefined
     if (this._readInflight >= MAX_READ_INFLIGHT) return undefined
@@ -614,6 +753,45 @@ export class EthyStorageStore {
           }
           this._putDiskCache(key, { mtimeMs: 0, size: 0, record: rec })
           return rec
+        }
+      }
+      const refIdxPath = path.join(this._storageDir, `complete-ref-${shard}.idx`)
+      const refIdx = this._loadCompleteRefIndex(shard, refIdxPath)
+      const refEntry = refIdx?.entries.get(key)
+      if (refEntry !== undefined && refEntry.slotCount > 0) {
+        const ety2Dir = this._ety2StorageDir ?? path.join(path.dirname(this._storageDir), 'storage')
+        const ety2BinPath = path.join(ety2Dir, `shard-${shard}.bin`)
+        const byteLen = refEntry.slotCount * 64
+        const fd = fs.openSync(ety2BinPath, 'r')
+        const buf = Buffer.allocUnsafe(byteLen)
+        try {
+          const n = fs.readSync(fd, buf, 0, byteLen, refEntry.payloadOffset)
+          if (n === byteLen) {
+            const slab = new Uint8Array(buf)
+            const rec: DiskStorageRecord = {
+              accountHash,
+              storageRoot: refEntry.storageRoot,
+              chunkBlockNumber: refEntry.chunkBlockNumber,
+              complete: true,
+              chunks: [
+                {
+                  originSlotHash: new Uint8Array(slotHashAt(slab, 0)),
+                  lastSlotHash: new Uint8Array(slotHashAt(slab, refEntry.slotCount - 1)),
+                  hasRight: 0,
+                  slotsSlab64B: slab,
+                  proofNodes: [],
+                },
+              ],
+            }
+            this._putDiskCache(key, {
+              mtimeMs: refEntry.payloadOffset,
+              size: byteLen,
+              record: rec,
+            })
+            return rec
+          }
+        } finally {
+          fs.closeSync(fd)
         }
       }
       const completeIdxPath = path.join(this._storageDir, `complete-${shard}.idx`)

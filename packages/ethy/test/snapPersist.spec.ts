@@ -752,4 +752,41 @@ describe('[Ethy/Persist]: snap pivot store', () => {
     const savedAfterDone = JSON.parse(fs.readFileSync(scanPath, 'utf8')) as { done?: boolean }
     assert.isTrue(savedAfterDone.done)
   })
+
+  it('appendStorageSlabBatch emits zero-duplication complete-ref index served by EthyStorageStore', async () => {
+    const { EthyStorageStore } = await import('@ethereumjs/devp2p')
+    const dir = tempDir()
+    const root = new Uint8Array(32).fill(0x99)
+    const store = openStore(dir)
+    store.activatePivot({ blockNumber: 42n, blockHash: new Uint8Array(32), stateRoot: root })
+
+    const acct = new Uint8Array(32).fill(0x8e)
+    const storageRoot = new Uint8Array(32).fill(0x31)
+    const slotHash = new Uint8Array(32).fill(0x05)
+    const slab = new Uint8Array(64)
+    slab.set(slotHash, 0)
+    slab[63] = 0x7a
+
+    await store.appendStorageSlabBatch([
+      {
+        accountHash: acct,
+        sortedSlab64B: slab,
+        completeMeta: { storageRoot, chunkBlockNumber: 42n },
+      },
+    ])
+    // Immediate read-after-write hits the in-memory coalesce buffer before flush!
+    assert.deepEqual(store.lookupStorageByHash(acct, slotHash), new Uint8Array([0x7a]))
+
+    await store.flushStorageWrites()
+    // After flush: storage/shard-8e.bin serves local RPC AND complete-ref-8e.idx serves EthyStorageStore
+    assert.deepEqual(store.lookupStorageByHash(acct, slotHash), new Uint8Array([0x7a]))
+    const chunksDir = store.activePivotStorageChunksDir()
+    assert.isDefined(chunksDir)
+    assert.isFalse(fs.existsSync(path.join(chunksDir!, 'complete-8e.bin')))
+    const ethyStore = new EthyStorageStore()
+    ethyStore.setStorageDir(chunksDir!)
+    const served = ethyStore.entriesKind2([{ accountHash: acct, storageRoot }], 65_536)
+    assert.equal(served.length, 1)
+    assert.deepEqual(served[0]!.slotsSlab64B, slab)
+  })
 })
