@@ -291,6 +291,8 @@ export type StartPeerCoordinatorOptions = {
   connectEnodeUrls?: string[]
   economy?: ETHEconomyDataManager
   onRpcBundle?: (note: RpcBundleNote) => void
+  /** Test / RPC seam: rewind the in-process block window after BAL reorg undo. */
+  onRpcBlockWindowRewind?: (keepThroughBlock: number) => void
   /** Base-state download preference (WP-06c). */
   syncMode?: SyncMode
   /** Background shadow pivot refresh (WP-11b). */
@@ -1177,6 +1179,7 @@ export async function startPeerCoordinator(
         },
         onReorgRewind: (keepThrough) => {
           void subtreeRegistry.rewindTo(BigInt(keepThrough))
+          opts.onRpcBlockWindowRewind?.(keepThrough)
         },
         clFinalizedBlock: () => spine.clFinalizedBlockNumber,
         onPivotStep: (newPivot) => {
@@ -3893,6 +3896,7 @@ export async function startPeerCoordinator(
         },
         onReorgRewind: (keepThrough) => {
           void subtreeRegistry.rewindTo(BigInt(keepThrough))
+          opts.onRpcBlockWindowRewind?.(keepThrough)
         },
         onNeedTier2Replay: (commonAncestor) => {
           const pivotRootDir = snapStore?.activePivotRootDir()

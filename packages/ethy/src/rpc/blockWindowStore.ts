@@ -141,13 +141,28 @@ export class RpcBlockWindowStore {
     while (numbers.length > RPC_BLOCK_WINDOW) {
       const drop = numbers.shift()
       if (drop === undefined) break
-      const old = this.byNumber.get(drop)
-      this.byNumber.delete(drop)
-      if (old !== undefined) {
-        const hk = Buffer.from(old.blockHash).toString('hex').toLowerCase()
-        this.byHash.delete(hk)
-        for (const h of old.txHashes) this.txByHash.delete(normalizeHashKey(h))
-      }
+      this.dropBlockNumber(drop)
     }
+  }
+
+  /** Drop stored RPC bundles strictly above `keepThrough` after a chain reorg rewind. */
+  truncateAbove(keepThrough: bigint): void {
+    const toDrop: bigint[] = []
+    for (const n of this.byNumber.keys()) {
+      if (n > keepThrough) toDrop.push(n)
+    }
+    toDrop.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
+    for (const n of toDrop) {
+      this.dropBlockNumber(n)
+    }
+  }
+
+  private dropBlockNumber(blockNumber: bigint): void {
+    const old = this.byNumber.get(blockNumber)
+    this.byNumber.delete(blockNumber)
+    if (old === undefined) return
+    const hk = Buffer.from(old.blockHash).toString('hex').toLowerCase()
+    this.byHash.delete(hk)
+    for (const h of old.txHashes) this.txByHash.delete(normalizeHashKey(h))
   }
 }

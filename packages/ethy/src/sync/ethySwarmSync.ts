@@ -465,6 +465,11 @@ export class EthySwarmSynchronizer {
 
   private bucketInCustody(bucketIndex: number): boolean {
     const list = this.opts.custodyBuckets
+    if (list !== undefined && list.length > 0 && !list.includes(bucketIndex)) return false
+    if (this.opts.backgroundMode === true) {
+      const snapGap = this.opts.spine.custodySnapGapFillBuckets
+      if (snapGap !== undefined && snapGap.includes(bucketIndex)) return false
+    }
     if (list === undefined || list.length === 0) return true
     return list.includes(bucketIndex)
   }
