@@ -1193,6 +1193,12 @@ export async function startPeerCoordinator(
           snapStore?.pruneHealBundlesUpTo(
             minHealPruneBlock(snapStore, newPivot.blockNumber, !shadowRefreshEnabled),
           )
+          // Refresh code/storage roots and retire pre-pivot in-flight SNAP storage requests
+          // when prolonged custody gap-fill steps across a 64-block pivot window.
+          if (spine.phase === 'HEAD_FOLLOWING' && spine.custodySnapGapFillActive === true) {
+            snapSync?.bumpRootGeneration()
+            codeSync?.refreshAfterPivotHeal()
+          }
           lastBalProgressAt = Date.now()
           if (spine.pivotBridging !== undefined) {
             spine.pivotBridging = notePivotBridgingProgress(

@@ -640,4 +640,36 @@ describe('[StateManager/FlatStateManager]', () => {
     assert.strictEqual((await sm.getAccount(pinnedAddr))?.balance, 42n)
     assert.isBelow(elapsedMs, 2_000, `eviction degraded: ${elapsedMs.toFixed(1)}ms`)
   })
+
+  it('putSnapStorageBatch and putCodeByHash with { clean: true } evict without invoking dirty eviction hooks', () => {
+    let dirtyStorageEvictions = 0
+    let dirtyCodeEvictions = 0
+    const sm = new FlatStateManager({
+      maxResidentStorageSlots: 4,
+      maxResidentCodeBytes: 16,
+      onEvictDirtyStorage: () => {
+        dirtyStorageEvictions++
+      },
+      onEvictDirtyCode: () => {
+        dirtyCodeEvictions++
+      },
+    })
+    const accountHash = new Uint8Array(32).fill(0x22)
+    const slots = Array.from({ length: 12 }, (_, i) => {
+      const slotHash = new Uint8Array(32)
+      slotHash[31] = i + 1
+      const value = new Uint8Array(32)
+      value[31] = i + 10
+      return { slotHash, value }
+    })
+    sm.putSnapStorageBatch(accountHash, slots, { clean: true })
+    assert.strictEqual(dirtyStorageEvictions, 0)
+
+    for (let i = 0; i < 6; i++) {
+      const codeHash = new Uint8Array(32)
+      codeHash[31] = i + 1
+      sm.putCodeByHash(codeHash, new Uint8Array(10).fill(i + 1), { clean: true })
+    }
+    assert.strictEqual(dirtyCodeEvictions, 0)
+  })
 })

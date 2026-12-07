@@ -942,7 +942,12 @@ export class FlatStateManager implements StateManagerInterface {
     return this.hydrateStorageFromCold(key)
   }
 
-  private writeStorageKey(key: string, value: Uint8Array | undefined): void {
+  private writeStorageKey(
+    key: string,
+    value: Uint8Array | undefined,
+    opts?: { markDirty?: boolean; deferTrim?: boolean },
+  ): void {
+    const markDirty = opts?.markDirty ?? true
     const frame = this.topFrame()
     if (frame !== undefined && !frame.storage.has(key)) {
       frame.storage.set(key, this.readStorageKey(key))
@@ -954,17 +959,19 @@ export class FlatStateManager implements StateManagerInterface {
         this._storageTombstones.add(key)
       }
       if (this._parent === undefined) {
-        this._dirtyStorage.add(key)
+        if (markDirty) this._dirtyStorage.add(key)
+        else this._dirtyStorage.delete(key)
       }
     } else {
       this._storage.set(key, value)
       this._coldHydratedStorageKeys.delete(key)
       this._storageTombstones.delete(key)
       if (this._parent === undefined) {
-        this._dirtyStorage.add(key)
+        if (markDirty) this._dirtyStorage.add(key)
+        else this._dirtyStorage.delete(key)
       }
     }
-    if (this._parent === undefined) {
+    if (this._parent === undefined && opts?.deferTrim !== true) {
       this.trimResidentAuxMaps()
     }
   }
@@ -1000,7 +1007,12 @@ export class FlatStateManager implements StateManagerInterface {
     return this.hydrateCodeFromCold(hashBytes, key)
   }
 
-  private writeCodeKey(key: string, value: Uint8Array | undefined): void {
+  private writeCodeKey(
+    key: string,
+    value: Uint8Array | undefined,
+    opts?: { markDirty?: boolean },
+  ): void {
+    const markDirty = opts?.markDirty ?? true
     const frame = this.topFrame()
     if (frame !== undefined && !frame.code.has(key)) {
       frame.code.set(key, this.readCodeKey(key))
@@ -1020,7 +1032,8 @@ export class FlatStateManager implements StateManagerInterface {
       this._trackedCodeBytes += value.length
       this._coldHydratedCodeKeys.delete(key)
       if (this._parent === undefined) {
-        this._dirtyCode.add(key)
+        if (markDirty) this._dirtyCode.add(key)
+        else this._dirtyCode.delete(key)
       }
     }
     if (this._parent === undefined) {
@@ -1567,16 +1580,21 @@ export class FlatStateManager implements StateManagerInterface {
   putSnapStorageBatch(
     accountHash: Uint8Array,
     slots: Array<{ slotHash: Uint8Array; value: Uint8Array }>,
+    opts?: { clean?: boolean },
   ): void {
     const ah = this.accountHashKey(accountHash)
+    const markDirty = opts?.clean !== true
     for (const { slotHash, value } of slots) {
       const sk = this.storageKey(ah, bytesToUnprefixedHex(slotHash))
-      this.writeStorageKey(sk, value)
+      this.writeStorageKey(sk, value, { markDirty, deferTrim: true })
+    }
+    if (this._parent === undefined) {
+      this.trimResidentAuxMaps()
     }
   }
 
-  putCodeByHash(codeHash: Uint8Array, code: Uint8Array): void {
-    this.writeCodeKey(bytesToUnprefixedHex(codeHash), code)
+  putCodeByHash(codeHash: Uint8Array, code: Uint8Array, opts?: { clean?: boolean }): void {
+    this.writeCodeKey(bytesToUnprefixedHex(codeHash), code, { markDirty: opts?.clean !== true })
   }
 
   /** Bytecode blob keyed by snap `codeHash` (32 bytes). */

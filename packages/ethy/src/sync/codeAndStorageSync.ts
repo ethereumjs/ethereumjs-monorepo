@@ -33,11 +33,12 @@ import { incrementKey32 } from './syntheticPeer.ts'
 
 export { MAX_IN_MEMORY_CONTRACT_TASKS } from './contractSpillFile.ts'
 
-const CODE_RESPONSE_BYTES = 256 * 1024
-const STORAGE_RESPONSE_BYTES = 256 * 1024
-const MAX_CODE_HASHES = 32
-const MAX_STORAGE_ACCOUNTS_PER_REQ = 16
-const CODE_STORAGE_PIPELINE_CAP = 4
+const CODE_RESPONSE_BYTES = 512 * 1024
+const STORAGE_RESPONSE_BYTES = 512 * 1024
+const MAX_CODE_HASHES = 128
+const MAX_STORAGE_ACCOUNTS_PER_REQ = 64
+const CODE_STORAGE_PIPELINE_CAP = 8
+const STORAGE_REFRESH_RETRY_HOLD_MS = 2_000
 const CONTRACT_RATE_IDLE_SEC = 5
 const RANGE_TIMEOUT_MS = 20_000
 const STORAGE_LIMIT = new Uint8Array(32).fill(0xff)
@@ -104,6 +105,8 @@ type StorageTask = {
   /** Proof is in the worker. The task is not in flight, and must not be requested again yet. */
   verifying: boolean
   missRetries: number
+  /** Brief delay after retry #1 so an account-refresh cursor can update a stale storageRoot. */
+  retryAfterMs?: number
 }
 
 type CodeTask = {
@@ -187,7 +190,7 @@ export class SnapCodeAndStorageSynchronizer {
   private contractsSpilledOnDisk = 0
   private contractSpillReadOffset = 0
   private readonly contractSpillBuffer: Uint8Array[] = []
-  private readonly completedStorageAccounts = new Set<string>()
+  private readonly completedStorageAccountBloom = new CodeHashBloom()
   private readonly seenCodeHashBloom = new CodeHashBloom()
   private readonly seenStorageAccountBloom = new CodeHashBloom()
   private readonly missedCodeHashBloom = new CodeHashBloom(MISSED_CODE_BLOOM_BITS)
@@ -306,6 +309,14 @@ export class SnapCodeAndStorageSynchronizer {
 
   stop(): void {
     this.flushContractSpillBuffer()
+    this.snapStore?.persistContractProgress(
+      this.spine.codesTotal ?? 0,
+      this.spine.codesSynced,
+      this.spine.storageAccountsTotal ?? 0,
+      this.spine.storageAccountsSynced ?? 0,
+      this.spine.storageSlotsSynced,
+      { force: true },
+    )
     this.detachStorage?.()
     this.detachCodes?.()
     this.detachStorage = undefined
@@ -416,10 +427,10 @@ export class SnapCodeAndStorageSynchronizer {
         } else {
           const key = accountHashKey(ownedHash)
           const alreadyHaveStorage =
-            this.completedStorageAccounts.has(key) ||
+            this.completedStorageAccountBloom.has(ownedHash) ||
             this.snapStore?.hasPersistedStorageAccount(ownedHash) === true
           if (alreadyHaveStorage) {
-            this.completedStorageAccounts.add(key)
+            this.completedStorageAccountBloom.addIfNew(ownedHash)
           }
           if (
             (!fromDiskRefill || !this.hasRestoredTotals) &&
@@ -438,6 +449,7 @@ export class SnapCodeAndStorageSynchronizer {
                 existing.origin = new Uint8Array(32)
                 existing.verifying = false
                 existing.missRetries = 0
+                existing.retryAfterMs = undefined
               }
             } else if (
               !fromDiskRefill &&
@@ -507,7 +519,9 @@ export class SnapCodeAndStorageSynchronizer {
         task.storageRoot = new Uint8Array(storageRoot)
         task.origin = new Uint8Array(32)
         task.missRetries = 0
+        task.retryAfterMs = undefined
       }
+      task.verifying = false
     }
     this.publishPending()
   }
@@ -553,6 +567,7 @@ export class SnapCodeAndStorageSynchronizer {
           existing.origin = new Uint8Array(32)
           existing.missRetries = 0
           existing.verifying = false
+          existing.retryAfterMs = undefined
         } else {
           this.pendingStorage.set(accKey, {
             accountHash: new Uint8Array(accountHash),
@@ -617,7 +632,7 @@ export class SnapCodeAndStorageSynchronizer {
     return batch
   }
 
-  private nextStorageBatch(max: number): StorageTask[] {
+  private nextStorageBatch(max: number, now: number): StorageTask[] {
     const inFlight = this.storageKeysInFlight()
     const ordered: StorageTask[] = []
     if (this.activeBucket !== undefined) {
@@ -634,6 +649,7 @@ export class SnapCodeAndStorageSynchronizer {
     for (const task of ordered) {
       const key = accountHashKey(task.accountHash)
       if (task.verifying || inFlight.has(key)) continue
+      if (task.retryAfterMs !== undefined && task.retryAfterMs > now) continue
       if (batch.length === 0) {
         batch.push(task)
         if (!isFreshStorageOrigin(task.origin)) break
@@ -724,7 +740,7 @@ export class SnapCodeAndStorageSynchronizer {
           )
           continue
         }
-        const batch = this.nextStorageBatch(MAX_STORAGE_ACCOUNTS_PER_REQ)
+        const batch = this.nextStorageBatch(MAX_STORAGE_ACCOUNTS_PER_REQ, now)
         if (batch.length === 0) break
         const reqId = this.reqId++
         if (!this.flightTracker.tryClaim(peer.id, { kind: 'storage', reqId, sentAt: now }, depth)) {
@@ -773,9 +789,13 @@ export class SnapCodeAndStorageSynchronizer {
     }
   }
 
-  private markStorageAccountDone(accountKey: string): void {
+  private markStorageAccountDone(accountKey: string, accountHash?: Uint8Array): void {
+    const task = this.pendingStorage.get(accountKey)
+    const hash = accountHash ?? task?.accountHash
     this.pendingStorage.delete(accountKey)
-    this.completedStorageAccounts.add(accountKey)
+    if (hash !== undefined) {
+      this.completedStorageAccountBloom.addIfNew(hash)
+    }
     this.spine.storageAccountsSynced = (this.spine.storageAccountsSynced ?? 0) + 1
   }
 
@@ -789,11 +809,14 @@ export class SnapCodeAndStorageSynchronizer {
     task.missRetries++
     this.pendingStorage.delete(accountKey)
     this.pendingStorage.set(accountKey, task)
-    if (task.missRetries === 1) {
-      this.onBalRefreshAccount?.(task.accountHash)
+    if (task.missRetries === 1 && this.onBalRefreshAccount !== undefined) {
+      if (reason?.includes('root mismatch') === true) {
+        task.retryAfterMs = Date.now() + STORAGE_REFRESH_RETRY_HOLD_MS
+      }
+      this.onBalRefreshAccount(task.accountHash)
     }
     if (task.missRetries > 2) {
-      this.markStorageAccountDone(accountKey)
+      this.markStorageAccountDone(accountKey, task.accountHash)
       recordDiagnostic(this.spine, {
         subsystem: 'snap',
         severity: 'warn',
@@ -871,7 +894,9 @@ export class SnapCodeAndStorageSynchronizer {
             }
             task.verifying = false
             if (row.slots !== undefined && row.slots.length > 0) {
-              this.stateManager.putSnapStorageBatch(task.accountHash, row.slots)
+              this.stateManager.putSnapStorageBatch(task.accountHash, row.slots, {
+                clean: this.snapStore !== undefined,
+              })
               this.spine.storageSlotsSynced += row.slots.length
               this.snapStore?.appendStorageSlots(task.accountHash, row.slots)
             }
@@ -924,6 +949,7 @@ export class SnapCodeAndStorageSynchronizer {
           )
           this.publishPending()
           this.checkScopedBucketCompletion()
+          this.schedule()
         } finally {
           resolve()
         }
@@ -961,7 +987,7 @@ export class SnapCodeAndStorageSynchronizer {
       const hash = ethyKeccak256(raw)
       const idx = requested.findIndex((h) => equalsBytes(h, hash))
       if (idx < 0) continue
-      this.stateManager.putCodeByHash(hash, raw)
+      this.stateManager.putCodeByHash(hash, raw, { clean: this.snapStore !== undefined })
       this.spine.codesSynced++
       this.snapStore?.appendCode(hash, raw)
       requested.splice(idx, 1)
@@ -969,10 +995,12 @@ export class SnapCodeAndStorageSynchronizer {
       this.codeQueue.delete(cKey)
       this.bucketsByCodeHash.delete(cKey)
     }
-    // Per SNAP/1 spec, peers stop filling ByteCodes once they hit the soft byte cap.
-    // Remaining hashes after a near-cap reply were truncated, not missing — keep them queued without penalty.
+    // Per SNAP/1 spec, peers stop filling ByteCodes once they hit the soft byte cap
+    // (commonly 256 KiB or 512 KiB). Remaining hashes after a near-cap reply were truncated,
+    // not missing — keep them queued without penalty.
     const likelyTruncated =
-      codesRaw.length > 0 && receivedBytes >= Math.floor(CODE_RESPONSE_BYTES * 0.75)
+      codesRaw.length > 0 &&
+      receivedBytes >= Math.min(Math.floor(CODE_RESPONSE_BYTES * 0.75), 192 * 1024)
     if (!likelyTruncated) {
       for (const missed of requested) {
         const key = codeHashKey(missed)
@@ -1003,6 +1031,7 @@ export class SnapCodeAndStorageSynchronizer {
     )
     this.publishPending()
     this.checkScopedBucketCompletion()
+    this.schedule()
   }
 
   private publishPending(): void {

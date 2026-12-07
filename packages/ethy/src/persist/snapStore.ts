@@ -205,6 +205,11 @@ export class SnapPivotStore {
   }
   private readonly codeWriteChains = new Map<string, Promise<void>>()
   private readonly storageWriteChains = new Map<string, Promise<void>>()
+  private readonly pendingCodeWrites = new Map<string, Uint8Array>()
+  private readonly ensuredCodeDirs = new Set<string>()
+  private codeWriteSeq = 0
+  private lastContractCursorFlushAt = 0
+  private contractCursorDirty = false
   private readonly persistedCodeBloom = new NegativeLookupBloom()
   private readonly persistedStorageBloom = new NegativeLookupBloom()
   private persistedCodeHintCount = 0
@@ -1244,6 +1249,7 @@ export class SnapPivotStore {
   hasPersistedCode(codeHash: Uint8Array): boolean {
     if (!this.enabled) return false
     const hex = bytesToHex(codeHash).slice(2).toLowerCase()
+    if (this.pendingCodeWrites.has(hex)) return true
     if (this.persistedCodeHintCount > 0 && !this.persistedCodeBloom.mightContain(hex)) return false
     if (this.persistedCodeHintCount === 0 && !this.checkAnyCodeOnDisk()) return false
     const sharedPath = path.join(this.networkDir, 'code', hex.slice(0, 2), hex.slice(2))
@@ -1504,6 +1510,8 @@ export class SnapPivotStore {
   lookupCodeByHash(codeHash: Uint8Array): Uint8Array | undefined {
     if (!this.enabled) return undefined
     const hashHex = bytesToHex(codeHash).slice(2).toLowerCase()
+    const pending = this.pendingCodeWrites.get(hashHex)
+    if (pending !== undefined) return new Uint8Array(pending)
     if (this.persistedCodeHintCount > 0 && !this.persistedCodeBloom.mightContain(hashHex)) {
       return undefined
     }
@@ -2482,44 +2490,55 @@ export class SnapPivotStore {
       await this.bucketsFlushInFlight
       this.bucketsFlushInFlight = undefined
     }
+    if (this.contractCursorDirty) {
+      this.persistContractScanCursor()
+    }
   }
 
   flushAll(buckets: SnapBucket[]): void {
     this.flushBuckets(buckets)
     this.maybeFlushMetadata(true)
+    if (this.contractCursorDirty) {
+      this.persistContractScanCursor()
+    }
   }
 
   appendCode(codeHash: Uint8Array, code: Uint8Array): void {
     if (!this.enabled) return
     const hex = bytesToHex(codeHash).slice(2).toLowerCase()
     this.markCodePersisted(hex)
-    const sharedFile = path.join(this.networkDir, 'code', hex.slice(0, 2), hex.slice(2))
-    try {
-      if (!fs.existsSync(sharedFile)) {
-        fs.mkdirSync(path.dirname(sharedFile), { recursive: true })
-        const tmp = `${sharedFile}.${process.pid}.${Date.now()}.tmp`
-        fs.writeFileSync(tmp, code)
-        fs.renameSync(tmp, sharedFile)
-      }
-    } catch {
-      // Best-effort shared code mirror; legacy shard write still runs below.
-    }
-    if (this.activeStateRoot === undefined) return
-    const pivot = this.pivotDir(this.activeStateRoot)
-    const shard = codeHash[0]!.toString(16).padStart(2, '0')
-    const file = path.join(pivot, 'code', `shard-${shard}.bin`)
-    const record = new Uint8Array(32 + 4 + code.length)
-    record.set(codeHash, 0)
-    new DataView(record.buffer, record.byteOffset + 32, 4).setUint32(0, code.length, false)
-    record.set(code, 36)
-    const prior = this.codeWriteChains.get(file) ?? Promise.resolve()
+    const prefix = hex.slice(0, 2)
+    const dir = path.join(this.networkDir, 'code', prefix)
+    const sharedFile = path.join(dir, hex.slice(2))
+    const copy = new Uint8Array(code)
+    this.pendingCodeWrites.set(hex, copy)
+    const chainKey = `shared-code:${prefix}`
+    const prior = this.codeWriteChains.get(chainKey) ?? Promise.resolve()
+    const seq = ++this.codeWriteSeq
     const next = prior.then(async () => {
-      await fs.promises.mkdir(path.dirname(file), { recursive: true })
-      await fs.promises.appendFile(file, record)
+      try {
+        try {
+          await fs.promises.access(sharedFile)
+          return
+        } catch {
+          // Not on disk yet — write atomically below.
+        }
+        if (!this.ensuredCodeDirs.has(dir)) {
+          await fs.promises.mkdir(dir, { recursive: true })
+          this.ensuredCodeDirs.add(dir)
+        }
+        const tmp = `${sharedFile}.${process.pid}.${seq}.tmp`
+        await fs.promises.writeFile(tmp, copy)
+        await fs.promises.rename(tmp, sharedFile)
+      } finally {
+        if (this.pendingCodeWrites.get(hex) === copy) {
+          this.pendingCodeWrites.delete(hex)
+        }
+      }
     })
-    this.codeWriteChains.set(file, next)
+    this.codeWriteChains.set(chainKey, next)
     void next.catch(() => {
-      if (this.codeWriteChains.get(file) === next) this.codeWriteChains.delete(file)
+      if (this.codeWriteChains.get(chainKey) === next) this.codeWriteChains.delete(chainKey)
     })
   }
 
@@ -2533,11 +2552,22 @@ export class SnapPivotStore {
     if (!this.enabled) return
     const dir = this.activePivotStorageChunksDir()
     if (dir === undefined) return
-    try {
-      EthyStorageStore.writeDiskComplete(dir, opts)
-    } catch {
-      // Best-effort serving mirror.
+    const shard = opts.accountHash[0]!.toString(16).padStart(2, '0')
+    const chainKey = `storage-chunks:${shard}`
+    const ownedOpts = {
+      accountHash: new Uint8Array(opts.accountHash),
+      storageRoot: new Uint8Array(opts.storageRoot),
+      chunkBlockNumber: opts.chunkBlockNumber,
+      slotsSlab64B: new Uint8Array(opts.slotsSlab64B),
     }
+    const prior = this.storageWriteChains.get(chainKey) ?? Promise.resolve()
+    const next = prior.then(async () => {
+      await EthyStorageStore.writeDiskCompleteAsync(dir, ownedOpts)
+    })
+    this.storageWriteChains.set(chainKey, next)
+    void next.catch(() => {
+      if (this.storageWriteChains.get(chainKey) === next) this.storageWriteChains.delete(chainKey)
+    })
   }
 
   /** Persist a verified `kind = 1` proven storage chunk + boundary proofs for direct `EthyStorageStore` peer re-serving. */
@@ -2978,6 +3008,7 @@ export class SnapPivotStore {
     storageAccountsTotal: number,
     storageAccountsSynced: number,
     storageSlotsSynced: number,
+    opts?: { force?: boolean },
   ): void {
     this.contractProgress = {
       codesTotal,
@@ -2986,7 +3017,15 @@ export class SnapPivotStore {
       storageAccountsSynced,
       storageSlotsSynced,
     }
-    this.persistContractScanCursor()
+    this.contractCursorDirty = true
+    const now = Date.now()
+    if (
+      opts?.force === true ||
+      this.contractScanComplete ||
+      now - this.lastContractCursorFlushAt >= 2_000
+    ) {
+      this.persistContractScanCursor()
+    }
   }
 
   private persistContractScanCursor(): void {
@@ -2998,6 +3037,8 @@ export class SnapPivotStore {
         done: true,
         ...(progress ?? {}),
       })
+      this.lastContractCursorFlushAt = Date.now()
+      this.contractCursorDirty = false
       return
     }
     if (this.contractScan === undefined) return
@@ -3007,6 +3048,8 @@ export class SnapPivotStore {
       segment: this.contractScan.segment,
       ...(progress ?? {}),
     })
+    this.lastContractCursorFlushAt = Date.now()
+    this.contractCursorDirty = false
   }
 
   appendStorageSlots(

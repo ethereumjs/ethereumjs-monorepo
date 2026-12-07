@@ -149,11 +149,25 @@ function decodeDiskRecord(raw: Uint8Array): DiskStorageRecord | undefined {
   return { accountHash, storageRoot, chunkBlockNumber, complete, chunks }
 }
 
+const ensuredStorageDirs = new Set<string>()
+let asyncAtomicSeq = 0
+
 function writeAtomic(filePath: string, data: Uint8Array): void {
   fs.mkdirSync(path.dirname(filePath), { recursive: true })
   const tmp = `${filePath}.${process.pid}.${Date.now()}.tmp`
   fs.writeFileSync(tmp, data)
   fs.renameSync(tmp, filePath)
+}
+
+async function writeAtomicAsync(filePath: string, data: Uint8Array): Promise<void> {
+  const dir = path.dirname(filePath)
+  if (!ensuredStorageDirs.has(dir)) {
+    await fs.promises.mkdir(dir, { recursive: true })
+    ensuredStorageDirs.add(dir)
+  }
+  const tmp = `${filePath}.${process.pid}.${++asyncAtomicSeq}.tmp`
+  await fs.promises.writeFile(tmp, data)
+  await fs.promises.rename(tmp, filePath)
 }
 
 export class EthyStorageStore {
@@ -194,6 +208,39 @@ export class EthyStorageStore {
       ],
     }
     writeAtomic(diskFilePath(storageDir, opts.accountHash), encodeDiskRecord(rec))
+  }
+
+  /** Async non-blocking variant of {@link writeDiskComplete} for bulk SNAP storage ingestion. */
+  static async writeDiskCompleteAsync(
+    storageDir: string,
+    opts: {
+      accountHash: Uint8Array
+      storageRoot: Uint8Array
+      chunkBlockNumber: bigint
+      slotsSlab64B: Uint8Array
+    },
+  ): Promise<void> {
+    if (opts.accountHash.length !== 32 || opts.storageRoot.length !== 32) return
+    if (opts.slotsSlab64B.length === 0 || opts.slotsSlab64B.length % 64 !== 0) return
+    const rowCount = Math.floor(opts.slotsSlab64B.length / 64)
+    const originSlotHash = new Uint8Array(slotHashAt(opts.slotsSlab64B, 0))
+    const lastSlotHash = new Uint8Array(slotHashAt(opts.slotsSlab64B, rowCount - 1))
+    const rec: DiskStorageRecord = {
+      accountHash: opts.accountHash,
+      storageRoot: opts.storageRoot,
+      chunkBlockNumber: opts.chunkBlockNumber,
+      complete: true,
+      chunks: [
+        {
+          originSlotHash,
+          lastSlotHash,
+          hasRight: 0,
+          slotsSlab64B: opts.slotsSlab64B,
+          proofNodes: [],
+        },
+      ],
+    }
+    await writeAtomicAsync(diskFilePath(storageDir, opts.accountHash), encodeDiskRecord(rec))
   }
 
   /** Persist or merge a verified `kind = 1` proven storage chunk + boundary proofs onto disk. */

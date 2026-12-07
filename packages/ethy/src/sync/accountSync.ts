@@ -310,7 +310,11 @@ export class SnapAccountSynchronizer {
   }
 
   peerBusy(peerId: string): boolean {
-    return this.flightTracker.has(peerId)
+    const prefix = `${peerId}:`
+    for (const key of this.inFlight.keys()) {
+      if (key === peerId || key.startsWith(prefix)) return true
+    }
+    return false
   }
 
   start(): void {

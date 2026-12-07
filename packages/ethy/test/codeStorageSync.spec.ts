@@ -1,7 +1,12 @@
 import { MerklePatriciaTrie } from '@ethereumjs/mpt'
 import { RLP } from '@ethereumjs/rlp'
 import { createFlatStateManager } from '@ethereumjs/statemanager'
-import { KECCAK256_NULL, KECCAK256_RLP, bigIntToUnpaddedBytes } from '@ethereumjs/util'
+import {
+  KECCAK256_NULL,
+  KECCAK256_RLP,
+  bigIntToUnpaddedBytes,
+  bytesToUnprefixedHex,
+} from '@ethereumjs/util'
 import { keccak_256 } from '@noble/hashes/sha3'
 import { assert, describe, it } from 'vitest'
 
@@ -157,8 +162,8 @@ describe('[Ethy/Sync]: code and storage snap helpers', () => {
       peerBusy: () => false,
       onBalRefreshAccount: (h) => refreshed.push(h),
     })
-    // Add 40 storage accounts -> should pipeline 3 batches (16 + 16 + 8) in a single tick!
-    const entries = Array.from({ length: 40 }, (_, i) => {
+    // Add 160 storage accounts -> should pipeline 3 batches (64 + 64 + 32) in a single tick!
+    const entries = Array.from({ length: 160 }, (_, i) => {
       const accountHash = new Uint8Array(32)
       accountHash[0] = i + 1
       return {
@@ -381,5 +386,109 @@ describe('[Ethy/Sync]: code and storage snap helpers', () => {
     // remainingCode must STILL be queued (never falsely dropped as missing after truncated replies)
     assert.equal(spine.codesQueued, 1)
     assert.equal(spine.codesSynced, 10)
+  })
+
+  it('immediately refills ByteCodes pipeline on reply and honors retryAfterMs hold on storage refresh', async () => {
+    const spine = createSpine('sepolia', 11155111n)
+    spine.pivotStateRoot = new Uint8Array(32).fill(0x77)
+    for (const b of spine.snapBuckets) {
+      b.status = 'done'
+      b.subRanges = []
+    }
+    const sm = createFlatStateManager()
+    let onCodes: (peerId: string, payload: Uint8Array) => void = () => {}
+    const sentCodeReqs: Uint8Array[] = []
+    const sentStorageReqs: Uint8Array[] = []
+    const refreshedAccounts: Uint8Array[] = []
+    const peer = {
+      id: 'pipe-peer',
+      caps: ['snap/1'],
+      snapResponsesOk: 10,
+      snapTimeouts: 0,
+      avgLatencyMs: 20,
+      clientFamily: 'Geth' as const,
+      snapScore: 100,
+    }
+    const transport: SnapTransport = {
+      snapPeers: () => [peer],
+      sendAccountRange: () => {},
+      onAccountRange: () => () => {},
+      sendStorageRanges: (_id, payload) => sentStorageReqs.push(payload),
+      onStorageRanges: () => () => {},
+      sendByteCodes: (_id, payload) => sentCodeReqs.push(payload),
+      onByteCodes: (cb) => {
+        onCodes = cb
+        return () => {}
+      },
+    }
+    const sync = new SnapCodeAndStorageSynchronizer({
+      spine,
+      stateManager: sm,
+      transport,
+      flightTracker: new SnapPeerFlightTracker(),
+      getSnapPeers: () => [peer],
+      peerBusy: () => false,
+      onBalRefreshAccount: (h) => refreshedAccounts.push(new Uint8Array(h)),
+    })
+
+    // Queue 150 distinct small bytecodes (> 128 per batch -> needs 2 requests).
+    const codes = Array.from(
+      { length: 150 },
+      (_, i) => new Uint8Array([0x60, i & 0xff, (i >> 8) & 0xff]),
+    )
+    const hashes = codes.map((c) => keccak_256(c))
+    sync.start()
+    sync.noteAccounts(
+      hashes.map((codeHash, i) => {
+        const accountHash = new Uint8Array(32)
+        accountHash[30] = (i >> 8) & 0xff
+        accountHash[31] = i & 0xff
+        return { accountHash, codeHash, storageRoot: KECCAK256_RLP }
+      }),
+    )
+    ;(sync as unknown as { schedule: () => void }).schedule()
+    assert.isAtLeast(sentCodeReqs.length, 2, 'pipelines multiple ByteCodes batches on one peer')
+
+    // Replying to batch 1 immediately calls schedule() without waiting for the 50ms interval
+    const req1 = RLP.decode(sentCodeReqs[0]!) as Uint8Array[]
+    const firstBatch = codes.slice(0, 128)
+    onCodes('pipe-peer', RLP.encode([req1[0]!, firstBatch] as never))
+    assert.equal(spine.codesSynced, 128)
+
+    // Verify retryAfterMs hold on retry #1 after storage proof failure
+    const acctHash = new Uint8Array(32).fill(0x9a)
+    const oldRoot = new Uint8Array(32).fill(0x11)
+    const newRoot = new Uint8Array(32).fill(0x22)
+    sync.noteAccounts([{ accountHash: acctHash, codeHash: KECCAK256_NULL, storageRoot: oldRoot }])
+    const pending = (
+      sync as unknown as {
+        pendingStorage: Map<
+          string,
+          {
+            missRetries: number
+            retryAfterMs?: number
+            storageRoot: Uint8Array
+            accountHash: Uint8Array
+            origin: Uint8Array
+            verifying: boolean
+          }
+        >
+      }
+    ).pendingStorage
+    const accKey = bytesToUnprefixedHex(acctHash)
+    const task = pending.get(accKey)!
+    ;(
+      sync as unknown as {
+        handleStorageProofFailure: (t: typeof task, k: string, p: string, r?: string) => void
+      }
+    ).handleStorageProofFailure(task, accKey, 'pipe-peer', 'root mismatch')
+    assert.equal(refreshedAccounts.length, 1, 'triggers account refresh cursor on retry #1')
+    assert.isDefined(task.retryAfterMs, 'sets brief retryAfterMs hold so refresh can land')
+
+    // Delivering the refreshed storageRoot via noteAccounts clears retryAfterMs immediately
+    sync.noteAccounts([{ accountHash: acctHash, codeHash: KECCAK256_NULL, storageRoot: newRoot }])
+    assert.isUndefined(task.retryAfterMs, 'clears retryAfterMs once refreshed storageRoot arrives')
+    assert.equal(task.missRetries, 0)
+    sync.stop()
   })
 })

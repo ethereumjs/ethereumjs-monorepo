@@ -297,7 +297,7 @@ export class EthyCodeStorageSynchronizer {
     for (const [hash, bytecode] of pairs) {
       if (bytecode.length === 0) continue
       if (!equalsBytes(ethyKeccak256(bytecode), hash)) continue
-      this.stateManager.putCodeByHash(hash, bytecode)
+      this.stateManager.putCodeByHash(hash, bytecode, { clean: this.snapStore !== undefined })
       this.spine.codesSynced++
       this.snapStore?.appendCode(hash, bytecode)
       const hex = bytesToUnprefixedHex(hash)
@@ -343,7 +343,9 @@ export class EthyCodeStorageSynchronizer {
       if (!verified.ok) continue
       const slots = storageSlotsFromKindSlab(entry.slotsSlab64B)
       if (slots.length > 0) {
-        this.stateManager.putSnapStorageBatch(entry.accountHash, slots)
+        this.stateManager.putSnapStorageBatch(entry.accountHash, slots, {
+          clean: this.snapStore !== undefined,
+        })
         this.spine.storageSlotsSynced += slots.length
       }
       await this.snapStore?.appendStorageSlots(entry.accountHash, slots)
@@ -446,7 +448,9 @@ export class EthyCodeStorageSynchronizer {
     if (slab.length > 0) {
       const slots = storageSlotsFromKindSlab(slab)
       if (slots.length > 0) {
-        this.stateManager.putSnapStorageBatch(task.accountHash, slots)
+        this.stateManager.putSnapStorageBatch(task.accountHash, slots, {
+          clean: this.snapStore !== undefined,
+        })
         this.spine.storageSlotsSynced += slots.length
       }
       await this.snapStore?.appendStorageSlots(task.accountHash, slots)
