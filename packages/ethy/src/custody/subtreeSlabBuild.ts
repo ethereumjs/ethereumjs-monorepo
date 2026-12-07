@@ -11,7 +11,15 @@ import type { SnapPivotStore } from '../persist/snapStore.ts'
 
 export type SubtreeSlabRow = { key: Uint8Array; value: Uint8Array }
 
-const STREAM_YIELD_EVERY = 4096
+export type StreamSortedSubtreeSlabOpts = {
+  /** Called when integer build percentage advances (`0..99`). */
+  onProgress?: (pct: number) => void
+  /** Max synchronous CPU slice before yielding to the Node event loop (default 12 ms). */
+  sliceBudgetMs?: number
+}
+
+const SLICE_CHECK_EVERY = 64
+const DEFAULT_SLICE_BUDGET_MS = 12
 export const JOURNAL_READ_WINDOW_ROWS = 64
 
 function compareBytes32(a: Uint8Array, b: Uint8Array): number {
@@ -85,6 +93,10 @@ class JournalMergeSource {
     } catch {
       // ignore
     }
+  }
+
+  totalRows(): number {
+    return this._totalRows
   }
 
   private _readWindow(startRow: number): void {
@@ -174,12 +186,17 @@ function heapPop(heap: MergeHead[]): MergeHead | undefined {
 export async function* streamSortedSubtreeSlabRows(
   store: SnapPivotStore,
   bucket: number,
+  opts?: StreamSortedSubtreeSlabOpts,
 ): AsyncGenerator<SubtreeSlabRow> {
   const files = store.accountJournalPathsForBucket(bucket)
   const sources: JournalMergeSource[] = []
+  let totalRows = 0
   for (let fi = 0; fi < files.length; fi++) {
     const src = await JournalMergeSource.open(files[fi]!, fi, bucket)
-    if (src !== undefined) sources.push(src)
+    if (src !== undefined) {
+      sources.push(src)
+      totalRows += src.totalRows()
+    }
   }
   const heap: MergeHead[] = []
   for (const src of sources) {
@@ -188,7 +205,15 @@ export async function* streamSortedSubtreeSlabRows(
   }
   const byIndex = new Map<number, JournalMergeSource>()
   for (const s of sources) byIndex.set(s.fileIndex, s)
+  const sliceBudgetMs = opts?.sliceBudgetMs ?? DEFAULT_SLICE_BUDGET_MS
+  const onProgress = opts?.onProgress
   let emitted = 0
+  let lastPct = -1
+  let sliceStart = performance.now()
+  if (onProgress !== undefined && totalRows > 0) {
+    lastPct = 0
+    onProgress(0)
+  }
   try {
     while (heap.length > 0) {
       const keyHex = bytesToUnprefixedHex(heap[0]!.row.key)
@@ -206,8 +231,16 @@ export async function* streamSortedSubtreeSlabRows(
       }
       yield winner.row
       emitted++
-      if (emitted % STREAM_YIELD_EVERY === 0) {
-        await new Promise<void>((r) => setImmediate(r))
+      if (onProgress !== undefined && totalRows > 0 && emitted % SLICE_CHECK_EVERY === 0) {
+        const pct = Math.min(99, Math.floor((emitted / totalRows) * 100))
+        if (pct > lastPct) {
+          lastPct = pct
+          onProgress(pct)
+        }
+      }
+      if (emitted % SLICE_CHECK_EVERY === 0 && performance.now() - sliceStart >= sliceBudgetMs) {
+        await new Promise<void>((r) => setTimeout(r, 1))
+        sliceStart = performance.now()
       }
     }
   } finally {

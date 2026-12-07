@@ -42,6 +42,7 @@ export type SubtreeCustodyRegistryOpts = {
   snapRootBranchRlp?: Uint8Array
   anchorGridBlocks?: bigint
   onByzantinePeers?: (anchorBlock: bigint, peerIds: string[]) => void
+  onBuildProgress?: (progress: { bucket: number; pct: number } | undefined) => void
 }
 
 /** In-process coordinator for live custody subtree tries (WP-16f). */
@@ -60,6 +61,10 @@ export class SubtreeCustodyRegistry {
   private readonly _snapBootstrap: boolean
   private readonly _anchorGridBlocks: bigint
   private readonly _onByzantinePeers?: (anchorBlock: bigint, peerIds: string[]) => void
+  private readonly _onBuildProgress?: (
+    progress: { bucket: number; pct: number } | undefined,
+  ) => void
+  private _queuedSlabStarts = 0
   private _snapRootBranchRlp?: Uint8Array
   private _opChain: Promise<void> = Promise.resolve()
   private _chainHead?: bigint
@@ -75,6 +80,7 @@ export class SubtreeCustodyRegistry {
     this._snapRootBranchRlp = opts.snapRootBranchRlp
     this._anchorGridBlocks = opts.anchorGridBlocks ?? CANONICAL_PIVOT_GRID_BLOCKS
     this._onByzantinePeers = opts.onByzantinePeers
+    this._onBuildProgress = opts.onBuildProgress
     for (const b of opts.buckets) {
       const leaves =
         opts.snapStore !== undefined ? new DiskBackedSlabLeafStore(opts.snapStore, b) : undefined
@@ -163,7 +169,9 @@ export class SubtreeCustodyRegistry {
 
   /** Wait until all currently scheduled slab builds and queued ops finish (tests / shutdown). */
   async waitForPending(): Promise<void> {
-    await new Promise<void>((r) => setImmediate(r))
+    while (this._queuedSlabStarts > 0) {
+      await new Promise<void>((r) => setImmediate(r))
+    }
     await this._opChain
   }
 
@@ -210,7 +218,13 @@ export class SubtreeCustodyRegistry {
       return
     }
     this._scheduledSlabBuild.add(bucket)
-    enqueueProtocol(() => this._enqueueOp(() => this._buildFromSlabs(bucket)))
+    this._queuedSlabStarts++
+    // Kick off on the protocol lane without returning the long-running build promise,
+    // otherwise `lanes.ts` awaits the entire slab-to-trie build and starves P2P telemetry.
+    enqueueProtocol(() => {
+      this._queuedSlabStarts = Math.max(0, this._queuedSlabStarts - 1)
+      void this._enqueueOp(() => this._buildFromSlabs(bucket))
+    })
   }
 
   private async _buildFromSlabs(bucket: number): Promise<void> {
@@ -222,18 +236,35 @@ export class SubtreeCustodyRegistry {
     const leaves = new DiskBackedSlabLeafStore(store, bucket)
     const canReopen =
       dataDir !== undefined && (await BucketSegmentEngine.hasPopulatedAccountRoot(dataDir, bucket))
-    const rebuilt = canReopen
-      ? await BucketSubtreeTrie.reopen({ bucket, dataDir, leaves })
-      : await BucketSubtreeTrie.fromSortedLeaves({
-          bucket,
-          dataDir,
-          leaves,
-          rows: streamSortedSubtreeSlabRows(store, bucket),
-        })
-    this._tries.set(bucket, rebuilt)
-    this._builtFromSlab.add(bucket)
-    if (dataDir !== undefined) {
-      removeLegacyTrieLayout(dataDir, bucket)
+    let completed = false
+    try {
+      if (!canReopen) {
+        this._onBuildProgress?.({ bucket, pct: 0 })
+      }
+      const rebuilt = canReopen
+        ? await BucketSubtreeTrie.reopen({ bucket, dataDir, leaves })
+        : await BucketSubtreeTrie.fromSortedLeaves({
+            bucket,
+            dataDir,
+            leaves,
+            rows: streamSortedSubtreeSlabRows(store, bucket, {
+              onProgress: (pct) => this._onBuildProgress?.({ bucket, pct }),
+            }),
+          })
+      this._tries.set(bucket, rebuilt)
+      this._builtFromSlab.add(bucket)
+      completed = true
+      if (dataDir !== undefined) {
+        removeLegacyTrieLayout(dataDir, bucket)
+      }
+    } finally {
+      if (!completed) {
+        this._scheduledSlabBuild.delete(bucket)
+      }
+      const morePending = [...this._scheduledSlabBuild].some((b) => !this._builtFromSlab.has(b))
+      if (!morePending) {
+        this._onBuildProgress?.(undefined)
+      }
     }
 
     const allBuilt = [...this._tries.keys()].every((b) => this._builtFromSlab.has(b))

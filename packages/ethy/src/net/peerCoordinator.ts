@@ -743,6 +743,9 @@ export async function startPeerCoordinator(
     dataDir,
     snapStore,
     snapBootstrap: snapBootstrap && custodyCount === 16,
+    onBuildProgress: (progress) => {
+      spine.custodyTrieBuild = progress
+    },
     onByzantinePeers: (anchorBlock, peerIds) => {
       const head = spine.headBlockNumber ?? anchorBlock
       const finalized = spine.clFinalizedBlockNumber
