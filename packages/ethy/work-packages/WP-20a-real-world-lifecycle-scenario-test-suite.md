@@ -1,0 +1,117 @@
+# WP-20a: Real-World Lifecycle Scenario Test Suite (`ScenarioWorld` Expansion & Pre-Alpha Live Smoke Gate)
+
+- **Status:** `READY_FOR_PLANNING` *(Hybrid in-between WP off `WP-20`; `WP-21`–`WP-26` numbering unchanged — **D-169**)*
+- **Holistic Domains:** `#2 Swarm Game Theory, Clocks & Reorg Safety`, `#4 Restart & Recovery Honesty`, `#7 Real-World Network Topology & Bootstrap` ([`HOLISTIC-MATRIX.md`](../HOLISTIC-MATRIX.md))
+- **Dependencies:** `WP-20` (`DONE`), Round-1 `ScenarioWorld` + 12 lifecycle scenarios (`test/helpers/scenarioWorld.ts`, `test/scenarioLifecycle.spec.ts` — landed in **D-169**)
+- **Coordinator:** Gemini 4 Neon
+- **Planner:** Grok 4.7
+- **Implementer:** Composer 2.5
+
+---
+
+## 1. Holistic Scope & Architectural Requirements
+
+### Goal
+Expand the deterministic end-to-end **real-world lifecycle scenario suite** built in [`test/helpers/scenarioWorld.ts`](../test/helpers/scenarioWorld.ts) and [`test/scenarioLifecycle.spec.ts`](../test/scenarioLifecycle.spec.ts) to cover every remaining real-world failure mode that unit tests miss when subsystems (`PeerCoordinator`, `BalChainStreamer`, `SnapAccountSynchronizer`, `SnapCodeAndStorageSynchronizer`, `EthySwarmSynchronizer`, `CustodyStateResolver`, `SnapPivotStore`, `FlatStateManager`, `MachineOrchestrator`, JSON-RPC, and `renderCockpit()`) interact across restarts, peer churn, reorgs, and live Sepolia runs.
+
+### 1.1 Why This Work Package Exists (Proof of ROI from Round 1)
+The first live Sepolia alpha test on Dec 7, 2026 hit four integration bugs that 644 unit tests never caught (`shouldEnsureSnapSync` deadlock, `writeLiveState` gap, Geth's 128-block SNAP root retention expiry, and stale-reset anchor skip). Immediately afterward, standing up the Round-1 `ScenarioWorld` harness + 12 real-world lifecycle scenarios (`test/scenarioLifecycle.spec.ts`, running in **~5 seconds total**) caught **four more genuine production bugs on its very first execution**:
+
+1. **`custodyOnboarding.ts` off-by-one BAL gap:** `beginCustodyBalOnboarding` set `anchor = windowStart` instead of `windowStart - 1n`, skipping block `pivot + 1` on every fresh cold custody onboarding and leaving `balTailContiguous = false` (`Paused · BAL gap` forever — a fresh node could never reach `★ Full peer`).
+2. **`balSync.ts` `restoreBuffered` / `downloadTip` restart spin-loop:** On any disk restart into `BAL_CATCHUP` / `HEAD_FOLLOWING`, `restoreBuffered` pushed already-applied `balTailArchive` blocks back into `this.buffered`, causing `downloadTip()` to regress and trigger either an infinite fake-reorg rewind loop (`+2` block restart) or permanent batch stall (`+12` block restart).
+3. **`balSync.ts` `nextEthRequestId` collision:** Starting `BalChainStreamer` ETH request IDs at `1` collided with `bundleFetch`'s fixed `requestId = 4` (`GET_BLOCK_ACCESS_LISTS`), causing Batch #2 to reject a healthy peer with `BAL hash mismatch` and put it into a 15-second cooldown.
+4. **`peerCoordinator.ts` + `balSync.ts` wake latency:** Dropped peers and live head advances waited up to 5 seconds (`HEAD_FOLLOW_POLL_MS`) instead of failing over / fetching immediately on telemetry.
+
+This WP completes the scenario matrix before advancing into the `WP-21`–`WP-26` pre-beta tracks so every future change is guarded by fast, deterministic, end-to-end real-world regression tests.
+
+---
+
+### 1.2 Already Shipped Baseline (Do Not Duplicate)
+Already implemented and passing in [`test/helpers/scenarioWorld.ts`](../test/helpers/scenarioWorld.ts) and [`test/scenarioLifecycle.spec.ts`](../test/scenarioLifecycle.spec.ts) (`12` scenarios, `~5s` total):
+
+- Real `startPeerCoordinator` + real `SnapPivotStore` + real `FlatStateManager` + real `RpcBlockWindowStore` + real `EthySandbox` + real `dispatchRpcMethod` + real `renderCockpit()` + real `MerklePatriciaTrie` range proofs backed by a shared `MapDB` with configurable Geth 128-block SNAP root retention (`setSnapRootRetentionBlocks`).
+- Covered in Round 1:
+  1. Cold solo custody onboarding (`BAL_CATCHUP` → `HEAD_FOLLOWING` → SNAP gap-fill → `snap1` unmount → `★ Full peer`).
+  2. Geth 128-block SNAP state-root retention window + live pivot stepping (`advancePivotForCustodySnap`).
+  3. Restart matrix: immediate restart (`+2` blk, incomplete custody).
+  4. Restart matrix: short downtime (`+20` blk, incomplete custody).
+  5. Restart matrix: medium downtime (`+45` blk within `custodyStaleGapBlocks`, incomplete custody — preserves disk state).
+  6. Restart matrix: multi-day stale reset (`> custodyStaleGapBlocks` — discards stale pivot, re-anchors onboarding window).
+  7. Restart matrix: completed full-peer custody restart (`+12` blk — `snap1` stays OFF, persisted accounts readable via `eth_getBalance`).
+  8. `--ethy-only` solo honesty (never mounts `snap1`, sends `0` SNAP messages, cockpit shows `Waiting · ethy-only`).
+  9. Laptop sleep / wake mid-session (`+20` blk jump in `HEAD_FOLLOWING`).
+  10. Active peer drop failover mid-BAL-stream.
+  11. Zero-peer cold boot + unverified TCP-only peer churn → late verified peer arrival.
+  12. JSON-RPC truth (`eth_syncing`, `eth_blockNumber`, `eth_getBalance` on BAL-updated and SNAP-gap-filled custody accounts) across full lifecycle.
+
+---
+
+### 1.3 Tracks To Plan & Implement
+
+#### Track A — `ScenarioWorld` Harness Extensions (`packages/ethy/test/helpers/scenarioWorld.ts`)
+Extend `ScenarioWorld` (keeping all 12 Round-1 scenarios fast and green) with:
+1. **`ETHY/0` Seeder Wire Handler (`handleEthyMessage`):**
+   - Let `'ethy-seeder'` peers answer real `ETHY/0` messages (`GET_BUCKET_MANIFEST`, `GET_ACCOUNT_CHUNK`, `GET_STORAGE_OR_CODE`, `GET_STATE_WITNESS`, `GET_BAL_RANGE`) backed by the same synthetic `MapDB` trie and real `BinaryAccount` slabs + Merkle proofs, with configurable `bucketsBitmask`, `basePivotBlock`, and optional malicious/corrupted reply injection.
+   - Allow runtime dynamic peer arrival (`addPeer({ personality: 'ethy-seeder', ... })`) mid-session so tests can exercise SNAP-to-ETHY handoff and `<5%` vs `>=5%` preemption!
+2. **Real Contract Accounts + Multi-Slot Storage & Bytecode (`includeContractInAllBuckets: true`):**
+   - Ensure contract accounts in every bucket `0x0..0xf` have real non-empty bytecode (`codeHash !== KECCAK256_NULL`) AND non-empty storage tries (`storageRoot !== KECCAK256_RLP`) served through both `SNAP/1` (`GET_BYTECODES`, `GET_STORAGE_RANGES`) and `ETHY/0` (`GET_STORAGE_OR_CODE`) so 3-plane (`accounts` + `code` + `storage`) closure and `eth_getCode` / `eth_getStorageAt` / `eth_call` work end-to-end!
+3. **Fault & Chaos Controls on Peers:**
+   - Configurable `TOO_MANY_PEERS` / handshake-reject telemetry bursts, `emptySnapReplies: true` (for quarantine & rotation tests), `nonSnapOnly: true` slot-saturation floods, and delayed/dropped `eth_call` witness replies.
+4. **Optional Economy / AI / Plaza Surface Hooks:**
+   - Allow booting a `ScenarioNode` with real `ETHEconomyDataManager` + `LiveHeadPlazaUIComponent` + unreachable `--llm-url` (refused loopback port) so tests can assert UI honesty and zero crash when AI is down or transactions are empty/dense.
+
+#### Track B — Swarm, Reorg & 3-Plane Closure Scenarios (`packages/ethy/test/scenarioSwarmAndReorg.spec.ts`)
+Add deterministic end-to-end scenario tests covering:
+1. **Full 3-Plane Contract Closure (`accounts` + `code` + `storage`) via SNAP Gap-Fill:**
+   - Boot with `includeContractInAllBuckets: true` → verify all three planes (`accounts`, `code`, `storage`) close on both custody buckets, `closedBucketsMask` flips, `snap1` unmounts, AND `eth_getCode` + `eth_getStorageAt` return exact contract state both before AND after a disk restart!
+2. **`ETHY/0` Seeder Arrival & `<5%` vs `>=5%` SNAP Preemption (`WP-20`):**
+   - Sub-case 2a (`<5%` SNAP progress): solo node arms SNAP gap-fill, then an `'ethy-seeder'` covering its custody bucket arrives before `5%` progress → verifies SNAP yields cleanly to `ETHY/0`, bucket finishes via `ETHY/0`, provenance records `'ethy'`.
+   - Sub-case 2b (`>=5%` SNAP progress): SNAP gap-fill passes `5%` on a bucket, then an `'ethy-seeder'` arrives → verifies in-progress bucket finishes via SNAP without thrashing while the remaining pending bucket switches to `ETHY/0`.
+3. **Pure `--ethy-only` Joiner Syncing from a Live `'ethy-seeder'`:**
+   - Boot joiner with `ethyOnly: true` alongside an `'ethy-seeder'` covering its assigned custody buckets → reaches `★ Full peer` with `0` SNAP messages and `snap1` never mounted, then serves `eth_getBalance` / `eth_getCode` / `eth_getStorageAt`!
+4. **Shallow Chain Reorg (`depth = 2..3`) & Undo-Log Rewind in `HEAD_FOLLOWING`:**
+   - Reach `HEAD_FOLLOWING` + `★ Full peer` at `head0`, read `eth_getBalance(ticker)` on fork A, then call `world.reorg(3, 4)` (fork B with different balances & hashes!).
+   - Verify `BalChainStreamer` detects `parentHash` mismatch, rewinds via `ReorgUndoLog`, truncates `balTailArchive` / `RpcBlockWindowStore`, streams fork B to `newHead`, and `eth_getBalance(ticker)` + `eth_blockNumber` match **fork B** exactly (zero stale fork-A state!).
+5. **1-Hop Cold-Miss RPC Resolution (`CustodyStateResolver`):**
+   - Query `eth_getBalance` / `eth_getStorageAt` for an account OUTSIDE the node's own 2 custody buckets (`!inCustody`) when an `'ethy-seeder'` covering that remote bucket is connected → resolves transparently over `ETHY/0` `0x0b`/`0x0c` witness with zero `snap/1`!
+   - Also verify honest `StateMissUnavailableError` (`-32000`) when NO peer covers that remote bucket (never hangs, never mounts `snap/1`).
+
+#### Track C — Chaos, Resilience, Flags & TUI Honesty Scenarios (`packages/ethy/test/scenarioResilienceAndModes.spec.ts`)
+Add deterministic end-to-end scenario tests covering:
+1. **`--full` (`custodyCount: 16`) + `--fresh` Canary Lifecycle:**
+   - Boot `--full` node → closes all `16/16` buckets, unmounts `snap1`, advertises `0xffff`, persists to disk.
+   - Restart with `fresh: true` on the same `dataDir` → discards prior pivot cleanly, re-syncs from scratch without corrupting `meta.json` or hanging.
+2. **Empty-SNAP-Reply Quarantine & Healthy-Peer Failover:**
+   - Connect a malicious/pruned SNAP peer returning empty `[]` for fresh roots alongside a healthy `geth-snap` peer → verifies bad peer is quarantined and healthy peer finishes custody cleanly.
+3. **Non-SNAP Peer Slot Saturation & `TOO_MANY_PEERS` Storm Resilience:**
+   - Flood telemetry with `eth-only` peers + `TOO_MANY_PEERS` disconnect bursts during custody SNAP gap-fill → verifies coordinator stays honest, does not crash or deadlock, and closes custody as soon as a healthy `geth-snap` peer enters.
+4. **Economy / Plaza / Unreachable Local AI Resilience:**
+   - Boot node with real `ETHEconomyDataManager` and unreachable local LLM endpoint → reaches `★ Full peer`, renders `renderCockpit()` and Plaza view cleanly with zero unhandled rejections or UI lies across all phases.
+5. **Cross-Cut `assertNodeHonesty` Fuzz Sweep:**
+   - Assert `assertNodeHonesty(node)` at **every phase transition** (`BOOTING`/`P2P_WARMUP` → `BAL_CATCHUP` → `HEAD_FOLLOWING` syncing share → `★ Full peer` → sleep/wake → reorg → restart), confirming `eth_syncing`, `eth_blockNumber`, `renderCockpit()`, and `capabilityBarClockLabel()` never contradict one another.
+
+#### Track D — Scripted Pre-Alpha Live-Sepolia Smoke Gate (`packages/ethy/scripts/live-sepolia-smoke.ts` + npm script)
+Provide a small, opt-in manual developer script (`npm run ethy:live-smoke`, **never** run in CI) that exercises real Sepolia (`--data-dir /tmp/ethy-live-smoke-*`) in 3 bounded checks (~2–3 minutes total) and exits `0`/`1` with a structured pass/fail summary:
+1. Fresh solo boot → reaches `HEAD_FOLLOWING` within bounded timeout, verifies `eth_syncing === false` and non-zero `eth_blockNumber`, verifies custody SNAP gap-fill arms and syncs accounts (`totalAccountsSynced > 0`).
+2. Clean `SIGINT` stop → immediate restart on the same `dataDir` → verifies clean resume back to `HEAD_FOLLOWING` with zero `SNAP_SYNCING` deadlock and zero `parentHash` spin loop.
+3. `--ethy-only` fresh boot → verifies `HEAD_FOLLOWING` reached and `snap1` never mounted.
+
+---
+
+### 1.4 Acceptance Criteria
+1. All Track A–C scenario tests run purely in-process (zero network/Internet access), complete in **< 20 seconds total**, and are included in standard `npm test --workspace=@ethereumjs/ethy`.
+2. Every real-world bug surfaced while implementing Track B–C scenarios is fixed in production code (never weakened in test assertions) and documented in §3.
+3. `npm run tsc --workspace=@ethereumjs/ethy`, `npm test --workspace=@ethereumjs/ethy`, Biome check, and `npm run spellcheck` all pass cleanly.
+4. Track D `npm run ethy:live-smoke` compiles under `tsc`, prints a clear JSON/table verdict, and leaves zero stray processes or temp directories on exit.
+
+---
+
+## 2. Concrete Implementation Plan (Planner — Grok 4.7)
+
+*(To be filled by Grok 4.7 when assigned `WP-20a`.)*
+
+---
+
+## 3. Implementation Notes & Deviations (Implementer — Composer 2.5)
+
+*(To be filled by Composer 2.5 after implementation.)*

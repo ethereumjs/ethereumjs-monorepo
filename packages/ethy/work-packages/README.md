@@ -437,7 +437,14 @@ Every Work Package delivers a **runnable, observable, and live-testable incremen
                                           │ WP-20: Per-Bucket SNAP/1 Gap-Fill,      │
                                           │        Sync-Mode Unification & Local    │
                                           │        Live-Sepolia Dev-Swarm Runner    │
-                                          │        (READY_FOR_PLANNING)             │
+                                          │        (DONE)                           │
+                                          └───────────────────┬─────────────────────┘
+                                                              │
+                                                              ▼
+                                          ┌─────────────────────────────────────────┐
+                                          │ WP-20a: Real-World Lifecycle Scenario   │
+                                          │         Test Suite & Pre-Alpha Live     │
+                                          │         Smoke Gate (READY_FOR_PLANNING) │
                                           └───────────────────┬─────────────────────┘
                                                               │
                                                               ▼ (Holistic Pre-Beta / v1 Tracks — SKETCH)
