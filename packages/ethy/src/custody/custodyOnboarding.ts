@@ -1,15 +1,18 @@
 import { setPhase } from '../spine/createSpine.ts'
 import type { EthySpine } from '../spine/types.ts'
 import { seedBalCatchUp } from '../sync/balSync.ts'
-import { onboardingBalStartBlock } from '../sync/blockCalendar.ts'
+import { ONBOARDING_BAL_WINDOW_BLOCKS, onboardingBalStartBlock } from '../sync/blockCalendar.ts'
 
 export function custodyFastPathEnabled(opts: { baseSyncComplete: boolean }): boolean {
   return !opts.baseSyncComplete
 }
 
 /** Pivot block for the rolling BAL onboarding window (WP-16d). */
-export function custodyOnboardingPivotBlock(head: bigint): bigint {
-  const start = onboardingBalStartBlock(head)
+export function custodyOnboardingPivotBlock(
+  head: bigint,
+  windowBlocks: bigint = ONBOARDING_BAL_WINDOW_BLOCKS,
+): bigint {
+  const start = onboardingBalStartBlock(head, windowBlocks)
   return start > 0n ? start - 1n : 0n
 }
 
@@ -17,11 +20,16 @@ export function custodyOnboardingPivotBlock(head: bigint): bigint {
  * After the onboarding pivot is anchored, catch up BALs through the network head
  * and transition toward `HEAD_FOLLOWING` without snap base sync.
  */
-export function beginCustodyBalOnboarding(spine: EthySpine, head: bigint): void {
+export function beginCustodyBalOnboarding(
+  spine: EthySpine,
+  head: bigint,
+  windowBlocks: bigint = ONBOARDING_BAL_WINDOW_BLOCKS,
+): void {
   const pivot = spine.pivotBlockNumber
   if (pivot === undefined) return
-  const windowStart = onboardingBalStartBlock(head)
-  const anchor = pivot >= windowStart ? pivot : windowStart
+  const windowStart = onboardingBalStartBlock(head, windowBlocks)
+  const minAnchor = windowStart > 0n ? windowStart - 1n : 0n
+  const anchor = pivot >= minAnchor ? pivot : minAnchor
   spine.lastVerifiedBlockNumber = anchor
   spine.headBlockNumber = anchor
   spine.headStateRoot = spine.pivotStateRoot

@@ -307,6 +307,14 @@ export type StartPeerCoordinatorOptions = {
   custodyFastOnboard?: boolean
   custodyMissDelegate?: CustodyMissDelegate
   dirtyOverlay?: DirtyOverlayStore
+  /** Test seam: inject a prebuilt/simulated Devp2pWorkerClient instead of booting RLPx/DPT. */
+  client?: Devp2pWorkerClient
+  /** Test seam: override custody ETHY-first grace window before SNAP gap-fill arms (default 30s). */
+  custodyEthyGraceMs?: number
+  /** Test seam: override rolling BAL onboarding window in blocks (default 4,096). */
+  onboardingBalWindowBlocks?: bigint
+  /** Test seam: override custody stale-reset block gap (default 20,000). */
+  custodyStaleGapBlocks?: bigint
 }
 
 export type PeerCoordinatorHandle = {
@@ -523,6 +531,9 @@ export async function startPeerCoordinator(
     custodyFastPathEnabled({
       baseSyncComplete: custodyBaseComplete,
     })
+  const custodyEthyGraceMs = opts.custodyEthyGraceMs ?? CUSTODY_ETHY_GRACE_MS
+  const onboardingBalWindowBlocks = opts.onboardingBalWindowBlocks
+  const custodyStaleGapBlocks = opts.custodyStaleGapBlocks ?? BAL_CATCHUP_STALE_WARN_GAP
   let custodyGapFillGraceStartedMs: number | undefined
   let lastLoggedGapFillKey = ''
   let lastGapFillWaitLogMs = 0
@@ -1506,6 +1517,7 @@ export async function startPeerCoordinator(
       ethyAnchorPeerId: ethyAnchor?.peerId,
       ethyAnchorPivot: ethyAnchor?.basePivotBlock,
       custodyFastOnboard,
+      custodyStaleGapBlocks,
     })
 
     if (resumeAction.action === 'anchor-fresh') {
@@ -1728,10 +1740,10 @@ export async function startPeerCoordinator(
       spine.peers.values(),
       spine.syncTransport,
     )
+    const savedLocal = peek.lastVerifiedBlockNumber ?? peek.pivotBlockNumber
     const decision =
       custodyFastOnboard && !peek.baseSyncComplete
-        ? headBlock > peek.pivotBlockNumber &&
-          headBlock - peek.pivotBlockNumber > BAL_CATCHUP_STALE_WARN_GAP
+        ? headBlock > savedLocal && headBlock - savedLocal > custodyStaleGapBlocks
           ? 'reset-stale'
           : 'resume-snap'
         : decideSnapResume({
@@ -2189,7 +2201,7 @@ export async function startPeerCoordinator(
     if (spine.phase === 'BOOTING' || spine.phase === 'P2P_WARMUP') {
       if (custodyFastOnboard) {
         const head = spine.bestPeerHead ?? parsed.number
-        beginCustodyBalOnboarding(spine, head)
+        beginCustodyBalOnboarding(spine, head, onboardingBalWindowBlocks)
         handoffCatchup = true
         spine.diskResumeKind = 'base-complete'
       } else {
@@ -2503,36 +2515,38 @@ export async function startPeerCoordinator(
 
   let txPool: ReturnType<typeof createEthyTxPool> | undefined
 
-  client = await createThreadedNetwork(
-    {
-      inProcess: opts.inProcess,
-      privateKey,
-      chain: workerChainId(network),
-      hardfork,
-      maxPeers: SYNC_MAX_PEERS,
-      maxInboundPeers: SYNC_MAX_INBOUND_PEERS,
-      discoveryLowWaterMark: SYNC_DISCOVERY_LOW_WATER,
-      // Current Sepolia clients speak eth/69 and later. eth/68 fills dial slots
-      // with peers that cannot serve this chain.
-      capabilities: [...lastAppliedProfile.capabilities],
-      listenPort: opts.listenPort ?? 0,
-      goodCitizen: opts.goodCitizen ?? true,
-      // An empty account proof is not valid snap, so inbound GETs stay unanswered.
-      // Outbound ranges are small, and the pong deadline is 30s, so a busy server can stay up.
-      answerEmptySnap: false,
-      // DNS ENR tree + EIP-868 ENR-verified discv4 neighbour crawl.
-      shouldFindNeighbours: opts.shouldFindNeighbours ?? true,
-      chainDirectoryDiscovery: opts.shouldFindNeighbours === false ? false : true,
-      clientId: utf8ToBytes(`ethy/v${getEthyClientVersion()}`),
-      status,
-      endpoint: { address: '0.0.0.0', udpPort: 0, tcpPort: opts.listenPort ?? 0 },
-      throttleDiscovery: true,
-      minEthyPeers: 4,
-      nodeStorePath: discoveryNodeStorePath(dataDir, network),
-      ethyPivotDir: snapStore?.activePivotAccountsDir(),
-    },
-    workerModuleUrl,
-  )
+  client =
+    opts.client ??
+    (await createThreadedNetwork(
+      {
+        inProcess: opts.inProcess,
+        privateKey,
+        chain: workerChainId(network),
+        hardfork,
+        maxPeers: SYNC_MAX_PEERS,
+        maxInboundPeers: SYNC_MAX_INBOUND_PEERS,
+        discoveryLowWaterMark: SYNC_DISCOVERY_LOW_WATER,
+        // Current Sepolia clients speak eth/69 and later. eth/68 fills dial slots
+        // with peers that cannot serve this chain.
+        capabilities: [...lastAppliedProfile.capabilities],
+        listenPort: opts.listenPort ?? 0,
+        goodCitizen: opts.goodCitizen ?? true,
+        // An empty account proof is not valid snap, so inbound GETs stay unanswered.
+        // Outbound ranges are small, and the pong deadline is 30s, so a busy server can stay up.
+        answerEmptySnap: false,
+        // DNS ENR tree + EIP-868 ENR-verified discv4 neighbour crawl.
+        shouldFindNeighbours: opts.shouldFindNeighbours ?? true,
+        chainDirectoryDiscovery: opts.shouldFindNeighbours === false ? false : true,
+        clientId: utf8ToBytes(`ethy/v${getEthyClientVersion()}`),
+        status,
+        endpoint: { address: '0.0.0.0', udpPort: 0, tcpPort: opts.listenPort ?? 0 },
+        throttleDiscovery: true,
+        minEthyPeers: 4,
+        nodeStorePath: discoveryNodeStorePath(dataDir, network),
+        ethyPivotDir: snapStore?.activePivotAccountsDir(),
+      },
+      workerModuleUrl,
+    ))
   client.setNetworkProfile(lastAppliedProfile)
   if (snapStore !== undefined) {
     client.setSharedCodeDir(snapStore.sharedCodeDir())
@@ -2730,7 +2744,7 @@ export async function startPeerCoordinator(
       custodyGapFillGraceStartedMs = nowMs
     }
     const graceElapsed =
-      snapPolicy.immediate || nowMs - custodyGapFillGraceStartedMs >= CUSTODY_ETHY_GRACE_MS
+      snapPolicy.immediate || nowMs - custodyGapFillGraceStartedMs >= custodyEthyGraceMs
     const closed = spine.closedBucketsMask ?? 0
     const orderedAssigned = orderCustodyBuckets(
       spine.custodyBuckets,
@@ -2796,7 +2810,7 @@ export async function startPeerCoordinator(
     if (head === undefined || head === 0n) return
     const best = pickBestPeer(peers, pivotBlockedPeers)
     if (best === undefined) return
-    const balAnchor = custodyOnboardingPivotBlock(head)
+    const balAnchor = custodyOnboardingPivotBlock(head, onboardingBalWindowBlocks)
     const seeders = ethySeederRows(peers)
     const explicitSeeders = seeders.filter((s) =>
       explicitConnectPeerIds.has(s.peerId.toLowerCase()),
@@ -3473,6 +3487,7 @@ export async function startPeerCoordinator(
     const bestPeer = pickBestPeer(snap.peers, pivotBlockedPeers)
     if (bestPeer?.latestBlock !== undefined) {
       const liveHead = BigInt(bestPeer.latestBlock)
+      const prevBestHead = spine.bestPeerHead
       raiseBestPeerHead(spine, liveHead)
       const peerHead = spine.bestPeerHead
       if (peerHead !== undefined) {
@@ -3489,8 +3504,15 @@ export async function startPeerCoordinator(
         seedBalCatchUp(spine, peerHead!)
         ensureHeadFollower(client)
         headFollower?.noteChainHead(peerHead!)
+      } else if (
+        peerHead !== undefined &&
+        (prevBestHead === undefined || peerHead > prevBestHead) &&
+        (spine.phase === 'HEAD_FOLLOWING' || spine.phase === 'BAL_CATCHUP')
+      ) {
+        headFollower?.noteChainHead(peerHead)
       }
     }
+    headFollower?.notePeersChanged()
     if (spine.phase === 'BAL_CATCHUP' && spine.balCatchUp !== undefined) {
       const hasHeadPeers = snap.peers.some((p) => p.latestBlock !== undefined)
       const gap = BigInt(Math.max(0, spine.balCatchUp.total - spine.balCatchUp.applied))

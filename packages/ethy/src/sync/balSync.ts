@@ -360,7 +360,8 @@ export class BalChainStreamer {
   private readonly peerFailureStreak = new Map<string, number>()
   private verifiedTipHash?: Uint8Array
   private lastBatchAppliedAt = 0
-  private readonly nextEthRequestId = { value: 1 }
+  // Start above fixed pivot-bundle request IDs (1..4) so concurrent replies never collide.
+  private readonly nextEthRequestId = { value: 100 }
 
   constructor(opts: HeadFollowerOpts) {
     this.opts = opts
@@ -401,6 +402,21 @@ export class BalChainStreamer {
     void this.tick()
   }
 
+  /** Immediately fail over in-flight BAL requests if their peer disconnected. */
+  notePeersChanged(): void {
+    const { spine } = this.opts
+    const c = this.catchUp
+    if (c === undefined) return
+    const dropped =
+      (c.inFlight !== undefined && !spine.peers.has(c.inFlight.peerId)) ||
+      (c.batchInFlight !== undefined && !spine.peers.has(c.batchInFlight.peerId)) ||
+      (c.pipeline !== undefined &&
+        [...c.pipeline.inFlight.values()].some((f) => !spine.peers.has(f.peerId)))
+    if (dropped) {
+      void this.tick()
+    }
+  }
+
   /** Clear buffered BAL blocks and in-flight fetches when resetting to a fresh pivot. */
   resetForFreshPivot(): void {
     this.catchUp = undefined
@@ -413,6 +429,16 @@ export class BalChainStreamer {
   restoreBuffered(blocks: VerifiedBalBlock[]): void {
     if (blocks.length === 0) return
     const { spine } = this.opts
+    if (spine.phase === 'BAL_CATCHUP' || spine.phase === 'HEAD_FOLLOWING') {
+      // In BAL_CATCHUP / HEAD_FOLLOWING, disk BALs up to lastVerifiedBlockNumber are already
+      // applied; only seed verifiedTipHash for parentHash continuity without polluting buffered.
+      const tip = this.verifiedTip(spine)
+      const match = tip !== undefined ? blocks.find((b) => b.blockNumber === tip) : undefined
+      if (match !== undefined) {
+        this.verifiedTipHash = match.blockHash
+      }
+      return
+    }
     this.buffered.length = 0
     for (const block of blocks) {
       this.buffered.push({ ...block })
@@ -1049,11 +1075,15 @@ export class BalChainStreamer {
 
   private downloadTip(spine: EthySpine): bigint | undefined {
     const lastBuffered = this.buffered[this.buffered.length - 1]?.blockNumber
-    if (lastBuffered !== undefined) return lastBuffered
     if (spine.phase === 'SNAP_SYNCING') {
+      if (lastBuffered !== undefined) return lastBuffered
       return spine.pivotBlockNumber ?? spine.lastVerifiedBlockNumber
     }
-    return this.verifiedTip(spine)
+    const verified = this.verifiedTip(spine)
+    if (lastBuffered !== undefined && (verified === undefined || lastBuffered > verified)) {
+      return lastBuffered
+    }
+    return verified
   }
 
   private async finishCatchUpBlock(): Promise<void> {
