@@ -254,4 +254,102 @@ describe('[Devp2p/DPT]: DNS direct dial', () => {
       vi.useRealTimers()
     }
   })
+
+  it('does not ban newPeer when k-bucket is full and still retries ENRRequest on reverse ping', async () => {
+    vi.useFakeTimers()
+    const stored: string[] = []
+    const mockStore = {
+      get: () => undefined,
+      put: (entry: { id: string }) => {
+        stored.push(entry.id)
+      },
+      remove: () => {},
+      list: () => [],
+    }
+    const dpt = new DPT(genPrivateKey(), {
+      common: new Common({ chain: Sepolia, hardfork: 'amsterdam' }),
+      endpoint: { address: '127.0.0.1', udpPort: 0, tcpPort: 0 },
+      shouldFindNeighbours: true,
+      shouldGetDnsPeers: false,
+      nodeStore: mockStore,
+    })
+
+    try {
+      const server = dpt['_server']
+      const pingSpy = vi.spyOn(server, 'ping').mockResolvedValue({
+        id: new Uint8Array(64).fill(0x01),
+        address: '198.51.100.1',
+        udpPort: 30303,
+        tcpPort: 30303,
+      })
+
+      const newPeerKey = genPrivateKey()
+      const newPeerId = pk2id(secp256k1.getPublicKey(newPeerKey, false))
+      const newPeerHex = Buffer.from(newPeerId).toString('hex')
+      const newPeer = {
+        id: newPeerId,
+        address: '198.51.100.99',
+        udpPort: 30303,
+        tcpPort: 30303,
+      }
+      const oldPeers = [
+        {
+          id: new Uint8Array(64).fill(0x01),
+          address: '198.51.100.1',
+          udpPort: 30303,
+          tcpPort: 30303,
+        },
+      ]
+
+      // Full k-bucket ping succeeds for oldPeers -> newPeer must NOT be added to _banlist
+      dpt['_onKBucketPing'](oldPeers, newPeer)
+      await Promise.resolve()
+      await Promise.resolve()
+      assert.isFalse(
+        dpt['_banlist'].has(newPeer),
+        'full k-bucket must not ban a healthy live peer from RLPx dial',
+      )
+
+      // Mark peer as awaiting ENR (not in _kbucket) and simulate reverse ping arriving
+      dpt['_pendingEnrPeers'].set(newPeerHex, true)
+      const requestEnrSpy = vi.spyOn(server, 'requestEnr').mockImplementation(() => {})
+      const sendSpy = vi.spyOn(server as any, '_send').mockImplementation(() => {})
+
+      const pingPacket = encodeDptMessage(
+        'ping',
+        {
+          version: 4,
+          from: { address: '198.51.100.99', udpPort: 30303, tcpPort: 30303 },
+          to: { address: '127.0.0.1', udpPort: 30303, tcpPort: 30303 },
+        },
+        newPeerKey,
+      )
+      server['_handler'](pingPacket, {
+        address: '198.51.100.99',
+        port: 30303,
+        family: 'IPv4',
+        size: pingPacket.length,
+      })
+      vi.advanceTimersByTime(250)
+      assert.strictEqual(
+        requestEnrSpy.mock.calls.length,
+        1,
+        'retries ENRRequest for pending peer even when absent from k-bucket',
+      )
+
+      // Verified node outside k-bucket is still persisted to nodeStore
+      dpt.noteVerifiedNode({
+        ...newPeer,
+        ethForkId: { forkHash: '0x6c1d9423', nextFork: 0n },
+      })
+      assert.isTrue(stored.includes(newPeerHex), 'persists verified peer to nodeStore')
+
+      pingSpy.mockRestore()
+      requestEnrSpy.mockRestore()
+      sendSpy.mockRestore()
+    } finally {
+      dpt.destroy()
+      vi.useRealTimers()
+    }
+  })
 })

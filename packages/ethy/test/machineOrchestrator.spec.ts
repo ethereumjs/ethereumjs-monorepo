@@ -295,4 +295,50 @@ describe('machineOrchestrator', () => {
     assert.equal(plan.planes.snap, 'active')
     assert.include(plan.profile.capabilities, 'snap1')
   })
+
+  it('custody-bal-warmup prewarms snap1 on resumed partial SNAP custody but keeps snap1 off on cold start', () => {
+    const now = Date.now()
+    const coldSpine = createSpine('sepolia', 11155111n)
+    setPhase(coldSpine, 'BAL_CATCHUP')
+    coldSpine.custodyBuckets = [0x8, 0xf]
+    coldSpine.closedBucketsMask = 0
+    coldSpine.custodyBalOnboarding = true
+    const coldObs = buildMachineObservation({
+      spine: coldSpine,
+      peerSnapshots: [
+        { id: 'a', clientId: 'reth', caps: ['eth71'], bestHash: '0x01', ethySession: false },
+      ],
+      syncMode: 'auto',
+      shadowRefreshEnabled: false,
+      nowMs: now,
+      snapDiscoveryHold: false,
+      ethySwarmActive: false,
+      degradedStall: false,
+      hasUsableEthyGNew: false,
+    })
+    const coldPlan = evaluateMachinePlan(coldObs)
+    assert.equal(coldPlan.mode, 'custody-bal-warmup')
+    assert.equal(coldPlan.planes.snap, 'off')
+    assert.notInclude(coldPlan.profile.capabilities, 'snap1')
+
+    // Resumed custody with persisted accounts on disk prewarms snap1 immediately during BAL catch-up
+    coldSpine.snapBuckets[0x8]!.accountsLoaded = 10_000_000
+    const resumedObs = buildMachineObservation({
+      spine: coldSpine,
+      peerSnapshots: [
+        { id: 'a', clientId: 'reth', caps: ['eth71'], bestHash: '0x01', ethySession: false },
+      ],
+      syncMode: 'auto',
+      shadowRefreshEnabled: false,
+      nowMs: now,
+      snapDiscoveryHold: false,
+      ethySwarmActive: false,
+      degradedStall: false,
+      hasUsableEthyGNew: false,
+    })
+    const resumedPlan = evaluateMachinePlan(resumedObs)
+    assert.equal(resumedPlan.mode, 'custody-bal-warmup')
+    assert.equal(resumedPlan.planes.snap, 'prewarming')
+    assert.include(resumedPlan.profile.capabilities, 'snap1')
+  })
 })

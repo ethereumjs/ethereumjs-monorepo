@@ -25,17 +25,23 @@ export type PeerBookRow = {
   snapCapable?: boolean
 }
 
-export function tooManyPeersHoldMs(vip: boolean, streak: number): number {
-  if (!vip) {
-    if (streak <= 0) return 60_000
-    if (streak === 1) return 120_000
-    if (streak === 2) return 240_000
-    return PEER_TOO_MANY_PEERS_HOLD_MAX_MS
+export function tooManyPeersHoldMs(vip: boolean, streak: number, snapCapable = false): number {
+  if (vip) {
+    if (streak <= 0) return 15_000
+    if (streak === 1) return 30_000
+    if (streak === 2) return 60_000
+    return PEER_TOO_MANY_PEERS_VIP_CAP_MS
   }
-  if (streak <= 0) return 15_000
-  if (streak === 1) return 30_000
-  if (streak === 2) return 60_000
-  return PEER_TOO_MANY_PEERS_VIP_CAP_MS
+  if (snapCapable) {
+    if (streak <= 0) return 20_000
+    if (streak === 1) return 40_000
+    if (streak === 2) return 60_000
+    return PEER_TOO_MANY_PEERS_SNAP_CAP_MS
+  }
+  if (streak <= 0) return 60_000
+  if (streak === 1) return 120_000
+  if (streak === 2) return 240_000
+  return PEER_TOO_MANY_PEERS_HOLD_MAX_MS
 }
 
 /**
@@ -54,6 +60,8 @@ export function timeoutHoldMs(streak: number): number {
 export const PEER_BOOK_STARTUP_DIALS = 6
 /** Backoff cap for peers with no successful snap responses (WP-04a). */
 export const PEER_TOO_MANY_PEERS_HOLD_MAX_MS = 5 * 60 * 1000
+/** Backoff cap for HELLO-verified snapCapable peers that have not landed a slot yet. */
+export const PEER_TOO_MANY_PEERS_SNAP_CAP_MS = 90 * 1000
 export const PEER_TOO_MANY_PEERS_VIP_CAP_MS = 45 * 1000
 export const PEER_STALE_SUCCESS_MS = 7 * 24 * 60 * 60 * 1000
 /** Recently active ETH STATUS peers (within 24h) outrank stale multi-day SNAP rows. */
@@ -398,6 +406,34 @@ export class PeerBookStore {
     this.schedulePersist()
   }
 
+  /** Clear stale warmup dial holds for SNAP-capable peers when snap/1 activates. */
+  resetSnapDialHolds(now: number): void {
+    if (!this._enabled) return
+    let changed = false
+    for (const row of this._rows.values()) {
+      if (row.snapResponsesOk > 0 || row.snapCapable === true) {
+        if (row.dialAfter > now) {
+          row.dialAfter = 0
+          changed = true
+        }
+        if ((row.tooManyPeersStreak ?? 0) > 0) {
+          row.tooManyPeersStreak = 0
+          changed = true
+        }
+      }
+    }
+    if (changed) this.schedulePersist()
+  }
+
+  /** Put a rotated excess non-SNAP peer on a short dial hold so it is not immediately redialed. */
+  noteRotatedNonSnap(peerId: string, now: number): void {
+    if (!this._enabled) return
+    const row = this._rows.get(peerId.toLowerCase())
+    if (row === undefined) return
+    row.dialAfter = Math.max(row.dialAfter, now + 120_000)
+    this.schedulePersist()
+  }
+
   /** Per-attempt dial hold so VIP rotation walks the full book (WP-04f). */
   noteDialAttempt(peerId: string, now: number): void {
     if (!this._enabled) return
@@ -420,7 +456,10 @@ export class PeerBookStore {
       const streak = (row.tooManyPeersStreak ?? 0) + 1
       row.tooManyPeersStreak = streak
       const vip = row.snapResponsesOk > 0
-      row.dialAfter = Math.max(row.dialAfter, now + tooManyPeersHoldMs(vip, streak - 1))
+      row.dialAfter = Math.max(
+        row.dialAfter,
+        now + tooManyPeersHoldMs(vip, streak - 1, row.snapCapable === true),
+      )
       this.schedulePersist()
       return
     }

@@ -92,6 +92,7 @@ export type MachineObservation = {
   custodySnapGapFillActive?: boolean
   custodySnapGapFillBuckets?: number[]
   custodyGapFillCompleted?: boolean
+  resumedSnapCustody?: boolean
   subtreeApplyMs?: number
 }
 
@@ -237,6 +238,7 @@ function snapPlaneStatus(mode: MachineOperatingMode, obs: MachineObservation): P
   ) {
     return 'active'
   }
+  if (mode === 'custody-bal-warmup' && obs.resumedSnapCustody === true) return 'prewarming'
   if (mode === 'full-backfill' && (obs.snapBootstrap || obs.syncMode === 'snap')) return 'active'
   if (mode === 'cold-snap-sync' || mode === 'shadow-snap-mint') return 'active'
   if (mode === 'prewarm-snap-mint') return 'prewarming'
@@ -351,6 +353,7 @@ export function evaluateMachinePlan(obs: MachineObservation): MachinePlan {
     emergency,
   )
   const gapFillSnap = obs.custodySnapGapFillActive === true
+  const resumedSnapWarmup = mode === 'custody-bal-warmup' && obs.resumedSnapCustody === true
   const desiredSnap = snapPlaneStatus(mode, obs)
   const gapFillArmed = gapFillSnap && desiredSnap === 'active'
   const gapFillComplete =
@@ -360,15 +363,18 @@ export function evaluateMachinePlan(obs: MachineObservation): MachinePlan {
     desiredSnap,
     obs.nowMs,
     MIN_PLANE_DWELL_SNAP_MS,
-    emergency || gapFillArmed || gapFillComplete,
+    emergency || gapFillArmed || gapFillComplete || resumedSnapWarmup,
   )
   const snapWanted = snapStatus === 'active' || snapStatus === 'prewarming'
-  let includeSnap = snapWanted && (gapFillSnap || obs.snapBootstrap || obs.syncMode === 'snap')
+  let includeSnap =
+    snapWanted && (gapFillSnap || resumedSnapWarmup || obs.snapBootstrap || obs.syncMode === 'snap')
   if (mode === 'boot-warmup') {
     includeSnap = false
   }
   if (isCustodyMode(mode)) {
     if (mode === 'full-backfill' && (obs.snapBootstrap || obs.syncMode === 'snap')) {
+      includeSnap = snapWanted
+    } else if (resumedSnapWarmup) {
       includeSnap = snapWanted
     } else {
       includeSnap = gapFillSnap && snapWanted
@@ -625,6 +631,16 @@ export function buildMachineObservation(opts: {
     custodyGapFillCompleted: Object.values(opts.spine.custodyBucketSource ?? {}).includes(
       'snap-gap-fill',
     ),
+    resumedSnapCustody:
+      custodyActive === true &&
+      opts.spine.ethyOnly !== true &&
+      !assignedBucketsClosed(assignedBucketsMask, closedBucketsMask) &&
+      (buckets ?? []).some(
+        (b) =>
+          (closedBucketsMask & (1 << b)) === 0 &&
+          (opts.spine.custodyBucketSource?.[b] === 'snap-gap-fill' ||
+            (opts.spine.snapBuckets[b]?.accountsLoaded ?? 0) > 0),
+      ),
     subtreeApplyMs: opts.spine.subtreeApplyMs,
   }
 }

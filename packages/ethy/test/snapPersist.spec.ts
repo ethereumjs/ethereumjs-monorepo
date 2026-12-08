@@ -616,4 +616,177 @@ describe('[Ethy/Persist]: snap pivot store', () => {
     assert.equal(store.loadInto(spine, createFlatStateManager()), 0)
     assert.isFalse(fs.existsSync(path.join(dir, 'meta.json')))
   })
+
+  it('appendVerifiedSlabAsync never injects duplicate magic headers on resume and contract scan recovers from stray mid-file magic', async () => {
+    const dir = tempDir()
+    const root = new Uint8Array(32).fill(0x55)
+    const store1 = openStore(dir)
+    const spine1 = createSpine('sepolia', 11155111n)
+    store1.activatePivot({ blockNumber: 10n, blockHash: new Uint8Array(32), stateRoot: root })
+
+    const makeRow = (bucketByte: number, idByte: number, codeByte: number): Uint8Array => {
+      const row = new Uint8Array(136)
+      row[0] = bucketByte
+      row[31] = idByte
+      // codeHash at offset 32 + 72 = 104
+      row[104] = codeByte
+      row[135] = idByte
+      return row
+    }
+
+    const row1 = makeRow(0x30, 0x01, 0xaa)
+    await store1.appendVerifiedSlabAsync(3, row1, spine1.snapBuckets, '31542231ff47d454')
+
+    // Reopen store via loadInto (simulating process restart) and append another slab to the SAME segment
+    const store2 = openStore(dir)
+    const spine2 = createSpine('sepolia', 11155111n)
+    store2.loadInto(spine2, createFlatStateManager())
+    const row2 = makeRow(0x30, 0x02, 0xbb)
+    await store2.appendVerifiedSlabAsync(3, row2, spine2.snapBuckets, '31542231ff47d454')
+
+    const segFile = path.join(
+      store2.pivotDirForRoot(bytesToHex(root)),
+      'accounts',
+      '3.31542231ff47d454.seg',
+    )
+    const expectedSize = 4 + 2 * 136
+    assert.equal(fs.statSync(segFile).size, expectedSize)
+
+    // Now simulate a legacy pre-fix file with a stray 4-byte magic header (0xe34a0003) before row3
+    const row3 = makeRow(0x30, 0x03, 0xcc)
+    fs.appendFileSync(segFile, Buffer.concat([Buffer.from([0xe3, 0x4a, 0x00, 0x03]), row3]))
+
+    store2.enableContractScan()
+    const scanned = store2.nextContractScanBatch(10)
+    assert.equal(scanned.length, 3)
+    assert.equal(scanned[0]!.codeHash[0], 0xaa)
+    assert.equal(scanned[1]!.codeHash[0], 0xbb)
+    assert.equal(scanned[2]!.codeHash[0], 0xcc)
+  })
+
+  it('resume indexes both sharded networks/code/shard-*.idx and legacy per-file code dirs, and drops ephemeral refresh cursors', async () => {
+    const dir = tempDir()
+    const root = new Uint8Array(32).fill(0x66)
+    const store1 = openStore(dir)
+    const spine1 = createSpine('sepolia', 11155111n)
+    store1.activatePivot({ blockNumber: 20n, blockHash: new Uint8Array(32), stateRoot: root })
+
+    const codeHashSharded = new Uint8Array(32).fill(0x42)
+    const codeSharded = new Uint8Array([0x60, 0x42, 0x00])
+    const codeHashLegacy = new Uint8Array(32).fill(0x43)
+    const codeLegacy = new Uint8Array([0x60, 0x43, 0x00])
+    store1.appendCodeBatch([{ codeHash: codeHashSharded, code: codeSharded }])
+    await store1.drainPendingFlushes()
+    assert.equal(store1.pendingWriteBytesCount(), 0)
+
+    // Also place a legacy per-file code entry + orphan .tmp file in networks/sepolia/code/43/
+    const legacyHex = bytesToHex(codeHashLegacy).slice(2)
+    const legacyDir = path.join(store1.sharedCodeDir(), legacyHex.slice(0, 2))
+    fs.mkdirSync(legacyDir, { recursive: true })
+    fs.writeFileSync(path.join(legacyDir, legacyHex.slice(2)), codeLegacy)
+    fs.writeFileSync(path.join(legacyDir, `${legacyHex.slice(2)}.999.1.tmp`), codeLegacy)
+
+    // Attach an ephemeral refresh cursor onto a done bucket and flush buckets.json
+    spine1.snapBuckets[8]!.status = 'done'
+    spine1.snapBuckets[8]!.subRanges = [
+      {
+        id: 999,
+        bucketIndex: 8,
+        origin: new Uint8Array(32).fill(0x81),
+        limit: new Uint8Array(32).fill(0x81),
+        journal: 'refresh-8181818181818181',
+        refresh: true,
+      },
+    ]
+    store1.flushBuckets(spine1.snapBuckets)
+
+    // Reopen asynchronously and confirm both sharded and legacy codes are indexed in Bloom without re-download
+    const store2 = openStore(dir)
+    const spine2 = createSpine('sepolia', 11155111n)
+    await store2.loadIntoAsync(spine2, createFlatStateManager())
+    assert.isTrue(store2.hasPersistedCode(codeHashSharded))
+    assert.isTrue(store2.hasPersistedCode(codeHashLegacy))
+    assert.deepEqual(store2.lookupCodeByHash(codeHashSharded), codeSharded)
+    assert.deepEqual(store2.lookupCodeByHash(codeHashLegacy), codeLegacy)
+    // Ephemeral refresh cursor was dropped on serialize, so bucket 8 resumes cleanly as done
+    assert.equal(spine2.snapBuckets[8]!.status, 'done')
+    assert.equal(spine2.snapBuckets[8]!.subRanges?.length ?? 0, 0)
+  })
+
+  it('safe contract-scan watermark prevents contract-scan.json from outrunning unfinished tasks', async () => {
+    const dir = tempDir()
+    const root = new Uint8Array(32).fill(0x77)
+    const store = openStore(dir)
+    const spine = createSpine('sepolia', 11155111n)
+    store.activatePivot({ blockNumber: 25n, blockHash: new Uint8Array(32), stateRoot: root })
+
+    const row = new Uint8Array(136)
+    row[0] = 0x80
+    row[104] = 0xaa // non-empty codeHash
+    await store.appendVerifiedSlabAsync(8, row, spine.snapBuckets)
+
+    store.enableContractScan()
+    const startCursor = store.snapshotContractScanCursor()
+    assert.isDefined(startCursor)
+    // Simulate pulling the last batch (advances read-head to completion) while tasks are still in-flight
+    store.setSafeContractScanCursor(startCursor)
+    const pulled = store.nextContractScanBatch(10)
+    assert.equal(pulled.length, 1)
+
+    const scanPath = path.join(store.pivotDirForRoot(bytesToHex(root)), 'contract-scan.json')
+    const savedDuringFlight = JSON.parse(fs.readFileSync(scanPath, 'utf8')) as {
+      done?: boolean
+      bucket?: number
+      byteOffset?: number
+    }
+    assert.isUndefined(
+      savedDuringFlight.done,
+      'must not mark scan done while safe watermark is active',
+    )
+    assert.equal(savedDuringFlight.bucket, startCursor!.bucket)
+    assert.equal(savedDuringFlight.byteOffset, startCursor!.byteOffset)
+
+    // Clearing the safe watermark once in-flight tasks finish allows done:true to persist
+    store.setSafeContractScanCursor(undefined)
+    store.persistContractProgress(1, 1, 0, 0, 0, { force: true })
+    const savedAfterDone = JSON.parse(fs.readFileSync(scanPath, 'utf8')) as { done?: boolean }
+    assert.isTrue(savedAfterDone.done)
+  })
+
+  it('appendStorageSlabBatch emits zero-duplication complete-ref index served by EthyStorageStore', async () => {
+    const { EthyStorageStore } = await import('@ethereumjs/devp2p')
+    const dir = tempDir()
+    const root = new Uint8Array(32).fill(0x99)
+    const store = openStore(dir)
+    store.activatePivot({ blockNumber: 42n, blockHash: new Uint8Array(32), stateRoot: root })
+
+    const acct = new Uint8Array(32).fill(0x8e)
+    const storageRoot = new Uint8Array(32).fill(0x31)
+    const slotHash = new Uint8Array(32).fill(0x05)
+    const slab = new Uint8Array(64)
+    slab.set(slotHash, 0)
+    slab[63] = 0x7a
+
+    await store.appendStorageSlabBatch([
+      {
+        accountHash: acct,
+        sortedSlab64B: slab,
+        completeMeta: { storageRoot, chunkBlockNumber: 42n },
+      },
+    ])
+    // Immediate read-after-write hits the in-memory coalesce buffer before flush!
+    assert.deepEqual(store.lookupStorageByHash(acct, slotHash), new Uint8Array([0x7a]))
+
+    await store.flushStorageWrites()
+    // After flush: storage/shard-8e.bin serves local RPC AND complete-ref-8e.idx serves EthyStorageStore
+    assert.deepEqual(store.lookupStorageByHash(acct, slotHash), new Uint8Array([0x7a]))
+    const chunksDir = store.activePivotStorageChunksDir()
+    assert.isDefined(chunksDir)
+    assert.isFalse(fs.existsSync(path.join(chunksDir!, 'complete-8e.bin')))
+    const ethyStore = new EthyStorageStore()
+    ethyStore.setStorageDir(chunksDir!)
+    const served = ethyStore.entriesKind2([{ accountHash: acct, storageRoot }], 65_536)
+    assert.equal(served.length, 1)
+    assert.deepEqual(served[0]!.slotsSlab64B, slab)
+  })
 })
