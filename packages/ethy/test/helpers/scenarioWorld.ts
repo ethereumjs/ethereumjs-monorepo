@@ -102,6 +102,14 @@ export type ScenarioPeerSpec = {
   ethyStatus?: WorkerEthyPeerStatus
   /** Drop this peer automatically after serving N inbound ETH requests (for failover tests). */
   dropAfterEthRequests?: number
+  /** Drop this peer automatically after serving N inbound SNAP requests (mid-SNAP failover). */
+  dropAfterSnapRequests?: number
+  /** Reply to GET_BLOCK_HEADERS with an empty header list (simulates pruned/misbehaving peer). */
+  emptyHeaderReplies?: boolean
+  /** Silently ignore GET_BLOCK_HEADERS (simulates stalled pivot peer until timeout). */
+  holdHeaderReplies?: boolean
+  /** Reply to GET_BLOCK_ACCESS_LISTS with an empty list (simulates peer without BALs). */
+  emptyBalReplies?: boolean
   /** When true, peer starts disconnected until `setPeerOnline(id, true)` is called. */
   offline?: boolean
   bucketsBitmask?: number
@@ -124,6 +132,10 @@ export type ScenarioPeerHandle = {
   ethRequestsServed: number
   snapRequestsServed: number
   dropAfterEthRequests?: number
+  dropAfterSnapRequests?: number
+  emptyHeaderReplies: boolean
+  holdHeaderReplies: boolean
+  emptyBalReplies: boolean
   bucketsBitmask: number
   emptySnapReplies: boolean
   holdSnapReplies: boolean
@@ -408,6 +420,10 @@ export class ScenarioWorkerClient {
         .handleSnapMessage(peerIdHex, code, payloadCopy, this._activeProfile)
         .then((reply) => {
           if (this.stopped || reply === undefined) return
+          if (reply.peerDropped) {
+            this.emitTelemetryNow()
+            return
+          }
           if (reply.stale) {
             this._wireCounts.staleSnapReplies++
           }
@@ -964,6 +980,10 @@ export class ScenarioWorld {
       ethRequestsServed: 0,
       snapRequestsServed: 0,
       dropAfterEthRequests: spec.dropAfterEthRequests,
+      dropAfterSnapRequests: spec.dropAfterSnapRequests,
+      emptyHeaderReplies: spec.emptyHeaderReplies ?? false,
+      holdHeaderReplies: spec.holdHeaderReplies ?? false,
+      emptyBalReplies: spec.emptyBalReplies ?? false,
       bucketsBitmask: spec.bucketsBitmask ?? 0xffff,
       emptySnapReplies: spec.emptySnapReplies ?? false,
       holdSnapReplies: spec.holdSnapReplies ?? false,
@@ -1148,6 +1168,15 @@ export class ScenarioWorld {
     const reqId = decoded[0] as Uint8Array
 
     if (code === EthMessageCodes.GET_BLOCK_HEADERS) {
+      if (peer.holdHeaderReplies) {
+        return undefined
+      }
+      if (peer.emptyHeaderReplies) {
+        return {
+          code: EthMessageCodes.BLOCK_HEADERS,
+          payload: RLP.encode([reqId, []] as never),
+        }
+      }
       const query = decoded[1] as unknown[]
       if (!Array.isArray(query) || query.length < 4) return undefined
       const originBytes = query[0] as Uint8Array
@@ -1208,6 +1237,12 @@ export class ScenarioWorld {
     }
 
     if (code === EthMessageCodes.GET_BLOCK_ACCESS_LISTS) {
+      if (peer.emptyBalReplies) {
+        return {
+          code: EthMessageCodes.BLOCK_ACCESS_LISTS,
+          payload: RLP.encode([reqId, []] as never),
+        }
+      }
       const hashes = decoded[1] as Uint8Array[]
       const balList: Uint8Array[] = []
       if (Array.isArray(hashes)) {
@@ -1232,7 +1267,9 @@ export class ScenarioWorld {
     code: number,
     rlpPayload: Uint8Array,
     profile: NetworkProfile,
-  ): Promise<{ code: number; payload: Uint8Array; stale?: boolean } | undefined> {
+  ): Promise<
+    { code: number; payload: Uint8Array; stale?: boolean; peerDropped?: boolean } | undefined
+  > {
     const peer = this.peers.get(peerIdHex)
     if (
       peer === undefined ||
@@ -1243,6 +1280,13 @@ export class ScenarioWorld {
       return undefined
     }
     peer.snapRequestsServed++
+    if (
+      peer.dropAfterSnapRequests !== undefined &&
+      peer.snapRequestsServed >= peer.dropAfterSnapRequests
+    ) {
+      peer.online = false
+      return { code: 0, payload: new Uint8Array(), peerDropped: true }
+    }
 
     const decoded = RLP.decode(rlpPayload) as unknown[]
     if (!Array.isArray(decoded) || decoded.length < 2) return undefined

@@ -539,7 +539,7 @@ describe('[Devp2p/RLPx]: TOO_MANY_PEERS dial hold', () => {
     vi.useFakeTimers()
     const target = {
       ...peer(144),
-      ethForkId: { forkHash: new Uint8Array(4), forkNext: 0n },
+      ethForkId: { forkHash: '0x6c1d9423', nextFork: 0n },
     }
     const key = bytesToUnprefixedHex(target.id!)
     const mockDpt = {
@@ -584,5 +584,84 @@ describe('[Devp2p/RLPx]: TOO_MANY_PEERS dial hold', () => {
     rlpx._refillConnections()
     expect(dialed).toHaveLength(1)
     expect(bytesToUnprefixedHex(dialed[0].id!)).toBe(key)
+  })
+
+  it('sustains dials across 20 simulated minutes of 50-peer TOO_MANY_PEERS/timeout churn and connects when 1 slot opens', () => {
+    vi.useFakeTimers()
+    const pool: PeerInfo[] = Array.from({ length: 50 }, (_, i) => ({
+      id: new Uint8Array(32).fill(i + 1),
+      address: `10.0.0.${i + 1}`,
+      udpPort: 30303,
+      tcpPort: 30303,
+      ethForkId: { forkHash: '0x6c1d9423', nextFork: 0n },
+    }))
+    const openKey = bytesToUnprefixedHex(pool[49].id!)
+    const mockDpt = {
+      events: { on: vi.fn(), off: vi.fn() },
+      getPeers: () => pool,
+      banPeer: vi.fn(),
+      setDiscoveryMode: vi.fn(),
+      setEthyDiscoveryTag: vi.fn(),
+      destroy: vi.fn(),
+    }
+    const rlpx = new RLPx(privateKey, {
+      timeout: 1000,
+      maxPeers: 25,
+      capabilities: [ETH.eth71],
+      common: new Common({ chain: Mainnet }),
+      dpt: mockDpt as never,
+    })
+    open.push(rlpx)
+
+    let slotOpen = false
+    let connectedOpenPeer = false
+    let totalDials = 0
+    let lateMinuteDials = 0
+    const startMs = Date.now()
+
+    rlpx['_connectToPeer'] = (p: PeerInfo) => {
+      totalDials++
+      const elapsedMs = Date.now() - startMs
+      if (elapsedMs >= 15 * 60_000) lateMinuteDials++
+      const key = bytesToUnprefixedHex(p.id!)
+      if (slotOpen && key === openKey) {
+        connectedOpenPeer = true
+        return
+      }
+      // Half reject with TOO_MANY_PEERS, half simulate TCP failure hold
+      if ((p.id![0] ?? 0) % 2 === 0) {
+        rlpx._handlePeerDisconnect(
+          {
+            getId: () => p.id,
+            getHelloMessage: () => ({ clientId: 'Nethermind/v2.2.2' }),
+          } as never,
+          DISCONNECT_REASON.TOO_MANY_PEERS,
+          false,
+        )
+      } else {
+        rlpx['_peersLRU'].delete(key)
+        rlpx['_peerDialHoldUntil'].set(key, Date.now() + DIAL_FAILURE_HOLD_MS)
+      }
+    }
+
+    // Seed initial discovery once (DPT k-buckets will not re-emit peer:new afterwards).
+    for (const p of pool) rlpx['_onDiscoveredPeer'](p)
+
+    // Simulate 20 minutes of full-network rejection in 10s steps.
+    for (let sec = 0; sec < 20 * 60; sec += 10) {
+      vi.advanceTimersByTime(10_000)
+      rlpx._refillConnections()
+    }
+    expect(totalDials).toBeGreaterThan(100)
+    // Dial pipeline must remain alive in minutes 15..20 (never starve to 0 dials).
+    expect(lateMinuteDials).toBeGreaterThan(10)
+
+    // Now 1 peer opens a slot -> RLPx must redial and connect within one max hold cycle.
+    slotOpen = true
+    for (let sec = 0; sec < 11 * 60 && !connectedOpenPeer; sec += 10) {
+      vi.advanceTimersByTime(10_000)
+      rlpx._refillConnections()
+    }
+    expect(connectedOpenPeer).toBe(true)
   })
 })
