@@ -160,4 +160,30 @@ describe('[Ethy/Persist]: Flight Recorder logs', () => {
     assert.notInclude(general, 'bal=0/4129')
     assert.include(general, 'elP99=1235ms rss=1650MB')
   })
+
+  it('logs real custody percentage in [PULSE] during HEAD_FOLLOWING custody SNAP gap-fill', () => {
+    const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ethy-logs-custody-'))
+    const spine = createSpine('sepolia', 11155111n)
+    spine.phase = 'HEAD_FOLLOWING'
+    spine.syncTransport = 'snap'
+    spine.custodySnapGapFillActive = true
+    spine.custodyBuckets = [0x3, 0xb]
+    spine.closedBucketsMask = 0
+    spine.custodyBucketSyncPct = { 0x3: 10, 0xb: 2 }
+    spine.totalAccountsSynced = 2_480_000
+    const recorder = new EthyFlightRecorder({
+      dataDir,
+      network: 'sepolia',
+      spine,
+      enabled: true,
+    })
+    recorder.start()
+    recorder.recordPulse()
+    recorder.stop()
+
+    const general = fs.readFileSync(recorder.paths.generalLogPath, 'utf8')
+    assert.include(general, 'pct=6%')
+    assert.include(general, 'custody=0/2(6%)')
+    assert.notInclude(general, 'pct=100%')
+  })
 })

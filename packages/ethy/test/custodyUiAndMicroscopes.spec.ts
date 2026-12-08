@@ -90,8 +90,25 @@ describe('[Ethy/WP-16g]: Custody cockpit and /ethy + /machine microscopes', () =
     assert.notInclude(servedLine, '  ·')
     assert.notInclude(servedLine, '  (')
 
-    // SNAP gap-fill active with a snap peer shows snap→ethy role
+    // Transient pre-STATUS snap peer (HELLO only, no head/responses yet) must NOT flash Role green
     spine.custodySnapGapFillActive = true
+    spine.peers.set('peer-snap-transient', {
+      id: 'peer-snap-transient',
+      clientName: 'Nethermind/v1.36.0',
+      caps: ['eth/71', 'snap/1'],
+      snapSession: true,
+      hasHead: false,
+      avgLatencyMs: 0,
+      snapRequestsSent: 0,
+      snapResponsesOk: 0,
+      snapTimeouts: 0,
+    })
+    const transientGapFrame = stripAnsi(renderFrame(spine, view, 180, 36).join('\n'))
+    assert.include(transientGapFrame, 'Waiting · 0 snap peers')
+    assert.notInclude(transientGapFrame, 'Syncing share · snap→ethy')
+    spine.peers.delete('peer-snap-transient')
+
+    // Verified SNAP peer (hasHead=true) shows snap→ethy role
     spine.peers.get('peer-eth-2')!.snapSession = true
     const gapFrame = stripAnsi(renderFrame(spine, view, 180, 36).join('\n'))
     assert.include(gapFrame, 'Syncing share · snap→ethy')
@@ -344,5 +361,122 @@ describe('[Ethy/WP-16g]: Custody cockpit and /ethy + /machine microscopes', () =
     assert.equal(map.get('Coverage'), 'desired 0x4 · uncovered 0x0 · hop 16/16')
     assert.equal(map.get('Snap dormancy'), 'default-off')
     assert.equal(map.get('Subtree apply'), '4 ms/block')
+  })
+
+  it('keeps State and P2P cards consistent during parallel 2-bucket custody SNAP account pass', () => {
+    const spine = createSpine('sepolia', 11155111n)
+    spine.phase = 'HEAD_FOLLOWING'
+    spine.headBlockNumber = 10_664_180n
+    spine.lastVerifiedBlockNumber = 10_664_180n
+    spine.appliedBalCount = 505
+    spine.totalAccountsSynced = 2_480_000
+    spine.accountsPerSec = 65_000
+    spine.codesSynced = 0
+    spine.codesTotal = 220_900
+    spine.storageAccountsSynced = 0
+    spine.storageAccountsTotal = 203_100
+    spine.custodyBuckets = [0xb, 0x3]
+    spine.closedBucketsMask = 0
+    spine.custodySnapGapFillActive = true
+    spine.custodyBucketSyncPct = { 0xb: 2, 0x3: 10 }
+    spine.machine = {
+      mode: 'custody-sync',
+      modeReason: 'custody snap gap-fill',
+      nextEventSummary: 'Live',
+      planes: { eth: 'active', ethy: 'active', snap: 'active', discovery: 'active', cl: 'active' },
+      servingEthy: 'serving',
+      ethyDiscoveryTag: true,
+      transitions: [],
+      vipTarget: 8,
+      discoveryMode: 'active',
+      desiredEthyBucketsMask: 0x0808,
+      uncoveredBucketsMask: 0xffff,
+      hopBuckets: 0,
+      snapDormancyReason: undefined,
+      subtreeApplyMs: 0,
+    }
+    deriveCapabilities(spine)
+    const view = createInitialViewState()
+    const frame = stripAnsi(renderFrame(spine, view, 180, 36).join('\n'))
+    // Both unfinished buckets appear in State; P2P shows the combined 6% with both buckets (#b,#3)
+    assert.include(frame, '★ Live · Custody 0/2 (#b 2% · #3 10%)')
+    assert.include(frame, '6% · 0/2 (#b,#3)')
+    // Stored stays on accounts/rate/BALs during account pass instead of showing 0/220.9k code
+    assert.include(frame, '2.48M acc · 65k/s · 505 BALs')
+    assert.notInclude(frame, 'code 0/220.9k')
+
+    // During code+storage backfill (accountsPerSec=0, contractsPerSec>0), Stored shows 2-decimal
+    // million counts + live rate and P2P Role surfaces the live contract rate instead of static 20.3M
+    spine.accountsPerSec = 0
+    spine.codesSynced = 1_193_114
+    spine.codesTotal = 2_573_543
+    spine.storageAccountsSynced = 1_084_727
+    spine.storageAccountsTotal = 2_567_356
+    spine.contractsPerSec = 960
+    spine.peers.set('snap-live', {
+      id: 'snap-live',
+      clientName: 'Nethermind/v2.2.2',
+      caps: ['eth/72', 'snap/1'],
+      hasHead: true,
+      snapSession: true,
+      avgLatencyMs: 80,
+      snapRequestsSent: 50,
+      snapResponsesOk: 50,
+      snapTimeouts: 0,
+    })
+    const contractFrame = stripAnsi(renderFrame(spine, view, 180, 36).join('\n'))
+    assert.include(contractFrame, 'code 1.19M/2.57M · stor 1.08M/2.57M · 960/s')
+    assert.include(contractFrame, 'Syncing share · snap 960/s')
+
+    // Partial-minting Served row separates bytes and Minting tag cleanly with a middle dot
+    spine.machine.servingEthy = 'partial-minting'
+    spine.ethyBucketsBitmask = 1 << 0x3
+    spine.serving = {
+      blocksStored: 0,
+      headersServed: 0,
+      bodiesServed: 0,
+      receiptsServed: 0,
+      accessListsServed: 0,
+      totalRequestsServed: 4,
+      totalBytesServed: 2_662,
+      ethyChunksServed: 0,
+      ethyBalBlocksServed: 0,
+      ethyBytesServed: 0,
+      ethyStorageServed: 0,
+      ethyCodesServed: 0,
+      ethyWitnessesServed: 0,
+    }
+    const mintFrame = stripAnsi(renderFrame(spine, view, 180, 36).join('\n'))
+    assert.include(mintFrame, '4 replies · 2.6 KB · Minting · 1/16')
+
+    // When synced exceeds a stale underestimated total, Stored drops the chasing /total denominator
+    spine.codesSynced = 2_800_000
+    spine.codesTotal = 2_573_543
+    spine.codesQueued = 25_000
+    spine.storageAccountsSynced = 2_700_000
+    spine.storageAccountsTotal = 2_567_356
+    spine.storageQueued = 25_000
+    const noChaseFrame = stripAnsi(renderFrame(spine, view, 180, 36).join('\n'))
+    assert.include(noChaseFrame, 'code 2.8M · stor 2.7M · 960/s')
+    assert.notInclude(noChaseFrame, 'code 2.8M/2.83M')
+    assert.notInclude(noChaseFrame, 'stor 2.7M/2.73M')
+
+    // Once all assigned custody buckets close, Stored exits backfill mode cleanly even if codesTotal > codesSynced
+    spine.custodySnapGapFillActive = false
+    spine.closedBucketsMask = (1 << 0xb) | (1 << 0x3)
+    spine.ethyBucketsBitmask = spine.closedBucketsMask
+    spine.codesSynced = 1_560_000
+    spine.codesTotal = 2_573_543
+    spine.codesQueued = 0
+    spine.storageQueued = 0
+    spine.contractsPerSec = 0
+    spine.machine.mode = 'custody-live-calm'
+    spine.machine.servingEthy = 'serving'
+    deriveCapabilities(spine)
+    const finishedFrame = stripAnsi(renderFrame(spine, view, 180, 36).join('\n'))
+    assert.include(finishedFrame, '★ Live · Custody 2/16 (#b,#3 · Flat)')
+    assert.include(finishedFrame, '★ Full peer')
+    assert.include(finishedFrame, '2.48M acc · 1.56M code')
+    assert.notInclude(finishedFrame, 'code 1.56M/2.57M')
   })
 })

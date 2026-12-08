@@ -116,9 +116,11 @@ export function shouldEnsureSnapSync(opts: {
   pivotStateRoot: Uint8Array | undefined
   diskHydrated: boolean
   handoffCatchup: boolean
+  /** Custody SNAP gap-fill runs in HEAD_FOLLOWING alongside live BAL streaming (WP-20). */
+  custodyGapFillActive?: boolean
 }): boolean {
   if (opts.pivotStateRoot === undefined) return false
-  if (opts.handoffCatchup) return false
+  if (opts.handoffCatchup && opts.custodyGapFillActive !== true) return false
   return opts.diskHydrated
 }
 
