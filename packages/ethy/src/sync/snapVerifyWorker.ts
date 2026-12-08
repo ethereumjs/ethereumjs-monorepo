@@ -3,7 +3,7 @@ import { createRequire } from 'node:module'
 import { availableParallelism } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { Worker } from 'node:worker_threads'
+import { type ResourceLimits, Worker } from 'node:worker_threads'
 
 import {
   type AccountRangeVerifyResult,
@@ -108,6 +108,16 @@ type WorkerRequest =
       hasRightHint: boolean
     }
 
+/**
+ * Cap each verification worker's V8 heap so 2–6 long-lived worker isolates reclaim
+ * short-lived RLP/MPT verification garbage promptly instead of lazily growing to
+ * several gigabytes of combined RSS on large-RAM hosts.
+ */
+export const SNAP_VERIFY_WORKER_RESOURCE_LIMITS: Readonly<ResourceLimits> = {
+  maxOldGenerationSizeMb: 256,
+  maxYoungGenerationSizeMb: 64,
+}
+
 export function defaultSnapVerifyPoolSize(parallelism?: number): number {
   const p = parallelism ?? availableParallelism()
   return Math.min(6, Math.max(2, p - 2))
@@ -118,8 +128,10 @@ export type SnapVerifyPoolOpts = {
   /** Pass `import.meta.url` from the coordinator when spawning a real Worker. */
   moduleUrl?: string
   poolSize?: number
+  /** Override per-worker V8 heap limits (defaults to {@link SNAP_VERIFY_WORKER_RESOURCE_LIMITS}). */
+  resourceLimits?: ResourceLimits
   /** Test hook: replace real Worker construction. */
-  createWorker?: (entry: string, execArgv: string[]) => Worker
+  createWorker?: (entry: string, execArgv: string[], resourceLimits?: ResourceLimits) => Worker
 }
 
 /**
@@ -140,7 +152,12 @@ export class SnapVerifyPool {
   private readonly inProcess: boolean
   private readonly moduleUrl?: string
   private readonly poolSize: number
-  private readonly createWorker: (entry: string, execArgv: string[]) => Worker
+  private readonly resourceLimits: ResourceLimits
+  private readonly createWorker: (
+    entry: string,
+    execArgv: string[],
+    resourceLimits?: ResourceLimits,
+  ) => Worker
   private nextId = 1
   private readonly pending = new Map<number, Pending>()
   private readonly slots: WorkerSlot[] = []
@@ -149,7 +166,10 @@ export class SnapVerifyPool {
     this.inProcess = opts.inProcess === true
     this.moduleUrl = opts.moduleUrl
     this.poolSize = opts.poolSize ?? defaultSnapVerifyPoolSize()
-    this.createWorker = opts.createWorker ?? ((entry, execArgv) => new Worker(entry, { execArgv }))
+    this.resourceLimits = opts.resourceLimits ?? { ...SNAP_VERIFY_WORKER_RESOURCE_LIMITS }
+    this.createWorker =
+      opts.createWorker ??
+      ((entry, execArgv, resourceLimits) => new Worker(entry, { execArgv, resourceLimits }))
   }
 
   verifyAccountRange(opts: {
@@ -313,7 +333,7 @@ export class SnapVerifyPool {
     }
     const moduleUrl = this.moduleUrl ?? SNAP_VERIFY_POOL_MODULE_URL
     const entry = resolveVerifyWorkerEntry(moduleUrl)
-    const worker = this.createWorker(entry, workerExecArgv(entry, moduleUrl))
+    const worker = this.createWorker(entry, workerExecArgv(entry, moduleUrl), this.resourceLimits)
     const slot: WorkerSlot = { worker, inFlight: 0, pendingIds: new Set() }
     worker.on('message', (msg: { id: number; result: AccountRangeVerifyResult }) => {
       slot.pendingIds.delete(msg.id)

@@ -928,6 +928,43 @@ export class RLPx {
     }
   }
 
+  /**
+   * Re-feed ready DPT k-bucket peers into the dial pipeline when the dial queue
+   * and deferred list have drained (e.g. after `TOO_MANY_PEERS` or TCP failure
+   * holds expire on peers that `DPT.addPeer` skips because they remain in k-buckets).
+   */
+  _reseedReadyDptPeers(): void {
+    if (this._dpt === null || typeof this._dpt.getPeers !== 'function') return
+    if (this._peersQueue.length > 0 || this._peersDeferred.length > 0) return
+    if (!this._canStartOutboundDial()) return
+    const now = Date.now()
+    const dptPeers = this._dpt.getPeers()
+    if (dptPeers.length === 0) return
+    const priority: PeerInfo[] = []
+    const neighbors: PeerInfo[] = []
+    for (const peer of dptPeers) {
+      if (peer.id === undefined || peer.tcpPort === undefined || peer.tcpPort === null) continue
+      if (isPriorityDiscoveredPeer(peer)) priority.push(peer)
+      else neighbors.push(peer)
+    }
+    const ordered = priority.length > 0 ? [...priority, ...neighbors] : neighbors
+    for (const peer of ordered) {
+      const key = bytesToUnprefixedHex(peer.id! as Uint8Array)
+      if (
+        this._peers.has(key) ||
+        this._pendingDials.has(key) ||
+        this._peersLRU.has(key) ||
+        this._crawlerBan.has(key)
+      ) {
+        continue
+      }
+      const holdUntil = this._peerDialHoldUntil.get(key)
+      if (holdUntil !== undefined && holdUntil > now) continue
+      this._onDiscoveredPeer(peer)
+      if (!this._canStartOutboundDial() && this._peersQueue.length >= 32) break
+    }
+  }
+
   _refillConnections() {
     if (!this._isAlive()) return
     if (this._preferEthyDiscovery && this._peersQueue.length > 1) {
@@ -952,6 +989,14 @@ export class RLPx {
     this._refillIntervalSelectionCounter = (this._refillIntervalSelectionCounter + 1) % 10
     this._dialQueuedDirectoryPeers()
     this._promoteDeferredDials()
+    if (
+      this._peersQueue.length === 0 &&
+      this._peersDeferred.length === 0 &&
+      (this._connectedPeerCount() < WARMUP_DIAL_PEER_THRESHOLD ||
+        this._refillIntervalSelectionCounter === 0)
+    ) {
+      this._reseedReadyDptPeers()
+    }
     if (this._hasReadyDirectoryPeer()) return
 
     this._peersQueue = this._peersQueue.filter((item) => {
