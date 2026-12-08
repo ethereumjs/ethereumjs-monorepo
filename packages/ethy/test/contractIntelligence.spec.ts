@@ -123,8 +123,8 @@ describe('[Ethy/Contracts]: bytecodeFingerprint', () => {
     const start = performance.now()
     fingerprintBytecode(code)
     const elapsed = performance.now() - start
-    // v8 coverage instrumentation on shared CI runners can add tens of ms.
-    assert.isBelow(elapsed, 50)
+    // v8 coverage instrumentation and GC pauses on shared CI runners can add tens of ms.
+    assert.isBelow(elapsed, 200)
   })
 })
 

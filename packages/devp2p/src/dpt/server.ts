@@ -352,7 +352,7 @@ export class Server {
               udpPort,
               tcpPort: this._endpoint.tcpPort ?? udpPort,
             },
-            { includeEthyTag: this._ethyDiscoveryTag },
+            { includeEthyTag: this._ethyDiscoveryTag, common: this._common },
           ),
         })
         break

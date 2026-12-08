@@ -2086,8 +2086,8 @@ export async function startPeerCoordinator(
         ? 6
         : peerList.length === 0
           ? 2
-          : peerList.length < 3
-            ? 3
+          : peerList.length < 8
+            ? 4
             : 2
     const need = Math.min(maxBatch, target - towardTarget)
     const requireSnapForVip =
@@ -3479,6 +3479,7 @@ export async function startPeerCoordinator(
     } else if (
       spine.custodySnapGapFillActive === true &&
       lastAppliedProfile.capabilities.includes('snap1') &&
+      snap.peers.length >= Math.max(8, plan.profile.maxPeers - 4) &&
       snap.peers.filter(
         (p) =>
           p.snapSession === true &&

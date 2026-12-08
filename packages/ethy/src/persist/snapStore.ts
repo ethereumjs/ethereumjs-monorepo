@@ -308,6 +308,7 @@ export class SnapPivotStore {
   private pivotBytesCache?: { root: string; bytes: bigint; atMs: number }
   private pivotBytesRefreshInFlight = false
   private restoredHealBlocks: VerifiedBalBlock[] = []
+  private contractScanScratchBuf: Buffer | undefined
 
   private constructor(opts: SnapStoreOpenOpts & { root: string; networkDir: string }) {
     this.enabled = opts.enabled
@@ -1600,7 +1601,10 @@ export class SnapPivotStore {
   }
 
   /** Pull the next window of contract rows from sorted bucket journals. */
-  nextContractScanBatch(maxRows: number): IngestedAccountMeta[] {
+  nextContractScanBatch(
+    maxRows: number,
+    opts?: { skipPersisted?: boolean },
+  ): IngestedAccountMeta[] {
     if (!this.enabled || this.activeStateRoot === undefined || this.contractScanComplete) {
       return []
     }
@@ -1610,8 +1614,16 @@ export class SnapPivotStore {
     const out: IngestedAccountMeta[] = []
     const rowSize = BINARY_ACCOUNT_JOURNAL_RECORD_SIZE
     const chunkRows = 512
-    const chunkBuf = Buffer.alloc(chunkRows * rowSize)
-    while (out.length < maxRows && this.contractScan.bucket < 16) {
+    const chunkBuf =
+      this.contractScanScratchBuf ??
+      (this.contractScanScratchBuf = Buffer.allocUnsafe(chunkRows * rowSize))
+    const canSkipPersisted =
+      opts?.skipPersisted === true &&
+      this.persistedCodeIndexComplete &&
+      this.persistedStorageIndexComplete
+    const maxRowsScanned = canSkipPersisted ? 16_384 : Number.POSITIVE_INFINITY
+    let rowsScanned = 0
+    while (out.length < maxRows && rowsScanned < maxRowsScanned && this.contractScan.bucket < 16) {
       const file = this.contractScanJournalFile()
       if (file === undefined || !fs.existsSync(file)) {
         this.advanceContractScanToNextJournal()
@@ -1625,7 +1637,11 @@ export class SnapPivotStore {
       const fd = fs.openSync(file, 'r')
       const maybeMisaligned = (stat.size - BINARY_ACCOUNT_JOURNAL_MAGIC.length) % rowSize !== 0
       try {
-        while (out.length < maxRows && this.contractScan.byteOffset + rowSize <= stat.size) {
+        while (
+          out.length < maxRows &&
+          rowsScanned < maxRowsScanned &&
+          this.contractScan.byteOffset + rowSize <= stat.size
+        ) {
           const remainingBytes = stat.size - this.contractScan.byteOffset
           const rowsToRead = Math.min(chunkRows, Math.floor(remainingBytes / rowSize))
           if (rowsToRead <= 0) break
@@ -1647,12 +1663,21 @@ export class SnapPivotStore {
               break
             }
             this.contractScan.byteOffset += rowSize
+            rowsScanned++
             const binaryAccount = chunkBuf.subarray(base + 32, base + rowSize)
-            if (
-              !isBinaryAccountContract(binaryAccount) &&
-              isBinaryAccountEmptyStorage(binaryAccount)
-            ) {
+            const hasCode = isBinaryAccountContract(binaryAccount)
+            const hasStorage = !isBinaryAccountEmptyStorage(binaryAccount)
+            if (!hasCode && !hasStorage) {
               continue
+            }
+            if (canSkipPersisted) {
+              const missingCode =
+                hasCode && !this.persistedCodeSet.hasBytes(getBinaryAccountCodeHash(binaryAccount))
+              const missingStorage =
+                hasStorage && !this.persistedStorageSet.hasBytes(chunkBuf.subarray(base, base + 32))
+              if (!missingCode && !missingStorage) {
+                continue
+              }
             }
             out.push({
               accountHash: new Uint8Array(chunkBuf.subarray(base, base + 32)),
