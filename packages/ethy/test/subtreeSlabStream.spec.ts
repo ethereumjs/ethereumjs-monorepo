@@ -30,6 +30,7 @@ import {
   encodeBinaryAccountJournalBatch,
 } from '../src/persist/journal.ts'
 import type { SnapPivotStore } from '../src/persist/snapStore.ts'
+import { enqueueProtocol } from '../src/runtime/lanes.ts'
 
 const BUCKET = 1
 
@@ -256,4 +257,46 @@ describe('WP-18 subtree slab stream', () => {
       fs.rmSync(dataDir, { recursive: true, force: true })
     }
   }, 30_000)
+
+  it('scheduleBuildFromSlabs does not block subsequent enqueueProtocol tasks and reports progress', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ethy-slab-lane-'))
+    const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ethy-slab-lane-data-'))
+    try {
+      const rows: BinaryAccountJournalRecord[] = []
+      const rowsByHex = new Map<string, Uint8Array>()
+      for (let i = 1; i <= 200; i++) {
+        const key = acct(i)
+        const r = row(key, i)
+        rows.push(r)
+        rowsByHex.set(bytesToUnprefixedHex(key), r.binaryAccount)
+      }
+      const journal = writeJournal(dir, 'p.bin', rows)
+      const store = stubStore([journal], rowsByHex)
+
+      const progressEvents: Array<{ bucket: number; pct: number } | undefined> = []
+      const reg = new SubtreeCustodyRegistry({
+        localPeerIdHex: '22'.repeat(32),
+        buckets: [BUCKET],
+        dataDir,
+        snapStore: store,
+        onBuildProgress: (p) => progressEvents.push(p),
+      })
+
+      let laneRanBeforeBuildDone = false
+      let buildDone = false
+      reg.scheduleBuildFromSlabs(BUCKET)
+      enqueueProtocol(() => {
+        if (!buildDone) laneRanBeforeBuildDone = true
+      })
+      await reg.waitForPending()
+      buildDone = true
+
+      assert.isTrue(laneRanBeforeBuildDone, 'protocol lane must not block on slab-to-trie build')
+      assert.isTrue(progressEvents.some((p) => p !== undefined && p.bucket === BUCKET))
+      assert.isUndefined(progressEvents[progressEvents.length - 1])
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true })
+      fs.rmSync(dataDir, { recursive: true, force: true })
+    }
+  }, 15_000)
 })

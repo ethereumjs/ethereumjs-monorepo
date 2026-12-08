@@ -33,12 +33,14 @@ export type BucketSegmentEngineOpts = {
   compactMinPayloadBytes?: number
 }
 
-const INDEX_DELTA_MERGE_THRESHOLD = 2048
+const INDEX_DELTA_MERGE_THRESHOLD = 4096
 const DEFAULT_COMPACT_DEAD_RATIO = 0.4
 const DEFAULT_COMPACT_MIN_PAYLOAD_BYTES = 16 * 1024
 const INDEX_FLAG_TOMBSTONE = 1
 const ZERO_ACCOUNT = new Uint8Array(32)
 const ACCOUNT_ROOT_PATH_KEY = new Uint8Array([0])
+const IDX_SCAN_CHUNK_RECORDS = 1365 // 1365 * 48 = 65,520 bytes (~64 KiB)
+const COMPACT_WRITE_CHUNK_BYTES = 1024 * 1024 // 1 MiB streaming compaction buffer
 
 const engineCache = new Map<string, Promise<BucketSegmentEngine>>()
 const syncEngineCache = new Map<string, BucketSegmentEngine>()
@@ -65,10 +67,11 @@ function lookupKey(ns: TrieNamespace, pathKey: Uint8Array): Uint8Array {
   return ethyKeccak256(lookupPreimage(ns, pathKey))
 }
 
-type IndexRow = {
+type DeltaRow = {
   lookup: Uint8Array
   offset: number
   length: number
+  tombstone: boolean
 }
 
 type ShardState = {
@@ -76,10 +79,11 @@ type ShardState = {
   idxPath: string
   initialized: boolean
   header: { generation: bigint; payloadTail: bigint }
-  index: Map<string, IndexRow>
+  /** Number of sorted 48-byte records in the prefix of `idxPath`. */
+  sortedCount: number
+  /** Unmerged tail mutations (strictly bounded by `INDEX_DELTA_MERGE_THRESHOLD`). */
+  delta: Map<string, DeltaRow>
   liveBytes: number
-  deltaCount: number
-  pendingMerge: boolean
   pendingCompact: boolean
   writeChain: Promise<void>
 }
@@ -101,6 +105,13 @@ export class BucketSegmentEngine {
 
   static shardsDirForBucket(dataDir: string, bucket: number): string {
     return path.join(dataDir, 'tries', bucket.toString(16), 'shards')
+  }
+
+  /** Drop cached singleton handle for one bucket (e.g. after parallel worker bulk build). */
+  static invalidateBucketCache(dataDir: string, bucket: number): void {
+    const key = BucketSegmentEngine.shardsDirForBucket(dataDir, bucket)
+    engineCache.delete(key)
+    syncEngineCache.delete(key)
   }
 
   /**
@@ -198,27 +209,27 @@ export class BucketSegmentEngine {
 
   private _loadShardSync(s: number): void {
     const { seg, idx } = this._shardPaths(s)
-    const index = new Map<string, IndexRow>()
+    const delta = new Map<string, DeltaRow>()
     if (!fs.existsSync(seg)) {
       this._shards.set(s, {
         segPath: seg,
         idxPath: idx,
         initialized: false,
         header: { generation: 0n, payloadTail: BigInt(DUAL_HEADER_BYTES) },
-        index,
+        sortedCount: 0,
+        delta,
         liveBytes: 0,
-        deltaCount: 0,
-        pendingMerge: false,
         pendingCompact: false,
         writeChain: Promise.resolve(),
       })
       return
     }
     let header = { generation: 0n, payloadTail: BigInt(DUAL_HEADER_BYTES) }
+    let sortedCount = 0
+    let liveBytes = 0
     const fd = fs.openSync(seg, 'r+')
-    let fileSize = 0
     try {
-      fileSize = fs.fstatSync(fd).size
+      let fileSize = fs.fstatSync(fd).size
       const head = Buffer.alloc(DUAL_HEADER_BYTES)
       if (
         fileSize >= DUAL_HEADER_BYTES &&
@@ -237,29 +248,55 @@ export class BucketSegmentEngine {
           }
         }
       }
-      const idxStats = engineReadIndexFile(idx, index)
       const tailNum = Number(header.payloadTail)
-      if (tailNum > DUAL_HEADER_BYTES && (!idxStats.existed || idxStats.maxEndOffset < tailNum)) {
-        const scanStart =
-          idxStats.existed && idxStats.maxEndOffset >= DUAL_HEADER_BYTES
-            ? idxStats.maxEndOffset
-            : DUAL_HEADER_BYTES
-        this._recoverIndexFromFdSync(fd, scanStart, tailNum, index)
+      const idxStats = scanIndexFileSync(idx, delta)
+      if (idxStats.existed && idxStats.maxEndOffset > tailNum) {
+        // Dual-header rolled back past previously indexed frames: rebuild index cleanly from valid seg range.
+        delta.clear()
+        sortedCount = 0
+        liveBytes = 0
+        if (tailNum > DUAL_HEADER_BYTES) {
+          this._recoverDeltaFromFdSync(fd, DUAL_HEADER_BYTES, tailNum, delta)
+        }
+        const rebuilt = writeSortedIndexFromDeltaSync(idx, delta)
+        sortedCount = rebuilt.sortedCount
+        liveBytes = rebuilt.liveBytes
+        delta.clear()
+      } else {
+        sortedCount = idxStats.sortedCount
+        liveBytes = idxStats.liveBytes
+        if (tailNum > DUAL_HEADER_BYTES && (!idxStats.existed || idxStats.maxEndOffset < tailNum)) {
+          const scanStart =
+            idxStats.existed && idxStats.maxEndOffset >= DUAL_HEADER_BYTES
+              ? idxStats.maxEndOffset
+              : DUAL_HEADER_BYTES
+          this._recoverDeltaFromFdSync(fd, scanStart, tailNum, delta)
+          if (sortedCount === 0 && delta.size >= INDEX_DELTA_MERGE_THRESHOLD) {
+            const rebuilt = writeSortedIndexFromDeltaSync(idx, delta)
+            sortedCount = rebuilt.sortedCount
+            liveBytes = rebuilt.liveBytes
+            delta.clear()
+          } else {
+            liveBytes = computeLiveBytesWithDeltaSync(
+              idx,
+              sortedCount,
+              idxStats.sortedLiveBytes,
+              delta,
+            )
+          }
+        }
       }
     } finally {
       fs.closeSync(fd)
     }
-    let liveBytes = 0
-    for (const row of index.values()) liveBytes += row.length
     this._shards.set(s, {
       segPath: seg,
       idxPath: idx,
       initialized: true,
       header,
-      index,
+      sortedCount,
+      delta,
       liveBytes,
-      deltaCount: 0,
-      pendingMerge: false,
       pendingCompact: false,
       writeChain: Promise.resolve(),
     })
@@ -267,23 +304,24 @@ export class BucketSegmentEngine {
 
   private async _loadShard(s: number): Promise<void> {
     const { seg, idx } = this._shardPaths(s)
-    const index = new Map<string, IndexRow>()
+    const delta = new Map<string, DeltaRow>()
     if (!fs.existsSync(seg)) {
       this._shards.set(s, {
         segPath: seg,
         idxPath: idx,
         initialized: false,
         header: { generation: 0n, payloadTail: BigInt(DUAL_HEADER_BYTES) },
-        index,
+        sortedCount: 0,
+        delta,
         liveBytes: 0,
-        deltaCount: 0,
-        pendingMerge: false,
         pendingCompact: false,
         writeChain: Promise.resolve(),
       })
       return
     }
     let header = { generation: 0n, payloadTail: BigInt(DUAL_HEADER_BYTES) }
+    let sortedCount = 0
+    let liveBytes = 0
     const fh = await fsp.open(seg, 'r+')
     try {
       let fileSize = (await fh.stat()).size
@@ -305,57 +343,64 @@ export class BucketSegmentEngine {
           }
         }
       }
-      const idxStats = engineReadIndexFile(idx, index)
       const tailNum = Number(header.payloadTail)
-      if (tailNum > DUAL_HEADER_BYTES && (!idxStats.existed || idxStats.maxEndOffset < tailNum)) {
-        const scanStart =
-          idxStats.existed && idxStats.maxEndOffset >= DUAL_HEADER_BYTES
-            ? idxStats.maxEndOffset
-            : DUAL_HEADER_BYTES
-        const span = tailNum - scanStart
-        if (span > 0) {
-          const buf = Buffer.alloc(span)
-          await fh.read(buf, 0, span, scanStart)
-          const frames = scanRecordFrames(new Uint8Array(buf), 0, span, scanStart)
-          for (const row of frames) {
-            const ns: TrieNamespace = {
-              nsKind: row.frame.nsKind,
-              accountHash: row.frame.accountHash,
-            }
-            const lk = lookupKey(ns, row.frame.pathKey)
-            const keyHex = bytesToUnprefixedHex(lk)
-            if (row.frame.payload.length === 0) {
-              index.delete(keyHex)
-            } else {
-              index.set(keyHex, { lookup: lk, offset: row.offset, length: row.length })
-            }
+      const idxStats = scanIndexFileSync(idx, delta)
+      if (idxStats.existed && idxStats.maxEndOffset > tailNum) {
+        delta.clear()
+        sortedCount = 0
+        liveBytes = 0
+        if (tailNum > DUAL_HEADER_BYTES) {
+          await this._recoverDeltaFromFhAsync(fh, DUAL_HEADER_BYTES, tailNum, delta)
+        }
+        const rebuilt = writeSortedIndexFromDeltaSync(idx, delta)
+        sortedCount = rebuilt.sortedCount
+        liveBytes = rebuilt.liveBytes
+        delta.clear()
+      } else {
+        sortedCount = idxStats.sortedCount
+        liveBytes = idxStats.liveBytes
+        if (tailNum > DUAL_HEADER_BYTES && (!idxStats.existed || idxStats.maxEndOffset < tailNum)) {
+          const scanStart =
+            idxStats.existed && idxStats.maxEndOffset >= DUAL_HEADER_BYTES
+              ? idxStats.maxEndOffset
+              : DUAL_HEADER_BYTES
+          await this._recoverDeltaFromFhAsync(fh, scanStart, tailNum, delta)
+          if (sortedCount === 0 && delta.size >= INDEX_DELTA_MERGE_THRESHOLD) {
+            const rebuilt = writeSortedIndexFromDeltaSync(idx, delta)
+            sortedCount = rebuilt.sortedCount
+            liveBytes = rebuilt.liveBytes
+            delta.clear()
+          } else {
+            liveBytes = computeLiveBytesWithDeltaSync(
+              idx,
+              sortedCount,
+              idxStats.sortedLiveBytes,
+              delta,
+            )
           }
         }
       }
     } finally {
       await fh.close()
     }
-    let liveBytes = 0
-    for (const row of index.values()) liveBytes += row.length
     this._shards.set(s, {
       segPath: seg,
       idxPath: idx,
       initialized: true,
       header,
-      index,
+      sortedCount,
+      delta,
       liveBytes,
-      deltaCount: 0,
-      pendingMerge: false,
       pendingCompact: false,
       writeChain: Promise.resolve(),
     })
   }
 
-  private _recoverIndexFromFdSync(
+  private _recoverDeltaFromFdSync(
     fd: number,
     scanStart: number,
     tailNum: number,
-    index: Map<string, IndexRow>,
+    delta: Map<string, DeltaRow>,
   ): void {
     const span = tailNum - scanStart
     if (span <= 0) return
@@ -367,11 +412,37 @@ export class BucketSegmentEngine {
       const ns: TrieNamespace = { nsKind: row.frame.nsKind, accountHash: row.frame.accountHash }
       const lk = lookupKey(ns, row.frame.pathKey)
       const keyHex = bytesToUnprefixedHex(lk)
-      if (row.frame.payload.length === 0) {
-        index.delete(keyHex)
-      } else {
-        index.set(keyHex, { lookup: lk, offset: row.offset, length: row.length })
-      }
+      delta.set(keyHex, {
+        lookup: lk,
+        offset: row.offset,
+        length: row.length,
+        tombstone: row.frame.payload.length === 0,
+      })
+    }
+  }
+
+  private async _recoverDeltaFromFhAsync(
+    fh: fsp.FileHandle,
+    scanStart: number,
+    tailNum: number,
+    delta: Map<string, DeltaRow>,
+  ): Promise<void> {
+    const span = tailNum - scanStart
+    if (span <= 0) return
+    const buf = Buffer.alloc(span)
+    const { bytesRead } = await fh.read(buf, 0, span, scanStart)
+    if (bytesRead <= 0) return
+    const frames = scanRecordFrames(new Uint8Array(buf), 0, bytesRead, scanStart)
+    for (const row of frames) {
+      const ns: TrieNamespace = { nsKind: row.frame.nsKind, accountHash: row.frame.accountHash }
+      const lk = lookupKey(ns, row.frame.pathKey)
+      const keyHex = bytesToUnprefixedHex(lk)
+      delta.set(keyHex, {
+        lookup: lk,
+        offset: row.offset,
+        length: row.length,
+        tombstone: row.frame.payload.length === 0,
+      })
     }
   }
 
@@ -389,6 +460,15 @@ export class BucketSegmentEngine {
 
   shardsDir(): string {
     return this._shardsDir
+  }
+
+  /** Total unmerged delta entries currently held in RAM across all 256 shards (metrics / tests). */
+  inMemoryDeltaCount(): number {
+    let total = 0
+    for (const shard of this._shards.values()) {
+      total += shard.delta.size
+    }
+    return total
   }
 
   /** Wait for any scheduled background index merges / dead-space compactions (tests / shutdown). */
@@ -410,13 +490,22 @@ export class BucketSegmentEngine {
     const s = shardId(pathKey)
     const shard = this._shards.get(s)
     if (shard === undefined || !shard.initialized) return null
-    const row = shard.index.get(bytesToUnprefixedHex(lookupKey(ns, pathKey)))
-    if (row === undefined) return null
+    const lk = lookupKey(ns, pathKey)
+    const keyHex = bytesToUnprefixedHex(lk)
+    let loc: { offset: number; length: number } | undefined
+    const deltaRow = shard.delta.get(keyHex)
+    if (deltaRow !== undefined) {
+      if (deltaRow.tombstone) return null
+      loc = { offset: deltaRow.offset, length: deltaRow.length }
+    } else if (shard.sortedCount > 0) {
+      loc = await binarySearchSortedIndexAsync(shard.idxPath, shard.sortedCount, lk)
+    }
+    if (loc === undefined) return null
     const fd = await fsp.open(shard.segPath, 'r')
     try {
-      const buf = Buffer.alloc(row.length)
-      await fd.read(buf, 0, row.length, row.offset)
-      const frames = scanRecordFrames(new Uint8Array(buf), 0, row.length)
+      const buf = Buffer.alloc(loc.length)
+      await fd.read(buf, 0, loc.length, loc.offset)
+      const frames = scanRecordFrames(new Uint8Array(buf), 0, loc.length)
       const frame = frames[0]?.frame
       if (frame === undefined) return null
       if (frame.nsKind !== ns.nsKind || !equalsBytes(frame.accountHash, ns.accountHash)) return null
@@ -464,12 +553,7 @@ export class BucketSegmentEngine {
         shard.initialized = true
       }
       const frames: Uint8Array[] = []
-      const deltaRows: Array<{
-        lookup: Uint8Array
-        offset: number
-        length: number
-        tombstone: boolean
-      }> = []
+      const deltaRows: DeltaRow[] = []
       let writeOff = Number(shard.header.payloadTail)
       for (const op of ops) {
         const isDel = op.type !== 'put'
@@ -513,6 +597,7 @@ export class BucketSegmentEngine {
         await fd.close()
       }
 
+      const checkSortedOnSmallBatch = shard.sortedCount > 0 && deltaRows.length <= 64
       const idxExists = fs.existsSync(shard.idxPath)
       const headerLen = idxExists ? 0 : INDEX_HEADER_BYTES
       const deltaBuf = Buffer.alloc(headerLen + deltaRows.length * INDEX_RECORD_BYTES)
@@ -528,18 +613,29 @@ export class BucketSegmentEngine {
         deltaBuf.writeUInt32BE(row.length, dOff + 40)
         deltaBuf.writeUInt32BE(row.tombstone ? INDEX_FLAG_TOMBSTONE : 0, dOff + 44)
         dOff += INDEX_RECORD_BYTES
+
         const keyHex = bytesToUnprefixedHex(row.lookup)
-        const prev = shard.index.get(keyHex)
-        if (prev !== undefined) shard.liveBytes -= prev.length
-        if (row.tombstone) {
-          shard.index.delete(keyHex)
-        } else {
-          shard.index.set(keyHex, { lookup: row.lookup, offset: row.offset, length: row.length })
+        const prev = shard.delta.get(keyHex)
+        if (prev !== undefined) {
+          if (!prev.tombstone) shard.liveBytes = Math.max(0, shard.liveBytes - prev.length)
+        } else if (checkSortedOnSmallBatch) {
+          const onDisk = binarySearchSortedIndexSync(shard.idxPath, shard.sortedCount, row.lookup)
+          if (onDisk !== undefined) {
+            shard.liveBytes = Math.max(0, shard.liveBytes - onDisk.length)
+          }
+        }
+        shard.delta.set(keyHex, row)
+        if (!row.tombstone) {
           shard.liveBytes += row.length
         }
       }
       await fsp.appendFile(shard.idxPath, deltaBuf)
-      shard.deltaCount += deltaRows.length
+
+      // Merge inline once delta reaches the threshold so in-memory delta maps stay strictly O(1)
+      // even when streaming 10M+ sorted account leaves per custody bucket.
+      if (shard.delta.size >= INDEX_DELTA_MERGE_THRESHOLD) {
+        await mergeShardIndexDirect(shard)
+      }
 
       const payloadBytes = Number(shard.header.payloadTail) - DUAL_HEADER_BYTES
       const deadBytes = Math.max(0, payloadBytes - shard.liveBytes)
@@ -549,29 +645,6 @@ export class BucketSegmentEngine {
         deadBytes > payloadBytes * this._compactDeadRatio
       ) {
         this._trackBackground(this._compactShard(s).then(() => undefined))
-      } else if (!shard.pendingMerge && shard.deltaCount >= INDEX_DELTA_MERGE_THRESHOLD) {
-        this._trackBackground(this._mergeShardIndex(s))
-      }
-    }
-    const next = shard.writeChain.then(run, run)
-    shard.writeChain = next.then(
-      () => undefined,
-      () => undefined,
-    )
-    return next
-  }
-
-  private async _mergeShardIndex(s: number): Promise<void> {
-    const shard = this._shards.get(s)
-    if (shard === undefined || shard.pendingMerge) return
-    shard.pendingMerge = true
-    const run = async () => {
-      try {
-        const rows = [...shard.index.values()].sort((a, b) => compareBytes32(a.lookup, b.lookup))
-        await writeSortedIndexFile(shard.idxPath, rows)
-        shard.deltaCount = 0
-      } finally {
-        shard.pendingMerge = false
       }
     }
     const next = shard.writeChain.then(run, run)
@@ -588,53 +661,79 @@ export class BucketSegmentEngine {
     shard.pendingCompact = true
     const run = async (): Promise<boolean> => {
       try {
-        const liveEntries = [...shard.index.entries()].sort((a, b) =>
-          compareBytes32(a[1].lookup, b[1].lookup),
-        )
+        if (shard.delta.size > 0) {
+          await mergeShardIndexDirect(shard)
+        }
+        const sortedCount = shard.sortedCount
+        const sortedBuf = await readSortedIndexPrefixBuffer(shard.idxPath, sortedCount)
         const tmpSeg = `${shard.segPath}.${process.pid}.compact.tmp`
         const srcFd = await fsp.open(shard.segPath, 'r')
-        const newIndex = new Map<string, IndexRow>()
-        const newRows: IndexRow[] = []
+        const dstFd = await fsp.open(tmpSeg, 'w')
         let writeOff = DUAL_HEADER_BYTES
-        const chunks: Buffer[] = [Buffer.alloc(DUAL_HEADER_BYTES)]
         let liveBytes = 0
+        let outRecords = 0
+        const outIdxBuf = Buffer.alloc(INDEX_HEADER_BYTES + sortedCount * INDEX_RECORD_BYTES)
+        outIdxBuf.set(SEGMENT_FILE_MAGIC, 0)
+        outIdxBuf.writeUInt32BE(0, 8)
+        let outIdxOff = INDEX_HEADER_BYTES
+        let pendingOut: Buffer[] = [Buffer.alloc(DUAL_HEADER_BYTES)]
+        let pendingOutBytes = DUAL_HEADER_BYTES
+        let dstPos = 0
+
+        const flushPending = async () => {
+          if (pendingOut.length === 0) return
+          const merged = pendingOut.length === 1 ? pendingOut[0]! : Buffer.concat(pendingOut)
+          await dstFd.write(merged, 0, merged.length, dstPos)
+          dstPos += merged.length
+          pendingOut = []
+          pendingOutBytes = 0
+        }
+
         try {
-          for (const [keyHex, row] of liveEntries) {
-            const raw = Buffer.alloc(row.length)
-            const res = await srcFd.read(raw, 0, row.length, row.offset)
-            if (res.bytesRead < row.length) continue
-            chunks.push(raw)
-            const nextRow: IndexRow = {
-              lookup: row.lookup,
-              offset: writeOff,
-              length: row.length,
+          for (let i = 0; i < sortedCount; i++) {
+            const recOff = i * INDEX_RECORD_BYTES
+            const oldOffset = Number(sortedBuf.readBigUInt64BE(recOff + 32))
+            const length = sortedBuf.readUInt32BE(recOff + 40)
+            const raw = Buffer.alloc(length)
+            const res = await srcFd.read(raw, 0, length, oldOffset)
+            if (res.bytesRead < length) continue
+            pendingOut.push(raw)
+            pendingOutBytes += length
+            sortedBuf.copy(outIdxBuf, outIdxOff, recOff, recOff + 32)
+            outIdxBuf.writeBigUInt64BE(BigInt(writeOff), outIdxOff + 32)
+            outIdxBuf.writeUInt32BE(length, outIdxOff + 40)
+            outIdxBuf.writeUInt32BE(0, outIdxOff + 44)
+            outIdxOff += INDEX_RECORD_BYTES
+            outRecords++
+            writeOff += length
+            liveBytes += length
+            if (pendingOutBytes >= COMPACT_WRITE_CHUNK_BYTES) {
+              await flushPending()
             }
-            newIndex.set(keyHex, nextRow)
-            newRows.push(nextRow)
-            writeOff += row.length
-            liveBytes += row.length
           }
+          await flushPending()
+          const nextGen = shard.header.generation + 1n
+          const nextTail = BigInt(writeOff)
+          const dualHead = Buffer.from(encodeDualHeader(nextGen, nextTail))
+          await dstFd.write(dualHead, 0, dualHead.length, 0)
+          await dstFd.sync()
+          shard.header.generation = nextGen
+          shard.header.payloadTail = nextTail
         } finally {
           await srcFd.close()
-        }
-        const nextGen = shard.header.generation + 1n
-        const nextTail = BigInt(writeOff)
-        chunks[0] = Buffer.from(encodeDualHeader(nextGen, nextTail))
-        const outBuf = Buffer.concat(chunks)
-        const dstFd = await fsp.open(tmpSeg, 'w')
-        try {
-          await dstFd.write(outBuf, 0, outBuf.length, 0)
-          await dstFd.sync()
-        } finally {
           await dstFd.close()
         }
+
         await fsp.rename(tmpSeg, shard.segPath)
-        await writeSortedIndexFile(shard.idxPath, newRows)
-        shard.header.generation = nextGen
-        shard.header.payloadTail = nextTail
-        shard.index = newIndex
+        outIdxBuf.writeUInt32BE(outRecords, 4)
+        const finalIdx =
+          outIdxOff === outIdxBuf.length ? outIdxBuf : outIdxBuf.subarray(0, outIdxOff)
+        const tmpIdx = `${shard.idxPath}.${process.pid}.tmp`
+        await fsp.writeFile(tmpIdx, finalIdx)
+        await fsp.rename(tmpIdx, shard.idxPath)
+        shard.sortedCount = outRecords
         shard.liveBytes = liveBytes
-        shard.deltaCount = 0
+        shard.delta.clear()
         return true
       } finally {
         shard.pendingCompact = false
@@ -683,56 +782,321 @@ function compareBytes32(a: Uint8Array, b: Uint8Array): number {
   return 0
 }
 
-async function writeSortedIndexFile(idxPath: string, rows: IndexRow[]): Promise<void> {
+function compareBytes32At(buf: Buffer, offset: number, target: Uint8Array): number {
+  for (let i = 0; i < 32; i++) {
+    const bv = buf[offset + i]!
+    const tv = target[i]!
+    if (bv < tv) return -1
+    if (bv > tv) return 1
+  }
+  return 0
+}
+
+async function readSortedIndexPrefixBuffer(idxPath: string, sortedCount: number): Promise<Buffer> {
+  if (sortedCount <= 0 || !fs.existsSync(idxPath)) return Buffer.alloc(0)
+  const byteLen = sortedCount * INDEX_RECORD_BYTES
+  const buf = Buffer.alloc(byteLen)
+  const fh = await fsp.open(idxPath, 'r')
+  try {
+    const { bytesRead } = await fh.read(buf, 0, byteLen, INDEX_HEADER_BYTES)
+    return bytesRead === byteLen
+      ? buf
+      : buf.subarray(0, Math.floor(bytesRead / INDEX_RECORD_BYTES) * INDEX_RECORD_BYTES)
+  } finally {
+    await fh.close()
+  }
+}
+
+/**
+ * Two-pointer O(N + M) merge of the on-disk sorted `.idx` prefix (`Buffer`) with `shard.delta`,
+ * writing a fresh sorted `.idx` file atomically and clearing `shard.delta`.
+ */
+async function mergeShardIndexDirect(shard: ShardState): Promise<void> {
+  const sortedBuf = await readSortedIndexPrefixBuffer(shard.idxPath, shard.sortedCount)
+  const sortedRecs = Math.floor(sortedBuf.length / INDEX_RECORD_BYTES)
+  const sortedDelta = [...shard.delta.values()].sort((a, b) => compareBytes32(a.lookup, b.lookup))
+
+  const outBuf = Buffer.alloc(
+    INDEX_HEADER_BYTES + (sortedRecs + sortedDelta.length) * INDEX_RECORD_BYTES,
+  )
+  outBuf.set(SEGMENT_FILE_MAGIC, 0)
+  outBuf.writeUInt32BE(0, 8)
+
+  let si = 0
+  let di = 0
+  let outOff = INDEX_HEADER_BYTES
+  let outCount = 0
+  let liveBytes = 0
+
+  while (si < sortedRecs && di < sortedDelta.length) {
+    const sOff = si * INDEX_RECORD_BYTES
+    const dRow = sortedDelta[di]!
+    const cmp = compareBytes32At(sortedBuf, sOff, dRow.lookup)
+    if (cmp < 0) {
+      sortedBuf.copy(outBuf, outOff, sOff, sOff + INDEX_RECORD_BYTES)
+      liveBytes += sortedBuf.readUInt32BE(sOff + 40)
+      outOff += INDEX_RECORD_BYTES
+      outCount++
+      si++
+    } else if (cmp > 0) {
+      if (!dRow.tombstone) {
+        outBuf.set(dRow.lookup, outOff)
+        outBuf.writeBigUInt64BE(BigInt(dRow.offset), outOff + 32)
+        outBuf.writeUInt32BE(dRow.length, outOff + 40)
+        outBuf.writeUInt32BE(0, outOff + 44)
+        liveBytes += dRow.length
+        outOff += INDEX_RECORD_BYTES
+        outCount++
+      }
+      di++
+    } else {
+      // Delta overrides sorted entry at the same lookup key.
+      if (!dRow.tombstone) {
+        outBuf.set(dRow.lookup, outOff)
+        outBuf.writeBigUInt64BE(BigInt(dRow.offset), outOff + 32)
+        outBuf.writeUInt32BE(dRow.length, outOff + 40)
+        outBuf.writeUInt32BE(0, outOff + 44)
+        liveBytes += dRow.length
+        outOff += INDEX_RECORD_BYTES
+        outCount++
+      }
+      si++
+      di++
+    }
+  }
+  while (si < sortedRecs) {
+    const sOff = si * INDEX_RECORD_BYTES
+    sortedBuf.copy(outBuf, outOff, sOff, sOff + INDEX_RECORD_BYTES)
+    liveBytes += sortedBuf.readUInt32BE(sOff + 40)
+    outOff += INDEX_RECORD_BYTES
+    outCount++
+    si++
+  }
+  while (di < sortedDelta.length) {
+    const dRow = sortedDelta[di]!
+    if (!dRow.tombstone) {
+      outBuf.set(dRow.lookup, outOff)
+      outBuf.writeBigUInt64BE(BigInt(dRow.offset), outOff + 32)
+      outBuf.writeUInt32BE(dRow.length, outOff + 40)
+      outBuf.writeUInt32BE(0, outOff + 44)
+      liveBytes += dRow.length
+      outOff += INDEX_RECORD_BYTES
+      outCount++
+    }
+    di++
+  }
+
+  outBuf.writeUInt32BE(outCount, 4)
+  const finalBuf = outOff === outBuf.length ? outBuf : outBuf.subarray(0, outOff)
+  const tmp = `${shard.idxPath}.${process.pid}.tmp`
+  await fsp.writeFile(tmp, finalBuf)
+  await fsp.rename(tmp, shard.idxPath)
+  shard.sortedCount = outCount
+  shard.liveBytes = liveBytes
+  shard.delta.clear()
+}
+
+function writeSortedIndexFromDeltaSync(
+  idxPath: string,
+  delta: Map<string, DeltaRow>,
+): { sortedCount: number; liveBytes: number } {
+  const rows = [...delta.values()]
+    .filter((r) => !r.tombstone)
+    .sort((a, b) => compareBytes32(a.lookup, b.lookup))
   const buf = Buffer.alloc(INDEX_HEADER_BYTES + rows.length * INDEX_RECORD_BYTES)
   buf.set(SEGMENT_FILE_MAGIC, 0)
   buf.writeUInt32BE(rows.length, 4)
   buf.writeUInt32BE(0, 8)
   let off = INDEX_HEADER_BYTES
+  let liveBytes = 0
   for (const row of rows) {
     buf.set(row.lookup, off)
     buf.writeBigUInt64BE(BigInt(row.offset), off + 32)
     buf.writeUInt32BE(row.length, off + 40)
     buf.writeUInt32BE(0, off + 44)
+    liveBytes += row.length
     off += INDEX_RECORD_BYTES
   }
   const tmp = `${idxPath}.${process.pid}.tmp`
-  await fsp.writeFile(tmp, buf)
-  await fsp.rename(tmp, idxPath)
+  fs.writeFileSync(tmp, buf)
+  fs.renameSync(tmp, idxPath)
+  return { sortedCount: rows.length, liveBytes }
 }
 
-function engineReadIndexFile(
-  file: string,
-  index: Map<string, IndexRow>,
-): { existed: boolean; maxEndOffset: number } {
-  if (!fs.existsSync(file)) return { existed: false, maxEndOffset: 0 }
-  const raw = fs.readFileSync(file)
-  let off = 0
-  if (
-    raw.length >= INDEX_HEADER_BYTES &&
-    raw.subarray(0, 4).equals(Buffer.from(SEGMENT_FILE_MAGIC))
-  ) {
-    off = INDEX_HEADER_BYTES
-  } else if (raw.length >= 4 && raw.subarray(0, 4).equals(Buffer.from(SEGMENT_FILE_MAGIC))) {
-    off = 4
-  }
-  let maxEndOffset = 0
-  while (off + INDEX_RECORD_BYTES <= raw.length) {
-    const lookup = new Uint8Array(raw.subarray(off, off + 32))
-    const offset = Number(raw.readBigUInt64BE(off + 32))
-    const length = raw.readUInt32BE(off + 40)
-    const flags = raw.readUInt32BE(off + 44)
-    const end = offset + length
-    if (end > maxEndOffset) maxEndOffset = end
-    const keyHex = bytesToUnprefixedHex(lookup)
-    if ((flags & INDEX_FLAG_TOMBSTONE) !== 0) {
-      index.delete(keyHex)
-    } else {
-      index.set(keyHex, { lookup, offset, length })
+async function binarySearchSortedIndexAsync(
+  idxPath: string,
+  sortedCount: number,
+  target: Uint8Array,
+): Promise<{ offset: number; length: number } | undefined> {
+  if (sortedCount <= 0 || !fs.existsSync(idxPath)) return undefined
+  const fh = await fsp.open(idxPath, 'r')
+  const rec = Buffer.allocUnsafe(INDEX_RECORD_BYTES)
+  try {
+    let lo = 0
+    let hi = sortedCount - 1
+    while (lo <= hi) {
+      const mid = (lo + hi) >>> 1
+      const { bytesRead } = await fh.read(
+        rec,
+        0,
+        INDEX_RECORD_BYTES,
+        INDEX_HEADER_BYTES + mid * INDEX_RECORD_BYTES,
+      )
+      if (bytesRead < INDEX_RECORD_BYTES) return undefined
+      const cmp = compareBytes32At(rec, 0, target)
+      if (cmp === 0) {
+        const flags = rec.readUInt32BE(44)
+        if ((flags & INDEX_FLAG_TOMBSTONE) !== 0) return undefined
+        return {
+          offset: Number(rec.readBigUInt64BE(32)),
+          length: rec.readUInt32BE(40),
+        }
+      }
+      if (cmp < 0) lo = mid + 1
+      else hi = mid - 1
     }
-    off += INDEX_RECORD_BYTES
+    return undefined
+  } finally {
+    await fh.close()
   }
-  return { existed: true, maxEndOffset }
+}
+
+function binarySearchSortedIndexSync(
+  idxPath: string,
+  sortedCount: number,
+  target: Uint8Array,
+): { offset: number; length: number } | undefined {
+  if (sortedCount <= 0 || !fs.existsSync(idxPath)) return undefined
+  const fd = fs.openSync(idxPath, 'r')
+  const rec = Buffer.allocUnsafe(INDEX_RECORD_BYTES)
+  try {
+    let lo = 0
+    let hi = sortedCount - 1
+    while (lo <= hi) {
+      const mid = (lo + hi) >>> 1
+      const bytesRead = fs.readSync(
+        fd,
+        rec,
+        0,
+        INDEX_RECORD_BYTES,
+        INDEX_HEADER_BYTES + mid * INDEX_RECORD_BYTES,
+      )
+      if (bytesRead < INDEX_RECORD_BYTES) return undefined
+      const cmp = compareBytes32At(rec, 0, target)
+      if (cmp === 0) {
+        const flags = rec.readUInt32BE(44)
+        if ((flags & INDEX_FLAG_TOMBSTONE) !== 0) return undefined
+        return {
+          offset: Number(rec.readBigUInt64BE(32)),
+          length: rec.readUInt32BE(40),
+        }
+      }
+      if (cmp < 0) lo = mid + 1
+      else hi = mid - 1
+    }
+    return undefined
+  } finally {
+    fs.closeSync(fd)
+  }
+}
+
+function computeLiveBytesWithDeltaSync(
+  idxPath: string,
+  sortedCount: number,
+  sortedLiveBytes: number,
+  delta: Map<string, DeltaRow>,
+): number {
+  let live = sortedLiveBytes
+  for (const row of delta.values()) {
+    if (sortedCount > 0) {
+      const prev = binarySearchSortedIndexSync(idxPath, sortedCount, row.lookup)
+      if (prev !== undefined) live = Math.max(0, live - prev.length)
+    }
+    if (!row.tombstone) live += row.length
+  }
+  return live
+}
+
+/**
+ * Scan `sXX.idx` on open without loading sorted records into V8 Maps:
+ * only unmerged tail records after `sortedCount` are placed in `delta`.
+ */
+function scanIndexFileSync(
+  file: string,
+  delta: Map<string, DeltaRow>,
+): {
+  existed: boolean
+  sortedCount: number
+  sortedLiveBytes: number
+  liveBytes: number
+  maxEndOffset: number
+} {
+  if (!fs.existsSync(file)) {
+    return { existed: false, sortedCount: 0, sortedLiveBytes: 0, liveBytes: 0, maxEndOffset: 0 }
+  }
+  const fd = fs.openSync(file, 'r')
+  try {
+    const fileSize = fs.fstatSync(fd).size
+    const headerBuf = Buffer.alloc(INDEX_HEADER_BYTES)
+    const headerRead = fs.readSync(fd, headerBuf, 0, Math.min(INDEX_HEADER_BYTES, fileSize), 0)
+    let dataStart = 0
+    let declaredSorted = 0
+    if (
+      headerRead >= INDEX_HEADER_BYTES &&
+      headerBuf.subarray(0, 4).equals(Buffer.from(SEGMENT_FILE_MAGIC))
+    ) {
+      dataStart = INDEX_HEADER_BYTES
+      declaredSorted = headerBuf.readUInt32BE(4)
+    } else if (
+      headerRead >= 4 &&
+      headerBuf.subarray(0, 4).equals(Buffer.from(SEGMENT_FILE_MAGIC))
+    ) {
+      dataStart = 4
+    }
+
+    const totalRecords = Math.max(0, Math.floor((fileSize - dataStart) / INDEX_RECORD_BYTES))
+    const sortedCount = Math.min(declaredSorted, totalRecords)
+    const chunkBuf = Buffer.allocUnsafe(IDX_SCAN_CHUNK_RECORDS * INDEX_RECORD_BYTES)
+
+    let maxEndOffset = 0
+    let sortedLiveBytes = 0
+    let recIndex = 0
+    let filePos = dataStart
+
+    while (recIndex < totalRecords) {
+      const want = Math.min(IDX_SCAN_CHUNK_RECORDS, totalRecords - recIndex)
+      const bytesRead = fs.readSync(fd, chunkBuf, 0, want * INDEX_RECORD_BYTES, filePos)
+      const got = Math.floor(bytesRead / INDEX_RECORD_BYTES)
+      if (got <= 0) break
+      for (let i = 0; i < got; i++) {
+        const off = i * INDEX_RECORD_BYTES
+        const offset = Number(chunkBuf.readBigUInt64BE(off + 32))
+        const length = chunkBuf.readUInt32BE(off + 40)
+        const flags = chunkBuf.readUInt32BE(off + 44)
+        const end = offset + length
+        if (end > maxEndOffset) maxEndOffset = end
+        if (recIndex < sortedCount) {
+          if ((flags & INDEX_FLAG_TOMBSTONE) === 0) sortedLiveBytes += length
+        } else {
+          const lookup = new Uint8Array(chunkBuf.subarray(off, off + 32))
+          const keyHex = bytesToUnprefixedHex(lookup)
+          delta.set(keyHex, {
+            lookup,
+            offset,
+            length,
+            tombstone: (flags & INDEX_FLAG_TOMBSTONE) !== 0,
+          })
+        }
+        recIndex++
+      }
+      filePos += got * INDEX_RECORD_BYTES
+    }
+
+    const liveBytes = computeLiveBytesWithDeltaSync(file, sortedCount, sortedLiveBytes, delta)
+    return { existed: true, sortedCount, sortedLiveBytes, liveBytes, maxEndOffset }
+  } finally {
+    fs.closeSync(fd)
+  }
 }
 
 /** Legacy one-file-per-node layout detector (WP-18 migration). */

@@ -188,6 +188,12 @@ describe('[Ethy/WP-16g]: Custody cockpit and /ethy + /machine microscopes', () =
     assert.include(flatFrame, '▒▒█▒▒▒▒▒▒▒█▒▒▒▒▒ 16/16 · Flat')
     assert.include(flatFrame, '★ Live · Custody 2/16 (#2,#a · Flat)')
 
+    spine.custodyTrieBuild = { bucket: 0xa, pct: 42 }
+    const buildingFrame = stripAnsi(renderFrame(spine, view, 180, 36).join('\n'))
+    assert.include(buildingFrame, '▒▒█▒▒▒▒▒▒▒█▒▒▒▒▒ 16/16 · Trie #a 42%')
+    assert.include(buildingFrame, '★ Live · Custody 2/16 (#2,#a · Trie #a 42%)')
+    spine.custodyTrieBuild = undefined
+
     spine.ethyTrieBucketsBitmask = spine.closedBucketsMask
     const trieFrame = stripAnsi(renderFrame(spine, view, 180, 36).join('\n'))
     assert.include(trieFrame, '▒▒█▒▒▒▒▒▒▒█▒▒▒▒▒ 16/16 · Trie ✓')

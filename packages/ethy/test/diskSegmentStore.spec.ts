@@ -210,6 +210,73 @@ describe('WP-18 disk segment store', () => {
     }
   })
 
+  it('merges large batches into sorted on-disk .idx with bounded RAM and serves disk binary searches across updates and deletes', async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ethy-seg-oom-'))
+    try {
+      const bucket = 15
+      const shard = 0x2a
+      // Tiny cache forces disk binary-search lookups on the merged sorted .idx prefix.
+      const engine = await BucketSegmentEngine.open(root, bucket, {
+        cache: new GlobalNodeCache(64),
+      })
+      const store = engine.accountStore()
+
+      const total = 5000
+      const entries: Array<{ pathKey: Uint8Array; bytes: Uint8Array }> = []
+      const batchSize = 1000
+      for (let start = 0; start < total; start += batchSize) {
+        const ops: Array<{ type: 'put'; pathKey: Uint8Array; bytes: Uint8Array }> = []
+        for (let i = start; i < start + batchSize; i++) {
+          const pathKey = pathKeyForShard(shard, i)
+          const bytes = new Uint8Array(24)
+          bytes[0] = (i >> 8) & 0xff
+          bytes[1] = i & 0xff
+          bytes.fill((i * 17) & 0xff, 2)
+          entries.push({ pathKey, bytes })
+          ops.push({ type: 'put', pathKey, bytes })
+        }
+        await store.applyBatch(ops)
+      }
+
+      // First 4,096+ keys triggered inline merge; remaining delta stays strictly bounded (< 4,096).
+      assert.isBelow(engine.inMemoryDeltaCount(), 4096)
+
+      // Overwrite and delete keys that already reside in the sorted on-disk prefix.
+      const updatedVal = randomBytes(32)
+      await store.putNode(entries[0]!.pathKey, updatedVal)
+      await store.deleteNode(entries[1]!.pathKey)
+
+      // Reopen fresh from disk: sorted prefix must NOT be loaded into in-memory delta maps!
+      resetBucketSegmentEngineCaches()
+      const reopened = await BucketSegmentEngine.open(root, bucket, {
+        cache: new GlobalNodeCache(64),
+      })
+      assert.isBelow(reopened.inMemoryDeltaCount(), 1000)
+
+      const rStore = reopened.accountStore()
+      const got0 = await rStore.getNode(entries[0]!.pathKey)
+      assert.isNotNull(got0)
+      assert.isTrue(equalsBytes(got0!, updatedVal))
+      assert.isNull(await rStore.getNode(entries[1]!.pathKey))
+
+      // Spot-check lookups across the sorted on-disk prefix and delta tail.
+      for (const idx of [2, 137, 1500, 3999, 4096, 4999]) {
+        const got = await rStore.getNode(entries[idx]!.pathKey)
+        assert.isNotNull(got, `missing key at index ${idx}`)
+        assert.isTrue(equalsBytes(got!, entries[idx]!.bytes), `mismatch at index ${idx}`)
+      }
+
+      // Compacting merges the tail cleanly and leaves zero in-memory delta entries.
+      assert.isTrue(await reopened.compactShard(shard))
+      assert.equal(reopened.inMemoryDeltaCount(), 0)
+      const gotAfterCompact = await rStore.getNode(entries[2500]!.pathKey)
+      assert.isNotNull(gotAfterCompact)
+      assert.isTrue(equalsBytes(gotAfterCompact!, entries[2500]!.bytes))
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true })
+    }
+  }, 15_000)
+
   it('removeLegacyTrieLayout deletes legacy nodes tree', () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ethy-seg-legacy-'))
     try {

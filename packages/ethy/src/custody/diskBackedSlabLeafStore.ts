@@ -7,7 +7,11 @@ import {
 } from '@ethereumjs/util'
 
 import type { SnapPivotStore } from '../persist/snapStore.ts'
-import { streamSortedSubtreeSlabRows } from './subtreeSlabBuild.ts'
+import {
+  findAccountByPrefixInJournals,
+  nibblePrefixKeyBounds,
+  streamSortedSubtreeSlabRows,
+} from './subtreeSlabBuild.ts'
 
 const DEFAULT_LEAF_LRU = 16_384
 
@@ -65,6 +69,25 @@ export class DiskBackedSlabLeafStore implements ExternalLeafStore {
     const hex = bytesToUnprefixedHex(keyHash32)
     this._overlay.set(hex, null)
     this._lru.delete(hex)
+  }
+
+  async findByPrefix(
+    fullPrefixNibbles: Uint8Array,
+  ): Promise<{ key: Uint8Array; value: Uint8Array } | null> {
+    const { minKey, maxKey } = nibblePrefixKeyBounds(fullPrefixNibbles)
+    for (const [hex, val] of this._overlay.entries()) {
+      if (val === null) continue
+      const key = hexToBytes(`0x${hex}`)
+      if (compareBytes(key, minKey) >= 0 && compareBytes(key, maxKey) <= 0) {
+        return { key, value: new Uint8Array(val) }
+      }
+    }
+    const files = this._store.accountJournalPathsForBucket(this._bucket)
+    return findAccountByPrefixInJournals(
+      files,
+      fullPrefixNibbles,
+      (hex) => this._overlay.get(hex) === null,
+    )
   }
 
   /**

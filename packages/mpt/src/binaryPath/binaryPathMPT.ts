@@ -102,6 +102,7 @@ export class BinaryPathMPT {
   private readonly _prefix: Uint8Array
   private readonly _anchors: AnchorSnapshotRing
   private readonly _leaves: ExternalLeafStore | undefined
+  private readonly _omitLeafNodes: boolean
   private _root: Uint8Array
   private _rootRlp: Uint8Array | null = null
 
@@ -112,6 +113,13 @@ export class BinaryPathMPT {
     this._prefix = Uint8Array.from(opts.prefixNibbles ?? [])
     this._anchors = new AnchorSnapshotRing(opts.maxAnchorSnapshots ?? 4)
     this._leaves = opts.leaves
+    this._omitLeafNodes = opts.omitLeafNodes === true
+    if (
+      this._omitLeafNodes &&
+      (this._leaves === undefined || this._leaves.findByPrefix === undefined)
+    ) {
+      throw EthereumJSErrorWithoutCode('omitLeafNodes requires leaves.findByPrefix')
+    }
     this._root = new Uint8Array(this.EMPTY_TRIE_ROOT)
   }
 
@@ -172,7 +180,8 @@ export class BinaryPathMPT {
       isRoot: boolean,
     ): { ref: BinaryChildRef; rlp: Uint8Array; hash: Uint8Array } => {
       const { ref, rlp, hash } = binaryNodeToChildRef(node, trie._keccak)
-      if (isRoot || !ref.inline) {
+      const omitNode = trie._omitLeafNodes && !isRoot && node.kind === 'leaf'
+      if (!omitNode && (isRoot || !ref.inline)) {
         const storedNode: BinaryPathNode =
           node.kind === 'leaf' && trie._leaves !== undefined
             ? { kind: 'external-leaf', path: node.path }
@@ -384,9 +393,9 @@ export class BinaryPathMPT {
         if (current.child.inline) {
           current = decodeRlpToBinaryNode(current.child.rlp)
         } else {
-          const nextBytes = await this._readRecordAt(packPath(path), anchorId)
-          if (nextBytes === null) return null
-          current = await this._materializeRecord(path, nextBytes)
+          const next = await this._readChildNodeAt(path, anchorId)
+          if (next === null) return null
+          current = next
         }
         continue
       }
@@ -402,9 +411,9 @@ export class BinaryPathMPT {
       if (childRef.inline) {
         current = decodeRlpToBinaryNode(childRef.rlp)
       } else {
-        const nextBytes = await this._readRecordAt(packPath(path), anchorId)
-        if (nextBytes === null) return null
-        current = await this._materializeRecord(path, nextBytes)
+        const next = await this._readChildNodeAt(path, anchorId)
+        if (next === null) return null
+        current = next
       }
     }
   }
@@ -445,7 +454,8 @@ export class BinaryPathMPT {
         : toWorkingNode(await this._materializeRecord(new Uint8Array(0), rootBytes))
 
     const deletedPaths = new Map<string, Uint8Array>()
-    const externalLeafSnapshots = new Map<string, Uint8Array>()
+    const nonStoredPaths = new Set<string>()
+    const externalLeafSnapshots = new Map<string, { pathKey: Uint8Array; bytes: Uint8Array }>()
     const externalLeafOps: Array<{ key: Uint8Array; value: Uint8Array | null }> = []
 
     const markDeletedPath = (path: Uint8Array) => {
@@ -459,18 +469,29 @@ export class BinaryPathMPT {
         return toWorkingNode(decodeRlpToBinaryNode(child.ref.rlp))
       }
       const pk = packPath(parentPath)
+      const hex = pathKeyHex(pk)
       const bytes = await this._store.getNode(pk)
-      if (bytes === null) {
-        throw EthereumJSErrorWithoutCode(`Missing node in BinaryPathNodeStore at ${pathKeyHex(pk)}`)
+      let mat: BinaryBranchNode | BinaryExtensionNode | BinaryLeafNode
+      if (bytes !== null) {
+        mat = await this._materializeRecord(parentPath, bytes)
+      } else if (this._omitLeafNodes) {
+        const synthesized = await this._readChildNodeAt(parentPath)
+        if (synthesized === null) {
+          throw EthereumJSErrorWithoutCode(`Missing node in BinaryPathNodeStore at ${hex}`)
+        }
+        nonStoredPaths.add(hex)
+        mat = synthesized
+      } else {
+        throw EthereumJSErrorWithoutCode(`Missing node in BinaryPathNodeStore at ${hex}`)
       }
-      const mat = await this._materializeRecord(parentPath, bytes)
-      // If active anchors exist and this is an external leaf that might be overwritten/deleted,
-      // cache its materialized 0x03 record before external leaf store mutations overwrite its value.
+      // If active anchors exist and this is an external/omitted leaf that might be overwritten or
+      // deleted, cache its materialized 0x03 record before external leaf store mutations run.
       if (this._anchors.hasActiveAnchors() && this._leaves !== undefined && mat.kind === 'leaf') {
-        const hex = pathKeyHex(pk)
         if (!externalLeafSnapshots.has(hex)) {
-          const h = recordHash(bytes) ?? this._keccak(encodeBinaryNodeToRlp(mat))
-          externalLeafSnapshots.set(hex, packBinaryRecord(mat, h))
+          const h =
+            (bytes !== null ? recordHash(bytes) : child.ref.hash) ??
+            this._keccak(encodeBinaryNodeToRlp(mat))
+          externalLeafSnapshots.set(hex, { pathKey: pk, bytes: packBinaryRecord(mat, h) })
         }
       }
       return toWorkingNode(mat)
@@ -485,7 +506,10 @@ export class BinaryPathMPT {
       rootWorking.kind === 'leaf'
     ) {
       const h = recordHash(rootBytes) ?? this._keccak(encodeBinaryNodeToRlp(rootWorking))
-      externalLeafSnapshots.set(pathKeyHex(ROOT_PATH_KEY), packBinaryRecord(rootWorking, h))
+      externalLeafSnapshots.set(pathKeyHex(ROOT_PATH_KEY), {
+        pathKey: ROOT_PATH_KEY,
+        bytes: packBinaryRecord(rootWorking, h),
+      })
     }
 
     const putInto = async (
@@ -815,15 +839,16 @@ export class BinaryPathMPT {
       const { ref, rlp, hash } = binaryNodeToChildRef(finalized, this._keccak)
       const pk = packPath(path)
       const hex = pathKeyHex(pk)
-      if (isRoot || !ref.inline) {
+      const omitNode = this._omitLeafNodes && !isRoot && finalized.kind === 'leaf'
+      if (!omitNode && (isRoot || !ref.inline)) {
         const storedNode: BinaryPathNode =
           finalized.kind === 'leaf' && this._leaves !== undefined
             ? { kind: 'external-leaf', path: finalized.path }
             : finalized
         deletedPaths.delete(hex)
         writeOps.set(hex, { pathKey: pk, bytes: packBinaryRecord(storedNode, hash) })
-      } else if (wasStoredAtPath) {
-        // Node shrank from >= 32B (stored on disk) to < 32B (now inlined in parent): clean up old path.
+      } else if (wasStoredAtPath && !nonStoredPaths.has(hex)) {
+        // Node shrank to inline < 32B or collapsed from a stored branch/ext into an omitted leaf: clean up old path.
         writeOps.delete(hex)
         deletedPaths.set(hex, pk)
       }
@@ -845,18 +870,30 @@ export class BinaryPathMPT {
     // Record reverse-diff anchor snapshots BEFORE applying mutations to store & external leaves.
     const batchOps: BinaryPathBatchOp[] = []
     if (this._anchors.hasActiveAnchors()) {
+      const snapshotted = new Set<string>()
       for (const [hex, pk] of deletedPaths) {
-        const prev = externalLeafSnapshots.get(hex) ?? (await this._store.getNode(pk))
+        const prev = externalLeafSnapshots.get(hex)?.bytes ?? (await this._store.getNode(pk))
         this._anchors.noteOverwrite(pk, prev)
+        snapshotted.add(hex)
       }
       for (const [hex, { pathKey }] of writeOps) {
-        const prev = externalLeafSnapshots.get(hex) ?? (await this._store.getNode(pathKey))
+        const prev = externalLeafSnapshots.get(hex)?.bytes ?? (await this._store.getNode(pathKey))
         this._anchors.noteOverwrite(pathKey, prev)
+        snapshotted.add(hex)
+      }
+      // Omitted leaves updated in place are in neither `deletedPaths` nor `writeOps`,
+      // so explicitly record their pre-mutation materialized leaf bytes for active anchors.
+      for (const [hex, snap] of externalLeafSnapshots) {
+        if (!snapshotted.has(hex)) {
+          this._anchors.noteOverwrite(snap.pathKey, snap.bytes)
+        }
       }
     }
 
-    for (const pk of deletedPaths.values()) {
-      batchOps.push({ type: 'del', pathKey: ownedPathKey(pk) })
+    for (const [hex, pk] of deletedPaths) {
+      if (!nonStoredPaths.has(hex)) {
+        batchOps.push({ type: 'del', pathKey: ownedPathKey(pk) })
+      }
     }
     for (const { pathKey, bytes } of writeOps.values()) {
       batchOps.push({ type: 'put', pathKey: ownedPathKey(pathKey), bytes })
@@ -942,6 +979,34 @@ export class BinaryPathMPT {
   }
 
   /** @internal */
+  async _readChildNodeAt(
+    path: Uint8Array,
+    anchorId?: string | bigint,
+  ): Promise<BinaryBranchNode | BinaryExtensionNode | BinaryLeafNode | null> {
+    const bytes = await this._readRecordAt(packPath(path), anchorId)
+    if (bytes !== null) {
+      return this._materializeRecord(path, bytes)
+    }
+    if (!this._omitLeafNodes || this._leaves?.findByPrefix === undefined) {
+      return null
+    }
+    const fullPrefix = concatNibbles(this._prefix, path)
+    const found = await this._leaves.findByPrefix(fullPrefix)
+    if (found === null || found === undefined) {
+      return null
+    }
+    const fullNibbles = keyToNibbles(found.key, 0)
+    if (fullNibbles.length < fullPrefix.length) {
+      return null
+    }
+    return {
+      kind: 'leaf',
+      path: fullNibbles.slice(fullPrefix.length),
+      value: new Uint8Array(found.value),
+    }
+  }
+
+  /** @internal */
   async _materializeRecord(
     path: Uint8Array,
     bytes: Uint8Array,
@@ -1005,9 +1070,8 @@ export class BinaryPathMPT {
       if (node.child.inline) {
         yield* this._walkLeavesFromNode(nextPath, decodeRlpToBinaryNode(node.child.rlp), anchorId)
       } else {
-        const childBytes = await this._readRecordAt(packPath(nextPath), anchorId)
-        if (childBytes !== null) {
-          const childNode = await this._materializeRecord(nextPath, childBytes)
+        const childNode = await this._readChildNodeAt(nextPath, anchorId)
+        if (childNode !== null) {
           yield* this._walkLeavesFromNode(nextPath, childNode, anchorId)
         }
       }
@@ -1026,9 +1090,8 @@ export class BinaryPathMPT {
       if (childRef.inline) {
         yield* this._walkLeavesFromNode(childPath, decodeRlpToBinaryNode(childRef.rlp), anchorId)
       } else {
-        const childBytes = await this._readRecordAt(packPath(childPath), anchorId)
-        if (childBytes !== null) {
-          const childNode = await this._materializeRecord(childPath, childBytes)
+        const childNode = await this._readChildNodeAt(childPath, anchorId)
+        if (childNode !== null) {
           yield* this._walkLeavesFromNode(childPath, childNode, anchorId)
         }
       }
