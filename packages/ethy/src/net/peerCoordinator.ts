@@ -134,6 +134,21 @@ import {
 import { createMinterHeaderBook, noteMinterHeaderVerified } from '../sync/minterHeaderBook.ts'
 import { createMinterLivenessBook, noteMinterEthyServe } from '../sync/minterLiveness.ts'
 import {
+  type PivotRequestKind,
+  addBlockedPivotPeer,
+  beginPivotRequest,
+  consumePivotHeaderReply,
+  createPivotAcquisitionState,
+  getInFlightPivot,
+  getPendingCanonicalSnapTarget,
+  isPivotIdle,
+  isPivotRequestInFlight,
+  markPivotAnchored,
+  onPivotTelemetryTick,
+  resetPivotAcquisition,
+  setPendingCanonicalSnapTarget,
+} from '../sync/pivotAcquisitionMachine.ts'
+import {
   ReorgUndoLog,
   handleClExecutionMismatch,
   performTier2PivotReplay,
@@ -540,7 +555,7 @@ export async function startPeerCoordinator(
   let lastLoggedGapFillKey = ''
   let lastGapFillWaitLogMs = 0
   let custodyLiveReached = false
-  let custodyOnboardingPivotRequested = false
+  let pivotAcq = createPivotAcquisitionState(spine.pivotBlockNumber)
   const statyWriteIndex = new StatyWriteIndex(ethyKeccak256)
   const reorgUndoLog = new ReorgUndoLog()
   const stateRootRing = new StateRootRing()
@@ -654,8 +669,6 @@ export async function startPeerCoordinator(
   let ethySeederPeerId: string | undefined
   let ethyAnchorBlock: bigint | undefined
   let ethyAnchorRoot: Uint8Array | undefined
-  let ethyAnchorPending = false
-  let pendingCanonicalSnapTarget: bigint | undefined
   const bucketsAdvertised = new Set<number>()
   const verifyPool = new SnapVerifyPool({
     inProcess: opts.inProcess === true,
@@ -833,6 +846,7 @@ export async function startPeerCoordinator(
       stateRootHex.startsWith('0x') ? stateRootHex : `0x${stateRootHex}`
     ) as `0x${string}`
     spine.pivotBlockNumber = targetPivotBlock
+    pivotAcq = markPivotAnchored(pivotAcq, targetPivotBlock)
     spine.pivotStateRoot = hexToBytes(normalizedHex)
     spine.ethyBucketsBitmask = 0xffff
     generationElection = undefined
@@ -1049,7 +1063,7 @@ export async function startPeerCoordinator(
     ) {
       const head = spine.bestPeerHead ?? 0n
       const targetBlock = selectShadowMintPivotBlock(head)
-      const peer = pickBestPeer(peers, pivotBlockedPeers)
+      const peer = pickBestPeer(peers, pivotAcq.blockedPeers)
       if (peer === undefined || peer.latestBlock === undefined) return
       if (BigInt(peer.latestBlock) < targetBlock) return
       const ethVersion = highestEthVersion(peer.caps)
@@ -1073,7 +1087,7 @@ export async function startPeerCoordinator(
       shadowMintHeaderFlight !== undefined &&
       Date.now() - shadowMintHeaderFlight.startedAt > SHADOW_MINT_HEADER_TIMEOUT_MS
     ) {
-      pivotBlockedPeers.add(shadowMintHeaderFlight.peerId)
+      pivotAcq = addBlockedPivotPeer(pivotAcq, shadowMintHeaderFlight.peerId, Date.now())
       shadowMintHeaderFlight = undefined
     }
     if (shadowSnapMintSession === undefined) return
@@ -1122,7 +1136,7 @@ export async function startPeerCoordinator(
         getClient: () => clientRef,
         sendEthMessage: sendEthToPeer,
         pickEthPeer: () => {
-          const best = pickBestPeer(lastTelemetryPeers, pivotBlockedPeers)
+          const best = pickBestPeer(lastTelemetryPeers, pivotAcq.blockedPeers)
           if (best === undefined) return undefined
           let effectiveBlock = best.latestBlock !== undefined ? BigInt(best.latestBlock) : undefined
           if (
@@ -1443,17 +1457,6 @@ export async function startPeerCoordinator(
   }
 
   let client: Devp2pWorkerClient
-  let inFlightPeerId: string | undefined
-  let inFlightHash: string | undefined
-  let inFlightBlockNumber: bigint | undefined
-  let inFlightEthVersion = 68
-  let inFlightStartedAt = 0
-  const pivotBlockedPeers = new Set<string>()
-  let lastPivotPeerBlockedAt = 0
-  const blockPivotPeer = (peerId: string) => {
-    pivotBlockedPeers.add(peerId)
-    lastPivotPeerBlockedAt = Date.now()
-  }
   const pivotBundleTimeoutMs = opts.pivotBundleTimeoutMs ?? PIVOT_BUNDLE_TIMEOUT_MS
   let lastTelemetryPeers: WorkerPeerSnapshot[] = []
   let lastDiagTs = 0
@@ -1488,16 +1491,6 @@ export async function startPeerCoordinator(
     })
   }
 
-  const clearPivotInFlight = () => {
-    inFlightPeerId = undefined
-    inFlightHash = undefined
-    inFlightBlockNumber = undefined
-    inFlightStartedAt = 0
-    if (spine.pivotBlockNumber === undefined) {
-      custodyOnboardingPivotRequested = false
-    }
-  }
-
   const sendEthToPeer = (peerId: string, code: number, payload: Uint8Array) => {
     client.sendEthMessage(peerIdToBytes(peerId), code, payload)
   }
@@ -1527,7 +1520,7 @@ export async function startPeerCoordinator(
     spine.diskHydrated = true
     pendingRestoredHealBlocks = []
     restoredContractsDrained = true
-    custodyOnboardingPivotRequested = false
+    pivotAcq = resetPivotAcquisition(pivotAcq)
     handoffCatchup = false
     setPhase(spine, 'P2P_WARMUP')
   }
@@ -1770,7 +1763,7 @@ export async function startPeerCoordinator(
     if (custodyFastOnboard) {
       maybeRequestCustodyOnboardingPivot(peers)
     } else {
-      const best = pickBestPeer(peers, pivotBlockedPeers)
+      const best = pickBestPeer(peers, pivotAcq.blockedPeers)
       if (best !== undefined) requestPivotFromPeer(best)
     }
     deriveCapabilities(spine)
@@ -1838,7 +1831,7 @@ export async function startPeerCoordinator(
   }
 
   const maybeApplyResumeFromPeers = (peers: WorkerPeerSnapshot[]) => {
-    const best = pickBestPeer(peers, pivotBlockedPeers)
+    const best = pickBestPeer(peers, pivotAcq.blockedPeers)
     let headBlock = best?.latestBlock !== undefined ? BigInt(best.latestBlock) : undefined
     if (headBlock === undefined) {
       for (const p of peers) {
@@ -1863,7 +1856,7 @@ export async function startPeerCoordinator(
       lastSnapProgressAccounts = spine.totalAccountsSynced
       lastSnapProgressAt = now
     }
-    const best = pickBestPeer(peers, pivotBlockedPeers)
+    const best = pickBestPeer(peers, pivotAcq.blockedPeers)
     const headBlock =
       best?.latestBlock !== undefined ? BigInt(best.latestBlock) : spine.bestPeerHead
     if (
@@ -1920,6 +1913,9 @@ export async function startPeerCoordinator(
     const hydratedKind = classifyHydratedDiskState(peek, spine.snapBuckets)
     spine.diskResumeKind = hydratedKind
     spine.diskResumeBlock = spine.lastVerifiedBlockNumber ?? spine.pivotBlockNumber
+    if (spine.pivotBlockNumber !== undefined) {
+      pivotAcq = markPivotAnchored(pivotAcq, spine.pivotBlockNumber)
+    }
 
     const liveNetworkHead = resolveLiveNetworkHead({
       bestPeerHead: spine.bestPeerHead,
@@ -2242,6 +2238,7 @@ export async function startPeerCoordinator(
     spine.pivotStatusHint = undefined
     spine.pivotBlockNumber = parsed.number
     spine.pivotStateRoot = parsed.stateRoot
+    pivotAcq = markPivotAnchored(pivotAcq, parsed.number)
     opts.witnessExecutionHeader?.(parsed.number, parsed.hash)
     if (firstAnchor || (prevRoot !== undefined && !equalsBytes(prevRoot, parsed.stateRoot))) {
       opts.notices?.clear('snap-resume', Date.now())
@@ -2491,18 +2488,21 @@ export async function startPeerCoordinator(
   const requestPivotHeaderAt = (
     peer: WorkerPeerSnapshot,
     blockNumber: bigint,
-    anchorOpts: { ethyAnchor?: boolean } = {},
+    anchorOpts: { ethyAnchor?: boolean; kind?: PivotRequestKind } = {},
   ) => {
     if (anchorOpts.ethyAnchor !== true && !livePivotAllowed()) return
-    if (inFlightPeerId !== undefined) return
+    if (!isPivotIdle(pivotAcq)) return
     if (peer.bestHash === undefined) return
     const ethVersion = highestEthVersion(peer.caps)
-    inFlightPeerId = peer.id
-    inFlightEthVersion = ethVersion
-    inFlightStartedAt = Date.now()
-    inFlightBlockNumber = blockNumber
-    inFlightHash = undefined
-    if (anchorOpts.ethyAnchor === true) ethyAnchorPending = true
+    const kind: PivotRequestKind =
+      anchorOpts.kind ?? (anchorOpts.ethyAnchor === true ? 'ethy-anchor' : 'head-number')
+    pivotAcq = beginPivotRequest(pivotAcq, {
+      kind,
+      peerId: peer.id,
+      ethVersion,
+      startedAt: Date.now(),
+      targetBlockNumber: blockNumber,
+    })
     const payload = encodeGetBlockHeadersByNumberPayload(ethVersion, blockNumber)
     client.sendEthMessage(peerIdToBytes(peer.id), EthMessageCodes.GET_BLOCK_HEADERS, payload)
   }
@@ -2518,33 +2518,35 @@ export async function startPeerCoordinator(
     const head = BigInt(peer.latestBlock)
     const { targetBlock, waitBlocks } = selectCanonicalSnapPivotTarget(head)
     if (waitBlocks > 0n) {
-      pendingCanonicalSnapTarget = targetBlock
+      pivotAcq = setPendingCanonicalSnapTarget(pivotAcq, targetBlock)
       spine.pivotStatusHint = `Aligning SNAP pivot to canonical grid #${targetBlock.toString()} (+${waitBlocks.toString()} blk)`
       const ready = peers.some(
         (p) => p.latestBlock !== undefined && BigInt(p.latestBlock) >= targetBlock,
       )
       if (!ready) return
-      pendingCanonicalSnapTarget = undefined
+      pivotAcq = setPendingCanonicalSnapTarget(pivotAcq, undefined)
       spine.pivotStatusHint = undefined
     }
-    requestPivotHeaderAt(peer, targetBlock)
+    requestPivotHeaderAt(peer, targetBlock, { kind: 'canonical-snap' })
   }
 
   const requestPivotFromPeer = (peer: WorkerPeerSnapshot, mode: 'hash' | 'number' = 'hash') => {
     if (mode === 'number') {
       if (peer.latestBlock === undefined) return
-      requestPivotHeaderAt(peer, BigInt(peer.latestBlock))
+      requestPivotHeaderAt(peer, BigInt(peer.latestBlock), { kind: 'head-number' })
       return
     }
     if (!livePivotAllowed()) return
-    if (inFlightPeerId !== undefined) return
+    if (!isPivotIdle(pivotAcq)) return
     if (peer.bestHash === undefined) return
     const ethVersion = highestEthVersion(peer.caps)
-    inFlightPeerId = peer.id
-    inFlightEthVersion = ethVersion
-    inFlightStartedAt = Date.now()
-    inFlightHash = peer.bestHash
-    inFlightBlockNumber = undefined
+    pivotAcq = beginPivotRequest(pivotAcq, {
+      kind: 'head-hash',
+      peerId: peer.id,
+      ethVersion,
+      startedAt: Date.now(),
+      targetHash: peer.bestHash,
+    })
     const payload = encodeGetBlockHeadersPayload(ethVersion, peer.bestHash!)
     client.sendEthMessage(peerIdToBytes(peer.id), EthMessageCodes.GET_BLOCK_HEADERS, payload)
   }
@@ -2880,11 +2882,10 @@ export async function startPeerCoordinator(
 
   const maybeRequestCustodyOnboardingPivot = (peers: WorkerPeerSnapshot[]) => {
     if (!custodyFastOnboard || custodyLiveReached) return
-    if (spine.pivotBlockNumber !== undefined) return
-    if (custodyOnboardingPivotRequested || inFlightPeerId !== undefined) return
+    if (spine.pivotBlockNumber !== undefined || !isPivotIdle(pivotAcq)) return
     const head = spine.bestPeerHead
     if (head === undefined || head === 0n) return
-    const best = pickBestPeer(peers, pivotBlockedPeers)
+    const best = pickBestPeer(peers, pivotAcq.blockedPeers)
     if (best === undefined) return
     const balAnchor = custodyOnboardingPivotBlock(head, onboardingBalWindowBlocks)
     const seeders = ethySeederRows(peers)
@@ -2899,9 +2900,8 @@ export async function startPeerCoordinator(
     if (ethyPick !== undefined && ethyPick.seeder.basePivotBlock > balAnchor) {
       target = ethyPick.seeder.basePivotBlock
     }
-    requestPivotHeaderAt(best, target)
-    if (inFlightPeerId !== undefined) {
-      custodyOnboardingPivotRequested = true
+    requestPivotHeaderAt(best, target, { kind: 'custody-onboarding' })
+    if (isPivotRequestInFlight(pivotAcq)) {
       spine.pivotStatusHint = `Custody BAL anchor #${target.toString()}`
     }
   }
@@ -2911,36 +2911,39 @@ export async function startPeerCoordinator(
       maybeRequestCustodyOnboardingPivot(peers)
       return
     }
-    const best = pickBestPeer(peers, pivotBlockedPeers)
+    const best = pickBestPeer(peers, pivotAcq.blockedPeers)
     if (best !== undefined) requestPivotFromPeer(best)
   }
 
   const maybePivotInFlightTimeout = (peers: WorkerPeerSnapshot[]) => {
-    if (inFlightPeerId === undefined || inFlightStartedAt === 0) return
-    const peerId = inFlightPeerId
-    if (!peers.some((p) => p.id === peerId)) {
-      clearPivotInFlight()
-      ethyAnchorPending = false
+    const connectedPeerIds = new Set(peers.map((p) => p.id))
+    const hasUnblockedCandidate = pickBestPeer(peers, pivotAcq.blockedPeers) !== undefined
+    const tick = onPivotTelemetryTick(pivotAcq, {
+      connectedPeerIds,
+      hasUnblockedCandidate,
+      nowMs: Date.now(),
+      timeoutMs: PIVOT_IN_FLIGHT_TIMEOUT_MS,
+    })
+    pivotAcq = tick.state
+    if (tick.event === 'peer-disconnected') {
       recordDiagnostic(spine, {
         subsystem: 'devp2p',
         severity: 'info',
         message: 'In-flight pivot peer disconnected — retrying on next peer',
-        peerId,
+        peerId: tick.failedPeerId,
       })
       retryInitialPivotRequest(peers)
       return
     }
-    if (Date.now() - inFlightStartedAt < PIVOT_IN_FLIGHT_TIMEOUT_MS) return
-    blockPivotPeer(peerId)
-    clearPivotInFlight()
-    ethyAnchorPending = false
-    recordDiagnostic(spine, {
-      subsystem: 'devp2p',
-      severity: 'warn',
-      message: 'Pivot header request timed out',
-      peerId,
-    })
-    retryInitialPivotRequest(peers)
+    if (tick.event === 'timed-out') {
+      recordDiagnostic(spine, {
+        subsystem: 'devp2p',
+        severity: 'warn',
+        message: 'Pivot header request timed out',
+        peerId: tick.failedPeerId,
+      })
+      retryInitialPivotRequest(peers)
+    }
   }
 
   const startEthySwarmSync = (peers: WorkerPeerSnapshot[]) => {
@@ -3050,7 +3053,6 @@ export async function startPeerCoordinator(
     if (!custodyFastOnboard || spine.pivotBlockNumber !== undefined) return false
     const parsed = parseEthySeederPivot(peer)
     if (parsed === undefined) return false
-    custodyOnboardingPivotRequested = true
     spine.pivotStatusHint = undefined
     commitPivotAnchor(
       { number: parsed.block, hash: new Uint8Array(32), stateRoot: parsed.root },
@@ -3662,22 +3664,12 @@ export async function startPeerCoordinator(
     deriveCapabilities(spine)
     maybePivotInFlightTimeout(snap.peers)
     maybePivotBundleTimeout()
-    if (pendingCanonicalSnapTarget === undefined) {
+    if (getPendingCanonicalSnapTarget(pivotAcq) === undefined) {
       updatePivotStatusHint(spine, snap.peers)
     }
     maybeApplyResumeFromPeers(snap.peers)
     maybeRefreshUnservedPivot(snap.peers)
-    let bestPeer = pickBestPeer(snap.peers, pivotBlockedPeers)
-    if (
-      bestPeer === undefined &&
-      spine.pivotBlockNumber === undefined &&
-      inFlightPeerId === undefined &&
-      pivotBlockedPeers.size > 0 &&
-      Date.now() - lastPivotPeerBlockedAt >= PIVOT_IN_FLIGHT_TIMEOUT_MS
-    ) {
-      pivotBlockedPeers.clear()
-      bestPeer = pickBestPeer(snap.peers, pivotBlockedPeers)
-    }
+    const bestPeer = pickBestPeer(snap.peers, pivotAcq.blockedPeers)
     if (bestPeer?.latestBlock !== undefined) {
       const liveHead = BigInt(bestPeer.latestBlock)
       const prevBestHead = spine.bestPeerHead
@@ -3789,11 +3781,7 @@ export async function startPeerCoordinator(
         }
       }
     }
-    if (
-      inFlightPeerId === undefined &&
-      spine.pivotBlockNumber === undefined &&
-      !ethyAnchorPending
-    ) {
+    if (isPivotIdle(pivotAcq) && spine.pivotBlockNumber === undefined) {
       if (spine.syncTransport === 'unset' && syncMode === 'ethy' && !custodyFastOnboard) {
         // Wait for a usable ETHY STATUS (selector locks transport).
       } else if (custodyFastOnboard && bestPeer !== undefined) {
@@ -3891,7 +3879,7 @@ export async function startPeerCoordinator(
           peerId: flight.peerId,
           message: 'Shadow SNAP mint header mismatch or empty',
         })
-        pivotBlockedPeers.add(flight.peerId)
+        pivotAcq = addBlockedPivotPeer(pivotAcq, flight.peerId, Date.now())
         return
       }
       const hex = snapStore.prepareShadowPivotFromHeader({
@@ -3934,23 +3922,27 @@ export async function startPeerCoordinator(
       ensureShadowSnapMintSync(client)
       return
     }
-    if (inFlightPeerId === undefined || msg.peerId !== inFlightPeerId) {
+    const activeFlight = getInFlightPivot(pivotAcq)
+    if (activeFlight === undefined || msg.peerId !== activeFlight.peerId) {
       return
     }
-    const headerRlp = firstHeaderRlpFromBlockHeadersPayload(inFlightEthVersion, msg.payload)
+    const headerRlp = firstHeaderRlpFromBlockHeadersPayload(activeFlight.ethVersion, msg.payload)
     const parsed = parsePivotHeaderFromBlockHeadersPayload(
-      inFlightEthVersion,
+      activeFlight.ethVersion,
       msg.payload,
-      inFlightHash,
+      activeFlight.targetHash,
       chain,
     )
-    const successPeerId = inFlightPeerId
-    const successEthVersion = inFlightEthVersion
-    const triedByHash = inFlightHash !== undefined
-    const wasEthyAnchor = ethyAnchorPending
-    clearPivotInFlight()
-    if (wasEthyAnchor) {
-      ethyAnchorPending = false
+    const reply = consumePivotHeaderReply(pivotAcq, {
+      peerId: msg.peerId,
+      valid: parsed !== null,
+    })
+    pivotAcq = reply.state
+    if (!reply.matched) return
+    const successPeerId = reply.flight.peerId
+    const successEthVersion = reply.flight.ethVersion
+    const triedByHash = reply.flight.targetHash !== undefined
+    if (reply.flight.kind === 'ethy-anchor') {
       if (
         parsed === null ||
         ethyAnchorRoot === undefined ||
@@ -3991,7 +3983,7 @@ export async function startPeerCoordinator(
           return
         }
       }
-      blockPivotPeer(successPeerId!)
+      pivotAcq = addBlockedPivotPeer(pivotAcq, successPeerId, Date.now())
       retryInitialPivotRequest(lastTelemetryPeers)
       return
     }
@@ -4004,6 +3996,9 @@ export async function startPeerCoordinator(
       !equalsBytes(spine.pivotStateRoot, parsed.stateRoot)
     ) {
       const pivotNum = spine.pivotBlockNumber ?? 0n
+      if (spine.pivotBlockNumber !== undefined) {
+        pivotAcq = markPivotAnchored(pivotAcq, spine.pivotBlockNumber)
+      }
       recordDiagnostic(spine, {
         subsystem: 'snap',
         severity: 'info',
@@ -4131,8 +4126,7 @@ export async function startPeerCoordinator(
       headFollower?.noteChainHead(blockNumber)
     },
     refreshPivotHeader: () => {
-      clearPivotInFlight()
-      pivotBlockedPeers.clear()
+      pivotAcq = resetPivotAcquisition(pivotAcq, { clearBlockedPeers: true })
     },
     submitRawTransaction: (hex) => {
       if (txPool === undefined) {
