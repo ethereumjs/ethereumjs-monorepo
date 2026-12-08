@@ -109,20 +109,24 @@ export function enrPairsFromKvs(kvs: unknown[]): Record<string, unknown> {
 }
 
 /** True when discv4 ENR record lists an `ethy` key. */
-export function ethyCapableFromDiscv4Record(record: Uint8Array[]): boolean {
+export function ethyCapableFromDiscv4Record(record: unknown[]): boolean {
   for (let i = 2; i + 1 < record.length; i += 2) {
-    const key = new TextDecoder().decode(record[i]!)
+    const rawKey = record[i]
+    if (!(rawKey instanceof Uint8Array)) continue
+    const key = new TextDecoder().decode(rawKey)
     if (key === 'ethy') return true
   }
   return false
 }
 
 /** Read EIP-868 fork id from a discv4 ENRResponse RLP record list. */
-export function ethForkIdFromDiscv4Record(record: Uint8Array[]): EthForkIdFromEnr | undefined {
+export function ethForkIdFromDiscv4Record(record: unknown[]): EthForkIdFromEnr | undefined {
   for (let i = 2; i + 1 < record.length; i += 2) {
-    const key = new TextDecoder().decode(record[i]!)
+    const rawKey = record[i]
+    if (!(rawKey instanceof Uint8Array)) continue
+    const key = new TextDecoder().decode(rawKey)
     if (key === 'eth') {
-      const val = record[i + 1]!
+      const val = record[i + 1]
       return decodeEthForkIdFromEnrValue(val)
     }
   }

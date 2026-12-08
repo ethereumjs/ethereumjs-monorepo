@@ -1602,6 +1602,24 @@ export class FlatStateManager implements StateManagerInterface {
     return this.readCodeKey(bytesToUnprefixedHex(codeHash))
   }
 
+  /**
+   * True when bytecode for `codeHash` is already resident in RAM (this layer or
+   * any parent frame), without triggering `coldCodeLookup` disk hydration.
+   */
+  hasCodeInMemory(codeHash: Uint8Array): boolean {
+    return this.hasCodeKeyInMemory(bytesToUnprefixedHex(codeHash))
+  }
+
+  private hasCodeKeyInMemory(key: string): boolean {
+    if (this._code.has(key)) {
+      return this._code.get(key) !== undefined
+    }
+    if (this._parent !== undefined) {
+      return this._parent.hasCodeKeyInMemory(key)
+    }
+    return false
+  }
+
   /** Storage slot value keyed by `accountHash` (32B) and `slotHash` (32B), including cold disk hydrate. */
   getStorageByHash(accountHash: Uint8Array, slotHash: Uint8Array): Uint8Array | undefined {
     const sk = this.storageKey(this.accountHashKey(accountHash), bytesToUnprefixedHex(slotHash))

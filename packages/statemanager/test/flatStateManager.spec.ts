@@ -672,4 +672,23 @@ describe('[StateManager/FlatStateManager]', () => {
     }
     assert.strictEqual(dirtyCodeEvictions, 0)
   })
+
+  it('hasCodeInMemory checks RAM without invoking coldCodeLookup disk hydration', () => {
+    let coldReads = 0
+    const codeHash = new Uint8Array(32).fill(0xab)
+    const sm = new FlatStateManager({
+      coldCodeLookup: () => {
+        coldReads++
+        return new Uint8Array([0x60, 0x00])
+      },
+    })
+    assert.strictEqual(sm.hasCodeInMemory(codeHash), false)
+    assert.strictEqual(coldReads, 0, 'hasCodeInMemory must never invoke coldCodeLookup')
+
+    // getCodeByHash still hydrates from coldCodeLookup when explicitly requested
+    assert.deepEqual(sm.getCodeByHash(codeHash), new Uint8Array([0x60, 0x00]))
+    assert.strictEqual(coldReads, 1)
+    assert.strictEqual(sm.hasCodeInMemory(codeHash), true)
+    assert.strictEqual(coldReads, 1)
+  })
 })

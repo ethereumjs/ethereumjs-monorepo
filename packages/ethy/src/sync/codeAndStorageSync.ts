@@ -469,8 +469,8 @@ export class SnapCodeAndStorageSynchronizer {
           const inCodeQueue = this.codeQueue.has(key)
           const alreadyHaveCode =
             !inCodeQueue &&
-            (this.stateManager.getCodeByHash(codeHash) !== undefined ||
-              this.snapStore?.hasPersistedCode(codeHash) === true)
+            (this.snapStore?.hasPersistedCode(codeHash) === true ||
+              this.stateManager.hasCodeInMemory(codeHash))
           if (
             (!fromDiskRefill || !this.hasRestoredTotals) &&
             this.seenCodeHashBloom.addIfNew(codeHash)
@@ -1446,8 +1446,16 @@ export class SnapCodeAndStorageSynchronizer {
       if (batchesPulled > 0 && Date.now() - refillStartMs >= MAX_REFILL_BUDGET_MS) break
       if (this.snapStore !== undefined) {
         const startCursor = this.snapStore.snapshotContractScanCursor()
-        const batch = this.snapStore.nextContractScanBatch(512)
-        if (batch.length === 0) break
+        const batch = this.snapStore.nextContractScanBatch(512, {
+          skipPersisted: this.hasRestoredTotals,
+        })
+        if (batch.length === 0) {
+          if (!this.snapStore.contractScanRemaining()) break
+          // Skipped a full window of already-persisted contracts on resume; advance safe watermark.
+          this.syncSafeContractScanCursor()
+          batchesPulled++
+          continue
+        }
         batchesPulled++
         let batchId: number | undefined
         if (startCursor !== undefined) {
