@@ -130,7 +130,12 @@ describe('WP-18 parallel sharded subtree builder', () => {
 
       // Verify reopened lookups and proofs match baseline including overwritten delta keys
       resetBucketSegmentEngineCaches()
-      const reopened = await BucketSubtreeTrie.reopen({ bucket: BUCKET, dataDir, leaves })
+      const reopenedLeaves = new DiskBackedSlabLeafStore(store, BUCKET)
+      const reopened = await BucketSubtreeTrie.reopen({
+        bucket: BUCKET,
+        dataDir,
+        leaves: reopenedLeaves,
+      })
       assert.isTrue(equalsBytes(reopened.accountTrie().root(), baseline.accountTrie().root()))
       for (const idx of [0, 10, 150, 390, 599]) {
         const key = baseRows[idx]!.accountHash
@@ -141,7 +146,39 @@ describe('WP-18 parallel sharded subtree builder', () => {
         const proof = await reopened.accountTrie().createProof(key)
         const baseProof = await baseline.accountTrie().createProof(key)
         assert.equal(proof.length, baseProof.length)
+        for (let i = 0; i < proof.length; i++) assert.isTrue(equalsBytes(proof[i]!, baseProof[i]!))
       }
+
+      // Verify interior-only mode persisted strictly fewer records than total accounts (no non-root leaf records)
+      const shardsDir = BucketSegmentEngine.shardsDirForBucket(dataDir, BUCKET)
+      let totalIdxRecords = 0
+      for (const name of fs.readdirSync(shardsDir)) {
+        if (!name.endsWith('.idx')) continue
+        const sz = fs.statSync(path.join(shardsDir, name)).size
+        totalIdxRecords += Math.max(0, Math.floor((sz - 12) / 48))
+      }
+      assert.isBelow(
+        totalIdxRecords,
+        baseRows.length,
+        `expected interior-only .idx records (${totalIdxRecords}) < account count (${baseRows.length})`,
+      )
+
+      // Live BAL mutation + active anchor proof works seamlessly against the reopened interior-only trie
+      const anchorRoot = reopened.captureAnchor(100n)
+      assert.isTrue(equalsBytes(anchorRoot, baseline.accountTrie().root()))
+      const mutatedKey = baseRows[5]!.accountHash
+      const newVal = binaryAccountToRLP(makeRecord(mutatedKey, 99999).binaryAccount)
+      await reopened.applyAccountBatch([{ key: mutatedKey, value: newVal }])
+      await baseline.applyAccountBatch([{ key: mutatedKey, value: newVal }])
+      assert.isTrue(equalsBytes(reopened.accountTrie().root(), baseline.accountTrie().root()))
+      const oldValAtAnchor = await reopened.accountTrie().get(mutatedKey, 100n)
+      assert.isNotNull(oldValAtAnchor)
+      assert.isTrue(
+        equalsBytes(
+          oldValAtAnchor!,
+          binaryAccountToRLP(byHex.get(bytesToUnprefixedHex(mutatedKey))!),
+        ),
+      )
     } finally {
       fs.rmSync(dir, { recursive: true, force: true })
       fs.rmSync(dataDir, { recursive: true, force: true })

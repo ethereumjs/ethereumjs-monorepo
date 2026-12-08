@@ -365,6 +365,100 @@ export async function* streamSortedSubtreeShardRows(
 }
 
 /**
+ * Build inclusive 32-byte lexicographic `[minKey, maxKey]` bounds for a nibble prefix (`0..64` nibbles).
+ */
+export function nibblePrefixKeyBounds(prefixNibbles: Uint8Array): {
+  minKey: Uint8Array
+  maxKey: Uint8Array
+} {
+  const minKey = new Uint8Array(32)
+  const maxKey = new Uint8Array(32)
+  maxKey.fill(0xff)
+  const len = Math.min(64, prefixNibbles.length)
+  for (let i = 0; i < len; i++) {
+    const nib = prefixNibbles[i]! & 0x0f
+    const byteIdx = i >> 1
+    if ((i & 1) === 0) {
+      minKey[byteIdx] = nib << 4
+      maxKey[byteIdx] = (nib << 4) | 0x0f
+    } else {
+      minKey[byteIdx] = (minKey[byteIdx]! & 0xf0) | nib
+      maxKey[byteIdx] = (maxKey[byteIdx]! & 0xf0) | nib
+    }
+  }
+  return { minKey, maxKey }
+}
+
+/**
+ * O(log N) binary search across sorted bucket account journals for the live account whose
+ * 32-byte hash starts with `prefixNibbles` (later files win on equal keys; skips keys where
+ * `isDeletedHex(hex)` returns `true`).
+ */
+export function findAccountByPrefixInJournals(
+  journalFiles: readonly string[],
+  prefixNibbles: Uint8Array,
+  isDeletedHex?: (hex: string) => boolean,
+): SubtreeSlabRow | null {
+  const { minKey, maxKey } = nibblePrefixKeyBounds(prefixNibbles)
+  const candidates = new Map<string, { key: Uint8Array; binaryAccount: Uint8Array }>()
+  const scratch = Buffer.allocUnsafe(BINARY_ACCOUNT_JOURNAL_RECORD_SIZE)
+
+  for (const file of journalFiles) {
+    if (!fs.existsSync(file)) continue
+    const stat = fs.statSync(file)
+    if (stat.size < BINARY_ACCOUNT_JOURNAL_MAGIC.length + BINARY_ACCOUNT_JOURNAL_RECORD_SIZE) {
+      continue
+    }
+    const fd = fs.openSync(file, 'r')
+    try {
+      const head = Buffer.allocUnsafe(BINARY_ACCOUNT_JOURNAL_MAGIC.length)
+      if (
+        fs.readSync(fd, head, 0, head.length, 0) < head.length ||
+        !isBinaryAccountJournalFile(new Uint8Array(head))
+      ) {
+        continue
+      }
+      const totalRows = Math.floor(
+        (stat.size - BINARY_ACCOUNT_JOURNAL_MAGIC.length) / BINARY_ACCOUNT_JOURNAL_RECORD_SIZE,
+      )
+      if (totalRows <= 0) continue
+
+      let lo = 0
+      let hi = totalRows
+      while (lo < hi) {
+        const mid = (lo + hi) >>> 1
+        const off = BINARY_ACCOUNT_JOURNAL_MAGIC.length + mid * BINARY_ACCOUNT_JOURNAL_RECORD_SIZE
+        fs.readSync(fd, scratch, 0, 32, off)
+        if (compareBytes32(scratch.subarray(0, 32), minKey) < 0) lo = mid + 1
+        else hi = mid
+      }
+
+      for (let idx = lo; idx < totalRows; idx++) {
+        const off = BINARY_ACCOUNT_JOURNAL_MAGIC.length + idx * BINARY_ACCOUNT_JOURNAL_RECORD_SIZE
+        const got = fs.readSync(fd, scratch, 0, BINARY_ACCOUNT_JOURNAL_RECORD_SIZE, off)
+        if (got < BINARY_ACCOUNT_JOURNAL_RECORD_SIZE) break
+        const keyView = scratch.subarray(0, 32)
+        if (compareBytes32(keyView, maxKey) > 0) break
+        const key = new Uint8Array(keyView)
+        const hex = bytesToUnprefixedHex(key)
+        if (isDeletedHex?.(hex) === true) continue
+        candidates.set(hex, {
+          key,
+          binaryAccount: new Uint8Array(scratch.subarray(32, BINARY_ACCOUNT_JOURNAL_RECORD_SIZE)),
+        })
+      }
+    } finally {
+      fs.closeSync(fd)
+    }
+  }
+
+  for (const row of candidates.values()) {
+    return { key: row.key, value: binaryAccountToRLP(row.binaryAccount) }
+  }
+  return null
+}
+
+/**
  * Read, deduplicate (last-write-wins across base + segment journals), and sort
  * account rows for one custody bucket without blocking the event loop (WP-16f).
  */

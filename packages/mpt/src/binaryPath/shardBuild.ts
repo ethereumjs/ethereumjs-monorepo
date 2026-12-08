@@ -33,6 +33,8 @@ export type BuildShardSubtreeOpts = {
   keccak256?: BinaryPathKeccak
   /** When `true`, persist `external-leaf` records instead of duplicating leaf values. */
   externalLeaves?: boolean
+  /** When `true`, omit non-root leaf records altogether (requires `leaves.findByPrefix` on reopen). */
+  omitLeafNodes?: boolean
 }
 
 export type AssembleShardedRootOpts = {
@@ -40,6 +42,7 @@ export type AssembleShardedRootOpts = {
   store: BinaryPathNodeStore
   keccak256?: BinaryPathKeccak
   externalLeaves?: boolean
+  omitLeafNodes?: boolean
 }
 
 type StreamFrame = {
@@ -66,6 +69,7 @@ export async function buildShardSubtreeFromSortedStream(
 ): Promise<ShardSubtreeSummary> {
   const keccak = opts.keccak256 ?? keccak_256
   const externalLeaves = opts.externalLeaves === true
+  const omitLeafNodes = opts.omitLeafNodes === true
   const bucket = opts.bucket & 0x0f
   const shard = opts.shard & 0xff
   const hi = (shard >> 4) & 0x0f
@@ -91,7 +95,8 @@ export async function buildShardSubtreeFromSortedStream(
     node: BinaryBranchNode | BinaryExtensionNode | BinaryLeafNode,
   ): { ref: BinaryChildRef; rlp: Uint8Array; hash: Uint8Array } => {
     const { ref, rlp, hash } = binaryNodeToChildRef(node, keccak)
-    if (!ref.inline) {
+    const omitNode = omitLeafNodes && node.kind === 'leaf'
+    if (!omitNode && !ref.inline) {
       const storedNode: BinaryPathNode =
         node.kind === 'leaf' && externalLeaves ? { kind: 'external-leaf', path: node.path } : node
       pendingOps.push({
@@ -266,6 +271,7 @@ export async function assembleShardedBinaryPathRoot(
 ): Promise<{ root: Uint8Array; rootRlp: Uint8Array | null }> {
   const keccak = opts.keccak256 ?? keccak_256
   const externalLeaves = opts.externalLeaves === true
+  const omitLeafNodes = opts.omitLeafNodes === true
   const byShard: ShardSubtreeSummary[] = new Array(256)
   for (let s = 0; s < 256; s++) byShard[s] = { kind: 'empty', shard: s }
   for (const s of summaries) {
@@ -279,7 +285,8 @@ export async function assembleShardedBinaryPathRoot(
     isRoot: boolean,
   ): { ref: BinaryChildRef; rlp: Uint8Array; hash: Uint8Array } => {
     const { ref, rlp, hash } = binaryNodeToChildRef(node, keccak)
-    if (isRoot || !ref.inline) {
+    const omitNode = omitLeafNodes && !isRoot && node.kind === 'leaf'
+    if (!omitNode && (isRoot || !ref.inline)) {
       const storedNode: BinaryPathNode =
         node.kind === 'leaf' && externalLeaves ? { kind: 'external-leaf', path: node.path } : node
       ops.push({

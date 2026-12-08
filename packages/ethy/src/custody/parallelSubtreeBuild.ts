@@ -232,6 +232,7 @@ export async function buildBucketSubtreeParallel(
 
   const useWorkers = opts.useWorkers ?? totalRows >= WORKER_ROW_THRESHOLD
   const externalLeaves = opts.leaves !== undefined
+  const omitLeafNodes = opts.leaves?.findByPrefix !== undefined
   let completedSinceFlush = 0
 
   const noteShardComplete = (summary: ShardSubtreeSummary) => {
@@ -253,6 +254,7 @@ export async function buildBucketSubtreeParallel(
           shard,
           shardsDir,
           externalLeaves,
+          omitLeafNodes,
         })
         noteShardComplete(summary)
         // Yield cooperatively between shards when running in-process.
@@ -265,6 +267,7 @@ export async function buildBucketSubtreeParallel(
         bucket: opts.bucket,
         shardsDir,
         externalLeaves,
+        omitLeafNodes,
         poolSize: opts.poolSize ?? defaultSubtreeBuildPoolSize(),
         onShardComplete: noteShardComplete,
       })
@@ -282,6 +285,7 @@ export async function buildBucketSubtreeParallel(
     store: engine.accountStore(),
     keccak256: ethyKeccak256,
     externalLeaves,
+    omitLeafNodes,
   })
   removeCheckpoint(shardsDir)
 
@@ -298,6 +302,7 @@ async function runShardsInWorkerPool(opts: {
   bucket: number
   shardsDir: string
   externalLeaves: boolean
+  omitLeafNodes: boolean
   poolSize: number
   onShardComplete: (summary: ShardSubtreeSummary) => void
 }): Promise<void> {
@@ -325,6 +330,7 @@ async function runShardsInWorkerPool(opts: {
           shard,
           shardsDir: opts.shardsDir,
           externalLeaves: opts.externalLeaves,
+          omitLeafNodes: opts.omitLeafNodes,
         }
         worker.postMessage(req)
       }

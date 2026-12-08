@@ -13,6 +13,7 @@ export type ShardBuildRequest = {
   shard: number
   shardsDir: string
   externalLeaves: boolean
+  omitLeafNodes?: boolean
 }
 
 export type ShardBuildResponse =
@@ -33,6 +34,7 @@ export async function executeShardBuildJob(
         store: writer,
         keccak256: ethyKeccak256,
         externalLeaves: req.externalLeaves,
+        omitLeafNodes: req.omitLeafNodes === true,
       },
     )
     if (summary.kind === 'branch' && writer.recordCount() > 0) {
