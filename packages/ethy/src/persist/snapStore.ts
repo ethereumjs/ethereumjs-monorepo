@@ -261,6 +261,15 @@ export class SnapPivotStore {
       }>
     }
   >()
+  /**
+   * Batches moved out of `bufferedStorageShards` whose async `.bin`/`.idx` appends are still
+   * in flight. Kept readable by `lookupBufferedStorageSlot` until the `finally` block so
+   * concurrent `eth_getStorageAt` reads never see an invisibility gap mid-flush.
+   */
+  private readonly inFlightStorageShards = new Map<
+    string,
+    Array<ReadonlyArray<{ acctHex: string; batch: Uint8Array }>>
+  >()
   private readonly bufferedCompleteShards = new Map<
     string,
     {
@@ -2857,6 +2866,12 @@ export class SnapPivotStore {
     if (buf === undefined || buf.items.length === 0) return Promise.resolve()
     this.bufferedStorageShards.delete(file)
     const { storageDir, chunksDir, bytes: weight, items: list } = buf
+    let inFlight = this.inFlightStorageShards.get(file)
+    if (inFlight === undefined) {
+      inFlight = []
+      this.inFlightStorageShards.set(file, inFlight)
+    }
+    inFlight.push(list)
     const idxPath = storageShardIndexPath(file)
     let combinedBinLen = 0
     for (const entry of list) combinedBinLen += entry.batch.byteLength
@@ -2944,6 +2959,12 @@ export class SnapPivotStore {
         } catch {
           // Never poison downstream chained writes or leak pendingWriteBytes on transient I/O errors.
         } finally {
+          const activeInFlight = this.inFlightStorageShards.get(file)
+          if (activeInFlight !== undefined) {
+            const idx = activeInFlight.indexOf(list)
+            if (idx >= 0) activeInFlight.splice(idx, 1)
+            if (activeInFlight.length === 0) this.inFlightStorageShards.delete(file)
+          }
           this.pendingWriteBytes = Math.max(0, this.pendingWriteBytes - weight)
           for (const entry of list) {
             const left = (this.pendingStorageWrites.get(entry.acctHex) ?? 1) - 1
@@ -3901,16 +3922,13 @@ export class SnapPivotStore {
     }
   }
 
-  private lookupBufferedStorageSlot(
-    file: string,
-    accountHash: Uint8Array,
+  private lookupBufferedStorageSlotInItems(
+    items: ReadonlyArray<{ acctHex: string; batch: Uint8Array }>,
+    acctHex: string,
     slotHash: Uint8Array,
   ): Uint8Array | undefined {
-    const buf = this.bufferedStorageShards.get(file)
-    if (buf === undefined || buf.items.length === 0) return undefined
-    const acctHex = bytesToHex(accountHash).slice(2).toLowerCase()
-    for (let i = buf.items.length - 1; i >= 0; i--) {
-      const entry = buf.items[i]!
+    for (let i = items.length - 1; i >= 0; i--) {
+      const entry = items[i]!
       if (entry.acctHex !== acctHex) continue
       const batch = entry.batch
       if (batch.byteLength < 40) continue
@@ -3929,6 +3947,33 @@ export class SnapPivotStore {
         }
         if (cmp < 0) lo = mid + 1
         else hi = mid - 1
+      }
+    }
+    return undefined
+  }
+
+  private lookupBufferedStorageSlot(
+    file: string,
+    accountHash: Uint8Array,
+    slotHash: Uint8Array,
+  ): Uint8Array | undefined {
+    const buf = this.bufferedStorageShards.get(file)
+    const inFlight = this.inFlightStorageShards.get(file)
+    if (
+      (buf === undefined || buf.items.length === 0) &&
+      (inFlight === undefined || inFlight.length === 0)
+    ) {
+      return undefined
+    }
+    const acctHex = bytesToHex(accountHash).slice(2).toLowerCase()
+    if (buf !== undefined && buf.items.length > 0) {
+      const hit = this.lookupBufferedStorageSlotInItems(buf.items, acctHex, slotHash)
+      if (hit !== undefined) return hit
+    }
+    if (inFlight !== undefined) {
+      for (let i = inFlight.length - 1; i >= 0; i--) {
+        const hit = this.lookupBufferedStorageSlotInItems(inFlight[i]!, acctHex, slotHash)
+        if (hit !== undefined) return hit
       }
     }
     return undefined
