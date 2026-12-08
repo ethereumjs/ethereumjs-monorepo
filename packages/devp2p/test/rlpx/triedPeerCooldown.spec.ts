@@ -390,7 +390,7 @@ describe('[Devp2p/RLPx]: TOO_MANY_PEERS dial hold', () => {
     expect(rlpx._canStartOutboundDial()).toBe(false)
   })
 
-  it('keeps high outbound dial concurrency when snap1 is wanted with < 2 snap peers despite >= 3 eth peers', () => {
+  it('keeps high outbound dial concurrency while under-peered (< 8 peers or < 6 snap peers)', () => {
     const rlpx = createRlpx([ETH.eth71, ETHY.ethy0, SNAP.snap])
     open.push(rlpx)
     // Simulate 4 connected non-SNAP eth peers (e.g. Reth)
@@ -401,9 +401,69 @@ describe('[Devp2p/RLPx]: TOO_MANY_PEERS dial hold', () => {
     }
     expect(rlpx._canStartOutboundDial()).toBe(true)
 
-    // Once 2 SNAP peers are connected, outbound pending dial concurrency drops back to steady cap (6)
+    // Even with 8 peers and 2 SNAP peers, keep high concurrency until 6 SNAP peers are connected
+    rlpx['_connectedPeerCount'] = () => 8
     rlpx['_connectedSnapPeerCount'] = () => 2
+    expect(rlpx._canStartOutboundDial()).toBe(true)
+
+    // Once >= 8 peers and >= 6 SNAP peers are connected, outbound pending dial concurrency drops to steady cap (8)
+    rlpx['_connectedSnapPeerCount'] = () => 6
     expect(rlpx._canStartOutboundDial()).toBe(false)
+  })
+
+  it('blocks wrong-chain session-banned peers even on priority connect()', async () => {
+    const rlpx = createRlpx([ETH.eth71, SNAP.snap])
+    open.push(rlpx)
+    const alien = peer(141)
+    rlpx.banWrongChainPeer(alien.id!)
+
+    const dialed: PeerInfo[] = []
+    rlpx['_connectToPeer'] = (p: PeerInfo) => {
+      dialed.push(p)
+    }
+    rlpx['_onDiscoveredPeer'](alien)
+    expect(dialed).toHaveLength(0)
+
+    await rlpx.connect(alien, { priority: true })
+    expect(rlpx['_pendingDials'].size).toBe(0)
+  })
+
+  it('retains and redials non-DPT DNS peers rejected with TOO_MANY_PEERS once their hold expires', () => {
+    vi.useFakeTimers()
+    const rlpx = createRlpx([ETH.eth71, SNAP.snap])
+    open.push(rlpx)
+    const dnsPeer: PeerInfo = { ...peer(142), chainDirectory: true }
+    const dialed: PeerInfo[] = []
+    rlpx['_connectToPeer'] = (p: PeerInfo) => {
+      if (p.id !== undefined) {
+        rlpx['_dialedPeerInfo'].set(bytesToUnprefixedHex(p.id), p)
+      }
+      dialed.push(p)
+    }
+
+    // Initial dial from DNS discovery (no DPT k-bucket entry)
+    rlpx['_onDiscoveredPeer'](dnsPeer)
+    expect(dialed).toHaveLength(1)
+
+    // Remote SNAP peer rejects with TOO_MANY_PEERS
+    rlpx._handlePeerDisconnect(
+      {
+        getId: () => dnsPeer.id,
+        getHelloMessage: () => ({ clientId: 'Nethermind/v2.3.0' }),
+        getProtocols: () => [{ constructor: { name: 'ETH' } }, { constructor: { name: 'SNAP' } }],
+      } as never,
+      DISCONNECT_REASON.TOO_MANY_PEERS,
+      false,
+    )
+
+    // Before hold expires, refill must not redial
+    rlpx._refillConnections()
+    expect(dialed).toHaveLength(1)
+
+    // Once SNAP TOO_MANY_PEERS hold (30s) expires, refill redials the remembered peer automatically
+    vi.advanceTimersByTime(SNAP_TOO_MANY_PEERS_DIAL_HOLD_MS + 1)
+    rlpx._refillConnections()
+    expect(dialed).toHaveLength(2)
   })
 
   it('re-enqueues verified DPT peers immediately when snap1 activates in applyNetworkProfile', () => {

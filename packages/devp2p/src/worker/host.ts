@@ -617,7 +617,8 @@ export class Devp2pWorkerHost {
         rawId instanceof Uint8Array &&
         (reject === 'network' || reject === 'genesis' || reject === 'fork')
       ) {
-        this._dpt?.banPeer(rawId, 300_000)
+        this._dpt?.banPeer(rawId, 24 * 60 * 60 * 1000)
+        this._rlpx?.banWrongChainPeer(rawId)
       }
       if (reject === 'reset' && peer.getHelloMessage() !== null) {
         this._discoveryMetrics.recordResetAfterHello()
