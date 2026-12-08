@@ -187,6 +187,7 @@ async function main(): Promise<void> {
       setConsensusPollInterval: consensus.setPollIntervalMs,
       economy: node.economy,
       onRpcBundle: (note) => rpcHandle?.noteBundle(note),
+      onRpcBlockWindowRewind: (keepThrough) => node.blockWindow.truncateAbove(BigInt(keepThrough)),
     })
       .then((handle) => {
         if (shuttingDown) {

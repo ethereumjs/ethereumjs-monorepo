@@ -249,11 +249,13 @@ export class Server {
         // - With a chain Common set, do NOT confirm before EIP-868 forkHash verification:
         //   retry ENRRequest after our pong lands (many clients drop ENRRequest sent before
         //   the reverse-ping bond completes), or query findneighbours if already chain-confirmed.
+        //   Retry even when the remote is not in our k-bucket (full bucket or ping-before-pong race)
+        //   as long as we are actively awaiting its ENRResponse.
         // - Without Common, confirm and query findneighbours as before.
-        if (peer !== null && this._dpt.id !== undefined) {
-          const idHex = bytesToUnprefixedHex(peerId)
+        const idHex = bytesToUnprefixedHex(peerId)
+        if (this._dpt.id !== undefined) {
           if (this._common !== undefined) {
-            if (this._dpt.isConfirmedPeer(idHex)) {
+            if (peer !== null && this._dpt.isConfirmedPeer(idHex)) {
               const timer = setTimeout(() => {
                 try {
                   if (this._dpt.shouldFindNeighbours) {
@@ -264,7 +266,10 @@ export class Server {
                 }
               }, 250)
               timer.unref?.()
-            } else {
+            } else if (
+              !this._dpt.isConfirmedPeer(idHex) &&
+              (peer !== null || this._dpt.isPendingEnrPeer(idHex))
+            ) {
               const timer = setTimeout(() => {
                 try {
                   this.requestEnr(remote)
@@ -274,7 +279,7 @@ export class Server {
               }, 200)
               timer.unref?.()
             }
-          } else {
+          } else if (peer !== null) {
             this._dpt.confirmPeer(idHex)
             const timer = setTimeout(() => {
               try {
@@ -347,13 +352,15 @@ export class Server {
               udpPort,
               tcpPort: this._endpoint.tcpPort ?? udpPort,
             },
-            { includeEthyTag: this._ethyDiscoveryTag },
+            { includeEthyTag: this._ethyDiscoveryTag, common: this._common },
           ),
         })
         break
       }
 
       case 'enrResponse': {
+        const idHex = bytesToUnprefixedHex(peerId)
+        this._dpt.clearPendingEnrPeer(idHex)
         const record = info.data.record as Uint8Array[]
         const ethForkId = ethForkIdFromDiscv4Record(record)
         if (this._common !== undefined) {
@@ -364,7 +371,7 @@ export class Server {
             this._dpt.banPeer(peerId, 300000)
             break
           }
-          this._dpt.confirmPeer(bytesToUnprefixedHex(peerId))
+          this._dpt.confirmPeer(idHex)
         }
         const tcp = tcpPortFromDiscv4Enr(record)
         const ethyCapable = ethyCapableFromDiscv4Record(record)
@@ -378,6 +385,7 @@ export class Server {
             ...(ethyCapable ? { ethyCapable: true } : {}),
           }
           this._dpt.updatePeerEndpoint(peerId, verifiedPeer)
+          this._dpt.noteVerifiedNode(verifiedPeer)
           if (this._common !== undefined) {
             this._dpt.events.emit('peer:new', verifiedPeer)
             if (this._dpt.shouldFindNeighbours && this._dpt.id !== undefined) {

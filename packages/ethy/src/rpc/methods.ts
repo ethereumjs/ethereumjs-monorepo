@@ -3,7 +3,7 @@ import { Common } from '@ethereumjs/common'
 import { RLP } from '@ethereumjs/rlp'
 import { type FlatStateManager, StateMissUnavailableError } from '@ethereumjs/statemanager'
 import { createTxFromBlockBodyData } from '@ethereumjs/tx'
-import { KECCAK256_NULL, createAddressFromString, hexToBytes } from '@ethereumjs/util'
+import { KECCAK256_NULL, bytesToHex, createAddressFromString, hexToBytes } from '@ethereumjs/util'
 
 import { getEthyClientVersion } from '../clientMeta.ts'
 import { ethyKeccak256 } from '../crypto/keccak.ts'
@@ -46,6 +46,20 @@ export function initRpcTelemetry(spine: EthySpine, enabled: boolean): void {
     methodStats: {},
     recentCalls: [],
   }
+}
+
+function jsonSafeValue(value: unknown): unknown {
+  if (typeof value === 'bigint') return value.toString()
+  if (value instanceof Uint8Array) return bytesToHex(value)
+  if (Array.isArray(value)) return value.map(jsonSafeValue)
+  if (value !== null && typeof value === 'object') {
+    const out: Record<string, unknown> = {}
+    for (const [k, v] of Object.entries(value)) {
+      if (v !== undefined) out[k] = jsonSafeValue(v)
+    }
+    return out
+  }
+  return value
 }
 
 function err(code: number, message: string): JsonRpcError {
@@ -643,7 +657,7 @@ export async function dispatchRpcMethod(
     case 'ethy_custodyStatus':
       return { result: custodyStatusPayload(ctx.spine) }
     case 'ethy_economy':
-      return { result: ctx.spine.economy ?? {} }
+      return { result: jsonSafeValue(ctx.spine.economy ?? {}) }
     case 'eth_call': {
       const tx = params[0]
       const tag = params[1]

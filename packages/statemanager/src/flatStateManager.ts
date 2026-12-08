@@ -128,7 +128,15 @@ export class FlatStateManager implements StateManagerInterface {
   private _residentCount = 0
   private readonly _tombstones = new Set<string>()
   private readonly _pinnedKeys = new Set<string>()
-  private readonly _unpinnedKeys = new Set<string>()
+  /**
+   * Power-of-2 circular ring buffer for FIFO eviction of unpinned resident accounts.
+   * Avoids both V8 OrderedHashSet front-delete tombstone scans (`O(N)` per eviction)
+   * and periodic `.slice()` array reallocations under high-throughput SNAP sync.
+   */
+  private _unpinnedBuf: (string | undefined)[] = []
+  private _unpinnedHead = 0
+  private _unpinnedTail = 0
+  private _unpinnedSize = 0
   private readonly _storage = new Map<string, Uint8Array>()
   private readonly _storageTombstones = new Set<string>()
   private readonly _code = new Map<string, Uint8Array>()
@@ -668,7 +676,6 @@ export class FlatStateManager implements StateManagerInterface {
     if (this._parent !== undefined) return
     this._pinnedKeys.delete(key)
     this._pinnedKeys.add(key)
-    this._unpinnedKeys.delete(key)
     if (
       this._onEvictDirtyAccount !== undefined &&
       this._maxResidentAccounts !== undefined &&
@@ -679,7 +686,7 @@ export class FlatStateManager implements StateManagerInterface {
       if (oldest !== undefined && oldest !== key) {
         this._pinnedKeys.delete(oldest)
         if (this._slotShards !== undefined && this.slotShard(oldest).has(oldest)) {
-          this._unpinnedKeys.add(oldest)
+          this.enqueueUnpinned(oldest)
         }
       }
     }
@@ -722,7 +729,7 @@ export class FlatStateManager implements StateManagerInterface {
     shard.set(key, slot)
     this._residentCount++
     if (!this._pinnedKeys.has(key)) {
-      this._unpinnedKeys.add(key)
+      this.enqueueUnpinned(key)
     }
     this.maybeEvictResidents(key)
   }
@@ -752,7 +759,6 @@ export class FlatStateManager implements StateManagerInterface {
         this._residentCount--
         this._logicalAccountCount--
       }
-      this._unpinnedKeys.delete(key)
       this._tombstones.add(key)
       return
     }
@@ -763,7 +769,7 @@ export class FlatStateManager implements StateManagerInterface {
       shard.set(key, slot)
       this._residentCount++
       if (!this._pinnedKeys.has(key)) {
-        this._unpinnedKeys.add(key)
+        this.enqueueUnpinned(key)
       }
       if (snapIngest) {
         this._logicalAccountCount++
@@ -775,41 +781,77 @@ export class FlatStateManager implements StateManagerInterface {
     }
   }
 
+  private enqueueUnpinned(key: string): void {
+    let cap = this._unpinnedBuf.length
+    if (this._unpinnedSize === cap) {
+      const nextCap = cap === 0 ? 1024 : cap * 2
+      const next = new Array<string | undefined>(nextCap)
+      if (cap > 0) {
+        const mask = cap - 1
+        for (let i = 0; i < this._unpinnedSize; i++) {
+          next[i] = this._unpinnedBuf[(this._unpinnedHead + i) & mask]
+        }
+      }
+      this._unpinnedBuf = next
+      this._unpinnedHead = 0
+      this._unpinnedTail = this._unpinnedSize
+      cap = nextCap
+    }
+    this._unpinnedBuf[this._unpinnedTail] = key
+    this._unpinnedTail = (this._unpinnedTail + 1) & (cap - 1)
+    this._unpinnedSize++
+  }
+
+  private dequeueUnpinned(): string | undefined {
+    if (this._unpinnedSize === 0) return undefined
+    const key = this._unpinnedBuf[this._unpinnedHead]
+    this._unpinnedBuf[this._unpinnedHead] = undefined
+    this._unpinnedHead = (this._unpinnedHead + 1) & (this._unpinnedBuf.length - 1)
+    this._unpinnedSize--
+    return key
+  }
+
   private maybeEvictResidents(exemptKey?: string): void {
     if (
       this._maxResidentAccounts === undefined ||
       this._deltaStack.length > 0 ||
       this._slotShards === undefined ||
-      this._unpinnedKeys.size === 0
+      this._unpinnedSize === 0
     ) {
       return
     }
-    while (this._residentCount > this._maxResidentAccounts && this._unpinnedKeys.size > 0) {
-      if (!this.evictOneUnpinned(exemptKey)) break
-    }
+    this.evictUnpinnedTo(this._maxResidentAccounts, exemptKey)
     this.trimResidentAuxMaps()
   }
 
-  private evictOneUnpinned(exemptKey?: string): boolean {
-    if (this._slotShards === undefined || this._residentCount === 0) return false
-    for (const key of this._unpinnedKeys) {
-      if (this._pinnedKeys.has(key)) {
-        this._unpinnedKeys.delete(key)
-        continue
-      }
-      if (exemptKey !== undefined && key === exemptKey) continue
-      if (!this.flushDirtyAccountBeforeEvict(key)) continue
-      this._unpinnedKeys.delete(key)
+  private evictUnpinnedTo(maxKeep: number, exemptKey?: string): number {
+    if (this._slotShards === undefined || this._residentCount <= maxKeep) return 0
+    let freed = 0
+    let deferred: string[] | undefined
+    while (this._residentCount > maxKeep && this._unpinnedSize > 0) {
+      const key = this.dequeueUnpinned()
+      if (key === undefined) break
+      if (this._pinnedKeys.has(key)) continue
       const shard = this.slotShard(key)
       const slot = shard.get(key)
-      if (slot !== undefined) {
-        shard.delete(key)
-        this._arena!.release(slot)
-        this._residentCount--
-        return true
+      if (slot === undefined) continue
+      if (exemptKey !== undefined && key === exemptKey) {
+        ;(deferred ??= []).push(key)
+        continue
       }
+      if (!this.flushDirtyAccountBeforeEvict(key)) {
+        ;(deferred ??= []).push(key)
+        continue
+      }
+      shard.delete(key)
+      this._arena!.release(slot)
+      this._residentCount--
+      freed++
     }
-    return false
+    if (deferred !== undefined) {
+      for (const k of deferred) this.enqueueUnpinned(k)
+    }
+    return freed
   }
 
   private writeBinaryAccountKey(
@@ -900,7 +942,12 @@ export class FlatStateManager implements StateManagerInterface {
     return this.hydrateStorageFromCold(key)
   }
 
-  private writeStorageKey(key: string, value: Uint8Array | undefined): void {
+  private writeStorageKey(
+    key: string,
+    value: Uint8Array | undefined,
+    opts?: { markDirty?: boolean; deferTrim?: boolean },
+  ): void {
+    const markDirty = opts?.markDirty ?? true
     const frame = this.topFrame()
     if (frame !== undefined && !frame.storage.has(key)) {
       frame.storage.set(key, this.readStorageKey(key))
@@ -912,17 +959,19 @@ export class FlatStateManager implements StateManagerInterface {
         this._storageTombstones.add(key)
       }
       if (this._parent === undefined) {
-        this._dirtyStorage.add(key)
+        if (markDirty) this._dirtyStorage.add(key)
+        else this._dirtyStorage.delete(key)
       }
     } else {
       this._storage.set(key, value)
       this._coldHydratedStorageKeys.delete(key)
       this._storageTombstones.delete(key)
       if (this._parent === undefined) {
-        this._dirtyStorage.add(key)
+        if (markDirty) this._dirtyStorage.add(key)
+        else this._dirtyStorage.delete(key)
       }
     }
-    if (this._parent === undefined) {
+    if (this._parent === undefined && opts?.deferTrim !== true) {
       this.trimResidentAuxMaps()
     }
   }
@@ -958,7 +1007,12 @@ export class FlatStateManager implements StateManagerInterface {
     return this.hydrateCodeFromCold(hashBytes, key)
   }
 
-  private writeCodeKey(key: string, value: Uint8Array | undefined): void {
+  private writeCodeKey(
+    key: string,
+    value: Uint8Array | undefined,
+    opts?: { markDirty?: boolean },
+  ): void {
+    const markDirty = opts?.markDirty ?? true
     const frame = this.topFrame()
     if (frame !== undefined && !frame.code.has(key)) {
       frame.code.set(key, this.readCodeKey(key))
@@ -978,7 +1032,8 @@ export class FlatStateManager implements StateManagerInterface {
       this._trackedCodeBytes += value.length
       this._coldHydratedCodeKeys.delete(key)
       if (this._parent === undefined) {
-        this._dirtyCode.add(key)
+        if (markDirty) this._dirtyCode.add(key)
+        else this._dirtyCode.delete(key)
       }
     }
     if (this._parent === undefined) {
@@ -1510,7 +1565,7 @@ export class FlatStateManager implements StateManagerInterface {
       shard.set(key, slot)
       this._residentCount++
       if (!this._pinnedKeys.has(key)) {
-        this._unpinnedKeys.add(key)
+        this.enqueueUnpinned(key)
       }
     }
     this._arena!.write(slot, binary)
@@ -1525,21 +1580,44 @@ export class FlatStateManager implements StateManagerInterface {
   putSnapStorageBatch(
     accountHash: Uint8Array,
     slots: Array<{ slotHash: Uint8Array; value: Uint8Array }>,
+    opts?: { clean?: boolean },
   ): void {
     const ah = this.accountHashKey(accountHash)
+    const markDirty = opts?.clean !== true
     for (const { slotHash, value } of slots) {
       const sk = this.storageKey(ah, bytesToUnprefixedHex(slotHash))
-      this.writeStorageKey(sk, value)
+      this.writeStorageKey(sk, value, { markDirty, deferTrim: true })
+    }
+    if (this._parent === undefined) {
+      this.trimResidentAuxMaps()
     }
   }
 
-  putCodeByHash(codeHash: Uint8Array, code: Uint8Array): void {
-    this.writeCodeKey(bytesToUnprefixedHex(codeHash), code)
+  putCodeByHash(codeHash: Uint8Array, code: Uint8Array, opts?: { clean?: boolean }): void {
+    this.writeCodeKey(bytesToUnprefixedHex(codeHash), code, { markDirty: opts?.clean !== true })
   }
 
   /** Bytecode blob keyed by snap `codeHash` (32 bytes). */
   getCodeByHash(codeHash: Uint8Array): Uint8Array | undefined {
     return this.readCodeKey(bytesToUnprefixedHex(codeHash))
+  }
+
+  /**
+   * True when bytecode for `codeHash` is already resident in RAM (this layer or
+   * any parent frame), without triggering `coldCodeLookup` disk hydration.
+   */
+  hasCodeInMemory(codeHash: Uint8Array): boolean {
+    return this.hasCodeKeyInMemory(bytesToUnprefixedHex(codeHash))
+  }
+
+  private hasCodeKeyInMemory(key: string): boolean {
+    if (this._code.has(key)) {
+      return this._code.get(key) !== undefined
+    }
+    if (this._parent !== undefined) {
+      return this._parent.hasCodeKeyInMemory(key)
+    }
+    return false
   }
 
   /** Storage slot value keyed by `accountHash` (32B) and `slotHash` (32B), including cold disk hydrate. */
@@ -1599,7 +1677,10 @@ export class FlatStateManager implements StateManagerInterface {
     this._logicalAccountCount = 0
     this._tombstones.clear()
     this._pinnedKeys.clear()
-    this._unpinnedKeys.clear()
+    this._unpinnedBuf.length = 0
+    this._unpinnedHead = 0
+    this._unpinnedTail = 0
+    this._unpinnedSize = 0
     this._hashToAddress.clear()
     this._storage.clear()
     this._storageTombstones.clear()
@@ -1621,12 +1702,7 @@ export class FlatStateManager implements StateManagerInterface {
   /** Evict unpinned residents down to `maxKeep` (memory watchdog). Returns slots freed. */
   trimUnpinnedResident(maxKeep: number): number {
     if (this._slotShards === undefined || this._maxResidentAccounts === undefined) return 0
-    let freed = 0
-    while (this._residentCount > maxKeep) {
-      if (!this.evictOneUnpinned()) break
-      freed++
-    }
-    return freed
+    return this.evictUnpinnedTo(maxKeep)
   }
 
   sampleAccounts(opts?: {

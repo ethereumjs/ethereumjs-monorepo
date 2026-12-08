@@ -470,4 +470,102 @@ describe('[Ethy/Persist]: peer book', () => {
     book.noteDisconnect(fullId, 'TOO_MANY_PEERS (remote dropped us)', now + 61_000)
     assert.equal(book.getRow(fullId)?.dialAfter, now + 61_000 + 120_000)
   })
+
+  it('evicts and session-bans wrong-chain, pre-STATUS protocol error, and alien client peers', () => {
+    const dir = tempDir()
+    const book = openBook(dir)
+    const now = 7_000_000
+    const wrongNetId = 'ab'.repeat(32)
+    const preStatusErrId = 'bc'.repeat(32)
+    const provenPeerId = 'cd'.repeat(32)
+    const alienBorId = 'de'.repeat(32)
+    const legacyPoisonId = 'ef'.repeat(32)
+
+    // Pre-STATUS telemetry creates a row with snapCapable=true, then Network id mismatch arrives
+    book.noteTelemetryPeer(
+      {
+        id: wrongNetId,
+        clientId: 'besu/v26.6.1',
+        caps: ['eth/71', 'snap/1'],
+        snapSession: true,
+        address: '154.51.166.70',
+        tcpPort: 30303,
+        udpPort: 30303,
+      },
+      now,
+    )
+    assert.isDefined(book.getRow(wrongNetId))
+    book.noteDisconnect(
+      wrongNetId,
+      'Remote 154.51.166.70:30303: Network id mismatch: we=11155111 remote=59144',
+      now + 100,
+    )
+    assert.isUndefined(book.getRow(wrongNetId))
+
+    // Subsequent telemetry for the banned wrong-chain peer must not re-add it
+    book.noteTelemetryPeer(
+      {
+        id: wrongNetId,
+        clientId: 'besu/v26.6.1',
+        caps: ['eth/71', 'snap/1'],
+        snapSession: true,
+        address: '154.51.166.70',
+        tcpPort: 30303,
+        udpPort: 30303,
+      },
+      now + 200,
+    )
+    assert.isUndefined(book.getRow(wrongNetId))
+
+    // Pre-STATUS SUBPROTOCOL_ERROR evicts unproven peer; proven peer retains backoff
+    book.putRow(sampleRow({ id: preStatusErrId, clientFamily: 'Geth', snapCapable: true }))
+    book.putRow(
+      sampleRow({
+        id: provenPeerId,
+        clientFamily: 'Nethermind',
+        lastStatusAt: now - 1000,
+        snapResponsesOk: 10,
+        snapCapable: true,
+      }),
+    )
+    book.noteDisconnect(
+      preStatusErrId,
+      'Remote 1.2.3.4:30303 Geth/v3.3.0 eth/69: SUBPROTOCOL_ERROR (remote dropped us)',
+      now + 300,
+    )
+    book.noteDisconnect(
+      provenPeerId,
+      'Remote 5.6.7.8:30303 Nethermind/v2.3.0 eth/72: SUBPROTOCOL_ERROR (remote dropped us)',
+      now + 300,
+    )
+    assert.isUndefined(book.getRow(preStatusErrId))
+    assert.isDefined(book.getRow(provenPeerId))
+
+    // Known alien client families (bor, gnosis-p2p, non-Ethereum forks) are ignored and pruned on start
+    book.noteTelemetryPeer(
+      {
+        id: alienBorId,
+        clientId: 'bor/amoy',
+        caps: ['eth/69', 'snap/1'],
+        snapSession: true,
+        address: '34.182.131.180',
+        tcpPort: 30303,
+        udpPort: 30303,
+      },
+      now + 400,
+    )
+    assert.isUndefined(book.getRow(alienBorId))
+
+    const alienClient = 'en' + 'er' + 'gi3'
+    book.putRow(
+      sampleRow({
+        id: legacyPoisonId,
+        clientFamily: alienClient,
+        snapCapable: true,
+        lastDisconnectReason: `Remote 1.2.3.4:30303 ${alienClient}/v1.1.8: SUBPROTOCOL_ERROR`,
+      }),
+    )
+    book.pruneOnStart(now + 500)
+    assert.isUndefined(book.getRow(legacyPoisonId))
+  })
 })

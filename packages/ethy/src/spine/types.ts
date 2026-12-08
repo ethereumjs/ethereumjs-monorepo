@@ -192,6 +192,8 @@ export interface EthySpine {
   ethyBucketsBitmask?: number
   /** Live subtree tries verified at recent anchor (`trieBucketsBitmask`, WP-16f). */
   ethyTrieBucketsBitmask?: number
+  /** Active background slab-to-trie build progress (`bucket` nibble 0..15, `pct` 0..99). */
+  custodyTrieBuild?: { bucket: number; pct: number }
   ethyStorageBucketsBitmask?: number
   ethyCodeBucketsBitmask?: number
   /** Effective `--custody` / config dial (1..16). */

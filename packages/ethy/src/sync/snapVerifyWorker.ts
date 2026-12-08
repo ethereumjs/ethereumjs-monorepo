@@ -3,14 +3,16 @@ import { createRequire } from 'node:module'
 import { availableParallelism } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { Worker } from 'node:worker_threads'
+import { type ResourceLimits, Worker } from 'node:worker_threads'
 
 import {
   type AccountRangeVerifyResult,
+  type ByteCodesVerifyResult,
   type ProvenChunkVerifyResult,
   type ProvenStorageKind2VerifyResult,
   type StorageRangeVerifyResult,
   verifyAccountRangeJob,
+  verifyByteCodesJob,
   verifyProvenAccountChunkJob,
   verifyProvenStorageKind1Job,
   verifyProvenStorageKind2Slab,
@@ -50,6 +52,7 @@ type Pending = {
   resolve: (
     value:
       | AccountRangeVerifyResult
+      | ByteCodesVerifyResult
       | StorageRangeVerifyResult
       | ProvenChunkVerifyResult
       | ProvenStorageKind2VerifyResult,
@@ -67,11 +70,18 @@ type WorkerRequest =
     }
   | {
       id: number
+      kind: 'byteCodes'
+      expectedHashes: Uint8Array[]
+      payload: Uint8Array
+    }
+  | {
+      id: number
       kind: 'storage'
       origin: Uint8Array
       payload: Uint8Array
       accounts?: Array<{ accountHash: Uint8Array; storageRoot: Uint8Array }>
       storageRoot?: Uint8Array
+      packSlabs?: boolean
     }
   | {
       id: number
@@ -98,6 +108,16 @@ type WorkerRequest =
       hasRightHint: boolean
     }
 
+/**
+ * Cap each verification worker's V8 heap so 2–6 long-lived worker isolates reclaim
+ * short-lived RLP/MPT verification garbage promptly instead of lazily growing to
+ * several gigabytes of combined RSS on large-RAM hosts.
+ */
+export const SNAP_VERIFY_WORKER_RESOURCE_LIMITS: Readonly<ResourceLimits> = {
+  maxOldGenerationSizeMb: 256,
+  maxYoungGenerationSizeMb: 64,
+}
+
 export function defaultSnapVerifyPoolSize(parallelism?: number): number {
   const p = parallelism ?? availableParallelism()
   return Math.min(6, Math.max(2, p - 2))
@@ -108,8 +128,10 @@ export type SnapVerifyPoolOpts = {
   /** Pass `import.meta.url` from the coordinator when spawning a real Worker. */
   moduleUrl?: string
   poolSize?: number
+  /** Override per-worker V8 heap limits (defaults to {@link SNAP_VERIFY_WORKER_RESOURCE_LIMITS}). */
+  resourceLimits?: ResourceLimits
   /** Test hook: replace real Worker construction. */
-  createWorker?: (entry: string, execArgv: string[]) => Worker
+  createWorker?: (entry: string, execArgv: string[], resourceLimits?: ResourceLimits) => Worker
 }
 
 /**
@@ -130,7 +152,12 @@ export class SnapVerifyPool {
   private readonly inProcess: boolean
   private readonly moduleUrl?: string
   private readonly poolSize: number
-  private readonly createWorker: (entry: string, execArgv: string[]) => Worker
+  private readonly resourceLimits: ResourceLimits
+  private readonly createWorker: (
+    entry: string,
+    execArgv: string[],
+    resourceLimits?: ResourceLimits,
+  ) => Worker
   private nextId = 1
   private readonly pending = new Map<number, Pending>()
   private readonly slots: WorkerSlot[] = []
@@ -139,7 +166,10 @@ export class SnapVerifyPool {
     this.inProcess = opts.inProcess === true
     this.moduleUrl = opts.moduleUrl
     this.poolSize = opts.poolSize ?? defaultSnapVerifyPoolSize()
-    this.createWorker = opts.createWorker ?? ((entry, execArgv) => new Worker(entry, { execArgv }))
+    this.resourceLimits = opts.resourceLimits ?? { ...SNAP_VERIFY_WORKER_RESOURCE_LIMITS }
+    this.createWorker =
+      opts.createWorker ??
+      ((entry, execArgv, resourceLimits) => new Worker(entry, { execArgv, resourceLimits }))
   }
 
   verifyAccountRange(opts: {
@@ -160,11 +190,31 @@ export class SnapVerifyPool {
     }) as Promise<AccountRangeVerifyResult>
   }
 
+  verifyByteCodes(opts: {
+    expectedHashes: Uint8Array[]
+    payload: Uint8Array
+  }): Promise<ByteCodesVerifyResult> {
+    if (this.inProcess) {
+      return verifyByteCodesJob({
+        expectedHashes: opts.expectedHashes,
+        replyPayload: opts.payload,
+      })
+    }
+    const payload = this.payloadForWorkerTransfer(opts.payload)
+    return this.runWorker({
+      id: this.nextId++,
+      kind: 'byteCodes',
+      expectedHashes: opts.expectedHashes,
+      payload,
+    }) as Promise<ByteCodesVerifyResult>
+  }
+
   verifyStorageRange(opts: {
     storageRoot?: Uint8Array
     accounts?: Array<{ accountHash: Uint8Array; storageRoot: Uint8Array }>
     origin: Uint8Array
     payload: Uint8Array
+    packSlabs?: boolean
   }): Promise<StorageRangeVerifyResult> {
     if (this.inProcess) {
       return verifyStorageRangeJob({
@@ -172,6 +222,7 @@ export class SnapVerifyPool {
         accounts: opts.accounts,
         origin: opts.origin,
         replyPayload: opts.payload,
+        packSlabs: opts.packSlabs,
       })
     }
     const payload = this.payloadForWorkerTransfer(opts.payload)
@@ -182,6 +233,7 @@ export class SnapVerifyPool {
       accounts: opts.accounts,
       origin: opts.origin,
       payload,
+      packSlabs: opts.packSlabs,
     }) as Promise<StorageRangeVerifyResult>
   }
 
@@ -195,7 +247,8 @@ export class SnapVerifyPool {
     if (this.inProcess) {
       return verifyProvenAccountChunkJob(opts)
     }
-    const payload = this.payloadForWorkerTransfer(opts.binaryAccountsSlab)
+    // Copy before transferring so the caller's slab buffer is never detached on the main thread.
+    const payload = new Uint8Array(opts.binaryAccountsSlab)
     return this.runWorker({
       id: this.nextId++,
       kind: 'provenChunk',
@@ -214,7 +267,8 @@ export class SnapVerifyPool {
     if (this.inProcess) {
       return verifyProvenStorageKind2Slab(opts.storageRoot, opts.slotsSlab64B)
     }
-    const payload = this.payloadForWorkerTransfer(opts.slotsSlab64B)
+    // Copy before transferring so `opts.slotsSlab64B` remains readable by the caller after `await`.
+    const payload = new Uint8Array(opts.slotsSlab64B)
     return this.runWorker({
       id: this.nextId++,
       kind: 'provenStorageKind2',
@@ -233,7 +287,8 @@ export class SnapVerifyPool {
     if (this.inProcess) {
       return verifyProvenStorageKind1Job(opts)
     }
-    const payload = this.payloadForWorkerTransfer(opts.slotsSlab64B)
+    // Copy before transferring so `opts.slotsSlab64B` remains readable by the caller after `await`.
+    const payload = new Uint8Array(opts.slotsSlab64B)
     return this.runWorker({
       id: this.nextId++,
       kind: 'provenStorageKind1',
@@ -278,7 +333,7 @@ export class SnapVerifyPool {
     }
     const moduleUrl = this.moduleUrl ?? SNAP_VERIFY_POOL_MODULE_URL
     const entry = resolveVerifyWorkerEntry(moduleUrl)
-    const worker = this.createWorker(entry, workerExecArgv(entry, moduleUrl))
+    const worker = this.createWorker(entry, workerExecArgv(entry, moduleUrl), this.resourceLimits)
     const slot: WorkerSlot = { worker, inFlight: 0, pendingIds: new Set() }
     worker.on('message', (msg: { id: number; result: AccountRangeVerifyResult }) => {
       slot.pendingIds.delete(msg.id)

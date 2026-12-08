@@ -848,9 +848,14 @@ export class CustodyStateResolver {
         proofNodes: proofs,
         hasRightHint: hasRight,
       }
-      const verified = this.deps.verifyPool
-        ? await this.deps.verifyPool.verifyProvenStorageKind1(verifyArgs)
-        : await verifyProvenStorageKind1Job(verifyArgs)
+      let verified: Awaited<ReturnType<typeof verifyProvenStorageKind1Job>>
+      try {
+        verified = this.deps.verifyPool
+          ? await this.deps.verifyPool.verifyProvenStorageKind1(verifyArgs)
+          : await verifyProvenStorageKind1Job(verifyArgs)
+      } catch {
+        return undefined
+      }
       if (!verified.ok) return undefined
       if (
         origin instanceof Uint8Array &&

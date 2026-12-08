@@ -29,14 +29,27 @@ const BOX_LABEL: Record<CapabilityId, string> = {
 /** Inner content rows per box (excluding top/bottom border and vertical padding). */
 const COCKPIT_CONTENT_ROWS = 4
 
+function triePostureTag(spine: EthySpine, trieReady: boolean): string {
+  if (trieReady) return 'Trie ✓'
+  const build = spine.custodyTrieBuild
+  if (build !== undefined) {
+    return `Trie #${build.bucket.toString(16)} ${Math.max(0, Math.min(99, Math.round(build.pct)))}%`
+  }
+  return 'Flat'
+}
+
 function formatBlockNum(n: bigint): string {
   return `#${n.toLocaleString('en-US')}`
 }
 
 function formatCompactCount(n: number): string {
-  if (n >= 1_000_000) {
+  if (n >= 10_000_000) {
     const scaled = Math.round(n / 100_000) / 10
     return `${Number.isInteger(scaled) ? scaled : scaled.toFixed(1)}M`
+  }
+  if (n >= 1_000_000) {
+    const scaled = Math.round(n / 10_000) / 100
+    return `${Number.isInteger(scaled) ? scaled : scaled.toFixed(2).replace(/0$/, '')}M`
   }
   if (n >= 10_000) {
     const scaled = Math.round(n / 100) / 10
@@ -259,6 +272,16 @@ function nodePulsePairs(spine: EthySpine): TwoColumnPair[] {
     const codeTotal = Math.max(spine.codesTotal ?? 0, spine.codesSynced + spine.codesQueued)
     const storSynced = spine.storageAccountsSynced ?? 0
     const storTotal = Math.max(spine.storageAccountsTotal ?? 0, storSynced + spine.storageQueued)
+    const codeLabel =
+      (spine.codesTotal ?? 0) > 0 &&
+      spine.codesSynced + spine.codesQueued <= (spine.codesTotal ?? 0)
+        ? `${formatCompactCount(spine.codesSynced)}/${formatCompactCount(spine.codesTotal ?? 0)}`
+        : formatCompactCount(spine.codesSynced)
+    const storLabel =
+      (spine.storageAccountsTotal ?? 0) > 0 &&
+      storSynced + spine.storageQueued <= (spine.storageAccountsTotal ?? 0)
+        ? `${formatCompactCount(storSynced)}/${formatCompactCount(spine.storageAccountsTotal ?? 0)}`
+        : formatCompactCount(storSynced)
     const bytecodePending = codeTotal > 0 && spine.codesSynced < codeTotal
     const stage = bytecodePending
       ? `${CAPABILITY_FG.state}Snap Sync${RESET} · Bytecode`
@@ -274,7 +297,7 @@ function nodePulsePairs(spine: EthySpine): TwoColumnPair[] {
       },
       {
         label: 'Stored',
-        value: `code ${formatCompactCount(spine.codesSynced)}/${formatCompactCount(codeTotal)} · stor ${formatCompactCount(storSynced)}/${formatCompactCount(storTotal)} (${formatCompactCount(spine.storageSlotsSynced)} slots)${rate}`,
+        value: `code ${codeLabel} · stor ${storLabel} (${formatCompactCount(spine.storageSlotsSynced)} slots)${rate}`,
       },
     ]
   }
@@ -385,15 +408,8 @@ function nodePulsePairs(spine: EthySpine): TwoColumnPair[] {
     const closedAssigned = countBits16(assignedMask & closedMask)
     const trieReady =
       assignedMask !== 0 && ((spine.ethyTrieBucketsBitmask ?? 0) & assignedMask) === assignedMask
-    const activeSyncDetail = (() => {
-      const pctMap = spine.custodyBucketSyncPct
-      for (const b of assignedBuckets) {
-        if ((closedMask & (1 << b)) !== 0) continue
-        const pct = pctMap?.[b]
-        if (pct !== undefined) return `#${b.toString(16)} ${pct}%`
-      }
-      return formatBucketList(assignedBuckets)
-    })()
+    const custodyProgress = computeCustodySyncProgress(spine, assignedBuckets, closedMask)
+    const activeSyncDetail = custodyProgress.stateDetail
     const hop = spine.machine?.hopBuckets ?? 0
     const resolve = spine.custodyResolve
     const localHits = resolve?.local ?? 0
@@ -414,19 +430,43 @@ function nodePulsePairs(spine: EthySpine): TwoColumnPair[] {
             ? `${liveLead} · Custody ${closedAssigned}/${assignedN} (${activeSyncDetail})`
             : assignedN === 16 && closedN === 16
               ? `${liveLead} · Full 16/16 (Private)`
-              : `${liveLead} · Custody ${assignedN}/16 (${formatBucketList(assignedBuckets)} · ${trieReady ? 'Trie ✓' : 'Flat'})`
+              : `${liveLead} · Custody ${assignedN}/16 (${formatBucketList(assignedBuckets)} · ${triePostureTag(spine, trieReady)})`
         : undefined
     const snapCount = snapSessionCount(spine)
     const workingSet =
       isCustodyMachineMode(mode) && hop > 0
         ? `${hop}/16 1-hop${localPct !== undefined ? ` · ${localPct}` : ''} · ${snapCount} snap`
         : undefined
-    const storedValue = contractBackfillPending
-      ? `code ${formatCompactCount(codeCount)}/${formatCompactCount(codeTotal)} · stor ${formatCompactCount(storSynced)}/${formatCompactCount(storTotal)}`
+    const snapRate =
+      spine.custodySnapGapFillActive === true && spine.accountsPerSec > 0
+        ? ` · ${formatCompactCount(Math.round(spine.accountsPerSec))}/s`
+        : ''
+    const custodyComplete =
+      isCustodyMachineMode(mode) && assignedN > 0 && closedAssigned === assignedN
+    const showContractBackfillStored =
+      !custodyComplete &&
+      contractBackfillPending &&
+      !(
+        spine.custodySnapGapFillActive === true &&
+        codeCount === 0 &&
+        storSynced === 0 &&
+        (spine.contractsPerSec ?? 0) === 0
+      )
+    const storedCodeLabel =
+      (spine.codesTotal ?? 0) > 0 && codeCount + spine.codesQueued <= (spine.codesTotal ?? 0)
+        ? `${formatCompactCount(codeCount)}/${formatCompactCount(spine.codesTotal ?? 0)}`
+        : formatCompactCount(codeCount)
+    const storedStorLabel =
+      (spine.storageAccountsTotal ?? 0) > 0 &&
+      storSynced + spine.storageQueued <= (spine.storageAccountsTotal ?? 0)
+        ? `${formatCompactCount(storSynced)}/${formatCompactCount(spine.storageAccountsTotal ?? 0)}`
+        : formatCompactCount(storSynced)
+    const storedValue = showContractBackfillStored
+      ? `code ${storedCodeLabel} · stor ${storedStorLabel}${contractRateText}`
       : spine.totalAccountsSynced > 0
         ? codeCount > 0
-          ? `${acc} acc · ${formatCompactCount(codeCount)} code${stateWarning !== undefined ? ` · ${stateWarning}` : ''}`
-          : `${acc} acc · ${balCount.toLocaleString('en-US')} BALs${stateWarning !== undefined ? ` · ${stateWarning}` : ''}`
+          ? `${acc} acc${snapRate} · ${formatCompactCount(codeCount)} code${stateWarning !== undefined ? ` · ${stateWarning}` : ''}`
+          : `${acc} acc${snapRate} · ${balCount.toLocaleString('en-US')} BALs${stateWarning !== undefined ? ` · ${stateWarning}` : ''}`
         : codeCount > 0
           ? `${formatCompactCount(codeCount)} code · BAL working set${stateWarning !== undefined ? ` · ${stateWarning}` : ''}`
           : balCount > 0
@@ -439,7 +479,7 @@ function nodePulsePairs(spine: EthySpine): TwoColumnPair[] {
       rawNextEvent !== 'Live' &&
       rawNextEvent !== 'Synced' &&
       rawNextEvent !== 'Catching up'
-    const windowPosture = isCustodyMachineMode(mode) ? (trieReady ? 'Trie ✓' : 'Flat') : 'Synced'
+    const windowPosture = isCustodyMachineMode(mode) ? triePostureTag(spine, trieReady) : 'Synced'
     const thirdRow: TwoColumnPair = hasActionableRefresh
       ? { label: 'Refresh', value: rawNextEvent }
       : {
@@ -494,7 +534,7 @@ function ethHeadPeerCount(spine: EthySpine): number {
 function snapSessionCount(spine: EthySpine): number {
   let n = 0
   for (const p of spine.peers.values()) {
-    if (p.snapSession === true) n++
+    if (p.snapSession === true && (p.hasHead === true || p.snapResponsesOk > 0)) n++
   }
   return n
 }
@@ -570,9 +610,19 @@ function p2pRoleRow(spine: EthySpine, c: P2pCitizenship, ethy: number, snapN: nu
     case 'syncing':
       if (assignedN > 0) {
         if (spine.custodySnapGapFillActive === true) {
-          return snapN > 0
-            ? `${p2pFg}Syncing share${RESET}${DIM} · snap→ethy${RESET}`
-            : `${DIM}Waiting · 0 snap peers${RESET}`
+          if (snapN > 0) {
+            if (spine.accountsPerSec > 0) {
+              return `${p2pFg}Syncing share${RESET}${DIM} · snap ${formatCompactCount(Math.round(spine.accountsPerSec))}/s${RESET}`
+            }
+            if ((spine.contractsPerSec ?? 0) > 0) {
+              return `${p2pFg}Syncing share${RESET}${DIM} · snap ${formatCompactCount(Math.round(spine.contractsPerSec ?? 0))}/s${RESET}`
+            }
+            if (spine.totalAccountsSynced > 0) {
+              return `${p2pFg}Syncing share${RESET}${DIM} · snap ${formatCompactCount(spine.totalAccountsSynced)}${RESET}`
+            }
+            return `${p2pFg}Syncing share${RESET}${DIM} · snap→ethy${RESET}`
+          }
+          return `${DIM}Waiting · 0 snap peers${RESET}`
         }
         if (ethy > 0) return `${p2pFg}Syncing share${RESET}${DIM} · ethy/0${RESET}`
         if (spine.ethyOnly === true) return `${DIM}Waiting · ethy-only${RESET}`
@@ -597,34 +647,56 @@ function p2pRoleRow(spine: EthySpine, c: P2pCitizenship, ethy: number, snapN: nu
   }
 }
 
+function computeCustodySyncProgress(
+  spine: EthySpine,
+  assigned: readonly number[],
+  closedMask: number,
+): { displayPct: number; p2pHint: string; stateDetail: string } {
+  const assignedN = assigned.length
+  if (assignedN === 0) return { displayPct: 0, p2pHint: '', stateDetail: '' }
+  const pctMap = spine.custodyBucketSyncPct ?? {}
+  let sum = 0
+  const unfinished: Array<{ bucket: number; pct: number }> = []
+  for (const b of assigned) {
+    if ((closedMask & (1 << b)) !== 0) {
+      sum += 100
+      continue
+    }
+    const p = Math.min(99, Math.max(0, pctMap[b] ?? 0))
+    sum += p
+    unfinished.push({ bucket: b, pct: p })
+  }
+  const overallPct = Math.min(99, Math.floor(sum / assignedN))
+  const displayPct = overallPct === 0 && spine.totalAccountsSynced > 0 ? 1 : overallPct
+  const p2pHint =
+    unfinished.length === 1 && assignedN <= 4
+      ? `#${unfinished[0]!.bucket.toString(16)}`
+      : unfinished.length === 2 && assignedN <= 4
+        ? formatBucketList(unfinished.map((u) => u.bucket))
+        : assignedN <= 2
+          ? formatBucketList(assigned)
+          : ''
+  const stateDetail =
+    unfinished.length === 1
+      ? `#${unfinished[0]!.bucket.toString(16)} ${unfinished[0]!.pct}%`
+      : unfinished.length === 2
+        ? unfinished.some((u) => u.pct > 0)
+          ? `${unfinished.map((u) => `#${u.bucket.toString(16)} ${u.pct}%`).join(' · ')}`
+          : formatBucketList(unfinished.map((u) => u.bucket))
+        : unfinished.length > 2
+          ? `${displayPct}% · ${unfinished.length} buckets`
+          : formatBucketList(assigned)
+  return { displayPct, p2pHint, stateDetail }
+}
+
 function p2pCustodyRow(spine: EthySpine, c: P2pCitizenship): string {
   const assigned = c.assignedBuckets
   const assignedN = assigned.length
   if (assignedN > 0) {
     if (c.closedAssigned < assignedN) {
-      const pctMap = spine.custodyBucketSyncPct ?? {}
-      let sum = 0
-      let activeBucket: number | undefined
-      for (const b of assigned) {
-        if ((c.closedMask & (1 << b)) !== 0) {
-          sum += 100
-          continue
-        }
-        const p = Math.min(99, Math.max(0, pctMap[b] ?? 0))
-        sum += p
-        if (activeBucket === undefined || (p > 0 && (pctMap[activeBucket] ?? 0) === 0)) {
-          activeBucket = b
-        }
-      }
-      const overallPct = Math.min(99, Math.floor(sum / assignedN))
-      const bar = formatCompactCustodyBar(overallPct)
-      const hint =
-        assignedN <= 2 && overallPct === 0
-          ? ` (${formatBucketList(assigned)})`
-          : activeBucket !== undefined && assignedN <= 4
-            ? ` (#${activeBucket.toString(16)})`
-            : ''
-      return `${bar} · ${c.closedAssigned}/${assignedN}${hint}`
+      const { displayPct, p2pHint } = computeCustodySyncProgress(spine, assigned, c.closedMask)
+      const bar = formatCompactCustodyBar(displayPct)
+      return `${bar} · ${c.closedAssigned}/${assignedN}${p2pHint.length > 0 ? ` (${p2pHint})` : ''}`
     }
 
     const localMask = c.closedMask | (spine.ethyBucketsBitmask ?? 0)
@@ -635,7 +707,7 @@ function p2pCustodyRow(spine: EthySpine, c: P2pCitizenship): string {
       spine.machine?.hopBuckets ?? countBits16(0xffff & ~effectiveUncovered),
     )
     const map = formatSwarmBucketMap(localMask, effectiveUncovered)
-    const statusTag = c.kind === 'paused' ? 'stale' : c.trieReady ? 'Trie ✓' : 'Flat'
+    const statusTag = c.kind === 'paused' ? 'stale' : triePostureTag(spine, c.trieReady)
     return `${map} ${reachable}/16 · ${statusTag}`
   }
 
@@ -693,9 +765,10 @@ function servedMetric(spine: EthySpine, c: P2pCitizenship): string {
     return `Ready · 0 replies (${ethyBuckets}/16)`
   }
   const engineTag = pausedTag ?? `(eth ${ethBlocks}b · ethy ${ethyBuckets}/16)`
-  if (s === undefined) return `0 replies ${engineTag}`
+  const tagSep = pausedTag !== undefined ? ' · ' : ' '
+  if (s === undefined) return `0 replies${tagSep}${engineTag}`
   if (s.totalRequestsServed > 0) {
-    return `${s.totalRequestsServed} replies · ${formatServeBytes(s.totalBytesServed)} ${engineTag}`
+    return `${s.totalRequestsServed} replies · ${formatServeBytes(s.totalBytesServed)}${tagSep}${engineTag}`
   }
   if (ethBlocks > 0 || ethyBuckets > 0) {
     return `0 replies ${engineTag}`

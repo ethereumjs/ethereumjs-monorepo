@@ -360,7 +360,8 @@ export class BalChainStreamer {
   private readonly peerFailureStreak = new Map<string, number>()
   private verifiedTipHash?: Uint8Array
   private lastBatchAppliedAt = 0
-  private readonly nextEthRequestId = { value: 1 }
+  // Start above fixed pivot-bundle request IDs (1..4) so concurrent replies never collide.
+  private readonly nextEthRequestId = { value: 100 }
 
   constructor(opts: HeadFollowerOpts) {
     this.opts = opts
@@ -401,6 +402,21 @@ export class BalChainStreamer {
     void this.tick()
   }
 
+  /** Immediately fail over in-flight BAL requests if their peer disconnected. */
+  notePeersChanged(): void {
+    const { spine } = this.opts
+    const c = this.catchUp
+    if (c === undefined) return
+    const dropped =
+      (c.inFlight !== undefined && !spine.peers.has(c.inFlight.peerId)) ||
+      (c.batchInFlight !== undefined && !spine.peers.has(c.batchInFlight.peerId)) ||
+      (c.pipeline !== undefined &&
+        [...c.pipeline.inFlight.values()].some((f) => !spine.peers.has(f.peerId)))
+    if (dropped) {
+      void this.tick()
+    }
+  }
+
   /** Clear buffered BAL blocks and in-flight fetches when resetting to a fresh pivot. */
   resetForFreshPivot(): void {
     this.catchUp = undefined
@@ -413,6 +429,16 @@ export class BalChainStreamer {
   restoreBuffered(blocks: VerifiedBalBlock[]): void {
     if (blocks.length === 0) return
     const { spine } = this.opts
+    if (spine.phase === 'BAL_CATCHUP' || spine.phase === 'HEAD_FOLLOWING') {
+      // In BAL_CATCHUP / HEAD_FOLLOWING, disk BALs up to lastVerifiedBlockNumber are already
+      // applied; only seed verifiedTipHash for parentHash continuity without polluting buffered.
+      const tip = this.verifiedTip(spine)
+      const match = tip !== undefined ? blocks.find((b) => b.blockNumber === tip) : undefined
+      if (match !== undefined) {
+        this.verifiedTipHash = match.blockHash
+      }
+      return
+    }
     this.buffered.length = 0
     for (const block of blocks) {
       this.buffered.push({ ...block })
@@ -966,6 +992,16 @@ export class BalChainStreamer {
       }
       spine.headBlockNumber = row.header.number
       spine.headStateRoot = row.header.stateRoot
+      if (!snapStreaming) {
+        this.recordAppliedLiveBlock({
+          blockNumber: row.header.number,
+          blockHash: row.header.hash,
+          stateRoot: row.header.stateRoot,
+          headerRlp: row.header.headerRlp,
+          balRlp: row.balRlp,
+          balJson: row.balJson,
+        })
+      }
     }
 
     if (balTailBatch.length > 0) {
@@ -1039,11 +1075,15 @@ export class BalChainStreamer {
 
   private downloadTip(spine: EthySpine): bigint | undefined {
     const lastBuffered = this.buffered[this.buffered.length - 1]?.blockNumber
-    if (lastBuffered !== undefined) return lastBuffered
     if (spine.phase === 'SNAP_SYNCING') {
+      if (lastBuffered !== undefined) return lastBuffered
       return spine.pivotBlockNumber ?? spine.lastVerifiedBlockNumber
     }
-    return this.verifiedTip(spine)
+    const verified = this.verifiedTip(spine)
+    if (lastBuffered !== undefined && (verified === undefined || lastBuffered > verified)) {
+      return lastBuffered
+    }
+    return verified
   }
 
   private async finishCatchUpBlock(): Promise<void> {
@@ -1128,11 +1168,21 @@ export class BalChainStreamer {
       } else {
         spine.lastVerifiedBlockNumber = fields.number
         this.opts.noteVerifiedBlock?.(fields.number)
+        if (bundle.headerRlp !== undefined) {
+          this.recordAppliedLiveBlock({
+            blockNumber: fields.number,
+            blockHash,
+            stateRoot: fields.stateRoot,
+            headerRlp: bundle.headerRlp,
+            balRlp: bundle.balRlp,
+          })
+        }
         if (spine.balCatchUp !== undefined) {
           spine.balCatchUp.applied = Math.min(spine.balCatchUp.total, spine.balCatchUp.applied + 1)
           spine.balCatchUp.lastAppliedAtMs = Date.now()
         }
         spine.appliedBalCount = (spine.appliedBalCount ?? 0) + 1
+        this.advancePivotForCustodySnap()
       }
     }
     seq.inFlight = undefined
@@ -1255,6 +1305,58 @@ export class BalChainStreamer {
     if (this.buffered.length === 0) return
     const window = this.buffered.splice(0, this.buffered.length)
     await this.applyBufferedWindow(window, undefined)
+  }
+
+  private recordAppliedLiveBlock(block: VerifiedBalBlock): void {
+    this.appliedBalLog.push({ ...block })
+    if (this.appliedBalLog.length > 128) {
+      this.appliedBalLog.shift()
+    }
+  }
+
+  /**
+   * Keep the SNAP pivot inside Geth/Nethermind's 128-block state window during
+   * `HEAD_FOLLOWING` custody SNAP gap-fill (e.g. right after 4,096-block BAL onboarding
+   * or after ~64 live blocks while downloading custody buckets).
+   */
+  advancePivotForCustodySnap(maxLagBlocks = 64n): boolean {
+    const { spine } = this.opts
+    if (spine.phase !== 'HEAD_FOLLOWING' || spine.custodySnapGapFillActive !== true) {
+      return false
+    }
+    const head = spine.lastVerifiedBlockNumber ?? spine.headBlockNumber
+    if (head === undefined) return false
+    const currentPivot = spine.pivotBlockNumber
+    if (currentPivot !== undefined && head >= currentPivot && head - currentPivot < maxLagBlocks) {
+      return false
+    }
+    const safeCutoff = head > SAFE_HEAD_MARGIN ? head - SAFE_HEAD_MARGIN : head
+    let target: VerifiedBalBlock | undefined
+    for (let i = this.appliedBalLog.length - 1; i >= 0; i--) {
+      const row = this.appliedBalLog[i]!
+      if (row.blockNumber <= safeCutoff) {
+        target = row
+        break
+      }
+    }
+    if (target === undefined && this.appliedBalLog.length > 0) {
+      target = this.appliedBalLog[this.appliedBalLog.length - 1]
+    }
+    if (target !== undefined) {
+      if (currentPivot !== undefined && target.blockNumber <= currentPivot) return false
+      spine.pivotBlockNumber = target.blockNumber
+      spine.pivotStateRoot = target.stateRoot
+      spine.pivotStepsCompleted = (spine.pivotStepsCompleted ?? 0) + 1
+      this.opts.onPivotStep?.(target)
+      return true
+    }
+    if (spine.headStateRoot !== undefined && (currentPivot === undefined || head > currentPivot)) {
+      spine.pivotBlockNumber = head
+      spine.pivotStateRoot = spine.headStateRoot
+      spine.pivotStepsCompleted = (spine.pivotStepsCompleted ?? 0) + 1
+      return true
+    }
+    return false
   }
 
   /** BAL blocks applied during snap for late in-flight snap range replies. */

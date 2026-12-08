@@ -43,6 +43,7 @@ const MAX_CODE_BATCH = 64
 const MAX_KIND2_PAIRS = 64
 const MAX_FLIGHTS_PER_BUCKET = 4
 const FLIGHT_TIMEOUT_MS = 15_000
+const MAX_KIND1_RETRIES = 4
 
 type StorageTask = { accountHash: Uint8Array; storageRoot: Uint8Array }
 
@@ -78,6 +79,7 @@ export class EthyCodeStorageSynchronizer {
   private readonly storageFlights = new Map<number, number>()
   private readonly storageKind1ByBucket = new Map<number, Map<string, StorageKind1Task>>()
   private readonly storageKind1Flights = new Map<number, number>()
+  private readonly kind1Failures = new Map<string, number>()
   private readonly verifyPool?: SnapVerifyPool
   private readonly waitForAccountsFinish: boolean
   private readonly accountsFinished = new Set<number>()
@@ -180,8 +182,8 @@ export class EthyCodeStorageSynchronizer {
 
       const alreadyCode =
         !needCode ||
-        this.stateManager.getCodeByHash(codeHash) !== undefined ||
-        this.snapStore?.hasPersistedCode(codeHash) === true
+        this.snapStore?.hasPersistedCode(codeHash) === true ||
+        this.stateManager.hasCodeInMemory(codeHash)
       const alreadyStorage =
         !needStorage || this.snapStore?.hasPersistedStorageAccount(accountHash) === true
 
@@ -295,10 +297,21 @@ export class EthyCodeStorageSynchronizer {
     for (const [hash, bytecode] of pairs) {
       if (bytecode.length === 0) continue
       if (!equalsBytes(ethyKeccak256(bytecode), hash)) continue
+      this.stateManager.putCodeByHash(hash, bytecode, { clean: this.snapStore !== undefined })
+      this.spine.codesSynced++
       this.snapStore?.appendCode(hash, bytecode)
       const hex = bytesToUnprefixedHex(hash)
       verified.add(hex)
       queue?.delete(hex)
+    }
+    if (verified.size > 0) {
+      this.snapStore?.persistContractProgress(
+        this.spine.codesTotal ?? 0,
+        this.spine.codesSynced,
+        this.spine.storageAccountsTotal ?? 0,
+        this.spine.storageAccountsSynced ?? 0,
+        this.spine.storageSlotsSynced,
+      )
     }
     if (requestedHexKeys !== undefined && queue !== undefined) {
       for (const hex of requestedHexKeys) {
@@ -317,17 +330,29 @@ export class EthyCodeStorageSynchronizer {
   ): Promise<void> {
     const queue = this.storageQueueByBucket.get(bucketHint)
     const entries = parseProvenStorageKind2Entries(decoded)
+    const verifiedKeys = new Set<string>()
     for (const entry of entries) {
       const acctKey = bytesToUnprefixedHex(entry.accountHash)
       if (entry.slotsSlab64B.length === 0) continue
-      const verified = this.verifyPool
-        ? await this.verifyPool.verifyProvenStorageKind2({
-            storageRoot: entry.storageRoot,
-            slotsSlab64B: entry.slotsSlab64B,
-          })
-        : await verifyProvenStorageKind2Slab(entry.storageRoot, entry.slotsSlab64B)
+      let verified: { ok: boolean }
+      try {
+        verified = this.verifyPool
+          ? await this.verifyPool.verifyProvenStorageKind2({
+              storageRoot: entry.storageRoot,
+              slotsSlab64B: entry.slotsSlab64B,
+            })
+          : await verifyProvenStorageKind2Slab(entry.storageRoot, entry.slotsSlab64B)
+      } catch {
+        return
+      }
       if (!verified.ok) continue
       const slots = storageSlotsFromKindSlab(entry.slotsSlab64B)
+      if (slots.length > 0) {
+        this.stateManager.putSnapStorageBatch(entry.accountHash, slots, {
+          clean: this.snapStore !== undefined,
+        })
+        this.spine.storageSlotsSynced += slots.length
+      }
       await this.snapStore?.appendStorageSlots(entry.accountHash, slots)
       this.snapStore?.appendProvenStorageComplete({
         accountHash: entry.accountHash,
@@ -335,11 +360,18 @@ export class EthyCodeStorageSynchronizer {
         chunkBlockNumber: this.spine.pivotBlockNumber ?? 0n,
         slotsSlab64B: entry.slotsSlab64B,
       })
+      this.snapStore?.persistContractProgress(
+        this.spine.codesTotal ?? 0,
+        this.spine.codesSynced,
+        this.spine.storageAccountsTotal ?? 0,
+        this.spine.storageAccountsSynced ?? 0,
+        this.spine.storageSlotsSynced,
+      )
+      verifiedKeys.add(acctKey)
       queue?.delete(acctKey)
     }
     for (const key of requestedKeys) {
-      const entry = entries.find((e) => bytesToUnprefixedHex(e.accountHash) === key)
-      if (entry !== undefined && entry.slotsSlab64B.length > 0) continue
+      if (verifiedKeys.has(key)) continue
       const task =
         queue?.get(key) ?? inflightTasks?.find((t) => bytesToUnprefixedHex(t.accountHash) === key)
       if (task !== undefined) {
@@ -392,10 +424,32 @@ export class EthyCodeStorageSynchronizer {
       proofNodes: proofs,
       hasRightHint: hasRight,
     }
-    const verified = this.verifyPool
-      ? await this.verifyPool.verifyProvenStorageKind1(verifyArgs)
-      : await verifyProvenStorageKind1Job(verifyArgs)
-    if (!verified.ok) return
+    let verified: Awaited<ReturnType<typeof verifyProvenStorageKind1Job>>
+    try {
+      verified = this.verifyPool
+        ? await this.verifyPool.verifyProvenStorageKind1(verifyArgs)
+        : await verifyProvenStorageKind1Job(verifyArgs)
+    } catch {
+      return
+    }
+    if (!verified.ok) {
+      const fails = (this.kind1Failures.get(accountKey) ?? 0) + 1
+      this.kind1Failures.set(accountKey, fails)
+      if (fails < MAX_KIND1_RETRIES) {
+        let row = this.storageKind1ByBucket.get(bucketHint)
+        if (row === undefined) {
+          row = new Map()
+          this.storageKind1ByBucket.set(bucketHint, row)
+        }
+        row.set(accountKey, {
+          accountHash: task.accountHash,
+          storageRoot: task.storageRoot,
+          originSlotHash: origin,
+        })
+      }
+      return
+    }
+    this.kind1Failures.delete(accountKey)
     const chunkBlockField = decoded[4]
     const chunkBlockNumber =
       chunkBlockField instanceof Uint8Array && chunkBlockField.length > 0
@@ -403,7 +457,20 @@ export class EthyCodeStorageSynchronizer {
         : (this.spine.pivotBlockNumber ?? 0n)
     if (slab.length > 0) {
       const slots = storageSlotsFromKindSlab(slab)
+      if (slots.length > 0) {
+        this.stateManager.putSnapStorageBatch(task.accountHash, slots, {
+          clean: this.snapStore !== undefined,
+        })
+        this.spine.storageSlotsSynced += slots.length
+      }
       await this.snapStore?.appendStorageSlots(task.accountHash, slots)
+      this.snapStore?.persistContractProgress(
+        this.spine.codesTotal ?? 0,
+        this.spine.codesSynced,
+        this.spine.storageAccountsTotal ?? 0,
+        this.spine.storageAccountsSynced ?? 0,
+        this.spine.storageSlotsSynced,
+      )
     }
     if (last instanceof Uint8Array && last.length === 32) {
       this.snapStore?.appendProvenStorageChunk({
