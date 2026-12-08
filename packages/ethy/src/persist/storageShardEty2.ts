@@ -63,6 +63,29 @@ export function encodeEty2Batch(
   return batch
 }
 
+/**
+ * Encode an ETY2 shard batch directly from a pre-sorted 64-byte `(slotHash32, value32)` slab
+ * (zero sorting, zero per-slot copies).
+ */
+export function encodeEty2BatchFromSortedSlab(
+  accountHash: Uint8Array,
+  sortedSlab64B: Uint8Array,
+): Uint8Array {
+  const slotCount = Math.floor(sortedSlab64B.byteLength / STORAGE_ETY2_ROW_BYTES)
+  const payloadBytes = slotCount * STORAGE_ETY2_ROW_BYTES
+  const batch = new Uint8Array(STORAGE_ETY2_HEADER_BYTES + payloadBytes)
+  batch.set(STORAGE_BATCH_MAGIC_V2, 0)
+  new DataView(batch.buffer, batch.byteOffset + 4, 4).setUint32(0, slotCount, false)
+  batch.set(accountHash, 8)
+  batch.set(
+    payloadBytes === sortedSlab64B.byteLength
+      ? sortedSlab64B
+      : sortedSlab64B.subarray(0, payloadBytes),
+    STORAGE_ETY2_HEADER_BYTES,
+  )
+  return batch
+}
+
 export function extentFromBatch(batch: Uint8Array, offset: number): StorageEty2Extent | undefined {
   if (!isEty2StorageShard(batch)) return undefined
   const slotCount = new DataView(batch.buffer, batch.byteOffset + 4, 4).getUint32(0, false)
@@ -81,19 +104,73 @@ export function extentFromBatch(batch: Uint8Array, offset: number): StorageEty2E
   }
 }
 
+export function encodeEty2IndexRow(accountHash: Uint8Array, extent: StorageEty2Extent): Buffer {
+  const row = Buffer.allocUnsafe(STORAGE_ETY2_INDEX_RECORD_BYTES)
+  row.set(accountHash, 0)
+  row.set(extent.firstSlot, 32)
+  row.set(extent.lastSlot, 64)
+  row.writeBigUInt64BE(BigInt(extent.offset), 96)
+  row.writeUInt32BE(extent.slotCount, 104)
+  return row
+}
+
 export function appendEty2IndexRow(
   idxPath: string,
   accountHash: Uint8Array,
   extent: StorageEty2Extent,
 ): void {
   fs.mkdirSync(path.dirname(idxPath), { recursive: true })
-  const row = Buffer.alloc(STORAGE_ETY2_INDEX_RECORD_BYTES)
-  row.set(accountHash, 0)
-  row.set(extent.firstSlot, 32)
-  row.set(extent.lastSlot, 64)
-  row.writeBigUInt64BE(BigInt(extent.offset), 96)
-  row.writeUInt32BE(extent.slotCount, 104)
-  fs.appendFileSync(idxPath, row)
+  fs.appendFileSync(idxPath, encodeEty2IndexRow(accountHash, extent))
+}
+
+export async function appendEty2IndexRowsAsync(idxPath: string, rows: Buffer): Promise<void> {
+  if (rows.length === 0) return
+  await fs.promises.mkdir(path.dirname(idxPath), { recursive: true })
+  await fs.promises.appendFile(idxPath, rows)
+}
+
+/** Stream account hashes from an `.idx` file into a caller callback without retaining extent Maps in RAM. */
+export async function readEty2IndexAccountHashesAsync(
+  idxPath: string,
+  onAccountHashHex: (hex: string) => void,
+  maybeYield: () => Promise<void>,
+): Promise<void> {
+  await readEty2IndexAccountHashBytesAsync(
+    idxPath,
+    (buf, off) => onAccountHashHex(buf.subarray(off, off + 32).toString('hex')),
+    maybeYield,
+  )
+}
+
+/** Stream raw 32-byte account hash slices from an `.idx` file without per-record hex allocation. */
+export async function readEty2IndexAccountHashBytesAsync(
+  idxPath: string,
+  onAccountHashBytes: (buf: Buffer, offset: number) => void,
+  maybeYield: () => Promise<void>,
+): Promise<void> {
+  let fh: fs.promises.FileHandle | undefined
+  try {
+    fh = await fs.promises.open(idxPath, 'r')
+    const chunkRecords = 1024
+    const chunkBuf = Buffer.allocUnsafe(chunkRecords * STORAGE_ETY2_INDEX_RECORD_BYTES)
+    let filePos = 0
+    while (true) {
+      const { bytesRead } = await fh.read(chunkBuf, 0, chunkBuf.length, filePos)
+      const usable =
+        Math.floor(bytesRead / STORAGE_ETY2_INDEX_RECORD_BYTES) * STORAGE_ETY2_INDEX_RECORD_BYTES
+      if (usable <= 0) break
+      for (let off = 0; off < usable; off += STORAGE_ETY2_INDEX_RECORD_BYTES) {
+        onAccountHashBytes(chunkBuf, off)
+      }
+      filePos += usable
+      await maybeYield()
+      if (bytesRead < chunkBuf.length) break
+    }
+  } catch {
+    // ignore missing or truncated idx
+  } finally {
+    await fh?.close()
+  }
 }
 
 /**

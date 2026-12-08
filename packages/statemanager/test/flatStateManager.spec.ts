@@ -608,4 +608,68 @@ describe('[StateManager/FlatStateManager]', () => {
     assert.strictEqual((await sm.getAccount(a1))?.balance, 1n)
     assert.strictEqual((await sm.getAccount(a2))?.balance, 2n)
   })
+
+  it('putSnapBinaryAccountsFromSlab evicts in O(1) amortized time past maxResidentAccounts while preserving pinned accounts', async () => {
+    const maxResident = 2_000
+    const sm = new FlatStateManager({ maxResidentAccounts: maxResident })
+    const pinnedAddr = new Address(hexToBytes(`0x${'fe'.repeat(20)}`))
+    // putAccount pins the written account in FlatStateManager
+    await sm.putAccount(pinnedAddr, createAccount({ balance: 42n }))
+
+    const rowSize = 136
+    const batchSize = 512
+    const slab = new Uint8Array(batchSize * rowSize)
+    const t0 = performance.now()
+    for (let batch = 0; batch < 25; batch++) {
+      for (let i = 0; i < batchSize; i++) {
+        const idx = batch * batchSize + i
+        const off = i * rowSize
+        slab[off] = (idx >>> 24) & 0xff
+        slab[off + 1] = (idx >>> 16) & 0xff
+        slab[off + 2] = (idx >>> 8) & 0xff
+        slab[off + 3] = idx & 0xff
+        slab[off + 4] = 0x11
+        // Non-zero balance byte in BinaryAccount payload (offset 32 + 8)
+        slab[off + 32 + 8 + 31] = 1
+      }
+      sm.putSnapBinaryAccountsFromSlab(slab)
+    }
+    const elapsedMs = performance.now() - t0
+
+    assert.isAtMost(sm.residentAccountCount(), maxResident + 1)
+    assert.strictEqual((await sm.getAccount(pinnedAddr))?.balance, 42n)
+    assert.isBelow(elapsedMs, 2_000, `eviction degraded: ${elapsedMs.toFixed(1)}ms`)
+  })
+
+  it('putSnapStorageBatch and putCodeByHash with { clean: true } evict without invoking dirty eviction hooks', () => {
+    let dirtyStorageEvictions = 0
+    let dirtyCodeEvictions = 0
+    const sm = new FlatStateManager({
+      maxResidentStorageSlots: 4,
+      maxResidentCodeBytes: 16,
+      onEvictDirtyStorage: () => {
+        dirtyStorageEvictions++
+      },
+      onEvictDirtyCode: () => {
+        dirtyCodeEvictions++
+      },
+    })
+    const accountHash = new Uint8Array(32).fill(0x22)
+    const slots = Array.from({ length: 12 }, (_, i) => {
+      const slotHash = new Uint8Array(32)
+      slotHash[31] = i + 1
+      const value = new Uint8Array(32)
+      value[31] = i + 10
+      return { slotHash, value }
+    })
+    sm.putSnapStorageBatch(accountHash, slots, { clean: true })
+    assert.strictEqual(dirtyStorageEvictions, 0)
+
+    for (let i = 0; i < 6; i++) {
+      const codeHash = new Uint8Array(32)
+      codeHash[31] = i + 1
+      sm.putCodeByHash(codeHash, new Uint8Array(10).fill(i + 1), { clean: true })
+    }
+    assert.strictEqual(dirtyCodeEvictions, 0)
+  })
 })

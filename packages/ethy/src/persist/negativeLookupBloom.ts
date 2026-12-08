@@ -1,34 +1,61 @@
-import { keccak_256 } from '@noble/hashes/sha3.js'
-
-const BLOOM_HASH_COUNT = 4
-
 /**
  * Fixed-size Bloom filter for negative-only membership hints (WP-19).
  * `mightContain === false` is definitive; `true` requires an on-disk confirm.
  */
 export class NegativeLookupBloom {
   private readonly words: Uint32Array
+  private readonly totalBits: number
 
-  constructor(bitCount = 8_388_608) {
+  constructor(bitCount = 33_554_432) {
     const wordCount = Math.ceil(bitCount / 32)
     this.words = new Uint32Array(wordCount)
+    this.totalBits = wordCount * 32
   }
 
   mightContain(key: string): boolean {
-    for (const bit of this.hashBits(key)) {
-      const word = bit >> 5
-      const mask = 1 << (bit & 31)
-      if ((this.words[word]! & mask) === 0) return false
+    const totalBits = this.totalBits
+    let h0 = 0x811c9dc5
+    let h1 = 0x9e3779b9
+    let h2 = 0x85ebca6b
+    let h3 = 0xc2b2ae35
+    for (let i = 0; i < key.length; i++) {
+      const c = key.charCodeAt(i)
+      h0 = Math.imul(h0 ^ c, 0x01000193)
+      h1 = Math.imul(h1 ^ c, 0x27d4eb2d)
+      h2 = Math.imul(h2 ^ c, 0x165667b1)
+      h3 = Math.imul(h3 ^ c, 0x9e3779b1)
     }
-    return true
+    const b0 = mix32(h0) % totalBits
+    if ((this.words[b0 >>> 5]! & (1 << (b0 & 31))) === 0) return false
+    const b1 = mix32(h1) % totalBits
+    if ((this.words[b1 >>> 5]! & (1 << (b1 & 31))) === 0) return false
+    const b2 = mix32(h2) % totalBits
+    if ((this.words[b2 >>> 5]! & (1 << (b2 & 31))) === 0) return false
+    const b3 = mix32(h3) % totalBits
+    return (this.words[b3 >>> 5]! & (1 << (b3 & 31))) !== 0
   }
 
   add(key: string): void {
-    for (const bit of this.hashBits(key)) {
-      const word = bit >> 5
-      const mask = 1 << (bit & 31)
-      this.words[word]! |= mask
+    const totalBits = this.totalBits
+    let h0 = 0x811c9dc5
+    let h1 = 0x9e3779b9
+    let h2 = 0x85ebca6b
+    let h3 = 0xc2b2ae35
+    for (let i = 0; i < key.length; i++) {
+      const c = key.charCodeAt(i)
+      h0 = Math.imul(h0 ^ c, 0x01000193)
+      h1 = Math.imul(h1 ^ c, 0x27d4eb2d)
+      h2 = Math.imul(h2 ^ c, 0x165667b1)
+      h3 = Math.imul(h3 ^ c, 0x9e3779b1)
     }
+    const b0 = mix32(h0) % totalBits
+    const b1 = mix32(h1) % totalBits
+    const b2 = mix32(h2) % totalBits
+    const b3 = mix32(h3) % totalBits
+    this.words[b0 >>> 5]! |= 1 << (b0 & 31)
+    this.words[b1 >>> 5]! |= 1 << (b1 & 31)
+    this.words[b2 >>> 5]! |= 1 << (b2 & 31)
+    this.words[b3 >>> 5]! |= 1 << (b3 & 31)
   }
 
   clear(): void {
@@ -45,18 +72,15 @@ export class NegativeLookupBloom {
         x >>>= 1
       }
     }
-    return bits / (this.words.length * 32)
+    return bits / this.totalBits
   }
+}
 
-  private hashBits(key: string): number[] {
-    const bits: number[] = []
-    const totalBits = this.words.length * 32
-    for (let i = 0; i < BLOOM_HASH_COUNT; i++) {
-      const seed = new TextEncoder().encode(`${key}:${i}`)
-      const digest = keccak_256(seed)
-      const n = ((digest[0]! << 24) | (digest[1]! << 16) | (digest[2]! << 8) | digest[3]!) >>> 0
-      bits.push(n % totalBits)
-    }
-    return bits
-  }
+function mix32(h: number): number {
+  let x = h ^ (h >>> 16)
+  x = Math.imul(x, 0x85ebca6b)
+  x ^= x >>> 13
+  x = Math.imul(x, 0xc2b2ae35)
+  x ^= x >>> 16
+  return x >>> 0
 }

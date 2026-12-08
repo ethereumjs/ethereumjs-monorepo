@@ -306,4 +306,54 @@ describe('[StateManager/Proof]: RPC and local proofs', () => {
       }
     }
   })
+
+  it(`throws on storage proofs from a trie other than the account's storage trie`, async () => {
+    const address = new Address(hexToBytes(`0x${'aa'.repeat(20)}`))
+    const key = new Uint8Array(32)
+
+    const stateManager = new MerkleStateManager()
+    await stateManager.putAccount(address, new Account(BigInt(0), BigInt(1)))
+    await stateManager.putStorage(address, key, hexToBytes('0x05'))
+    await stateManager.flush()
+
+    const otherStateManager = new MerkleStateManager()
+    await otherStateManager.putAccount(address, new Account(BigInt(0), BigInt(1)))
+    await otherStateManager.putStorage(address, key, hexToBytes('0x99'))
+    await otherStateManager.flush()
+
+    const proof = await getMerkleStateProof(stateManager, address, [key])
+    assert.isTrue(await verifyMerkleStateProof(stateManager, proof))
+
+    // Keep the account proof and replace the storage proof with one from the other storage trie
+    const otherProof = await getMerkleStateProof(otherStateManager, address, [key])
+    const mixedProof = { ...proof, storageProof: otherProof.storageProof }
+    try {
+      await verifyMerkleStateProof(stateManager, mixedProof)
+      assert.fail('should throw')
+    } catch (e: any) {
+      assert.strictEqual(e.message, 'Invalid proof provided')
+    }
+  })
+
+  it(`throws on account proofs that do not match the state root`, async () => {
+    const address = new Address(hexToBytes(`0x${'aa'.repeat(20)}`))
+
+    const stateManager = new MerkleStateManager()
+    await stateManager.putAccount(address, new Account(BigInt(0), BigInt(1)))
+    await stateManager.flush()
+
+    // Prove an account with another balance from a state that `stateManager` does not hold
+    const otherStateManager = new MerkleStateManager()
+    await otherStateManager.putAccount(address, new Account(BigInt(0), BigInt(10) ** BigInt(24)))
+    await otherStateManager.flush()
+    const otherProof = await getMerkleStateProof(otherStateManager, address)
+    assert.isTrue(await verifyMerkleStateProof(otherStateManager, otherProof))
+
+    try {
+      await verifyMerkleStateProof(stateManager, otherProof)
+      assert.fail('should throw')
+    } catch (e: any) {
+      assert.strictEqual(e.message, 'Invalid proof provided')
+    }
+  })
 })

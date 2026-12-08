@@ -165,7 +165,11 @@ describe('custodyEthySync', () => {
         [[accountHash, storageRoot, slab]],
       ] as never),
     )
-    await new Promise((r) => setTimeout(r, 20))
+    const deadline = Date.now() + 1000
+    while (storagePlaneBucket === undefined && Date.now() < deadline) {
+      await new Promise((r) => setTimeout(r, 10))
+    }
+    await store.drainPendingFlushes()
     assert.isTrue(store.hasPersistedStorageAccount(accountHash))
     assert.equal(storagePlaneBucket, bucket)
     sync.stop()

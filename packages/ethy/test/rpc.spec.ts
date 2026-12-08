@@ -348,4 +348,66 @@ describe('[Ethy/RPC]: method matrix widget', () => {
       assert.lengthOf(w.rows, 7)
     }
   })
+
+  it('ethy_economy serializes bigint economy fields over HTTP without crashing headers', async () => {
+    const spine = createSpine('sepolia', 11155111n)
+    const chain = chainConfigForNetwork('sepolia')
+    spine.economy = {
+      hasBlocks: true,
+      topContracts: [
+        {
+          address: `0x${'11'.repeat(20)}`,
+          blocksActive: 3,
+          storageWrites: 2,
+          storageReads: 5,
+          netEthDeltaWei: -500_000_000_000_000_000n,
+        },
+      ],
+      recentBlocks: [],
+      archetypeMix: [],
+      signals: [],
+      moments: [],
+      l2RollupStats: [],
+      macroBaseline: {
+        avgBaseFeeWei: 12_345_678_900n,
+        avgBlobBaseFeeWei: 1n,
+        avgPriorityTipWei: 2_000_000_000n,
+        avgGasFullPct: 50,
+        bucketCount: 1,
+      },
+    }
+    const handle = await startJsonRpcServer({
+      spine,
+      stateManager: createFlatStateManager({
+        common: new Common({ chain, hardfork: activeHardfork(chain) }),
+      }),
+      chain,
+      hardfork: activeHardfork(chain),
+      demo: true,
+      host: '127.0.0.1',
+      port: 0,
+      portExplicit: true,
+    })
+    assert.isDefined(handle)
+    const port = spine.rpc!.port
+    try {
+      const json = (await postJSON(port, {
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'ethy_economy',
+        params: [],
+      })) as {
+        result?: {
+          macroBaseline?: { avgBaseFeeWei?: string }
+          topContracts?: Array<{ netEthDeltaWei?: string }>
+        }
+        error?: unknown
+      }
+      assert.isUndefined(json.error)
+      assert.equal(json.result?.macroBaseline?.avgBaseFeeWei, '12345678900')
+      assert.equal(json.result?.topContracts?.[0]?.netEthDeltaWei, '-500000000000000000')
+    } finally {
+      await handle!.stop()
+    }
+  })
 })
