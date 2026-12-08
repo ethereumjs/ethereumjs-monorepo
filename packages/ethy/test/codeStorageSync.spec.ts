@@ -245,6 +245,12 @@ describe('[Ethy/Sync]: code and storage snap helpers', () => {
       getCodeCalls += 1
       return origGetCode(h)
     }
+    let hasCodeMemCalls = 0
+    const origHasCodeMem = sm.hasCodeInMemory.bind(sm)
+    sm.hasCodeInMemory = (h: Uint8Array) => {
+      hasCodeMemCalls += 1
+      return origHasCodeMem(h)
+    }
     let hasCodeProbes = 0
     let hasStorageProbes = 0
     let scanEnabled = 0
@@ -291,7 +297,8 @@ describe('[Ethy/Sync]: code and storage snap helpers', () => {
     })
     sync.noteAccounts(batch)
     // Only the first 4 entries (filling the cap) should probe code/storage; the remaining 46 spill directly
-    assert.equal(getCodeCalls, 4)
+    assert.equal(getCodeCalls, 0)
+    assert.equal(hasCodeMemCalls, 4)
     assert.equal(hasCodeProbes, 4)
     assert.equal(hasStorageProbes, 4)
     assert.isAbove(scanEnabled, 0)
@@ -910,6 +917,72 @@ describe('[Ethy/Sync]: code and storage snap helpers', () => {
     assert.equal(safeCursor, undefined, 'all pruned scanBatchWatermarks released without leaking')
     assert.equal(spine.codesQueued, 0)
     assert.equal(spine.storageQueued, 0)
+    sync.stop()
+  })
+
+  it('does not invoke coldCodeLookup when skipping already-persisted codes during resume scan', () => {
+    let coldCodeLookups = 0
+    const sm = createFlatStateManager({
+      coldCodeLookup: () => {
+        coldCodeLookups++
+        return new Uint8Array([0x60, 0x00])
+      },
+    })
+    const spine = createSpine('sepolia', 11155111n)
+    const makeHash = (bucket: number, id: number): Uint8Array => {
+      const h = new Uint8Array(32)
+      h[0] = bucket << 4
+      h[31] = id
+      return h
+    }
+    const persistedCode = makeHash(0x8, 1)
+    const missingCode = makeHash(0x8, 2)
+    const persistedAcc = makeHash(0x8, 10)
+    const missingAcc = makeHash(0x8, 11)
+
+    const fakeSnapStore = {
+      contractScanRemaining: () => false,
+      isBucketContractScanComplete: () => false,
+      persistContractProgress: () => {},
+      hasPersistedCode: (h: Uint8Array) => h[31] === persistedCode[31],
+      hasPersistedStorageAccount: () => true,
+      snapshotContractScanCursor: () => undefined,
+      nextContractScanBatch: () => [],
+      setSafeContractScanCursor: () => {},
+      contractScanFraction: () => 0.5,
+      enableContractScan: () => {},
+      writeBackpressure: () => false,
+    }
+    const transport: SnapTransport = {
+      snapPeers: () => [],
+      sendAccountRange: () => {},
+      onAccountRange: () => () => {},
+      sendStorageRanges: () => {},
+      onStorageRanges: () => () => {},
+      sendByteCodes: () => {},
+      onByteCodes: () => () => {},
+    }
+    const sync = new SnapCodeAndStorageSynchronizer({
+      spine,
+      stateManager: sm,
+      transport,
+      flightTracker: new SnapPeerFlightTracker(),
+      snapStore: fakeSnapStore as never,
+      getSnapPeers: () => [],
+      peerBusy: () => false,
+      targetBuckets: [0x8],
+    })
+
+    sync.noteAccounts(
+      [
+        { accountHash: persistedAcc, codeHash: persistedCode, storageRoot: KECCAK256_RLP },
+        { accountHash: missingAcc, codeHash: missingCode, storageRoot: KECCAK256_RLP },
+      ],
+      { fromDiskRefill: true },
+    )
+
+    assert.equal(coldCodeLookups, 0, 'resume scan must never trigger coldCodeLookup disk reads')
+    assert.equal(spine.codesQueued, 1, 'only missing code should be queued')
     sync.stop()
   })
 })
