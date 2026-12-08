@@ -534,4 +534,55 @@ describe('[Devp2p/RLPx]: TOO_MANY_PEERS dial hold', () => {
     rlpx['_onDiscoveredPeer'](target)
     expect(dialed).toHaveLength(1)
   })
+
+  it('reseeds ready DPT k-bucket peers on refill after TOO_MANY_PEERS hold expires', () => {
+    vi.useFakeTimers()
+    const target = {
+      ...peer(144),
+      ethForkId: { forkHash: new Uint8Array(4), forkNext: 0n },
+    }
+    const key = bytesToUnprefixedHex(target.id!)
+    const mockDpt = {
+      events: { on: vi.fn(), off: vi.fn() },
+      getPeers: () => [target],
+      banPeer: vi.fn(),
+      setDiscoveryMode: vi.fn(),
+      setEthyDiscoveryTag: vi.fn(),
+      destroy: vi.fn(),
+    }
+    const rlpx = new RLPx(privateKey, {
+      timeout: 1000,
+      maxPeers: 25,
+      capabilities: [ETH.eth71],
+      common: new Common({ chain: Mainnet }),
+      dpt: mockDpt as never,
+    })
+    open.push(rlpx)
+
+    const dialed: PeerInfo[] = []
+    rlpx['_connectToPeer'] = (p: PeerInfo) => {
+      dialed.push(p)
+    }
+
+    // Peer already tried once and rejected with TOO_MANY_PEERS; DPT will not re-emit peer:new.
+    rlpx['_peersLRU'].set(key, true)
+    rlpx._handlePeerDisconnect(
+      {
+        getId: () => target.id,
+        getHelloMessage: () => ({ clientId: 'Geth/v1.15.0' }),
+      } as never,
+      DISCONNECT_REASON.TOO_MANY_PEERS,
+      false,
+    )
+
+    // Still inside hold window -> refill must not redial.
+    rlpx._refillConnections()
+    expect(dialed).toHaveLength(0)
+
+    // After hold expires -> refill reseeds from DPT k-bucket automatically.
+    vi.advanceTimersByTime(TOO_MANY_PEERS_DIAL_HOLD_MS + 1)
+    rlpx._refillConnections()
+    expect(dialed).toHaveLength(1)
+    expect(bytesToUnprefixedHex(dialed[0].id!)).toBe(key)
+  })
 })

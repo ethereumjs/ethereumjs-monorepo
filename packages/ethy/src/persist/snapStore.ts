@@ -425,6 +425,10 @@ export class SnapPivotStore {
     if (fs.existsSync(pivotsRoot)) {
       fs.rmSync(pivotsRoot, { recursive: true, force: true })
     }
+    const triesRoot = path.join(this.networkDir, 'tries')
+    if (fs.existsSync(triesRoot)) {
+      fs.rmSync(triesRoot, { recursive: true, force: true })
+    }
     const activePath = path.join(this.networkDir, 'active.json')
     if (fs.existsSync(activePath)) {
       fs.unlinkSync(activePath)
