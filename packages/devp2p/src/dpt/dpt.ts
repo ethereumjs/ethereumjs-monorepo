@@ -142,7 +142,10 @@ export class DPT {
     this._kbucket.events.on('ping', this._onKBucketPing.bind(this))
 
     if (this._shouldFindNeighbours) {
-      for (const n of this._nodeStore.list()) {
+      const storedNodes = [...this._nodeStore.list()].sort(
+        (a, b) => (b.lastPong ?? 0) - (a.lastPong ?? 0),
+      )
+      for (const n of storedNodes) {
         if (n.failCount >= 3 || !routableDiscoveryAddress(n.address) || !(n.udpPort > 0)) continue
         if (
           this._common !== undefined &&
@@ -187,6 +190,13 @@ export class DPT {
         const seeds = this._storedBootstrapNodes.splice(0, 8)
         for (const seed of seeds) {
           void this.bootstrap(seed).catch(() => {})
+        }
+        // Emit additional fork-verified stored peers immediately so RLPx can dial them without waiting for UDP bonds.
+        const initialDirect = this._storedBootstrapNodes.splice(0, 24)
+        for (const peer of initialDirect) {
+          if (isTcpReadyDirectoryPeer(peer) && !this._banlist.has(peer)) {
+            this.events.emit('peer:new', peer)
+          }
         }
       }
     })
@@ -706,6 +716,25 @@ export class DPT {
       }
 
       this._feedDnsDirectoryPeers(dnsPeers)
+    }
+
+    if (this._shouldFindNeighbours && this._storedBootstrapNodes.length > 0) {
+      const batch = this._storedBootstrapNodes.splice(0, 16)
+      let bonded = 0
+      const needSeeds =
+        this._common !== undefined
+          ? this._confirmedPeers.size < 64
+          : this._kbucket.getAll().length < 64
+      for (const peer of batch) {
+        if (this._banlist.has(peer)) continue
+        if (isTcpReadyDirectoryPeer(peer)) {
+          this.events.emit('peer:new', peer)
+        }
+        if (needSeeds && bonded < 4 && typeof peer.udpPort === 'number' && peer.udpPort > 0) {
+          bonded++
+          void this.bootstrap(peer).catch(() => {})
+        }
+      }
     }
   }
 

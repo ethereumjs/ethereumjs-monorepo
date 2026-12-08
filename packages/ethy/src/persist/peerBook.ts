@@ -181,9 +181,36 @@ function routableAddress(address: string): boolean {
   return address !== '' && address !== '0.0.0.0' && address !== '::'
 }
 
+function isAlienChainClientFamily(family: string | undefined): boolean {
+  const f = family?.toLowerCase() ?? ''
+  if (f.length === 0) return false
+  return (
+    f === 'bor' ||
+    f.startsWith('bor/') ||
+    f.includes('en' + 'er' + 'gi') ||
+    f.includes('gnosis') ||
+    f === 'tempo' ||
+    f.startsWith('tempo/') ||
+    f.includes('op-reth') ||
+    f.includes('op-geth') ||
+    f.includes('polygon') ||
+    f.includes('bsc')
+  )
+}
+
+function isWrongChainDisconnectMessage(upper: string): boolean {
+  return (
+    upper.includes('NETWORK ID MISMATCH') ||
+    upper.includes('GENESIS') ||
+    upper.includes('FORK ID') ||
+    upper.includes('FORK MISMATCH')
+  )
+}
+
 function peerBookDialEligible(row: PeerBookRow, requireSnap = true): boolean {
   const family = row.clientFamily?.toLowerCase() ?? ''
   if (family.includes('scout')) return false
+  if (isAlienChainClientFamily(row.clientFamily)) return false
   if (!requireSnap) {
     return (row.lastStatusAt ?? 0) > 0 || row.snapCapable === true
   }
@@ -218,6 +245,8 @@ export class PeerBookStore {
   private readonly _path: string
   private readonly _enabled: boolean
   private readonly _rows = new Map<string, PeerBookRow>()
+  /** Session ban for peers that failed handshake due to wrong chain or pre-STATUS protocol errors. */
+  private readonly _wrongChainBanned = new Set<string>()
   private _dirty = false
   private _persistTimer: ReturnType<typeof setTimeout> | undefined
 
@@ -248,11 +277,27 @@ export class PeerBookStore {
     return discoveryNodeStorePath(dataDir, network)
   }
 
-  /** Drop stale or fork-mismatched rows before redial. */
+  /** Drop stale, alien-chain, or fork-mismatched rows before redial. */
   pruneOnStart(now: number): void {
     if (!this._enabled) return
     for (const [id, row] of [...this._rows.entries()]) {
       if (row.forkHash !== undefined && row.forkHash !== this.expectedForkHash) {
+        this._rows.delete(id)
+        this._dirty = true
+        continue
+      }
+      if (isAlienChainClientFamily(row.clientFamily)) {
+        this._rows.delete(id)
+        this._dirty = true
+        continue
+      }
+      const success = lastSuccessAt(row)
+      const reasonUpper = row.lastDisconnectReason?.toUpperCase() ?? ''
+      if (
+        isWrongChainDisconnectMessage(reasonUpper) ||
+        (success === undefined &&
+          (reasonUpper.includes('SUBPROTOCOL_ERROR') || reasonUpper.includes('PROTOCOL_ERROR')))
+      ) {
         this._rows.delete(id)
         this._dirty = true
         continue
@@ -264,7 +309,6 @@ export class PeerBookStore {
         if (row.resetStreak > 0) row.resetStreak = 0
         this._dirty = true
       }
-      const success = lastSuccessAt(row)
       if (success === undefined) {
         if (row.snapCapable === true && peerBookDialEligible(row)) {
           continue
@@ -349,9 +393,18 @@ export class PeerBookStore {
     if (!this._enabled) return
     if (peer.address === undefined || peer.tcpPort === undefined) return
     const id = peer.id.toLowerCase()
+    if (this._wrongChainBanned.has(id)) return
+    const family = clientFamilyFromClientId(peer.clientId)
+    if (isAlienChainClientFamily(family)) {
+      this._wrongChainBanned.add(id)
+      if (this._rows.delete(id)) {
+        this.schedulePersist()
+      }
+      return
+    }
     const row = this._ensureRow(id, peer, now)
     if (row === undefined) return
-    row.clientFamily = clientFamilyFromClientId(peer.clientId) ?? row.clientFamily
+    row.clientFamily = family ?? row.clientFamily
     if (peer.snapSession === true) {
       row.snapCapable = true
     } else if (
@@ -447,9 +500,16 @@ export class PeerBookStore {
   noteDisconnect(peerId: string | undefined, message: string, now: number): void {
     if (!this._enabled || peerId === undefined) return
     const id = peerId.toLowerCase()
+    const upper = message.toUpperCase()
+    if (isWrongChainDisconnectMessage(upper)) {
+      this._wrongChainBanned.add(id)
+      if (this._rows.delete(id)) {
+        this.schedulePersist()
+      }
+      return
+    }
     const row = this._rows.get(id)
     if (row === undefined) return
-    const upper = message.toUpperCase()
     row.lastDisconnectReason = message
 
     if (upper.includes('TOO_MANY_PEERS')) {
@@ -465,13 +525,25 @@ export class PeerBookStore {
     }
 
     if (upper.includes('USELESS_PEER') || upper.includes('INCOMPATIBLE_VERSION')) {
-      row.dialAfter = now + PEER_TOO_MANY_PEERS_HOLD_MAX_MS
+      if (row.lastStatusAt === undefined && row.snapResponsesOk === 0) {
+        this._wrongChainBanned.add(id)
+        this._rows.delete(id)
+      } else {
+        row.dialAfter = now + PEER_TOO_MANY_PEERS_HOLD_MAX_MS
+      }
       this.schedulePersist()
       return
     }
 
     if (upper.includes('SUBPROTOCOL_ERROR') || upper.includes('PROTOCOL_ERROR')) {
-      row.dialAfter = now + (row.snapResponsesOk > 0 ? 30_000 : 120_000)
+      // Never retain or retry a peer that failed handshake before completing ETH STATUS
+      // (typically an alien-chain node that rejected our Status with SUBPROTOCOL/PROTOCOL_ERROR).
+      if (row.lastStatusAt === undefined && row.snapResponsesOk === 0) {
+        this._wrongChainBanned.add(id)
+        this._rows.delete(id)
+      } else {
+        row.dialAfter = now + (row.snapResponsesOk > 0 ? 30_000 : 120_000)
+      }
       this.schedulePersist()
       return
     }

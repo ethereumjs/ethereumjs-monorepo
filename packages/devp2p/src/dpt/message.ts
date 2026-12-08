@@ -160,9 +160,9 @@ const enrRequest = {
   },
 }
 
-type InEnrResponse = { [0]: Uint8Array; [1]: Uint8Array[] }
+type InEnrResponse = { [0]: Uint8Array; [1]: unknown[] }
 const enrResponse = {
-  encode(obj: { requestHash: Uint8Array; record: Uint8Array[] }): InEnrResponse {
+  encode(obj: { requestHash: Uint8Array; record: unknown[] }): InEnrResponse {
     return [obj.requestHash, obj.record]
   },
   decode(payload: InEnrResponse) {
