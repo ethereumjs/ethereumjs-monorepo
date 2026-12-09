@@ -395,7 +395,7 @@ export class Server {
         const idHex = bytesToUnprefixedHex(peerId)
         this._dpt.clearPendingEnrPeer(idHex)
         const record = info.data.record as Uint8Array[]
-        if (!verifyDiscv4EnrRecord(record, peerId)) break
+        if (!verifyDiscv4EnrRecord(record, peerId, this._common)) break
         const ethForkId = ethForkIdFromDiscv4Record(record)
         if (this._common !== undefined) {
           if (

@@ -1,9 +1,9 @@
 import { RLP } from '@ethereumjs/rlp'
 import { EthereumJSErrorWithoutCode, bytesToUtf8, utf8ToBytes } from '@ethereumjs/util'
 import { secp256k1 } from '@noble/curves/secp256k1.js'
-import { keccak_256 } from '@noble/hashes/sha3.js'
 import { base32, base64url } from '@scure/base'
 
+import { extractDevp2pCrypto } from '../crypto.ts'
 import { enrPairsFromKvs, peerFieldsFromEnrPairs } from './enrPeerFields.ts'
 
 import type { Common } from '@ethereumjs/common'
@@ -60,7 +60,8 @@ export class ENR {
     const obj = enrPairsFromKvs(kvs as Uint8Array[])
 
     // Validate sig
-    const hash = (common?.customCrypto.keccak256 ?? keccak_256)(RLP.encode([seq, ...kvs]))
+    const { keccak256 } = extractDevp2pCrypto(common)
+    const hash = keccak256(RLP.encode([seq, ...kvs]))
     // secp256k1.verify expects signature in compact format (64 bytes) and public key
     // The signature from ENR is 65 bytes (r, s, recovery), we need to extract r and s
     const sigBytes = signature as Uint8Array
@@ -115,7 +116,8 @@ export class ENR {
     )
 
     const keyBytes = Uint8Array.from(decodedPublicKey)
-    const hash = (common?.customCrypto.keccak256 ?? keccak_256)(signedComponentBytes)
+    const { keccak256 } = extractDevp2pCrypto(common)
+    const hash = keccak256(signedComponentBytes)
 
     const isVerified = secp256k1.verify(signatureBytes, hash, keyBytes, {
       lowS: false,

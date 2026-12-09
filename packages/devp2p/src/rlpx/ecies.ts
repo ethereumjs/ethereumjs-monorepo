@@ -9,15 +9,15 @@ import {
   intToBytes,
 } from '@ethereumjs/util'
 import { secp256k1 } from '@noble/curves/secp256k1.js'
-import { keccak_256 } from '@noble/hashes/sha3.js'
 import { randomBytes } from '@noble/hashes/utils.js'
 import debugDefault from 'debug'
 
+import { type Devp2pCrypto, extractDevp2pCrypto } from '../crypto.ts'
 import { assertEq, genPrivateKey, id2pk, pk2id, unstrictDecode, xor, zfill } from '../util.ts'
 
 import { MAC } from './mac.ts'
 
-import type { Common, CustomCrypto } from '@ethereumjs/common'
+import type { Common } from '@ethereumjs/common'
 type Decipher = crypto.Decipher
 
 const debug = debugDefault('devp2p:rlpx:peer')
@@ -79,14 +79,9 @@ export class ECIES {
   protected _ephemeralSharedSecret: Uint8Array | null = null
   protected _bodySize: number | null = null
 
-  protected _keccakFunction: (msg: Uint8Array) => Uint8Array
-  protected _ecdsaSign: Required<CustomCrypto>['ecsign']
-  protected _ecdsaRecover: (
-    sig: Uint8Array,
-    recId: number,
-    hash: Uint8Array,
-    compressed?: boolean,
-  ) => Uint8Array
+  protected _keccakFunction: Devp2pCrypto['keccak256']
+  protected _ecdsaSign: Devp2pCrypto['ecsign']
+  protected _ecdsaRecover: Devp2pCrypto['ecdsaRecover']
 
   constructor(privateKey: Uint8Array, id: Uint8Array, remoteId: Uint8Array, common?: Common) {
     this._privateKey = privateKey
@@ -97,27 +92,10 @@ export class ECIES {
     this._ephemeralPrivateKey = genPrivateKey()
     this._ephemeralPublicKey = secp256k1.getPublicKey(this._ephemeralPrivateKey, false)
 
-    this._keccakFunction = common?.customCrypto.keccak256 ?? keccak_256
-    this._ecdsaSign =
-      common?.customCrypto.ecsign ??
-      ((msg: Uint8Array, pk: Uint8Array) => {
-        // noble/curves returns: recovery[1] + r[32] + s[32]
-        // ECIES expects: r[32] + s[32] + recovery[1]
-        const sigBytes = secp256k1.sign(msg, pk, { format: 'recovered', prehash: false })
-        const recovery = sigBytes[0]
-        const r = sigBytes.subarray(1, 33)
-        const s = sigBytes.subarray(33, 65)
-        return concatBytes(r, s, new Uint8Array([recovery]))
-      })
-
-    this._ecdsaRecover =
-      common?.customCrypto.ecdsaRecover ??
-      ((sig: Uint8Array, recId: number, hash: Uint8Array) => {
-        // sig is: r[32] + s[32] (64 bytes compact), recId is separate
-        const signature = secp256k1.Signature.fromBytes(sig)
-        const point = signature.addRecoveryBit(recId).recoverPublicKey(hash)
-        return point.toBytes(false)
-      })
+    const devp2pCrypto = extractDevp2pCrypto(common)
+    this._keccakFunction = devp2pCrypto.keccak256
+    this._ecdsaSign = devp2pCrypto.ecsign
+    this._ecdsaRecover = devp2pCrypto.ecdsaRecover
   }
 
   _encryptMessage(

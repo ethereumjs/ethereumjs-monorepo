@@ -1,7 +1,16 @@
+import type { ChainConfig } from '@ethereumjs/common'
+
 import type { NetworkProfile, PeerInfo } from '../types.ts'
 
-/** Chain names supported by {@link createThreadedNetwork} worker init (clone-safe). */
+/** Built-in chain names supported by {@link createThreadedNetwork} worker init (clone-safe). */
 export type WorkerChainId = 'mainnet' | 'sepolia' | 'hoodi' | 'holesky'
+
+/** Structured-clone-safe fork context update sent over worker MessagePort. */
+export interface WorkerForkContextUpdate {
+  blockNumber?: string
+  timestamp?: string
+  hardfork?: string
+}
 
 /** JSON-friendly STATUS fields for worker init. */
 export interface ThreadedEthStatusFields {
@@ -15,7 +24,8 @@ export interface ThreadedEthStatusFields {
 
 export interface ThreadedNetworkInitOptions {
   privateKey: Uint8Array
-  chain: WorkerChainId
+  /** Built-in chain id or any structured-cloneable {@link ChainConfig} (custom testnets / L2s). */
+  chain: WorkerChainId | ChainConfig
   hardfork?: string
   maxPeers?: number
   /** Cap inbound TCP handshakes; unset shares the full {@link maxPeers} pool. */
@@ -133,6 +143,7 @@ export type WorkerCommand =
   | { type: 'truncateServableBlocksAbove'; blockNumber: string }
   | { type: 'setEthyPeerQos'; peerId: string; demoted: boolean }
   | { type: 'setNetworkProfile'; profile: NetworkProfile }
+  | { type: 'updateForkContext'; update: WorkerForkContextUpdate }
   | { type: 'setAdvertiseBlockRange'; enabled: boolean }
   | { type: 'notePooledTx'; hashHex: string; raw: Uint8Array }
   | { type: 'dropPooledTx'; hashHex: string }

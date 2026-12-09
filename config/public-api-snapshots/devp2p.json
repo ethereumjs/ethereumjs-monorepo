@@ -67,6 +67,7 @@
     "ethUsesRequestId",
     "ethyMessageNameToCode",
     "ethyStatusFromGenesisHex",
+    "extractDevp2pCrypto",
     "formatEnodeUrl",
     "genPrivateKey",
     "getBlockHeadersQueryFromJSON",

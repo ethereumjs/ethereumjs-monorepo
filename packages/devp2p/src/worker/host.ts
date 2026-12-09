@@ -129,17 +129,25 @@ const ETH_CODE_NAMES: Record<number, string> = Object.fromEntries(
 )
 
 function commonFromInit(options: ThreadedNetworkInitOptions): Common {
-  const chains: Record<string, ChainConfig> = {
-    mainnet: Mainnet,
-    sepolia: Sepolia,
-    hoodi: Hoodi,
-    holesky: Holesky,
+  let chain: ChainConfig
+  if (typeof options.chain === 'string') {
+    const chains: Record<string, ChainConfig> = {
+      mainnet: Mainnet,
+      sepolia: Sepolia,
+      hoodi: Hoodi,
+      holesky: Holesky,
+    }
+    const resolved = chains[options.chain]
+    if (!resolved) {
+      throw new Error(`Unsupported worker chain: ${options.chain}`)
+    }
+    chain = resolved
+  } else {
+    chain = options.chain
   }
-  const chain = chains[options.chain]
-  if (!chain) {
-    throw new Error(`Unsupported worker chain: ${options.chain}`)
-  }
-  const hardfork = (options.hardfork ?? 'london') as Hardfork
+  const defaultHardfork =
+    typeof options.chain === 'string' ? 'london' : (chain.defaultHardfork ?? 'london')
+  const hardfork = (options.hardfork ?? defaultHardfork) as Hardfork
   return new Common({ chain, hardfork })
 }
 
@@ -406,6 +414,27 @@ export class Devp2pWorkerHost {
           const nextDesired = cmd.profile.desiredEthyBucketsMask ?? 0
           if (nextDesired !== 0 && prevDesired !== nextDesired) {
             this._broadcastEthyPexQueries()
+          }
+          break
+        }
+        case 'updateForkContext': {
+          const update = {
+            ...(cmd.update.blockNumber !== undefined
+              ? { blockNumber: BigInt(cmd.update.blockNumber) }
+              : {}),
+            ...(cmd.update.timestamp !== undefined
+              ? { timestamp: BigInt(cmd.update.timestamp) }
+              : {}),
+            ...(cmd.update.hardfork !== undefined ? { hardfork: cmd.update.hardfork } : {}),
+          }
+          const ctx = this._rlpx?.updateForkContext(update) ?? this._dpt?.updateForkContext(update)
+          if (ctx !== undefined) {
+            this._discoveryMetrics.setAdvertisedFork(
+              ctx.hardfork,
+              ctx.forkHash,
+              ctx.nextFork === null ? '0' : ctx.nextFork.toString(),
+            )
+            this._emitTelemetry()
           }
           break
         }

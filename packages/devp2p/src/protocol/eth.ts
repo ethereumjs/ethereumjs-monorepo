@@ -78,19 +78,26 @@ export class ETH extends Protocol {
     super(peer, send, ProtocolType.ETH, version, EthMsgCodes)
 
     // Set forkHash and nextForkBlock
-    if (this._version >= 64) {
-      const c = this._peer.common
-      this._hardfork = c.hardfork() ?? this._hardfork
-      // Set latestBlock minimally to start block of fork to have some more
-      // accurate basis if no latestBlock is provided along status send
-      this._latestBlock = c.hardforkBlock(this._hardfork) ?? BIGINT_0
-      this._forkHash = c.forkHash(this._hardfork)
-      // Next fork block number or 0 if none available
-      this._nextForkBlock = c.nextHardforkBlockOrTimestamp(this._hardfork) ?? BIGINT_0
-    }
+    this.refreshForkId()
 
     // Skip DEBUG calls unless 'ethjs' included in environmental DEBUG variables
     this.DEBUG = globalThis.process?.env?.DEBUG?.includes('ethjs') ?? false
+  }
+
+  /** Recompute local EIP-2124 forkHash / nextFork from the peer's isolated {@link Common}. */
+  refreshForkId(): void {
+    if (this._version < 64) return
+    const c = this._peer.common
+    this._hardfork = c.hardfork() ?? this._hardfork
+    // Set latestBlock minimally to start block of fork to have some more
+    // accurate basis if no latestBlock is provided along status send
+    const forkStart = c.hardforkBlock(this._hardfork) ?? BIGINT_0
+    if (forkStart > this._latestBlock) {
+      this._latestBlock = forkStart
+    }
+    this._forkHash = c.forkHash(this._hardfork)
+    // Next fork block number or 0 if none available
+    this._nextForkBlock = c.nextHardforkBlockOrTimestamp(this._hardfork) ?? BIGINT_0
   }
 
   static eth62 = { name: 'eth', version: 62, length: 8, constructor: ETH }

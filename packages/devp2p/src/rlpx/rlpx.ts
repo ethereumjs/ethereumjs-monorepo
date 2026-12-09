@@ -9,11 +9,11 @@ import {
   utf8ToBytes,
 } from '@ethereumjs/util'
 import { secp256k1 } from '@noble/curves/secp256k1.js'
-import { keccak_256 } from '@noble/hashes/sha3.js'
 import debugDefault from 'debug'
 import { EventEmitter } from 'eventemitter3'
 import { LRUCache } from 'lru-cache'
 
+import { cloneCommon, extractDevp2pCrypto } from '../crypto.ts'
 import { isChainDirectoryPeer } from '../discovery/directoryPeer.ts'
 import { DISCONNECT_REASON, DisconnectReasonNames } from '../types.ts'
 import { devp2pDebug, formatLogId, pk2id } from '../util.ts'
@@ -30,6 +30,8 @@ import { ETHY } from '../protocol/ethy.ts'
 import type {
   Capabilities,
   DiscoveryMode,
+  ForkContextSnapshot,
+  ForkContextUpdate,
   NetworkProfile,
   PeerInfo,
   RLPxEvent,
@@ -175,7 +177,7 @@ export class RLPx {
     this._remoteClientIdFilter = options.remoteClientIdFilter
     this._capabilities = options.capabilities
     this._wireCapabilityNames = capabilityWireNames(options.capabilities)
-    this._common = options.common
+    this._common = cloneCommon(options.common)
     this._listenPort = options.listenPort ?? null
 
     // DPT
@@ -212,9 +214,42 @@ export class RLPx {
     const refillIntervalSubdivided = Math.floor(REFILL_INTERVAL / 10)
     this._refillIntervalId = setInterval(() => this._refillConnections(), refillIntervalSubdivided)
 
-    this._keccakFunction = options.common?.customCrypto.keccak256 ?? keccak_256
+    this._keccakFunction = extractDevp2pCrypto(this._common).keccak256
 
     this.DEBUG = globalThis.process?.env?.DEBUG?.includes('ethjs') ?? false
+  }
+
+  /** Active fork identity on RLPx's isolated {@link Common} copy. */
+  getForkContext(): ForkContextSnapshot {
+    return {
+      hardfork: this._common.hardfork(),
+      forkHash: this._common.forkHash(),
+      nextFork: this._common.nextHardforkBlockOrTimestamp(),
+    }
+  }
+
+  /**
+   * Advance RLPx's isolated {@link Common} copy (and any attached {@link DPT} / active
+   * `ETH` subprotocols) across a hardfork transition without mutating the caller's Common.
+   */
+  updateForkContext(update: ForkContextUpdate): ForkContextSnapshot {
+    if (update.hardfork !== undefined) {
+      this._common.setHardfork(update.hardfork)
+    } else if (update.blockNumber !== undefined || update.timestamp !== undefined) {
+      this._common.setHardforkBy({
+        blockNumber: update.blockNumber,
+        timestamp: update.timestamp,
+      })
+    }
+    this._dpt?.updateForkContext(update)
+    for (const peer of this.getPeers()) {
+      for (const proto of peer.getProtocols()) {
+        if ('refreshForkId' in proto && typeof proto.refreshForkId === 'function') {
+          proto.refreshForkId()
+        }
+      }
+    }
+    return this.getForkContext()
   }
 
   listen(...args: any[]) {
