@@ -455,6 +455,13 @@ Every Work Package delivers a **runnable, observable, and live-testable incremen
                                                               │
                                                               ▼
                                           ┌─────────────────────────────────────────┐
+                                          │ WP-21a: Code-Level Cryptographic,       │
+                                          │         Protocol Verification & DoS     │
+                                          │         Hardening (PLANNED)             │
+                                          └───────────────────┬─────────────────────┘
+                                                              │
+                                                              ▼
+                                          ┌─────────────────────────────────────────┐
                                           │ WP-22: Home-Router NAT Topology &       │
                                           │        Day-0 Mainnet Bootstrap (SKETCH, │
                                           │        absorbs WP-09)                   │
