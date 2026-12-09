@@ -1,9 +1,12 @@
 import { concatBytes, hexToBytes, intToBytes } from '@ethereumjs/util'
+import * as snappy from 'snappyjs'
 import { assert, describe, it } from 'vitest'
 
 import { Common, Mainnet } from '@ethereumjs/common'
 import { EthMessageCodes } from '../../src/protocol/eth/codes.ts'
 import { ETH } from '../../src/protocol/index.ts'
+import { MAX_UNCOMPRESSED_MESSAGE_SIZE } from '../../src/rlpx/snappyLength.ts'
+import { DISCONNECT_REASON } from '../../src/types.ts'
 import { destroyRLPXs, initTwoPeerRLPXSetup } from '../helpers.ts'
 
 import type { Peer } from '../../src/rlpx/peer.ts'
@@ -93,6 +96,22 @@ describe('[Devp2p/RLPx]: Peer socket buffering', () => {
       ),
     ])
     assert.strictEqual(code, EthMessageCodes.GET_BLOCK_BODIES)
+
+    destroyRLPXs(rlpxs)
+  })
+})
+
+describe('[Devp2p/RLPx]: Peer message size', () => {
+  it('Peer._handleBody() disconnects when the uncompressed size is above 16 MiB', async () => {
+    const { rlpxs, local, remote } = await connectedPeers(30485)
+
+    const eth = local._protocols.find((d) => d.protocol.constructor.name === 'ETH')!
+    const code = eth.offset + EthMessageCodes.GET_BLOCK_BODIES
+    const data = snappy.compress(new Uint8Array(MAX_UNCOMPRESSED_MESSAGE_SIZE + 1))
+    local._sendMessage(code, data)
+
+    await new Promise((r) => setTimeout(r, 500))
+    assert.strictEqual(remote['_disconnectReason'], DISCONNECT_REASON.PROTOCOL_ERROR)
 
     destroyRLPXs(rlpxs)
   })
