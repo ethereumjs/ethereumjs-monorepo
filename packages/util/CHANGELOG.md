@@ -11,6 +11,7 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/)
 ### `@ethereumjs/util`
 
 - Add fixed 104-byte `BinaryAccount` helpers for snap sync and flat state ingestion.
+- `eoaCode7702RecoverAuthority()` now throws on an authorization `yParity` other than 0 or 1 (27 and 28 were mapped to 0 and 1) and on an `s` above `secp256k1n / 2`, as EIP-7702 requires.
 
 ## 10.1.3 - 2026-08-21
 
