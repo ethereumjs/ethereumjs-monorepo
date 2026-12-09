@@ -1,4 +1,5 @@
 import { EthereumJSErrorWithoutCode } from './errors.ts'
+import { readResponseBytesWithLimit } from './httpBody.ts'
 
 type rpcParams = {
   method: string
@@ -9,6 +10,10 @@ type rpcParams = {
 export type FetchFromProviderOptions = {
   /** Request timeout in milliseconds (default: 60000) */
   timeout?: number
+  /** When set, abort after this many response body bytes. */
+  maxResponseBytes?: number
+  /** When true, throw if the JSON-RPC envelope contains an `error` field (default: false). */
+  checkRpcError?: boolean
 }
 
 /**
@@ -60,27 +65,41 @@ export const fetchFromProvider = async (
     method: 'POST',
     body: data,
     signal,
-  }).finally(() => {
-    if (timer !== undefined) clearTimeout(timer)
   })
-  if (!res.ok) {
-    throw EthereumJSErrorWithoutCode(
-      `JSONRPCError: ${JSON.stringify(
-        {
-          method: params.method,
-          status: res.status,
-          message: await res.text().catch(() => {
-            return 'Could not parse error message likely because of a network error'
-          }),
-        },
-        null,
-        2,
-      )}`,
-    )
+
+  try {
+    if (!res.ok) {
+      throw EthereumJSErrorWithoutCode(
+        `JSONRPCError: ${JSON.stringify(
+          {
+            method: params.method,
+            status: res.status,
+            message: await res.text().catch(() => {
+              return 'Could not parse error message likely because of a network error'
+            }),
+          },
+          null,
+          2,
+        )}`,
+      )
+    }
+    type RpcEnvelope = { result?: unknown; error?: unknown }
+    let json: RpcEnvelope
+    if (options?.maxResponseBytes !== undefined) {
+      const bodyBytes = await readResponseBytesWithLimit(res, options.maxResponseBytes)
+      json = JSON.parse(new TextDecoder().decode(bodyBytes)) as RpcEnvelope
+    } else {
+      json = (await res.json()) as RpcEnvelope
+    }
+    if (options?.checkRpcError === true && json.error !== undefined && json.error !== null) {
+      throw EthereumJSErrorWithoutCode(
+        `JSONRPCError: ${JSON.stringify({ method: params.method, error: json.error }, null, 2)}`,
+      )
+    }
+    return json.result
+  } finally {
+    if (timer !== undefined) clearTimeout(timer)
   }
-  const json = await res.json()
-  // TODO we should check json.error here
-  return json.result
 }
 
 /**

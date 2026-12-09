@@ -11,6 +11,7 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/)
 ### `@ethereumjs/util`
 
 - Add fixed 104-byte `BinaryAccount` helpers for snap sync and flat state ingestion.
+- Add `buildLogsBloom`, wire receipt codec (`decodeWireReceipt`, `encodeCanonicalReceiptLeaf`), strict JSON-RPC quantity/data helpers, and `readResponseBytesWithLimit`; extend `fetchFromProvider` with optional body cap and RPC error check.
 
 ## 10.1.3 - 2026-08-21
 

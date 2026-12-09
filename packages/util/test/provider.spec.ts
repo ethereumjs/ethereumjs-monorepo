@@ -35,6 +35,49 @@ describe('[Util]: getProvider', () => {
 })
 
 describe('[Util]: fetchFromProvider', () => {
+  it('returns json.result when checkRpcError is false and envelope has error', async () => {
+    vi.stubGlobal('fetch', async () => {
+      return {
+        json: async () => ({
+          error: { code: -32000, message: 'fail' },
+          result: '0x2',
+        }),
+        text: async () => 'ERROR',
+        ok: true,
+      }
+    })
+    const res = await fetchFromProvider(providerUrl, {
+      method: 'eth_getBalance',
+      params: ['0xabcd'],
+    })
+    assert.strictEqual(res, '0x2')
+    vi.unstubAllGlobals()
+  })
+
+  it('throws when checkRpcError is true and envelope has error', async () => {
+    vi.stubGlobal('fetch', async () => {
+      return {
+        json: async () => ({
+          error: { code: -32000, message: 'fail' },
+          result: null,
+        }),
+        text: async () => 'ERROR',
+        ok: true,
+      }
+    })
+    try {
+      await fetchFromProvider(
+        providerUrl,
+        { method: 'eth_getBalance', params: ['0xabcd'] },
+        { checkRpcError: true },
+      )
+      assert.fail('should throw')
+    } catch (err: unknown) {
+      assert.isTrue((err as Error).message.includes('JSONRPCError'))
+    }
+    vi.unstubAllGlobals()
+  })
+
   it('returns the response of the jsonrpc request', async () => {
     vi.stubGlobal('fetch', async (_url: string, _req: any) => {
       return {
