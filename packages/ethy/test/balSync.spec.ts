@@ -1,13 +1,22 @@
+import { createBlockHeader } from '@ethereumjs/block'
+import { Common, Hardfork, Mainnet } from '@ethereumjs/common'
+import { RLP } from '@ethereumjs/rlp'
 import { FlatStateManager, MerkleStateManager } from '@ethereumjs/statemanager'
 import { balSimpleJSON } from '@ethereumjs/testdata'
 import type { BALJSONBlockAccessList } from '@ethereumjs/util'
-import { createAddressFromString, hexToBigInt } from '@ethereumjs/util'
+import { createAddressFromString, hashBlockAccessListRLP, hexToBigInt } from '@ethereumjs/util'
 import { assert, describe, it } from 'vitest'
 
 import { DeterministicIntentEngine } from '../src/ai/deterministicEngine.ts'
+import { ethyKeccak256 } from '../src/crypto/keccak.ts'
 import { createSpine } from '../src/spine/createSpine.ts'
 import { setPhase } from '../src/spine/createSpine.ts'
-import { pushBalWindow, tryEnterBalCatchUp, tryEnterHeadFollowing } from '../src/sync/balSync.ts'
+import {
+  applyBlockBal,
+  pushBalWindow,
+  tryEnterBalCatchUp,
+  tryEnterHeadFollowing,
+} from '../src/sync/balSync.ts'
 
 describe('[Ethy/Sync]: BAL window and head phase', () => {
   it('pushBalWindow keeps full JSON on newest entry only', () => {
@@ -70,5 +79,38 @@ describe('[Ethy/Sync]: BAL window and head phase', () => {
     const engine = new DeterministicIntentEngine({ stateManager: new FlatStateManager() })
     const r = await engine.handle({ text: '/bal', spine })
     assert.equal(r.widget.kind, 'table')
+  })
+})
+
+describe('[Ethy/Sync]: malformed BAL from a peer', () => {
+  it('applyBlockBal reports an error instead of throwing on a malformed, hash-matching BAL', async () => {
+    const common = new Common({ chain: Mainnet, hardfork: Hardfork.Amsterdam })
+    // The BAL is malformed (an account that is not a 6-list), but the peer also supplies the header,
+    // so it commits to this BAL's own hash and the hash check passes. Decoding the BAL then throws;
+    // applyBlockBal must report the failure rather than reject, since a caller reaches it through
+    // `void finalizeBlockBundle(...)` and an unhandled rejection would exit the process.
+    const balRlp = RLP.encode([[Uint8Array.from([1])]])
+    const blockAccessListHash = hashBlockAccessListRLP(balRlp, ethyKeccak256)
+    const header = createBlockHeader(
+      {
+        number: 100n,
+        gasLimit: 30_000_000n,
+        timestamp: 2_000_000_000n,
+        baseFeePerGas: 7n,
+        blockAccessListHash,
+        slotNumber: 5n,
+      },
+      { common },
+    )
+    const stateManager = new FlatStateManager()
+    const result = await applyBlockBal(
+      stateManager,
+      header.serialize(),
+      balRlp,
+      Mainnet,
+      'amsterdam',
+    )
+    assert.equal(result.ok, false)
+    assert.equal(result.applied, false)
   })
 })

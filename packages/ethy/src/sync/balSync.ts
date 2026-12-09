@@ -208,17 +208,28 @@ export async function applyBlockBal(
     stateManager.setDirtyEpoch(blockNum)
   }
   const balStarted = Date.now()
-  if (syncBuckets !== undefined) {
-    await stateManager.consumeBAL(balRlp, {
-      shouldApplyAccount: (address) => shouldApplySyncedAccount(address, syncBuckets),
-    })
-  } else {
-    await stateManager.consumeBAL(balRlp)
+  // The BAL bytes come from a peer. Their keccak matches the header's blockAccessListHash, but the
+  // header is peer-supplied too, so a peer can commit to a malformed BAL and still reach here.
+  // Decoding it (consumeBAL, or createBlockLevelAccessListFromRLP below) throws on a malformed
+  // structure, so keep the throw inside this function and report it instead of rejecting: a caller
+  // that invokes this through `void finalizeBlockBundle(...)` would otherwise crash the process.
+  try {
+    if (syncBuckets !== undefined) {
+      await stateManager.consumeBAL(balRlp, {
+        shouldApplyAccount: (address) => shouldApplySyncedAccount(address, syncBuckets),
+      })
+    } else {
+      await stateManager.consumeBAL(balRlp)
+    }
+    noteBalApplyMs(Date.now() - balStarted)
+    const balJson =
+      opts?.includeBalJson === false
+        ? undefined
+        : createBlockLevelAccessListFromRLP(balRlp).toJSON()
+    return { ok: true, applied: true, balJson }
+  } catch {
+    return { ok: false, applied: false, reason: 'BAL decode failed' }
   }
-  noteBalApplyMs(Date.now() - balStarted)
-  const balJson =
-    opts?.includeBalJson === false ? undefined : createBlockLevelAccessListFromRLP(balRlp).toJSON()
-  return { ok: true, applied: true, balJson }
 }
 
 function snapSyncStagesDone(
