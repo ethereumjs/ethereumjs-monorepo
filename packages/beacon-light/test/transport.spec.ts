@@ -2,7 +2,11 @@ import { Common, Hoodi } from '@ethereumjs/common'
 import { bytesToHex } from '@ethereumjs/util'
 import { assert, describe, it } from 'vitest'
 
-import { BeaconLightTransport } from '../src/transport.ts'
+import {
+  BeaconLightTransport,
+  MAX_BEACON_RESPONSE_BYTES,
+  validateBeaconEndpoint,
+} from '../src/transport.ts'
 import {
   parseLightClientBootstrapJson,
   parseLightClientHeaderJson,
@@ -52,6 +56,59 @@ function bootstrapEnvelope(bootstrap: ReturnType<typeof buildBootstrap>) {
 }
 
 describe('[BeaconLight]: transport and wire', () => {
+  it('validateBeaconEndpoint() rejects insecure remote http overrides', () => {
+    assert.throws(
+      () => validateBeaconEndpoint('http://evil.example'),
+      /insecure http beacon endpoint/,
+    )
+    assert.equal(validateBeaconEndpoint('http://127.0.0.1:5052'), 'http://127.0.0.1:5052')
+    assert.equal(
+      validateBeaconEndpoint('https://lodestar-mainnet.chainsafe.io'),
+      'https://lodestar-mainnet.chainsafe.io',
+    )
+  })
+
+  it('constructor rejects non-loopback http override', () => {
+    const common = new Common({ chain: Hoodi })
+    assert.throws(
+      () =>
+        new BeaconLightTransport({
+          common,
+          overrideEndpoint: 'http://evil.example',
+        }),
+      /insecure http beacon endpoint/,
+    )
+  })
+
+  it('rotates endpoints when response body exceeds max bytes', async () => {
+    const common = new Common({ chain: Hoodi })
+    const bootstrap = buildBootstrap(8192)
+    const body = bootstrapEnvelope(bootstrap)
+    let calls = 0
+    const fetchImpl = async (url: string | URL) => {
+      calls++
+      const u = String(url)
+      if (u.includes('huge.example')) {
+        return new Response('{}', {
+          status: 200,
+          headers: {
+            'Content-Type': 'application/json',
+            'Content-Length': String(MAX_BEACON_RESPONSE_BYTES + 1),
+          },
+        })
+      }
+      return new Response(JSON.stringify(body), { status: 200 })
+    }
+    const transport = new BeaconLightTransport({
+      common,
+      overrideEndpoint: 'https://huge.example',
+      fetchImpl: fetchImpl as typeof fetch,
+    })
+    const parsed = await transport.fetchBootstrap('0x' + '11'.repeat(32))
+    assert.equal(parsed.header.beacon.slot, bootstrap.header.beacon.slot)
+    assert.ok(calls >= 2)
+  })
+
   it('rotates endpoints on HTTP errors', async () => {
     const common = new Common({ chain: Hoodi })
     const bootstrap = buildBootstrap(8192)
