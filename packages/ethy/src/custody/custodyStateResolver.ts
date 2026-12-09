@@ -188,7 +188,12 @@ export class CustodyStateResolver {
     ) {
       return
     }
-    const decoded = RLP.decode(payload) as unknown[]
+    let decoded: unknown[]
+    try {
+      decoded = RLP.decode(payload) as unknown[]
+    } catch {
+      return
+    }
     const reqId = reqIdFromRlpField(decoded[0])
     if (reqId === undefined) return
     const key = pendingEthyKey(peerId, reqId)
@@ -836,17 +841,16 @@ export class CustodyStateResolver {
       }
       const chunkBlock =
         fieldToBlockNumber(decoded[4]) || Number(peer.ethyStatus?.basePivotBlock ?? '0')
-      const origin = decoded[5] as Uint8Array
-      const last = decoded[6] as Uint8Array
-      const hasRight = ethyWireKind(decoded[7]) !== 0
+      const wireOrigin = decoded[5]
       const slab = (decoded[8] as Uint8Array) ?? new Uint8Array(0)
       const proofs = (decoded[9] as Uint8Array[]) ?? []
+      if (!(wireOrigin instanceof Uint8Array)) return undefined
       const verifyArgs = {
         storageRoot,
-        originSlotHash: origin,
+        originSlotHash: wireOrigin,
         slotsSlab64B: slab,
         proofNodes: proofs,
-        hasRightHint: hasRight,
+        hasRightHint: false,
       }
       let verified: Awaited<ReturnType<typeof verifyProvenStorageKind1Job>>
       try {
@@ -857,18 +861,16 @@ export class CustodyStateResolver {
         return undefined
       }
       if (!verified.ok) return undefined
-      if (
-        origin instanceof Uint8Array &&
-        origin.length === 32 &&
-        last instanceof Uint8Array &&
-        last.length === 32
-      ) {
+      const origin = verified.rangeOrigin ?? wireOrigin
+      const lastKey = verified.lastKey
+      const hasRight = verified.hasRight
+      if (origin.length === 32 && lastKey !== undefined && lastKey.length === 32) {
         this.deps.snapStore?.appendProvenStorageChunk({
           accountHash,
           storageRoot,
           chunkBlockNumber: BigInt(chunkBlock),
           originSlotHash: origin,
-          lastSlotHash: last,
+          lastSlotHash: lastKey,
           hasRight: hasRight ? 1 : 0,
           slotsSlab64B: slab,
           proofNodes: proofs,
@@ -882,6 +884,7 @@ export class CustodyStateResolver {
         if (touched !== undefined && touched > chunkBlock) return undefined
         return hit
       }
+      const last = lastKey ?? new Uint8Array(32)
       const inInterior =
         slab.length > 0 &&
         compareBytes32(slotHash, origin) >= 0 &&
@@ -922,10 +925,11 @@ export class CustodyStateResolver {
     try {
       const raw = await responsePromise
       const decoded = RLP.decode(raw) as unknown[]
-      const origin = decoded[2] as Uint8Array
-      const last = decoded[3] as Uint8Array
-      const root = decoded[5] as Uint8Array
+      const origin = decoded[2]
+      const lastWire = decoded[3]
+      const root = decoded[5]
       const chunkBlock = fieldToBlockNumber(decoded[6]) || Number(st.basePivotBlock)
+      if (!(origin instanceof Uint8Array) || !(root instanceof Uint8Array)) return undefined
       if (BigInt(chunkBlock) < this.deps.balEarliestBlock()) return undefined
       const ctx =
         this.deps.foldContext?.() ?? buildWitnessFoldContext(this.deps.spine, this.deps.writeIndex)
@@ -939,15 +943,17 @@ export class CustodyStateResolver {
       }
       const slab = decoded[7] as Uint8Array
       const proofs = decoded[8] as Uint8Array[]
-      const hasRight = ethyWireKind(decoded[4]) !== 0
       const verified = await verifyProvenAccountChunkJob({
         chunkStateRoot: root,
         originHash: origin,
         binaryAccountsSlab: slab,
         proofNodes: proofs,
-        hasRightHint: hasRight,
+        hasRightHint: ethyWireKind(decoded[4]) !== 0,
       })
       if (!verified.ok) return undefined
+      const last =
+        verified.lastKey ?? (lastWire instanceof Uint8Array ? lastWire : new Uint8Array(32))
+      const hasRight = verified.hasRight
       const binary = findAccountBinaryInSlab(slab, accountHash)
       if (binary !== undefined) {
         const head = Number(
@@ -974,14 +980,15 @@ export class CustodyStateResolver {
         }
         return binary
       }
+      const rangeOrigin = verified.rangeOrigin ?? origin
       const inInterior =
         slab.length > 0 &&
-        compareBytes32(accountHash, origin) >= 0 &&
+        compareBytes32(accountHash, rangeOrigin) >= 0 &&
         compareBytes32(accountHash, last) <= 0
       const pastTail =
         !hasRight &&
         ((slab.length > 0 && compareBytes32(accountHash, last) > 0) ||
-          (slab.length === 0 && compareBytes32(accountHash, origin) >= 0))
+          (slab.length === 0 && compareBytes32(accountHash, rangeOrigin) >= 0))
       if (inInterior || pastTail) {
         const touched = this.deps.writeIndex.accountIndex(bytesToUnprefixedHex(accountHash))
         if (touched === undefined) return 'empty'

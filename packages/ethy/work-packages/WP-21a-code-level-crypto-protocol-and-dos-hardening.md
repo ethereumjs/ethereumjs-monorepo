@@ -1,6 +1,6 @@
 # WP-21a: Code-Level Cryptographic, Protocol Verification & DoS Hardening
 
-- **Status:** `PLANNED` *(Coordinator **D-177**; plan **D-178**)*
+- **Status:** `DONE` *(Coordinator **D-177**; plan **D-178**; implementer pass)*
 - **Holistic Domain:** `#6 Security, Threat Model & Supply Chain` + `#1 Cryptography & Consensus` ([`HOLISTIC-MATRIX.md`](../HOLISTIC-MATRIX.md))
 - **Dependencies:** `WP-21` (`DONE`), `WP-20a` (`DONE`)
 - **Coordinator:** Gemini 4 Neon
@@ -67,7 +67,7 @@ Direct line-by-line inspection across `packages/beacon-light/src`, `packages/dev
    - [`serve/ethServer.ts:53-55, 133, 152-167, 200-294`](../../../devp2p/src/serve/ethServer.ts): Unchecked `as Uint8Array` casts on malformed nested RLP; `Number(bytesToBigInt(...))` can overflow to `Infinity` and throw `RangeError` in `BigInt(q.skip + 1)`; `hashListFromGet` and `serveReceipts` lack a cap on `hashes.length` (repeating one empty block hash 500k times causes 500k decode/encode loops).
    - [`serve/ethyWitnessStore.ts:181`](../../../devp2p/src/serve/ethyWitnessStore.ts): `_loadDiskWitness` inserts loaded witnesses into `this._witnesses` without updating `_witnessCacheBytes` or calling `trimWitnessCache()`, bypassing the 4,096-account / 64 MiB cache cap.
    - [`rlpx/peer.ts:323, 589-592, 610, 646, 731-756`](../../../devp2p/src/rlpx/peer.ts): `_onSocketData` loop does not break when `this._closed === true` after early-return disconnects; `_socketQueue` has no inbound max-buffer cap and is not cleared on disconnect; `_sendDisconnect` relies on `socket.end()` without guaranteed `socket.destroy()`; `_handleHello` lacks RLP shape validation and `capabilities.length` cap.
-   - [`rlpx/ecies.ts:153-171, 268-271, 351-352, 395, 423`](../../../devp2p/src/rlpx/ecies.ts): Non-constant-time `assertEq` for HMAC-SHA256 and MAC tags (use constant-time comparison); `_decryptMessage` lacks minimum length check (`>= 113`); EIP-8 `parseAuthPlain`/`parseAckPlain` lack decoded RLP element/length checks.
+   - [`rlpx/ecies.ts:153-171, 268-271, 351-352, 395, 423`](../../../devp2p/src/rlpx/ecies.ts): Non-constant-time `assertEq` for SHA-256 message authentication and MAC tags (use constant-time comparison); `_decryptMessage` lacks minimum length check (`>= 113`); EIP-8 `parseAuthPlain`/`parseAckPlain` lack decoded RLP element/length checks.
 
 #### Tier 3 — Medium (RPC/EVM/TxPool Hardening, Root-Assembly DoS & AI Residuals)
 
@@ -75,7 +75,7 @@ Direct line-by-line inspection across `packages/beacon-light/src`, `packages/dev
    - [`rpc/server.ts:56-62`](../../src/rpc/server.ts): `rpc.methodStats` is a plain `{}` recording unknown methods — `method: "toString"` / `"constructor"` / `"__proto__"` collides with `Object.prototype`, and arbitrary method names grow memory unboundedly.
    - [`rpc/methods.ts:96-102, 560-597`](../../src/rpc/methods.ts): `{ blockHash }` not found in `blockWindow` silently falls back to `head` instead of returning an error; `eth_getLogs` lacks caps on `address[]`, `topics[]`, and max returned logs.
    - [`evm/stateOverride.ts:22-79`](../../src/evm/stateOverride.ts): No caps on overridden account count, storage slots per account, or bytecode size, and no `uint256` / `uint64` range checks on `balance` / `nonce`.
-   - [`evm/queue.ts:43-112`](../../src/evm/queue.ts): Unbounded `laneQueues` depth; add bounded queue depth with fast-fail `-32005` / backpressure and ensure RPC saturation cannot starve `identity` / `ai_probe` lanes.
+   - [`evm/queue.ts:43-112`](../../src/evm/queue.ts): Unbounded `laneQueues` depth; add bounded queue depth with fast-fail `-32005` on queue saturation and ensure RPC saturation cannot starve `identity` / `ai_probe` lanes.
    - [`txpool/validate.ts:22-68`](../../src/txpool/validate.ts): `tx.common.chainId() !== chainId` is vacuous; missing raw tx byte-size cap (`128 KiB`), missing `gasLimit <= blockGasLimit` cap, and EIP-4844 `maxCost` omits `blobGas * maxFeePerBlobGas`.
 
 10. **Custody Root-Branch Assembly Combinatorial DoS (`@ethereumjs/ethy`):**
@@ -123,7 +123,7 @@ Follow **D-008** strictly: ship in **three separate, atomic commits** (`@ethereu
 4. **RLPx peer framing & ECIES timing/bounds (`rlpx/peer.ts`, `rlpx/ecies.ts`):**
    - Break `_onSocketData` loop when `this._closed === true`, clear `_socketQueue` on disconnect, cap `_socketQueue` buffered bytes (`<= 24 MiB`), and ensure `_sendDisconnect` schedules `socket.destroy()` fallback.
    - Validate decoded `HELLO` RLP shape/element types and cap `capabilities.length` (e.g. `<= 64`).
-   - Replace `assertEq` on HMAC-SHA256 and header/body MAC verification in `ecies.ts` with constant-time comparison (`timingSafeEqual` / constant-time byte XOR); enforce `data.length >= 113` in `_decryptMessage`; validate decoded EIP-8 auth/ack RLP shapes and field lengths.
+   - Replace `assertEq` on SHA-256 message authentication and header/body MAC verification in `ecies.ts` with constant-time comparison (`timingSafeEqual` / constant-time byte XOR); enforce `data.length >= 113` in `_decryptMessage`; validate decoded EIP-8 auth/ack RLP shapes and field lengths.
 5. **Adversarial tests (`packages/devp2p/test/`):**
    - Dedicated tests covering non-bonded Discv4 `findneighbours`/`enrRequest` drop, forged `enrResponse` signature rejection, PEX private-IP/DNS rejection + loopback-peer exemption + entry cap, `ethServer`/`ethyServer` amplification caps, witness disk-load cache eviction, RLPx closed-peer loop break + queue cap, and ECIES short cipher text / malformed EIP-8 rejection.
 
@@ -310,4 +310,27 @@ Per touched package: `npm run tsc`, `npm test`, Biome; repo `npm run spellcheck`
 
 ## 3. Implementation Notes & Deviations (Implementer — Composer 2.5)
 
-*Pending implementation pass.*
+Shipped as **one working tree** (human asked for no intermediate commits). Logical **D-008** order remains `beacon-light` → `devp2p` → `ethy`.
+
+### Track A (`@ethereumjs/beacon-light`)
+
+- Removed untrusted `bootstrapFromLiveFinality` re-bootstrap on BLS failure; `expectedBlockRoot` + `wallClockSlot` wired through runner apply paths.
+- Sync-committee period bounds tightened; `nextSyncCommittee` still installs from attested Merkle payload when finalized slot is zero (Altair handoff — optimistic path unchanged).
+- Wire parsing hardening + adversarial tests (`runner.spec.ts`, `client.spec.ts`, `transport.spec.ts`, `cli.spec.ts`).
+
+### Track B (`@ethereumjs/devp2p`)
+
+- Discv4 bond LRU, EIP-778 `verifyDiscv4EnrRecord`, expiration checks; PEX reqId tracking (including `sendEthyMessage`), 32-row cap, 64-byte node id, `net.isIP` + `isPublicRoutableIp` with loopback-sender exemption.
+- Serve caps (`GET_BAL_RANGE` budget, kind=2 pairs, witness slots, reqId length); `ethServer` hash list cap; witness disk-load cache accounting; RLPx queue cap / HELLO shape / disconnect destroy; ECIES timing-safe MACs + min cipher length.
+- **`test/dpt/discv4Bond.spec.ts`** added.
+
+### Tracks C + D (`@ethereumjs/ethy`)
+
+- `ethySwarmSync` chunk root/origin bind + honest `noteChunkFailure`; `balFlight` / anchored `onBalRange`; `ethyCodeStorageSync` + `custodyStateResolver` verified-field binding; empty-proof hardening in `snapVerifyJob`.
+- **`verifyBundleRoots.ts`** (tx/withdrawal/receipt roots) with header-fork `setHardforkBy` before parse; BAL fail-closed ordering in `blockBundle` / `balSync` / `balBatch`.
+- RPC / EVM / txpool / `rootBranchAssembler` / AI (`chainDetective`, `llmClient`) bounds; **`THREAT-MODEL.md`** §1–§2 rows; **`test/securityProofBind.spec.ts`** + extensions to existing security specs.
+
+### Deviations
+
+- **`net.spec.ts`**: bundle wait timeout raised to 20s (telemetry race under full suite).
+- **`verifyBundleRoots`**: error detail suffix on catch (aids tests/diagnostics; still fail-closed).

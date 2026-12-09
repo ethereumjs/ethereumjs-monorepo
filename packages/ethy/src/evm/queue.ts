@@ -30,6 +30,19 @@ export function resolveSandboxOpts(opts?: EnqueueSandboxOpts): Required<EnqueueS
 }
 
 const MAX_CONCURRENT = 4
+const MAX_LANE_DEPTH: Record<SandboxLane, number> = {
+  rpc: 32,
+  identity: 8,
+  ai_probe: 8,
+}
+
+export class SandboxQueueSaturatedError extends Error {
+  readonly code = -32005
+  constructor(message = 'EVM sandbox queue saturated') {
+    super(message)
+    this.name = 'SandboxQueueSaturatedError'
+  }
+}
 
 type PendingJob<T> = {
   lane: SandboxLane
@@ -98,6 +111,10 @@ async function runJob(job: PendingJob<unknown>): Promise<void> {
 
 export function enqueueSandbox<T>(work: () => Promise<T>, opts?: EnqueueSandboxOpts): Promise<T> {
   const resolved = resolveSandboxOpts(opts)
+  const maxDepth = MAX_LANE_DEPTH[resolved.lane]
+  if (laneQueues[resolved.lane].length >= maxDepth) {
+    return Promise.reject(new SandboxQueueSaturatedError())
+  }
   return new Promise<T>((resolve, reject) => {
     const job: PendingJob<T> = {
       lane: resolved.lane,

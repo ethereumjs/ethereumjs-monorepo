@@ -24,6 +24,23 @@ function hx(s: string): PrefixedHexString {
   return s as PrefixedHexString
 }
 
+function safeRlpDecode(payload: Uint8Array): unknown | null {
+  try {
+    return RLP.decode(payload)
+  } catch {
+    return null
+  }
+}
+
+function safeRlpDecodeValue(value: unknown): unknown | null {
+  if (!(value instanceof Uint8Array)) return value
+  try {
+    return RLP.decode(value)
+  } catch {
+    return null
+  }
+}
+
 /** RLP payload for `GET_BLOCK_HEADERS` (one header at `blockHashHex`). */
 export function encodeGetBlockHeadersPayload(
   ethVersion: number,
@@ -67,7 +84,8 @@ export function encodeGetBlockHeadersByNumberPayload(
 }
 
 function blockNumberFromHeaderRaw(first: unknown): bigint | undefined {
-  const fields = first instanceof Uint8Array ? (RLP.decode(first) as unknown[]) : first
+  const fields = first instanceof Uint8Array ? (safeRlpDecodeValue(first) as unknown[]) : first
+  if (!Array.isArray(fields)) return undefined
   if (!Array.isArray(fields) || fields.length < 9) return undefined
   const num = fields[8]
   if (!(num instanceof Uint8Array)) return undefined
@@ -75,7 +93,8 @@ function blockNumberFromHeaderRaw(first: unknown): bigint | undefined {
 }
 
 function timestampFromHeaderRaw(first: unknown): bigint | undefined {
-  const fields = first instanceof Uint8Array ? (RLP.decode(first) as unknown[]) : first
+  const fields = first instanceof Uint8Array ? (safeRlpDecodeValue(first) as unknown[]) : first
+  if (!Array.isArray(fields)) return undefined
   if (!Array.isArray(fields) || fields.length < 12) return undefined
   const ts = fields[11]
   if (!(ts instanceof Uint8Array)) return undefined
@@ -107,7 +126,7 @@ export function parsePivotHeaderFromBlockHeadersPayload(
   expectedHashHex: string | undefined,
   chain: ChainConfig,
 ): ParsedPivotHeader | null {
-  const decoded = RLP.decode(payload) as unknown
+  const decoded = safeRlpDecode(payload)
   if (!Array.isArray(decoded)) return null
 
   let headersRaw: unknown
@@ -158,7 +177,7 @@ export function peerIdToBytes(idHex: string): Uint8Array {
 /** Request id from an eth/66+ reply payload (first RLP element). */
 export function ethReplyRequestId(ethVersion: number, payload: Uint8Array): number | null {
   if (!ethUsesRequestId(ethVersion)) return 1
-  const decoded = RLP.decode(payload) as unknown
+  const decoded = safeRlpDecode(payload)
   if (!Array.isArray(decoded) || decoded.length === 0) return null
   const idBytes = decoded[0]
   if (!(idBytes instanceof Uint8Array)) return null
@@ -170,7 +189,7 @@ export function firstHeaderRlpFromBlockHeadersPayload(
   ethVersion: number,
   payload: Uint8Array,
 ): Uint8Array | null {
-  const decoded = RLP.decode(payload) as unknown
+  const decoded = safeRlpDecode(payload)
   if (!Array.isArray(decoded)) return null
   let headersRaw: unknown
   if (ethUsesRequestId(ethVersion)) {
@@ -222,7 +241,7 @@ export function encodeGetBlockAccessListsPayload(
 }
 
 export function parseFirstBodyFromBlockBodiesPayload(payload: Uint8Array): Uint8Array | null {
-  const decoded = RLP.decode(payload) as unknown
+  const decoded = safeRlpDecode(payload)
   if (!Array.isArray(decoded) || decoded.length < 2) return null
   const bodies = decoded[1]
   if (!Array.isArray(bodies) || bodies.length === 0) return null
@@ -240,7 +259,7 @@ export function parseReceiptsReplyPayload(
   ethVersion: number,
   payload: Uint8Array,
 ): ParsedReceiptsReply | null {
-  const decoded = RLP.decode(payload) as unknown
+  const decoded = safeRlpDecode(payload)
   if (!Array.isArray(decoded)) return null
   if (ethVersion >= 70) {
     if (decoded.length < 3) return null
@@ -309,7 +328,7 @@ function headersRawFromBlockHeadersPayload(
   ethVersion: number,
   payload: Uint8Array,
 ): unknown[] | null {
-  const decoded = RLP.decode(payload) as unknown
+  const decoded = safeRlpDecode(payload)
   if (!Array.isArray(decoded)) return null
   let headersRaw: unknown
   if (ethUsesRequestId(ethVersion)) {
@@ -366,7 +385,7 @@ export function encodeGetBlockAccessListsBatchPayload(
 
 /** Parse all RLP block access lists in a batch reply (may be shorter than requested). */
 export function parseBlockAccessListsBatchPayload(payload: Uint8Array): Uint8Array[] | null {
-  const decoded = RLP.decode(payload) as unknown
+  const decoded = safeRlpDecode(payload)
   if (!Array.isArray(decoded) || decoded.length < 2) return null
   const lists = decoded[1]
   if (!Array.isArray(lists)) return null
@@ -395,7 +414,7 @@ export function encodeGetBlockBodiesBatchPayload(
 }
 
 export function parseBlockBodiesBatchPayload(payload: Uint8Array): Uint8Array[] | null {
-  const decoded = RLP.decode(payload) as unknown
+  const decoded = safeRlpDecode(payload)
   if (!Array.isArray(decoded) || decoded.length < 2) return null
   const bodies = decoded[1]
   if (!Array.isArray(bodies)) return null
@@ -434,7 +453,7 @@ export function parseBlockReceiptsBatchPayload(
   ethVersion: number,
   payload: Uint8Array,
 ): ParsedReceiptsBatchItem[] | null {
-  const decoded = RLP.decode(payload) as unknown
+  const decoded = safeRlpDecode(payload)
   if (!Array.isArray(decoded)) return null
   if (ethVersion >= 70) {
     if (decoded.length < 3) return null

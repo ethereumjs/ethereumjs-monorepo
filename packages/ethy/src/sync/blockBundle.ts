@@ -29,6 +29,7 @@ import type { VerifiedBalBlock } from './balSync.ts'
 import type { ETHEconomyDataManager } from '../economy/economyDataManager.ts'
 import type { RpcBundleNote } from '../rpc/types.ts'
 import { applyBlockBal, pushBalWindow } from './balSync.ts'
+import { verifyBundleRoots } from './verifyBundleRoots.ts'
 
 export type BlockBundleStage = 'headers' | 'bodies' | 'receipts' | 'bal'
 
@@ -89,7 +90,9 @@ export type FinalizeBlockBundleOpts = {
 }
 
 /** Register servable bundle and apply BAL when present. */
-export async function finalizeBlockBundle(opts: FinalizeBlockBundleOpts): Promise<void> {
+export async function finalizeBlockBundle(
+  opts: FinalizeBlockBundleOpts,
+): Promise<{ ok: boolean; reason?: string }> {
   const { bundle } = opts
   if (
     bundle.bodyRlp === undefined ||
@@ -97,7 +100,40 @@ export async function finalizeBlockBundle(opts: FinalizeBlockBundleOpts): Promis
     bundle.hash === undefined ||
     bundle.headerRlp === undefined
   ) {
-    return
+    return { ok: false, reason: 'incomplete bundle' }
+  }
+  const roots = await verifyBundleRoots({
+    headerRlp: bundle.headerRlp,
+    bodyRlp: bundle.bodyRlp,
+    receiptsEth69Rlp: bundle.receiptsEth69Rlp,
+    chain: opts.chain,
+    hardfork: opts.hardfork,
+  })
+  if (!roots.ok) {
+    return { ok: false, reason: roots.reason }
+  }
+  let economyBalJson: BALJSONBlockAccessList | undefined = opts.preDecodedBalJson
+  if (opts.deferStateApply !== true) {
+    const applied = await applyBlockBal(
+      opts.stateManager,
+      bundle.headerRlp,
+      bundle.balRlp,
+      opts.chain,
+      opts.hardfork,
+      opts.syncBuckets,
+    )
+    if (!applied.ok) {
+      return { ok: false, reason: applied.reason ?? 'BAL apply failed' }
+    }
+    if (applied.balJson !== undefined) {
+      economyBalJson = applied.balJson
+      const headerFields = headFieldsFromHeaderRlp(bundle.headerRlp, opts.chain, opts.hardfork)
+      pushBalWindow(opts.spine, bundle.blockNumber, applied.balJson, headerFields?.stateRoot)
+      opts.onBalApplied?.(applied.balJson, {
+        blockNumber: bundle.blockNumber,
+        stateRoot: headerFields?.stateRoot,
+      })
+    }
   }
   opts.putServableBlock({
     number: bundle.blockNumber,
@@ -122,26 +158,6 @@ export async function finalizeBlockBundle(opts: FinalizeBlockBundleOpts): Promis
       })
     }
   }
-  let economyBalJson: BALJSONBlockAccessList | undefined = opts.preDecodedBalJson
-  if (opts.deferStateApply !== true) {
-    const applied = await applyBlockBal(
-      opts.stateManager,
-      bundle.headerRlp,
-      bundle.balRlp,
-      opts.chain,
-      opts.hardfork,
-      opts.syncBuckets,
-    )
-    if (applied.balJson !== undefined) {
-      economyBalJson = applied.balJson
-      const headerFields = headFieldsFromHeaderRlp(bundle.headerRlp, opts.chain, opts.hardfork)
-      pushBalWindow(opts.spine, bundle.blockNumber, applied.balJson, headerFields?.stateRoot)
-      opts.onBalApplied?.(applied.balJson, {
-        blockNumber: bundle.blockNumber,
-        stateRoot: headerFields?.stateRoot,
-      })
-    }
-  }
   const rpcNote: RpcBundleNote = {
     blockNumber: bundle.blockNumber,
     headerRlp: bundle.headerRlp,
@@ -157,6 +173,7 @@ export async function finalizeBlockBundle(opts: FinalizeBlockBundleOpts): Promis
     opts.economy?.noteBundle({ ...rpcNote, balRlp: bundle.balRlp })
     opts.onRpcBundle?.(rpcNote)
   }
+  return { ok: true }
 }
 
 export function headFieldsFromHeaderRlp(

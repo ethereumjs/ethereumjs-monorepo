@@ -8,6 +8,7 @@ import type { EthySandbox } from '../evm/sandbox.ts'
 import { deriveCapabilities } from '../spine/createSpine.ts'
 import { recordDiagnostic } from '../spine/diagnostics.ts'
 import type { AiOverviewSections, ChainDispatchCard, EthySpine } from '../spine/types.ts'
+import { sanitizeTerminalText } from '../tui/ansi.ts'
 import {
   type AiRunLog,
   type AiRunTraceRecord,
@@ -129,17 +130,33 @@ export function parseDetectiveTriage(obj: Record<string, unknown>): DetectiveTri
   return undefined
 }
 
+function stripDispatchUrls(raw: string): string {
+  return raw
+    .replace(/https?:\/\/[^\s<>"')]+/gi, '[link removed]')
+    .replace(/\bwww\.[a-z0-9.-]+\.[a-z]{2,}(?:\/[^\s]*)?/gi, '[link removed]')
+}
+
+function sanitizeDispatchField(raw: string, maxLen: number): string {
+  return stripDispatchUrls(sanitizeTerminalText(raw, { allowNewlines: true }))
+    .trim()
+    .slice(0, maxLen)
+}
+
 function dispatchCardFromRecord(obj: Record<string, unknown>): ChainDispatchCard | undefined {
-  const headline = typeof obj.headline === 'string' ? obj.headline.trim().slice(0, 84) : ''
-  const body = typeof obj.body === 'string' ? obj.body.trim() : ''
+  const headline = typeof obj.headline === 'string' ? sanitizeDispatchField(obj.headline, 84) : ''
+  const body = typeof obj.body === 'string' ? sanitizeDispatchField(obj.body, 2000) : ''
   if (headline.length === 0 || body.length === 0) return undefined
+  const suggestedAction =
+    typeof obj.suggestedAction === 'string'
+      ? sanitizeDispatchField(obj.suggestedAction, 512)
+      : undefined
   return {
     category: typeof obj.category === 'string' ? obj.category : 'watch',
     severity: typeof obj.severity === 'string' ? obj.severity : 'notable',
     headline,
-    body: body.slice(0, 2000),
+    body,
     relatedAddress: typeof obj.relatedAddress === 'string' ? obj.relatedAddress : undefined,
-    suggestedAction: typeof obj.suggestedAction === 'string' ? obj.suggestedAction : undefined,
+    suggestedAction: suggestedAction && suggestedAction.length > 0 ? suggestedAction : undefined,
     atMs: Date.now(),
     deterministic: false,
   }

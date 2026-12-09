@@ -2203,6 +2203,9 @@ export async function startPeerCoordinator(
       stage: 'bal' as const,
       startedAt: bundleFetch.startedAt,
     }
+    const bundleNumber = bundleFetch.number
+    const bundlePeerId = bundleFetch.peerId
+    bundleFetch = undefined
     void finalizeBlockBundle({
       spine,
       stateManager,
@@ -2213,13 +2216,22 @@ export async function startPeerCoordinator(
       ...bundleBalHooks,
       economy: opts.economy,
       onRpcBundle: opts.onRpcBundle,
+    }).then((result) => {
+      if (!result.ok) {
+        recordDiagnostic(spine, {
+          subsystem: 'devp2p',
+          severity: 'warn',
+          message: `Pivot bundle rejected: ${result.reason ?? 'unknown'}`,
+          peerId: bundlePeerId,
+        })
+        return
+      }
+      recordDiagnostic(spine, {
+        subsystem: 'devp2p',
+        severity: 'info',
+        message: `Servable pivot bundle registered at #${bundleNumber.toString()}`,
+      })
     })
-    recordDiagnostic(spine, {
-      subsystem: 'devp2p',
-      severity: 'info',
-      message: `Servable pivot bundle registered at #${bundleFetch.number.toString()}`,
-    })
-    bundleFetch = undefined
   }
 
   const commitPivotAnchor = (

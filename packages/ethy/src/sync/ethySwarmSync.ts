@@ -22,7 +22,7 @@ import { recordDiagnostic } from '../spine/diagnostics.ts'
 import type { EthySpine, SnapBucket } from '../spine/types.ts'
 import type { IngestedAccountMeta } from './accountSync.ts'
 import { applyBlockBal, extractBlockAccessListHashFromHeaderRlp, pushBalWindow } from './balSync.ts'
-import { headFieldsFromHeaderRlp } from './blockBundle.ts'
+import { headFieldsFromHeaderRlp, parentHashFromHeaderRlp } from './blockBundle.ts'
 import { primaryCustodyBucket } from './custodyActivation.ts'
 import {
   type BucketAssignment,
@@ -94,6 +94,7 @@ type ChunkFlight = {
   originIndex: number
   reqId: bigint
   peerId: string
+  chunkStateRoot: Uint8Array
 }
 
 type VerifiedChunkCommit = {
@@ -223,13 +224,16 @@ function parseProvenAccountChunk(payload: Uint8Array):
   }
 }
 
-function parseBalRange(payload: Uint8Array):
-  | Array<{
-      blockNumber: bigint
-      headerRlp: Uint8Array
-      balRlp: Uint8Array
-    }>
-  | undefined {
+type ParsedBalRange = {
+  reqId: bigint
+  blocks: Array<{
+    blockNumber: bigint
+    headerRlp: Uint8Array
+    balRlp: Uint8Array
+  }>
+}
+
+function parseBalRange(payload: Uint8Array): ParsedBalRange | undefined {
   let decoded: unknown
   try {
     decoded = RLP.decode(payload)
@@ -237,6 +241,14 @@ function parseBalRange(payload: Uint8Array):
     return undefined
   }
   if (!Array.isArray(decoded) || decoded.length < 2) return undefined
+  const reqIdRaw = decoded[0]
+  if (!(reqIdRaw instanceof Uint8Array)) return undefined
+  let reqId: bigint
+  try {
+    reqId = bytesToBigInt(reqIdRaw)
+  } catch {
+    return undefined
+  }
   const rows = decoded[1]
   if (!Array.isArray(rows)) return undefined
   const out: Array<{ blockNumber: bigint; headerRlp: Uint8Array; balRlp: Uint8Array }> = []
@@ -252,7 +264,15 @@ function parseBalRange(payload: Uint8Array):
       balRlp: bal,
     })
   }
-  return out
+  return { reqId, blocks: out }
+}
+
+type BalFlight = {
+  reqId: bigint
+  peerId: string
+  startBlock: bigint
+  count: number
+  prevBlockHash: Uint8Array
 }
 
 function filterSlabToBucket(slab: Uint8Array, bucketIndex: number): Uint8Array {
@@ -309,6 +329,8 @@ export class EthySwarmSynchronizer {
   private started = false
   private balNext: bigint
   private balInFlight = false
+  private balFlight: BalFlight | undefined
+  private balChainTipHash: Uint8Array | undefined
   private lastBalBatchAt = 0
   private accountsPassComplete = false
   private stopped = false
@@ -589,7 +611,7 @@ export class EthySwarmSynchronizer {
       return
     }
     if (code === EthyMessageCodes.BAL_RANGE) {
-      void this.onBalRange(payload)
+      void this.onBalRange(peerId, payload)
     }
   }
 
@@ -698,6 +720,7 @@ export class EthySwarmSynchronizer {
       originIndex,
       reqId,
       peerId,
+      chunkStateRoot: new Uint8Array(assign.basePivotRoot),
     })
   }
 
@@ -801,6 +824,26 @@ export class EthySwarmSynchronizer {
     }
     this.chunkFlights.delete(this.flightKey(parsed.reqId))
     const doneKey = this.chunkDoneKey(parsed.bucketIndex, parsed.originHash)
+    if (!equalsBytes(parsed.chunkStateRoot, flight.chunkStateRoot)) {
+      this.noteChunkFailure(
+        parsed.bucketIndex,
+        parsed.originHash,
+        flight.originIndex,
+        doneKey,
+        'chunk state root mismatch',
+      )
+      return
+    }
+    if (!equalsBytes(parsed.originHash, flight.originHash)) {
+      this.noteChunkFailure(
+        parsed.bucketIndex,
+        parsed.originHash,
+        flight.originIndex,
+        doneKey,
+        'chunk origin hash mismatch',
+      )
+      return
+    }
     if (parsed.binaryAccountsSlab.length === 0) {
       this.noteChunkFailure(
         parsed.bucketIndex,
@@ -817,8 +860,8 @@ export class EthySwarmSynchronizer {
       return c
     })
     const verifyArgs = {
-      chunkStateRoot: parsed.chunkStateRoot,
-      originHash: parsed.originHash,
+      chunkStateRoot: flight.chunkStateRoot,
+      originHash: flight.originHash,
       binaryAccountsSlab: parsed.binaryAccountsSlab,
       proofNodes: proofCopy,
       hasRightHint: parsed.hasRight !== 0,
@@ -1043,14 +1086,6 @@ export class EthySwarmSynchronizer {
       const q = this.retryQueue.get(bucketIndex) ?? []
       q.push({ originHash, originIndex })
       this.retryQueue.set(bucketIndex, q)
-    } else if (!this.chunksDone.has(doneKey)) {
-      this.chunksDone.add(doneKey)
-      this.bucketDoneCount.set(bucketIndex, (this.bucketDoneCount.get(bucketIndex) ?? 0) + 1)
-      const nextIdx = this.nextCommitCursor.get(bucketIndex) ?? 0
-      if (nextIdx === originIndex) {
-        this.nextCommitCursor.set(bucketIndex, nextIdx + 1)
-        this.flushOrderedBucketCommits(bucketIndex)
-      }
     }
     this.pumpAllBuckets()
     this.maybeFinishAccountsPass()
@@ -1135,9 +1170,19 @@ export class EthySwarmSynchronizer {
     const peerId = this.pickBalPeer(this.balNext, BigInt(count))
     if (peerId === undefined) {
       this.balInFlight = false
+      this.balFlight = undefined
       this.balNext = this.opts.balThroughBlock + 1n
       this.opts.onSwarmComplete?.()
       return
+    }
+    const prevHash =
+      this.balChainTipHash ?? (this.balNext > 0n ? new Uint8Array(32) : new Uint8Array(32))
+    this.balFlight = {
+      reqId,
+      peerId: peerId.toLowerCase(),
+      startBlock: this.balNext,
+      count,
+      prevBlockHash: new Uint8Array(prevHash),
     }
     const payload = RLP.encode([
       bigIntToUnpaddedBytes(reqId),
@@ -1147,14 +1192,35 @@ export class EthySwarmSynchronizer {
     this.opts.client.sendEthyMessage(peerIdToBytes(peerId), EthyMessageCodes.GET_BAL_RANGE, payload)
   }
 
-  private async onBalRange(payload: Uint8Array): Promise<void> {
+  private async onBalRange(peerId: string, payload: Uint8Array): Promise<void> {
     this.balInFlight = false
-    const blocks = parseBalRange(payload)
-    if (blocks === undefined || blocks.length === 0) {
-      this.balNext = this.opts.balThroughBlock + 1n
-      this.opts.onSwarmComplete?.()
+    const parsed = parseBalRange(payload)
+    const flight = this.balFlight
+    this.balFlight = undefined
+    if (parsed === undefined || parsed.blocks.length === 0) {
+      recordDiagnostic(this.opts.spine, {
+        subsystem: 'bal',
+        severity: 'warn',
+        message: 'ETHY BAL_RANGE empty or malformed',
+        peerId,
+      })
+      this.requestBalRange()
       return
     }
+    if (
+      flight === undefined ||
+      parsed.reqId !== flight.reqId ||
+      peerId.toLowerCase() !== flight.peerId
+    ) {
+      recordDiagnostic(this.opts.spine, {
+        subsystem: 'bal',
+        severity: 'warn',
+        message: 'ETHY BAL_RANGE dropped: reqId/peer mismatch',
+        peerId,
+      })
+      return
+    }
+    const blocks = parsed.blocks
     const chain = chainConfigForNetwork(this.opts.spine.network)
     const hardfork = activeHardfork(chain)
     const verifiedRows: Array<{
@@ -1163,30 +1229,88 @@ export class EthySwarmSynchronizer {
       balJson?: import('@ethereumjs/util').BALJSONBlockAccessList
     }> = []
 
+    let expectedNumber = flight.startBlock
+    let prevHash = flight.prevBlockHash
     for (const block of blocks) {
+      if (block.blockNumber !== expectedNumber) {
+        recordDiagnostic(this.opts.spine, {
+          subsystem: 'bal',
+          severity: 'warn',
+          message: `ETHY BAL_RANGE sequence gap at #${block.blockNumber.toString()} (expected #${expectedNumber.toString()})`,
+          peerId,
+        })
+        return
+      }
+      expectedNumber += 1n
       const fields =
         block.headerRlp.length > 0
           ? headFieldsFromHeaderRlp(block.headerRlp, chain, hardfork)
           : null
+      if (fields !== null && block.blockNumber === flight.startBlock) {
+        const parent = parentHashFromHeaderRlp(block.headerRlp, chain)
+        if (
+          parent === undefined ||
+          (prevHash.some((b) => b !== 0) && !equalsBytes(parent, prevHash))
+        ) {
+          recordDiagnostic(this.opts.spine, {
+            subsystem: 'bal',
+            severity: 'warn',
+            message: `ETHY BAL_RANGE parent hash mismatch at #${block.blockNumber.toString()}`,
+            peerId,
+          })
+          return
+        }
+      } else if (fields !== null && verifiedRows.length > 0) {
+        const parent = parentHashFromHeaderRlp(block.headerRlp, chain)
+        const priorFields = verifiedRows[verifiedRows.length - 1]!.fields
+        if (
+          parent === undefined ||
+          priorFields === null ||
+          !equalsBytes(parent, priorFields.blockHash)
+        ) {
+          recordDiagnostic(this.opts.spine, {
+            subsystem: 'bal',
+            severity: 'warn',
+            message: `ETHY BAL_RANGE chain discontinuity at #${block.blockNumber.toString()}`,
+            peerId,
+          })
+          return
+        }
+      }
       if (block.balRlp.length > 0 && block.headerRlp.length > 0) {
         const expectedBalHash = extractBlockAccessListHashFromHeaderRlp(
           block.headerRlp,
           chain,
           hardfork,
         )
-        const bal = createBlockLevelAccessListFromRLP(block.balRlp)
-        if (expectedBalHash !== null && !equalsBytes(bal.hash(), expectedBalHash)) {
+        let balJson: import('@ethereumjs/util').BALJSONBlockAccessList | undefined
+        try {
+          const bal = createBlockLevelAccessListFromRLP(block.balRlp)
+          if (expectedBalHash !== null && !equalsBytes(bal.hash(), expectedBalHash)) {
+            recordDiagnostic(this.opts.spine, {
+              subsystem: 'bal',
+              severity: 'warn',
+              message: `ETHY BAL_RANGE block #${block.blockNumber.toString()} rejected: BAL hash mismatch`,
+              peerId,
+            })
+            return
+          }
+          balJson = bal.toJSON()
+        } catch {
           recordDiagnostic(this.opts.spine, {
             subsystem: 'bal',
             severity: 'warn',
-            message: `ETHY BAL_RANGE block #${block.blockNumber.toString()} rejected: BAL hash mismatch`,
+            message: `ETHY BAL_RANGE block #${block.blockNumber.toString()} rejected: BAL decode failed`,
+            peerId,
           })
           return
         }
-        const balJson = bal.toJSON()
         verifiedRows.push({ block, fields, balJson })
       } else {
         verifiedRows.push({ block, fields })
+      }
+      if (fields !== null) {
+        prevHash = fields.blockHash
       }
     }
 
@@ -1241,6 +1365,7 @@ export class EthySwarmSynchronizer {
       this.opts.spine.headBlockNumber = block.blockNumber
       if (fields !== null) {
         this.opts.spine.headStateRoot = fields.stateRoot
+        this.balChainTipHash = fields.blockHash
       }
       this.balNext = block.blockNumber + 1n
     }

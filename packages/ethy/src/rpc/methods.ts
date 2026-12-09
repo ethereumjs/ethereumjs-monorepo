@@ -43,7 +43,10 @@ export function initRpcTelemetry(spine: EthySpine, enabled: boolean): void {
     url: '',
     totalRequests: 0,
     totalErrors: 0,
-    methodStats: {},
+    methodStats: Object.create(null) as Record<
+      string,
+      { calls: number; errors: number; lastLatencyMs: number }
+    >,
     recentCalls: [],
   }
 }
@@ -98,7 +101,7 @@ function resolveStateTag(
         if (stored.blockNumber !== head) return { error: flatStateError(stored.blockNumber, head) }
         return { blockNumber: head }
       }
-      return { blockNumber: head }
+      return { error: err(-32602, 'Unknown block hash') }
     }
   }
   if (tag === undefined || tag === 'latest' || tag === 'pending') {
@@ -520,6 +523,19 @@ export async function dispatchRpcMethod(
         return { error: err(-32602, 'Invalid filter object') }
       }
       const f = filter as Record<string, unknown>
+      const MAX_LOG_ADDRESSES = 64
+      const MAX_TOPIC_RULES = 128
+      const MAX_LOGS = 10_000
+      if (Array.isArray(f.address) && f.address.length > MAX_LOG_ADDRESSES) {
+        return {
+          error: err(-32602, `Too many addresses (max ${MAX_LOG_ADDRESSES})`),
+        }
+      }
+      if (Array.isArray(f.topics) && f.topics.length > MAX_TOPIC_RULES) {
+        return {
+          error: err(-32602, `Too many topic rules (max ${MAX_TOPIC_RULES})`),
+        }
+      }
       let fromN: bigint
       let toN: bigint
       if (typeof f.blockHash === 'string') {
@@ -592,6 +608,11 @@ export async function dispatchRpcMethod(
             if (!ok) continue
           }
           out.push(log)
+          if (out.length >= MAX_LOGS) {
+            return {
+              error: err(-32005, `Log result exceeds maximum of ${MAX_LOGS} entries`),
+            }
+          }
         }
       }
       return { result: out }

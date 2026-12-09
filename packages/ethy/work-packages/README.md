@@ -457,7 +457,7 @@ Every Work Package delivers a **runnable, observable, and live-testable incremen
                                           ┌─────────────────────────────────────────┐
                                           │ WP-21a: Code-Level Cryptographic,       │
                                           │         Protocol Verification & DoS     │
-                                          │         Hardening (PLANNED)             │
+                                          │         Hardening (DONE)                │
                                           └───────────────────┬─────────────────────┘
                                                               │
                                                               ▼

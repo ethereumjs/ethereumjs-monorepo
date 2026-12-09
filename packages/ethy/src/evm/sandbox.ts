@@ -12,7 +12,12 @@ import type { JsonRpcError } from '../rpc/types.ts'
 import type { EthySpine } from '../spine/types.ts'
 import { buildExecutionBlock, gasCapForContext } from './blockContext.ts'
 import { type ParsedRpcCall, parseRpcTxObject } from './callParams.ts'
-import { type EnqueueSandboxOpts, enqueueSandbox, resolveSandboxOpts } from './queue.ts'
+import {
+  type EnqueueSandboxOpts,
+  SandboxQueueSaturatedError,
+  enqueueSandbox,
+  resolveSandboxOpts,
+} from './queue.ts'
 import { formatExecutionReverted } from './revertReason.ts'
 import { applyStateOverride } from './stateOverride.ts'
 
@@ -51,6 +56,9 @@ function err(code: number, message: string, data?: unknown): { error: JsonRpcErr
 }
 
 function mapThrownToRpc(e: unknown): { error: JsonRpcError } | undefined {
+  if (e instanceof SandboxQueueSaturatedError) {
+    return err(e.code, e.message)
+  }
   if (e instanceof StateMissUnavailableError) {
     return err(-32000, 'State witness unavailable for open-world key; retry')
   }

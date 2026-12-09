@@ -21,6 +21,7 @@ import {
   peerIdToBytes,
 } from '../net/pivotHeader.ts'
 import type { EthySpine, PeerTelemetry } from '../spine/types.ts'
+import { verifyBundleRoots } from './verifyBundleRoots.ts'
 
 export const BAL_BATCH_SIZE = 32
 export const BAL_BATCH_MIN_GAP = 4n
@@ -404,6 +405,26 @@ export function materializeBalBatch(
     })
   }
   return { ok: true, blocks }
+}
+
+/** Verify tx/withdrawal/receipt roots for full batches before state/serve commits. */
+export async function verifyMaterializedBalBatchBlocks(
+  blocks: VerifiedBalBatchBlock[],
+  chain: ChainConfig,
+  hardfork: string,
+): Promise<{ ok: true } | { ok: false; reason: string }> {
+  for (const row of blocks) {
+    if (row.bodyRlp === undefined || row.receiptsEth69Rlp === undefined) continue
+    const verified = await verifyBundleRoots({
+      headerRlp: row.header.headerRlp,
+      bodyRlp: row.bodyRlp,
+      receiptsEth69Rlp: row.receiptsEth69Rlp,
+      chain,
+      hardfork,
+    })
+    if (!verified.ok) return verified
+  }
+  return { ok: true }
 }
 
 export function sendBalBatchFromClient(

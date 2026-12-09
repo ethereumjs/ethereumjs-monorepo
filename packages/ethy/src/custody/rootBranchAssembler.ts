@@ -48,13 +48,22 @@ export type RootAssemblyResult =
     }
   | { ok: false; reason: 'incomplete' | 'conflict' | 'mismatch' }
 
-function uniqueHashes(perBucket: Map<string, Uint8Array>): Uint8Array[] {
-  const seen = new Map<string, Uint8Array>()
+const MAX_CANDIDATES_PER_BUCKET = 4
+const MAX_ROOT_COMBINATIONS = 16
+
+function topCandidateHashes(
+  perBucket: Map<string, Uint8Array>,
+  max = MAX_CANDIDATES_PER_BUCKET,
+): Uint8Array[] {
+  const counts = new Map<string, { hash: Uint8Array; votes: number }>()
   for (const h of perBucket.values()) {
     const key = h.length === 0 ? '' : bytesToUnprefixedHex(h)
-    seen.set(key, h)
+    const row = counts.get(key)
+    if (row === undefined) counts.set(key, { hash: h, votes: 1 })
+    else row.votes++
   }
-  return [...seen.values()]
+  const ranked = [...counts.values()].sort((a, b) => b.votes - a.votes)
+  return ranked.slice(0, max).map((r) => r.hash)
 }
 
 function collectByzantinePeers(
@@ -160,12 +169,20 @@ export function assembleRootBranch(
     if (per === undefined || per.size === 0) {
       return trySnapFallback() ?? { ok: false, reason: 'incomplete' }
     }
-    const uniq = uniqueHashes(per)
+    const uniq = topCandidateHashes(per)
     if (uniq.length > 1) conflictBuckets++
     if (conflictBuckets > 2) {
       return trySnapFallback() ?? { ok: false, reason: 'conflict' }
     }
     slotOptions.push(uniq.length > 0 ? uniq : [new Uint8Array(0)])
+  }
+
+  let combinationBudget = 1
+  for (const opts of slotOptions) {
+    combinationBudget *= opts.length
+    if (combinationBudget > MAX_ROOT_COMBINATIONS) {
+      return trySnapFallback() ?? { ok: false, reason: 'conflict' }
+    }
   }
 
   for (const pick of cartesian(slotOptions)) {

@@ -42,11 +42,24 @@ export type StartJsonRpcOpts = {
   submitRawTransaction?: RpcHandlerContext['submitRawTransaction']
 }
 
+function telemetryMethodKey(method: string, unknownMethod: boolean): string {
+  if (
+    unknownMethod ||
+    method === '__proto__' ||
+    method === 'constructor' ||
+    method === 'prototype'
+  ) {
+    return '<unknown>'
+  }
+  return method
+}
+
 function recordCall(
   spine: EthySpine,
   method: string,
   status: 'ok' | 'err',
   durationMs: number,
+  unknownMethod = false,
 ): void {
   const rpc = spine.rpc
   if (rpc === undefined) return
@@ -54,11 +67,12 @@ function recordCall(
   if (status === 'err') rpc.totalErrors += 1
   rpc.lastMethod = method
   rpc.lastRequestAt = Date.now()
-  const row = rpc.methodStats[method] ?? { calls: 0, errors: 0, lastLatencyMs: 0 }
+  const statKey = telemetryMethodKey(method, unknownMethod)
+  const row = rpc.methodStats[statKey] ?? { calls: 0, errors: 0, lastLatencyMs: 0 }
   row.calls += 1
   if (status === 'err') row.errors += 1
   row.lastLatencyMs = durationMs
-  rpc.methodStats[method] = row
+  rpc.methodStats[statKey] = row
   rpc.recentCalls.unshift({ timestamp: Date.now(), method, status, durationMs })
   if (rpc.recentCalls.length > 32) rpc.recentCalls.length = 32
 }
@@ -76,7 +90,14 @@ async function handleOne(ctx: RpcHandlerContext, rawBody: unknown): Promise<Json
   const started = performance.now()
   const out = await dispatchRpcMethod(ctx, body.method, params)
   const durationMs = Math.round(performance.now() - started)
-  recordCall(ctx.spine, body.method, out.error !== undefined ? 'err' : 'ok', durationMs)
+  const unknownMethod = out.error?.code === -32601
+  recordCall(
+    ctx.spine,
+    body.method,
+    out.error !== undefined ? 'err' : 'ok',
+    durationMs,
+    unknownMethod,
+  )
   if (out.error !== undefined) {
     return { jsonrpc: '2.0', id, error: out.error }
   }

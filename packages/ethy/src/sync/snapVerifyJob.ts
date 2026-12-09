@@ -241,13 +241,52 @@ export async function verifyProvenStorageKind1Job(
   }
   const count = slab.length / STORAGE_KIND1_SLAB_STRIDE
   if (count === 0) {
+    if (equalsBytes(opts.storageRoot, KECCAK256_RLP) && !opts.hasRightHint) {
+      return {
+        ok: true,
+        hasRight: false,
+        count: 0,
+        lastKey: new Uint8Array(32),
+        slab: new Uint8Array(0),
+        rangeOrigin: new Uint8Array(opts.originSlotHash),
+      }
+    }
+    if (opts.proofNodes.length > 0) {
+      try {
+        const proved = await verifyMerkleRangeProof(
+          opts.storageRoot,
+          opts.originSlotHash,
+          null,
+          [],
+          [],
+          opts.proofNodes,
+          useKeyHashingFunction,
+        )
+        if (!proved) {
+          return {
+            ok: false,
+            hasRight: false,
+            count: 0,
+            reason: 'empty storage slab exclusion proof failed',
+          }
+        }
+        return {
+          ok: true,
+          hasRight: false,
+          count: 0,
+          lastKey: new Uint8Array(32),
+          slab: new Uint8Array(0),
+          rangeOrigin: new Uint8Array(opts.originSlotHash),
+        }
+      } catch (err: unknown) {
+        return { ok: false, hasRight: false, count: 0, reason: errorText(err) }
+      }
+    }
     return {
-      ok: true,
-      hasRight: opts.hasRightHint,
+      ok: false,
+      hasRight: false,
       count: 0,
-      lastKey: new Uint8Array(32),
-      slab: new Uint8Array(0),
-      rangeOrigin: new Uint8Array(opts.originSlotHash),
+      reason: 'empty storage slab without empty-trie proof',
     }
   }
   const keys: Uint8Array[] = []
@@ -407,7 +446,29 @@ async function verifyAccountSlotList(
   useKeyHashingFunction: HashKeysFunction,
 ): Promise<{ ok: true; hasRight: boolean } | { ok: false; reason: string }> {
   if (keys.length === 0) {
-    return { ok: true, hasRight: false }
+    if (equalsBytes(storageRoot, KECCAK256_RLP)) {
+      return { ok: true, hasRight: false }
+    }
+    if (proof !== null && proof.length > 0) {
+      try {
+        const proved = await verifyMerkleRangeProof(
+          storageRoot,
+          origin,
+          null,
+          [],
+          [],
+          proof,
+          useKeyHashingFunction,
+        )
+        if (!proved) {
+          return { ok: false, reason: 'empty SNAP storage exclusion proof failed' }
+        }
+        return { ok: true, hasRight: false }
+      } catch (err: unknown) {
+        return { ok: false, reason: errorText(err) }
+      }
+    }
+    return { ok: false, reason: 'empty SNAP storage without empty-trie proof' }
   }
   try {
     let hasRight: boolean

@@ -1,7 +1,12 @@
 import { EventEmitter } from 'node:events'
 
+import { Mainnet } from '@ethereumjs/common'
+import { FlatStateManager } from '@ethereumjs/statemanager'
 import { assert, describe, it } from 'vitest'
 
+import { createEthySandbox } from '../src/evm/sandbox.ts'
+import { RpcBlockWindowStore } from '../src/rpc/blockWindowStore.ts'
+import { dispatchRpcMethod } from '../src/rpc/methods.ts'
 import {
   type RpcSecurityConfig,
   applyRpcRequestPreflight,
@@ -12,6 +17,7 @@ import {
   parseRpcHostsCsv,
   rpcCorsResponseHeaders,
 } from '../src/rpc/security.ts'
+import { createSpine } from '../src/spine/createSpine.ts'
 
 class MockRes extends EventEmitter {
   statusCode = 0
@@ -172,5 +178,34 @@ describe('[Ethy/security]: JSON-RPC preflight & CORS hardening', () => {
       hosts: '127.0.0.1,localhost',
       cors: 'off',
     })
+  })
+
+  it('resolveStateTag returns error for unknown blockHash instead of head fallback', async () => {
+    const spine = createSpine('mainnet', 2n)
+    spine.headBlockNumber = 2n
+    const blockWindow = new RpcBlockWindowStore(Mainnet, 'paris')
+    const ctx = {
+      spine,
+      stateManager: new FlatStateManager(),
+      chain: Mainnet,
+      hardfork: 'paris',
+      demo: false,
+      blockWindow,
+      sandbox: createEthySandbox({
+        spine,
+        stateManager: new FlatStateManager(),
+        chain: Mainnet,
+        hardfork: 'paris',
+        blockWindow,
+      }),
+    }
+    const out = await dispatchRpcMethod(ctx, 'eth_getBalance', [
+      '0x0000000000000000000000000000000000000001',
+      { blockHash: '0xdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef' },
+    ])
+    assert.ok('error' in out && out.error !== undefined)
+    if (!('error' in out) || out.error === undefined) return
+    assert.equal(out.error.code, -32602)
+    assert.match(out.error.message, /Unknown block hash/)
   })
 })
