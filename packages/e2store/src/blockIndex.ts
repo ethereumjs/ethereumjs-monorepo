@@ -33,14 +33,22 @@ export function readBlockIndex(data: Uint8Array, count: number) {
   }
 }
 
-/** Build a version entry plus block-index footer for an e2hs file. */
-export async function createBlockIndex(blockTuples: Uint8Array[], startingNumber: bigint) {
+/**
+ * Build the block-index entry for block tuples that follow a version entry.
+ *
+ * @param otherEntriesLength Byte length of the entries between the last block tuple and the
+ * block index, such as the accumulator root of an era1 file
+ */
+export async function createBlockIndex(
+  blockTuples: Uint8Array[],
+  startingNumber: bigint,
+  otherEntriesLength = 0,
+) {
   const version = await formatEntry(VERSION)
   const tuplesLength = blockTuples.reduce((acc, b) => acc + b.length, 0)
   const count = bigInt64ToBytes(BigInt(blockTuples.length), true)
-  const blockIndexLength = 8 * blockTuples.length + 24
-  const e2hsLength = version.length + tuplesLength + count.length + blockIndexLength
-  const recordStart = e2hsLength - blockIndexLength
+  // Each index counts from the start of the block-index entry
+  const recordStart = version.length + tuplesLength + otherEntriesLength
   const offsetBigInt: bigint[] = []
   for (let i = 0; i < blockTuples.length; i++) {
     if (i === 0) {

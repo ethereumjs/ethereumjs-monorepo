@@ -5,6 +5,8 @@ import { assert, beforeAll, describe, it } from 'vitest'
 
 import {
   CommonTypes,
+  Era1Types,
+  formatEra1,
   getBlockIndex,
   parseBlockTuple,
   readBlockIndex,
@@ -62,5 +64,33 @@ describe('[E2Store/ERA1]: read mainnet fixture', () => {
 
   it('validateERA1() returns true for fixture', async () => {
     assert.strictEqual(await validateERA1(era1File), true)
+  })
+})
+
+describe('[E2Store/ERA1]: formatEra1', () => {
+  it('block index points at the header of each block', async () => {
+    const tuples = [1n, 2n].map((totalDifficulty) => ({
+      header: new Uint8Array([0xc0]),
+      body: new Uint8Array([0xc3, 0xc0, 0xc0, 0xc0]),
+      receipts: new Uint8Array([0xc0]),
+      totalDifficulty,
+    }))
+    const headerRecords = tuples.map(({ totalDifficulty }) => ({
+      blockHash: new Uint8Array(32),
+      totalDifficulty,
+    }))
+    const era1 = await formatEra1(tuples, headerRecords, 0)
+    const { data, count, recordStart } = getBlockIndex(era1)
+    const { offsets } = readBlockIndex(data, count)
+    assert.strictEqual(count, 2)
+    // The first block tuple follows the 8-byte version entry
+    let expectedPosition = 8
+    for (let i = 0; i < count; i++) {
+      assert.strictEqual(recordStart + offsets[i], expectedPosition)
+      const tuple = readBlockTupleAtOffset(era1, recordStart, offsets[i])
+      assert.deepEqual(tuple.headerEntry.type, Era1Types.CompressedHeader)
+      assert.deepEqual(tuple.totalDifficultyEntry.type, Era1Types.TotalDifficulty)
+      expectedPosition += tuple.length
+    }
   })
 })
