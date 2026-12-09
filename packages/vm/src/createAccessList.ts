@@ -11,6 +11,7 @@ export type CreateAccessListResult = {
   accessList: AccessList
   gasUsed: bigint
   error?: Error
+  returnValue?: Uint8Array
 }
 
 /**
@@ -30,7 +31,10 @@ export async function createAccessList(
       accessList: result.accessList ?? [],
       gasUsed: result.totalGasSpent,
     }
-    if (exception !== undefined) output.error = EthereumJSErrorWithoutCode(exception.error)
+    if (exception !== undefined) {
+      output.error = EthereumJSErrorWithoutCode(exception.error)
+      output.returnValue = result.execResult.returnValue
+    }
     return output
   } catch (error) {
     return {

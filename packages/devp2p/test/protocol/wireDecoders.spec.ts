@@ -73,5 +73,8 @@ describe('[DevP2P/Wire]: non-throwing response decoders', () => {
       assert.isDefined(testCase.decode(encoded(testCase.input)))
       assert.isUndefined(testCase.decode(truncated(testCase.input)))
     }
+    // Malformed slot tuple inside StorageRanges must be rejected
+    const badStorageSlots: Input = [requestId, [[[new Uint8Array(32)]]], []]
+    assert.isUndefined(tryDecodeSnapStorageRanges(encoded(badStorageSlots)))
   })
 })

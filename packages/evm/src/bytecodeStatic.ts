@@ -87,14 +87,18 @@ export function hasEip1967ProxySlots(code: Uint8Array): {
 
 function isDispatcherComparison(code: Uint8Array, pc: number): boolean {
   const end = Math.min(code.length, pc + 12)
-  for (let i = pc; i < end; i++) {
+  for (let i = pc; i < end; ) {
     const opcode = code[i]!
+    const step = 1 + opcodeImmediateByteCount(opcode)
     if (opcode === 0x14 || opcode === 0x03) return true
     if (opcode === 0x10 || opcode === 0x11) {
-      for (let j = i + 1; j < Math.min(end, i + 7); j++) {
-        if (code[j] === 0x57) return true
+      for (let j = i + step; j < Math.min(end, i + 7); ) {
+        const nextOp = code[j]!
+        if (nextOp === 0x57) return true
+        j += 1 + opcodeImmediateByteCount(nextOp)
       }
     }
+    i += step
   }
   return false
 }

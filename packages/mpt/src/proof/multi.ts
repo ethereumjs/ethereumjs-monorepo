@@ -62,10 +62,18 @@ export async function verifyMultiProof(
   if (root.length !== 32) {
     return { ok: false, code: 'invalid_anchor', detail: 'root' }
   }
-  if (opts?.maxProofNodes !== undefined && proofNodes.length > opts.maxProofNodes) {
+  if (
+    opts?.maxProofNodes !== undefined &&
+    (!Number.isFinite(opts.maxProofNodes) ||
+      opts.maxProofNodes < 0 ||
+      proofNodes.length > opts.maxProofNodes)
+  ) {
     return { ok: false, code: 'proof_cap_exceeded' }
   }
   if (opts?.maxProofBytes !== undefined) {
+    if (!Number.isFinite(opts.maxProofBytes) || opts.maxProofBytes < 0) {
+      return { ok: false, code: 'proof_cap_exceeded' }
+    }
     let proofBytes = 0
     for (const n of proofNodes) proofBytes += n.length
     if (proofBytes > opts.maxProofBytes) {
@@ -73,17 +81,25 @@ export async function verifyMultiProof(
     }
   }
 
-  for (let i = 1; i < accounts.length; i++) {
-    if (compareBytes(accounts[i]!.accountHash, accounts[i - 1]!.accountHash) <= 0) {
+  for (let i = 0; i < accounts.length; i++) {
+    if (accounts[i]!.accountHash.length !== 32) {
+      return { ok: false, code: 'invalid_account_proof' }
+    }
+    if (i > 0 && compareBytes(accounts[i]!.accountHash, accounts[i - 1]!.accountHash) <= 0) {
       return { ok: false, code: 'unsorted_keys' }
     }
   }
-  for (let i = 1; i < slots.length; i++) {
+  for (let i = 0; i < slots.length; i++) {
     const a = slots[i]!
-    const b = slots[i - 1]!
-    const c = compareBytes(a.accountHash, b.accountHash)
-    if (c < 0 || (c === 0 && compareBytes(a.slotHash, b.slotHash) <= 0)) {
-      return { ok: false, code: 'unsorted_keys' }
+    if (a.accountHash.length !== 32 || a.slotHash.length !== 32) {
+      return { ok: false, code: 'invalid_storage_proof' }
+    }
+    if (i > 0) {
+      const b = slots[i - 1]!
+      const c = compareBytes(a.accountHash, b.accountHash)
+      if (c < 0 || (c === 0 && compareBytes(a.slotHash, b.slotHash) <= 0)) {
+        return { ok: false, code: 'unsorted_keys' }
+      }
     }
   }
 
@@ -103,10 +119,17 @@ export async function verifyMultiProof(
   }
 
   const storageRoots = new Map<string, Uint8Array>()
+  const rootIsEmpty = equalsBytes(root, KECCAK256_RLP)
 
   for (const row of accounts) {
     if (row.accountHash.length !== 32) {
       return { ok: false, code: 'invalid_account_proof' }
+    }
+    if (rootIsEmpty) {
+      if (row.accountRlpOrEmpty.length !== 0) {
+        return { ok: false, code: 'invalid_account_proof', detail: 'empty trie' }
+      }
+      continue
     }
     try {
       const got = await stateTrie.get(row.accountHash, true)

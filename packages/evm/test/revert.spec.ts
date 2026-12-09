@@ -42,5 +42,29 @@ describe('decodeRevertReason', () => {
       selector: '0xdeadbeef',
       data: new Uint8Array([1]),
     })
+
+    // Short (< 4 byte) custom payloads must preserve all bytes instead of truncating to empty
+    assert.deepEqual(decodeRevertReason(new Uint8Array([0xab, 0xcd])), {
+      kind: 'Custom',
+      selector: '0x',
+      data: new Uint8Array([0xab, 0xcd]),
+    })
+
+    // Panic(0x00) generic compiler panic and unknown panic code
+    const panic0 = new Uint8Array(36)
+    panic0.set([0x4e, 0x48, 0x7b, 0x71])
+    assert.deepEqual(decodeRevertReason(panic0), {
+      kind: 'Panic',
+      code: 0n,
+      label: 'generic compiler inserted panic',
+    })
+    const panicUnknown = new Uint8Array(36)
+    panicUnknown.set([0x4e, 0x48, 0x7b, 0x71])
+    panicUnknown.set(word(0x99n), 4)
+    assert.deepEqual(decodeRevertReason(panicUnknown), {
+      kind: 'Panic',
+      code: 0x99n,
+    })
+    assert.deepEqual(decodeRevertReason(new Uint8Array(0)), { kind: 'Empty' })
   })
 })

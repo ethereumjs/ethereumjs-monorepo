@@ -1,5 +1,5 @@
 import { getEffectiveChainId } from './chainId.ts'
-import { TransactionType, type TypedTransaction, isBlob4844Tx } from './types.ts'
+import { type TypedTransaction, isBlob4844Tx } from './types.ts'
 
 const DEFAULT_RAW_MAX_BYTES = 128 * 1024
 const DEFAULT_NONCE_WINDOW = 15n
@@ -9,6 +9,8 @@ export type TxAdmissionCtx = {
   blockGasLimit: bigint
   nonce: bigint
   balance: bigint
+  /** Optional block base fee; when provided, rejects transactions whose fee cap is below `baseFee`. */
+  baseFee?: bigint
   rawByteLength?: number
   rawMaxBytes?: number
   nonceWindow?: bigint
@@ -23,6 +25,19 @@ export type TxAdmissionResult = { ok: true } | { ok: false; reason: string }
  */
 export function validateTxAdmission(tx: TypedTransaction, ctx: TxAdmissionCtx): TxAdmissionResult {
   const rawMax = ctx.rawMaxBytes ?? DEFAULT_RAW_MAX_BYTES
+  if (!Number.isFinite(rawMax) || rawMax < 0) {
+    return { ok: false, reason: 'invalid transaction byte cap' }
+  }
+  if (
+    ctx.chainId < 0n ||
+    ctx.blockGasLimit < 0n ||
+    ctx.nonce < 0n ||
+    ctx.balance < 0n ||
+    (ctx.baseFee !== undefined && ctx.baseFee < 0n) ||
+    (ctx.nonceWindow !== undefined && ctx.nonceWindow < 0n)
+  ) {
+    return { ok: false, reason: 'invalid admission context' }
+  }
   if (ctx.rawByteLength !== undefined && ctx.rawByteLength > rawMax) {
     return { ok: false, reason: `transaction exceeds ${rawMax} byte cap` }
   }
@@ -31,9 +46,6 @@ export function validateTxAdmission(tx: TypedTransaction, ctx: TxAdmissionCtx): 
   }
   const effective = getEffectiveChainId(tx)
   if (effective !== undefined && effective !== ctx.chainId) {
-    return { ok: false, reason: 'transaction chain id mismatch' }
-  }
-  if (tx.type !== TransactionType.Legacy && tx.chainId !== ctx.chainId) {
     return { ok: false, reason: 'transaction chain id mismatch' }
   }
   const window = ctx.nonceWindow ?? DEFAULT_NONCE_WINDOW
@@ -46,8 +58,8 @@ export function validateTxAdmission(tx: TypedTransaction, ctx: TxAdmissionCtx): 
   if (tx.gasLimit > ctx.blockGasLimit) {
     return { ok: false, reason: 'transaction gas limit exceeds block gas limit' }
   }
-  const intrinsic = tx.getIntrinsicGas()
-  if (tx.gasLimit < intrinsic) {
+  const minGas = tx.getMinimumGasLimit()
+  if (tx.gasLimit < minGas) {
     return { ok: false, reason: 'intrinsic gas too low' }
   }
   const feeCap =
@@ -56,6 +68,9 @@ export function validateTxAdmission(tx: TypedTransaction, ctx: TxAdmissionCtx): 
       : 'maxFeePerGas' in tx
         ? tx.maxFeePerGas
         : 0n
+  if (ctx.baseFee !== undefined && feeCap < ctx.baseFee) {
+    return { ok: false, reason: 'transaction fee cap below block base fee' }
+  }
   let maxCost = tx.value + tx.gasLimit * feeCap
   if (isBlob4844Tx(tx)) {
     maxCost += tx.getBlobFeeCost()

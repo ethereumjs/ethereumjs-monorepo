@@ -60,6 +60,7 @@ export async function verifyBlockBundleRoots(
   try {
     if (opts.header !== undefined) {
       header = opts.header
+      common.setHardfork(header.common.hardfork())
     } else if (opts.headerRlp !== undefined) {
       let headerRaw: unknown
       try {

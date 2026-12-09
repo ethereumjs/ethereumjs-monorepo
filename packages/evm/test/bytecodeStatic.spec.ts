@@ -24,6 +24,10 @@ describe('static bytecode utilities', () => {
       ],
     )
     assert.deepEqual(extractBytecodeSelectors(code), ['0xa9059cbb'])
+
+    // PUSH1 0x14 immediate byte must not trigger a false-positive EQ dispatcher match
+    const nonDispatcher = hexToBytes('0x63deadbeef6014600000')
+    assert.deepEqual(extractBytecodeSelectors(nonDispatcher), [])
   })
 
   it('parses exact EIP-7702 and EIP-1167 proxy bytecode', () => {

@@ -55,10 +55,11 @@ export function formatEnodeUrl(peer: ParsedEnode): string {
   const tcpPort = parsePort(String(peer.tcpPort), 'TCP')
   const udpPort =
     peer.udpPort === undefined ? undefined : parsePort(String(peer.udpPort), 'UDP discovery')
-  const host = peer.address.includes(':')
-    ? `[${peer.address.replace(/^\[|\]$/gu, '')}]`
-    : peer.address
-  if (host === '') throw new Error('Invalid enode address')
+  const cleanAddr = peer.address.trim().replace(/^\[|\]$/gu, '')
+  if (cleanAddr === '' || /[\s/@?#]/u.test(cleanAddr)) {
+    throw new Error('Invalid enode address')
+  }
+  const host = cleanAddr.includes(':') ? `[${cleanAddr}]` : cleanAddr
   const query = udpPort === undefined ? '' : `?discport=${udpPort}`
   return `enode://${bytesToHex(peer.id).slice(2)}@${host}:${tcpPort}${query}`
 }

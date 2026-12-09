@@ -1,4 +1,4 @@
-import { MerkleStateManager } from '@ethereumjs/statemanager'
+import { MerkleStateManager, SimpleStateManager } from '@ethereumjs/statemanager'
 import { createAddressFromString, hexToBytes } from '@ethereumjs/util'
 import { assert, describe, it } from 'vitest'
 
@@ -44,5 +44,31 @@ describe('[VM/stateOverride]: applyStateOverride', () => {
       ok: false,
       reason: 'state and stateDiff are mutually exclusive per account',
     })
+  })
+
+  it('normalizes storage values with unpadBytes so zero-slot overrides work on SimpleStateManager', async () => {
+    const stateManager = new SimpleStateManager()
+    const addr = createAddressFromString(addressHex)
+    const zeroVal = `0x${'00'.repeat(32)}` as `0x${string}`
+    const oneVal = `0x${'00'.repeat(31)}01` as `0x${string}`
+
+    assert.deepEqual(
+      await applyStateOverride(stateManager, {
+        [addressHex]: { stateDiff: { [slot]: oneVal } },
+      }),
+      { ok: true },
+    )
+    assert.deepEqual(await stateManager.getStorage(addr, hexToBytes(slot)), Uint8Array.from([1]))
+
+    assert.deepEqual(
+      await applyStateOverride(stateManager, {
+        [addressHex]: { stateDiff: { [slot]: zeroVal } },
+      }),
+      { ok: true },
+    )
+    assert.equal((await stateManager.getStorage(addr, hexToBytes(slot))).length, 0)
+
+    const badLimits = await applyStateOverride(stateManager, {}, { maxAccounts: -1 })
+    assert.isFalse(badLimits.ok)
   })
 })

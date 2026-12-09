@@ -1,6 +1,11 @@
-import type { Account, BALInput } from '@ethereumjs/util'
-import { Address, bytesToUnprefixedHex, decodeBALToBinary, setLengthLeft } from '@ethereumjs/util'
-import { keccak_256 } from '@noble/hashes/sha3.js'
+import {
+  Account,
+  Address,
+  type BALInput,
+  bytesToUnprefixedHex,
+  decodeBALToBinary,
+  setLengthLeft,
+} from '@ethereumjs/util'
 
 export type BalAccountUndo = {
   address: Address
@@ -27,13 +32,25 @@ export type BalUndoStateManager = {
   putStorage(address: Address, slot: Uint8Array, value: Uint8Array): Promise<void>
 }
 
+function cloneAccount(account: Account): Account {
+  return new Account(
+    account.nonce,
+    account.balance,
+    account.storageRoot.slice(),
+    account.codeHash.slice(),
+  )
+}
+
 /**
  * Snapshot pre-mutation account and storage values for every key touched by `bal`.
+ *
+ * Contract code is content-addressed by `codeHash`, so restoring `prev.codeHash`
+ * restores prior bytecode without copying code blobs into the undo frame.
  */
 export async function captureBalUndo(
   bal: BALInput,
   stateManager: BalUndoStateManager,
-  keccak256: (data: Uint8Array) => Uint8Array = keccak_256,
+  _keccak256?: (data: Uint8Array) => Uint8Array,
 ): Promise<BalUndoFrame> {
   const compact = decodeBALToBinary(bal)
   const accounts: BalAccountUndo[] = []
@@ -42,13 +59,14 @@ export async function captureBalUndo(
   const seenSlot = new Set<string>()
 
   for (const row of compact) {
-    const addr = new Address(row.address)
-    const accHashHex = bytesToUnprefixedHex(keccak256(row.address))
-    if (!seenAcc.has(accHashHex)) {
-      seenAcc.add(accHashHex)
+    const addr = new Address(row.address.slice())
+    const accKey = bytesToUnprefixedHex(row.address)
+    if (!seenAcc.has(accKey)) {
+      seenAcc.add(accKey)
       let prev: Account | undefined
       try {
-        prev = await stateManager.getAccount(addr)
+        const fetched = await stateManager.getAccount(addr)
+        prev = fetched !== undefined ? cloneAccount(fetched) : undefined
       } catch {
         prev = undefined
       }
@@ -56,13 +74,13 @@ export async function captureBalUndo(
     }
     for (const [slotRaw] of row.storageChanges) {
       const slot32 = setLengthLeft(slotRaw, 32)
-      const slotHashHex = bytesToUnprefixedHex(keccak256(slot32))
-      const sk = `${accHashHex}:${slotHashHex}`
+      const sk = `${accKey}:${bytesToUnprefixedHex(slot32)}`
       if (seenSlot.has(sk)) continue
       seenSlot.add(sk)
       let prevVal: Uint8Array = new Uint8Array(0)
       try {
-        prevVal = await stateManager.getStorage(addr, slot32)
+        const fetched = await stateManager.getStorage(addr, slot32)
+        prevVal = fetched.length > 0 ? fetched.slice() : new Uint8Array(0)
       } catch {
         prevVal = new Uint8Array(0)
       }
@@ -102,6 +120,9 @@ export class BalUndoRing {
   private readonly maxFrames: number
 
   constructor(maxFrames: number) {
+    if (!Number.isInteger(maxFrames) || maxFrames < 1) {
+      throw new RangeError(`maxFrames must be a positive integer, got ${maxFrames}`)
+    }
     this.maxFrames = maxFrames
   }
 

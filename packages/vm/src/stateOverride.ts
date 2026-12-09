@@ -4,6 +4,7 @@ import {
   createAddressFromString,
   parseRpcData,
   parseRpcQuantity,
+  unpadBytes,
 } from '@ethereumjs/util'
 
 import type { Address } from '@ethereumjs/util'
@@ -62,6 +63,16 @@ export async function applyStateOverride(
   const maxAccounts = limits.maxAccounts ?? 64
   const maxStorageSlots = limits.maxStorageSlotsPerAccount ?? 256
   const maxCodeBytes = limits.maxCodeBytes ?? 48 * 1024
+  if (
+    !Number.isInteger(maxAccounts) ||
+    maxAccounts < 0 ||
+    !Number.isInteger(maxStorageSlots) ||
+    maxStorageSlots < 0 ||
+    !Number.isInteger(maxCodeBytes) ||
+    maxCodeBytes < 0
+  ) {
+    return failure('Invalid state override limits')
+  }
   const entries = Object.entries(overrides as Record<string, unknown>)
   if (entries.length > maxAccounts) {
     return failure(`Too many state override accounts (max ${maxAccounts})`)
@@ -135,7 +146,7 @@ export async function applyStateOverride(
     if (entry.code !== undefined) await stateManager.putCode(entry.address, entry.code)
     if (entry.clearStorage) await stateManager.clearStorage(entry.address)
     for (const { key, value } of entry.storage) {
-      await stateManager.putStorage(entry.address, key, value)
+      await stateManager.putStorage(entry.address, key, unpadBytes(value))
     }
   }
   return { ok: true }

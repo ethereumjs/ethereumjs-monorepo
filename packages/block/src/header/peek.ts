@@ -16,6 +16,7 @@ function readHash32(field: unknown): Uint8Array | undefined {
 
 function readScalar(field: unknown): bigint | undefined {
   if (!(field instanceof Uint8Array)) return undefined
+  if (field.length > 0 && field[0] === 0) return undefined
   return bytesToBigInt(field)
 }
 
@@ -33,7 +34,7 @@ export function peekBlockHeaderRlp(headerRlp: Uint8Array): PeekedBlockHeaderRlp 
   } catch {
     return undefined
   }
-  if (!Array.isArray(values) || values.length < 12) return undefined
+  if (!Array.isArray(values) || values.length < 15) return undefined
 
   const parentHash = readHash32(values[0])
   const stateRoot = readHash32(values[3])

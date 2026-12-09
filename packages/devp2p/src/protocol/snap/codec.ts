@@ -56,21 +56,32 @@ export function tryDecodeSnapAccountRange(payload: Uint8Array):
 export function tryDecodeSnapStorageRanges(payload: Uint8Array):
   | {
       requestId: bigint
-      slots: unknown[][]
+      slots: Array<Array<[Uint8Array, Uint8Array]>>
       proof: Uint8Array[]
     }
   | undefined {
   const decoded = decodeSnapEnvelope(payload, 2)
-  if (
-    decoded === undefined ||
-    !Array.isArray(decoded.fields[0]) ||
-    !decoded.fields[0].every((row) => Array.isArray(row))
-  ) {
-    return undefined
+  if (decoded === undefined || !Array.isArray(decoded.fields[0])) return undefined
+  const slots: Array<Array<[Uint8Array, Uint8Array]>> = []
+  for (const accountSlots of decoded.fields[0]) {
+    if (!Array.isArray(accountSlots)) return undefined
+    const pairs: Array<[Uint8Array, Uint8Array]> = []
+    for (const pair of accountSlots) {
+      if (
+        !Array.isArray(pair) ||
+        pair.length !== 2 ||
+        !(pair[0] instanceof Uint8Array) ||
+        !(pair[1] instanceof Uint8Array)
+      ) {
+        return undefined
+      }
+      pairs.push([pair[0], pair[1]])
+    }
+    slots.push(pairs)
   }
   const proof = byteList(decoded.fields[1])
   if (proof === undefined) return undefined
-  return { requestId: decoded.requestId, slots: decoded.fields[0] as unknown[][], proof }
+  return { requestId: decoded.requestId, slots, proof }
 }
 
 /** Decode a snap/1 `ByteCodes` payload without throwing on malformed RLP. */

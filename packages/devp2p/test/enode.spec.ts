@@ -21,5 +21,18 @@ describe('[DevP2P/Enode]: URL codec', () => {
       () => parseEnodeUrl(`enode://${nodeId}@127.0.0.1:30303?discport=0`),
       /Invalid UDP discovery port/u,
     )
+    assert.throws(
+      () => formatEnodeUrl({ id: new Uint8Array(64).fill(0x11), address: '[]', tcpPort: 30303 }),
+      /Invalid enode address/u,
+    )
+    assert.throws(
+      () =>
+        formatEnodeUrl({
+          id: new Uint8Array(64).fill(0x11),
+          address: '127.0.0.1/bad',
+          tcpPort: 30303,
+        }),
+      /Invalid enode address/u,
+    )
   })
 })

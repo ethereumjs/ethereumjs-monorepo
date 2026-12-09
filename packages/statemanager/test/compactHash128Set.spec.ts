@@ -21,12 +21,18 @@ describe('CompactHash128Set', () => {
     set.clear()
     expect(set.size).toBe(0)
     expect(set.hasBytes(zero)).toBe(false)
+
+    expect(() => new CompactHash128Set(-1)).toThrow(RangeError)
+    expect(() => new CompactHash128Set(Number.POSITIVE_INFINITY)).toThrow(RangeError)
   })
 })
 
 describe('NegativeLookupBloom', () => {
-  it('negative-only membership hints', async () => {
+  it('negative-only membership hints and validates bitCount', async () => {
     const { NegativeLookupBloom } = await import('../src/scale/negativeLookupBloom.ts')
+    expect(() => new NegativeLookupBloom(0)).toThrow(RangeError)
+    expect(() => new NegativeLookupBloom(-16)).toThrow(RangeError)
+    expect(() => new NegativeLookupBloom(Number.NaN)).toThrow(RangeError)
     const bloom = new NegativeLookupBloom(4096)
     expect(bloom.mightContain('absent:key')).toBe(false)
     bloom.add('seen:key')

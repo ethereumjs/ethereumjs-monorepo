@@ -6,6 +6,7 @@ const ERROR_STRING_SELECTOR = '0x08c379a0'
 const PANIC_SELECTOR = '0x4e487b71'
 
 const PANIC_LABELS: Readonly<Record<string, string>> = {
+  '0x00': 'generic compiler inserted panic',
   '0x01': 'assertion failed',
   '0x11': 'arithmetic overflow or underflow',
   '0x12': 'division or modulo by zero',
@@ -57,12 +58,13 @@ export function decodeRevertReason(returnValue: Uint8Array): DecodedRevertReason
     if (message !== undefined) return { kind: 'Error', message }
   } else if (selector === PANIC_SELECTOR && returnValue.length >= 36) {
     const code = bytesToBigInt(returnValue.subarray(4, 36))
-    return { kind: 'Panic', code, label: PANIC_LABELS[`0x${code.toString(16).padStart(2, '0')}`] }
+    const label = PANIC_LABELS[`0x${code.toString(16).padStart(2, '0')}`]
+    return label !== undefined ? { kind: 'Panic', code, label } : { kind: 'Panic', code }
   }
 
   return {
     kind: 'Custom',
     selector,
-    data: new Uint8Array(returnValue.subarray(Math.min(4, returnValue.length))),
+    data: new Uint8Array(returnValue.length >= 4 ? returnValue.subarray(4) : returnValue),
   }
 }

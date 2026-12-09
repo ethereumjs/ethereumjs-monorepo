@@ -2,9 +2,16 @@ import { EthereumJSErrorWithoutCode } from '@ethereumjs/util'
 
 import { runTx } from './runTx.ts'
 
+import type { EVMError } from '@ethereumjs/evm'
 import type { TypedTransaction } from '@ethereumjs/tx'
 import type { RunTxOpts, RunTxResult } from './types.ts'
 import type { VM } from './vm.ts'
+
+/** Error thrown by {@link estimateGas} when the transaction fails even at `gasCap`. */
+export type EstimateGasExecutionError = Error & {
+  exceptionError?: EVMError
+  returnValue?: Uint8Array
+}
 
 /** Options for {@link estimateGas}. */
 export type EstimateGasOpts = Omit<RunTxOpts, 'tx' | 'reportAccessList'> & {
@@ -46,10 +53,13 @@ async function probeGas(vm: VM, opts: EstimateGasOpts, gasLimit: bigint): Promis
   }
 }
 
-function executionError(result: RunTxResult): Error | undefined {
+function executionError(result: RunTxResult): EstimateGasExecutionError | undefined {
   const exception = result.execResult.exceptionError
   if (exception === undefined) return undefined
-  return EthereumJSErrorWithoutCode(exception.error)
+  const err = EthereumJSErrorWithoutCode(exception.error) as EstimateGasExecutionError
+  err.exceptionError = exception
+  err.returnValue = result.execResult.returnValue
+  return err
 }
 
 /**

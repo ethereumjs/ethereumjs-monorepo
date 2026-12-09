@@ -145,7 +145,7 @@ describe('[Block/VerifyBundle]: verifyBlockBundleRoots', () => {
 })
 
 describe('[Block/Peek]: peekBlockHeaderRlp', () => {
-  it('reads parent, state root, number, and timestamp', () => {
+  it('reads parent, state root, number, and timestamp and rejects truncated or non-canonical RLP', () => {
     const common = new Common({ chain: Mainnet, hardfork: 'paris' })
     const header = createBlockHeader(
       {
@@ -162,5 +162,24 @@ describe('[Block/Peek]: peekBlockHeaderRlp', () => {
     assert.isDefined(peek)
     assert.equal(peek!.number, 123n)
     assert.equal(peek!.timestamp, 999n)
+    assert.isUndefined(peek!.blockAccessListHash)
+
+    // Reject truncated list (< 15 fields)
+    assert.isUndefined(peekBlockHeaderRlp(RLP.encode(new Array(14).fill(new Uint8Array(0)))))
+
+    // Amsterdam 22-field header with 32-byte blockAccessListHash vs short slotNumber trailing field
+    const fields = RLP.decode(header.serialize()) as Uint8Array[]
+    const balHash = new Uint8Array(32).fill(0xab)
+    const fieldsWithBal = [...fields]
+    while (fieldsWithBal.length < 21) fieldsWithBal.push(new Uint8Array(0))
+    fieldsWithBal.push(balHash)
+    const peekBal = peekBlockHeaderRlp(RLP.encode(fieldsWithBal))
+    assert.isDefined(peekBal?.blockAccessListHash)
+    assert.deepEqual(peekBal!.blockAccessListHash, balHash)
+
+    const fieldsWithSlot = [...fieldsWithBal.slice(0, 21), Uint8Array.from([0x01])]
+    const peekSlot = peekBlockHeaderRlp(RLP.encode(fieldsWithSlot))
+    assert.isDefined(peekSlot)
+    assert.isUndefined(peekSlot!.blockAccessListHash)
   })
 })

@@ -44,4 +44,22 @@ describe('[VM/gasHelpers]: transaction probes', () => {
     assert.deepEqual(result.accessList, [])
     assert.isUndefined(await vm.stateManager.getAccount(recipient))
   })
+
+  it('estimateGas() preserves revert returnValue on execution failure', async () => {
+    const { common, vm } = await setup()
+    // PUSH4 0xdeadbeef PUSH1 0x00 MSTORE PUSH1 0x04 PUSH1 0x1c REVERT
+    await vm.stateManager.putAccount(recipient, createAccount({ nonce: 1n }))
+    await vm.stateManager.putCode(recipient, hexToBytes('0x63deadbeef6000526004601cfd'))
+    const tx = createLegacyTx({ gasLimit: 100_000n, gasPrice: 1n, to: recipient }, { common }).sign(
+      privateKey,
+    )
+    try {
+      await estimateGas(vm, { tx })
+      assert.fail('expected revert')
+    } catch (err: unknown) {
+      const revertErr = err as Error & { returnValue?: Uint8Array }
+      assert.equal(revertErr.message, 'revert')
+      assert.deepEqual(revertErr.returnValue, hexToBytes('0xdeadbeef'))
+    }
+  })
 })
