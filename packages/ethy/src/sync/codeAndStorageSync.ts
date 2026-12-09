@@ -263,7 +263,7 @@ export class SnapCodeAndStorageSynchronizer {
       for (const [key, task] of this.pendingStorage) {
         const b = task.accountHash[0]! >> 4
         if (!this.targetBucketSet.has(b)) {
-          this.pendingStorage.delete(key)
+          this.deletePendingStorage(key)
         }
       }
       for (const [codeKey, bucketSet] of this.bucketsByCodeHash) {
@@ -271,8 +271,7 @@ export class SnapCodeAndStorageSynchronizer {
           if (!this.targetBucketSet.has(b)) bucketSet.delete(b)
         }
         if (bucketSet.size === 0) {
-          this.bucketsByCodeHash.delete(codeKey)
-          this.codeQueue.delete(codeKey)
+          this.deleteCodeQueueTask(codeKey)
         }
       }
     }
@@ -402,7 +401,7 @@ export class SnapCodeAndStorageSynchronizer {
       const hasStorage = !equalsBytes(storageRoot, KECCAK256_RLP)
       if (!hasCode && !hasStorage) {
         if (isRefresh && this.pendingStorage.size > 0) {
-          this.pendingStorage.delete(accountHashKey(accountHash))
+          this.deletePendingStorage(accountHashKey(accountHash))
         }
         continue
       }
@@ -414,7 +413,7 @@ export class SnapCodeAndStorageSynchronizer {
         const existing = this.pendingStorage.get(key)
         if (existing !== undefined) {
           if (!hasStorage) {
-            this.pendingStorage.delete(key)
+            this.deletePendingStorage(key)
           } else if (!equalsBytes(existing.storageRoot, storageRoot)) {
             existing.storageRoot = new Uint8Array(storageRoot)
             existing.origin = new Uint8Array(32)
@@ -470,8 +469,8 @@ export class SnapCodeAndStorageSynchronizer {
           const inCodeQueue = this.codeQueue.has(key)
           const alreadyHaveCode =
             !inCodeQueue &&
-            (this.stateManager.getCodeByHash(codeHash) !== undefined ||
-              this.snapStore?.hasPersistedCode(codeHash) === true)
+            (this.snapStore?.hasPersistedCode(codeHash) === true ||
+              this.stateManager.hasCodeInMemory(codeHash))
           if (
             (!fromDiskRefill || !this.hasRestoredTotals) &&
             this.seenCodeHashBloom.addIfNew(codeHash)
@@ -640,12 +639,12 @@ export class SnapCodeAndStorageSynchronizer {
     for (const [key, task] of this.pendingStorage) {
       const binary = this.stateManager.getBinaryAccountByHash(task.accountHash)
       if (binary === undefined) {
-        this.pendingStorage.delete(key)
+        this.deletePendingStorage(key)
         continue
       }
       const storageRoot = getBinaryAccountStorageRoot(binary)
       if (equalsBytes(storageRoot, KECCAK256_RLP)) {
-        this.pendingStorage.delete(key)
+        this.deletePendingStorage(key)
         continue
       }
       if (!equalsBytes(task.storageRoot, storageRoot)) {
@@ -711,14 +710,14 @@ export class SnapCodeAndStorageSynchronizer {
           })
         }
       } else {
-        this.pendingStorage.delete(accKey)
+        this.deletePendingStorage(accKey)
       }
       const codeHash = getBinaryAccountCodeHash(binary)
       if (!equalsBytes(codeHash, KECCAK256_NULL)) {
-        this.codeQueue.delete(codeHashKey(codeHash))
+        this.deleteCodeQueueTask(codeHashKey(codeHash))
       }
     } else {
-      this.pendingStorage.delete(accKey)
+      this.deletePendingStorage(accKey)
     }
   }
 
@@ -1072,11 +1071,26 @@ export class SnapCodeAndStorageSynchronizer {
     this.snapStore.setSafeContractScanCursor(oldest?.cursor)
   }
 
+  private deletePendingStorage(key: string): StorageTask | undefined {
+    const task = this.pendingStorage.get(key)
+    if (task === undefined) return undefined
+    this.pendingStorage.delete(key)
+    this.releaseScanBatchTask(task.scanBatchId)
+    return task
+  }
+
+  private deleteCodeQueueTask(key: string): CodeTask | undefined {
+    const task = this.codeQueue.get(key)
+    if (task === undefined) return undefined
+    this.codeQueue.delete(key)
+    this.bucketsByCodeHash.delete(key)
+    this.releaseScanBatchTask(task.scanBatchId)
+    return task
+  }
+
   private markStorageAccountDone(accountKey: string, accountHash?: Uint8Array): void {
-    const task = this.pendingStorage.get(accountKey)
+    const task = this.deletePendingStorage(accountKey)
     const hash = accountHash ?? task?.accountHash
-    this.pendingStorage.delete(accountKey)
-    this.releaseScanBatchTask(task?.scanBatchId)
     if (hash !== undefined) {
       this.completedStorageAccountBloom.addIfNew(hash)
     }
@@ -1328,9 +1342,7 @@ export class SnapCodeAndStorageSynchronizer {
             }
             this.spine.codesSynced++
             verifiedCodes.push({ codeHash: hash, code: raw })
-            this.codeQueue.delete(cKey)
-            this.bucketsByCodeHash.delete(cKey)
-            this.releaseScanBatchTask(doneTask.scanBatchId)
+            this.deleteCodeQueueTask(cKey)
           }
           if (verifiedCodes.length > 0) {
             this.onPeerResponse?.(peerId, Math.max(1, Date.now() - flight.sentAt))
@@ -1352,9 +1364,7 @@ export class SnapCodeAndStorageSynchronizer {
                 task.verifying = false
                 task.missRetries++
                 if (task.missRetries >= 3) {
-                  this.codeQueue.delete(key)
-                  this.bucketsByCodeHash.delete(key)
-                  this.releaseScanBatchTask(task.scanBatchId)
+                  this.deleteCodeQueueTask(key)
                   this.missedCodeHashBloom.addIfNew(missed)
                   this.spine.codesSynced++
                   recordDiagnostic(this.spine, {
@@ -1436,8 +1446,16 @@ export class SnapCodeAndStorageSynchronizer {
       if (batchesPulled > 0 && Date.now() - refillStartMs >= MAX_REFILL_BUDGET_MS) break
       if (this.snapStore !== undefined) {
         const startCursor = this.snapStore.snapshotContractScanCursor()
-        const batch = this.snapStore.nextContractScanBatch(512)
-        if (batch.length === 0) break
+        const batch = this.snapStore.nextContractScanBatch(512, {
+          skipPersisted: this.hasRestoredTotals,
+        })
+        if (batch.length === 0) {
+          if (!this.snapStore.contractScanRemaining()) break
+          // Skipped a full window of already-persisted contracts on resume; advance safe watermark.
+          this.syncSafeContractScanCursor()
+          batchesPulled++
+          continue
+        }
         batchesPulled++
         let batchId: number | undefined
         if (startCursor !== undefined) {

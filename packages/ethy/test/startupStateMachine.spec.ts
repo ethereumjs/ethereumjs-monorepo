@@ -1,15 +1,25 @@
 import * as fs from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
+import { MessageChannel } from 'node:worker_threads'
 
+import { createBlockHeader } from '@ethereumjs/block'
+import { Common, Sepolia } from '@ethereumjs/common'
+import { Devp2pWorkerClient, EthMessageCodes } from '@ethereumjs/devp2p'
+import { RLP } from '@ethereumjs/rlp'
 import { createFlatStateManager } from '@ethereumjs/statemanager'
-import { accountToBinaryAccount, createAccount } from '@ethereumjs/util'
+import {
+  accountToBinaryAccount,
+  bytesToUnprefixedHex,
+  createAccount,
+  intToUnpaddedBytes,
+} from '@ethereumjs/util'
 import { assert, describe, it } from 'vitest'
 
 import { createEthySandbox } from '../src/evm/sandbox.ts'
 import { activeHardfork, chainConfigForNetwork } from '../src/net/chainHardfork.ts'
 import { networkGenesisHash } from '../src/net/genesisStatus.ts'
-import { startPeerCoordinator } from '../src/net/peerCoordinator.ts'
+import { encodeBlockHeadersReply, startPeerCoordinator } from '../src/net/peerCoordinator.ts'
 import { SnapPivotStore } from '../src/persist/snapStore.ts'
 import { RpcBlockWindowStore } from '../src/rpc/blockWindowStore.ts'
 import { dispatchRpcMethod } from '../src/rpc/methods.ts'
@@ -635,6 +645,144 @@ describe('[Ethy/Startup]: exhaustive startup & resume state machine', () => {
       assert.equal(spine.balCatchUp?.total, 10)
     } finally {
       handle.stop()
+    }
+  })
+
+  it('custody onboarding recovers immediately when the first pivot peer disconnects or returns empty BLOCK_HEADERS', async () => {
+    const dir = tempDir()
+    const store = SnapPivotStore.open({
+      dataDir: dir,
+      network: 'sepolia',
+      chainId: 11155111n,
+      genesisHash: networkGenesisHash('sepolia'),
+      enabled: true,
+    })
+    const { port1, port2 } = new MessageChannel()
+    const client = new Devp2pWorkerClient(port1)
+    const sentHeaderReqs: Array<{ peerId: string; payload: Uint8Array }> = []
+    port2.on(
+      'message',
+      (cmd: { type?: string; code?: number; peerId?: Uint8Array; payload?: Uint8Array }) => {
+        if (
+          cmd.type === 'sendEthMessage' &&
+          cmd.code === EthMessageCodes.GET_BLOCK_HEADERS &&
+          cmd.peerId !== undefined &&
+          cmd.payload !== undefined
+        ) {
+          sentHeaderReqs.push({
+            peerId: bytesToUnprefixedHex(cmd.peerId).toLowerCase(),
+            payload: cmd.payload,
+          })
+        }
+      },
+    )
+
+    const peerA = 'aa'.repeat(64)
+    const peerB = 'bb'.repeat(64)
+    const peerC = 'cc'.repeat(64)
+    const headBlock = 12_294_708n
+    const expectedAnchor = headBlock - 4096n
+    const fakeBestHash = '0x' + '11'.repeat(32)
+    const sendTelemetry = (peers: Array<{ id: string; clientId: string }>) => {
+      port2.postMessage({
+        type: 'telemetry',
+        snapshot: {
+          timestamp: Date.now(),
+          peerCount: peers.length,
+          peers: peers.map((p) => ({
+            id: p.id,
+            clientId: p.clientId,
+            caps: ['eth/71'],
+            bestHash: fakeBestHash,
+            latestBlock: headBlock.toString(),
+          })),
+          diagnostics: [],
+        },
+      })
+    }
+    const waitFor = async (cond: () => boolean, label: string) => {
+      const deadline = Date.now() + 2_000
+      while (!cond() && Date.now() < deadline) {
+        await new Promise((r) => setTimeout(r, 10))
+      }
+      assert.isTrue(cond(), `timed out waiting for ${label}`)
+    }
+
+    const spine = createSpine('sepolia', 11155111n)
+    const handle = await startPeerCoordinator({
+      spine,
+      stateManager: createFlatStateManager(),
+      network: 'sepolia',
+      client,
+      snapStore: store,
+      dataDir: dir,
+      custodyCount: 2,
+    })
+    try {
+      // 1. Peer A connects -> coordinator requests custody BAL anchor (#head - 4096).
+      sendTelemetry([{ id: peerA, clientId: 'reth/v2.7.0' }])
+      await waitFor(() => sentHeaderReqs.length === 1, 'initial pivot request to peerA')
+      assert.equal(sentHeaderReqs[0].peerId, peerA)
+
+      // 2. Peer A drops immediately (simulating TOO_MANY_PEERS ~150ms after ETH STATUS ok).
+      sendTelemetry([])
+      await new Promise((r) => setTimeout(r, 30))
+
+      // 3. Peer B connects -> MUST immediately request custody BAL anchor (no permanent deadlock!).
+      sendTelemetry([{ id: peerB, clientId: 'Nethermind/v2.2.2' }])
+      await waitFor(() => sentHeaderReqs.length === 2, 'retry pivot request to peerB')
+      assert.equal(sentHeaderReqs[1].peerId, peerB)
+
+      // 4. Peer B replies with empty BLOCK_HEADERS -> coordinator blocks Peer B and retries Peer C.
+      port2.postMessage({
+        type: 'protocol',
+        protocol: 'eth',
+        peerId: peerB,
+        code: EthMessageCodes.BLOCK_HEADERS,
+        payload: RLP.encode([intToUnpaddedBytes(1), []]),
+      })
+      await new Promise((r) => setTimeout(r, 30))
+      sendTelemetry([
+        { id: peerB, clientId: 'Nethermind/v2.2.2' },
+        { id: peerC, clientId: 'Geth/v1.15.0' },
+      ])
+      await waitFor(() => sentHeaderReqs.length === 3, 'retry pivot request to peerC')
+      assert.equal(sentHeaderReqs[2].peerId, peerC)
+
+      // 5. Peer C returns a valid Sepolia header at expectedAnchor -> pivot anchors!
+      const common = new Common({ chain: Sepolia, hardfork: 'paris' })
+      const header = createBlockHeader(
+        {
+          number: expectedAnchor,
+          parentHash: new Uint8Array(32),
+          stateRoot: Uint8Array.from({ length: 32 }, (_, i) => (i + 7) & 0xff),
+          gasLimit: 30_000_000n,
+          timestamp: 1_650_000_000n,
+          difficulty: 0n,
+        },
+        { common, skipConsensusFormatValidation: true },
+      )
+      port2.postMessage({
+        type: 'protocol',
+        protocol: 'eth',
+        peerId: peerC,
+        code: EthMessageCodes.BLOCK_HEADERS,
+        payload: encodeBlockHeadersReply(71, header.serialize()),
+      })
+      await waitFor(() => spine.pivotBlockNumber === expectedAnchor, 'custody anchor commit')
+      assert.equal(spine.pivotBlockNumber, expectedAnchor)
+
+      // Network-scoped tries/ placement: under <dataDir>/networks/sepolia/tries, never <dataDir>/tries.
+      assert.isFalse(fs.existsSync(path.join(dir, 'tries')))
+      assert.isTrue(fs.existsSync(path.join(dir, 'networks', 'sepolia', 'tries')))
+
+      // --fresh (`discardPivots`) wipes networks/<net>/tries alongside pivots/ and active.json.
+      store.discardPivots()
+      assert.isFalse(fs.existsSync(path.join(dir, 'networks', 'sepolia', 'tries')))
+    } finally {
+      handle.stop()
+      port1.close()
+      port2.close()
     }
   })
 })

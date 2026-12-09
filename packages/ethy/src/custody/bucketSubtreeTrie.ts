@@ -57,11 +57,13 @@ export class BucketSubtreeTrie {
   static create(opts: BucketSubtreeTrieOpts): BucketSubtreeTrie {
     const maxAnchors = opts.maxAnchorSnapshots ?? 4
     const store = resolveAccountStore(opts)
+    const omitLeafNodes = opts.leaves?.findByPrefix !== undefined
     const account = new BinaryPathMPT({
       prefixNibbles: [opts.bucket],
       keccak256: ethyKeccak256,
       store,
       leaves: opts.leaves,
+      omitLeafNodes,
       maxAnchorSnapshots: maxAnchors,
     })
     return new BucketSubtreeTrie(opts.bucket, account, maxAnchors, opts.dataDir)
@@ -76,11 +78,13 @@ export class BucketSubtreeTrie {
   ): Promise<BucketSubtreeTrie> {
     const maxAnchors = opts.maxAnchorSnapshots ?? 4
     const store = resolveAccountStore(opts)
+    const omitLeafNodes = opts.leaves?.findByPrefix !== undefined
     const account = await BinaryPathMPT.buildFromSortedStream(opts.rows, {
       prefixNibbles: [opts.bucket],
       keccak256: ethyKeccak256,
       store,
       leaves: opts.leaves,
+      omitLeafNodes,
       maxAnchorSnapshots: maxAnchors,
     })
     return new BucketSubtreeTrie(opts.bucket, account, maxAnchors, opts.dataDir)
@@ -89,11 +93,13 @@ export class BucketSubtreeTrie {
   static async reopen(opts: BucketSubtreeTrieOpts): Promise<BucketSubtreeTrie> {
     const maxAnchors = opts.maxAnchorSnapshots ?? 4
     const store = resolveAccountStore(opts)
+    const omitLeafNodes = opts.leaves?.findByPrefix !== undefined
     const account = await BinaryPathMPT.open({
       store,
       prefixNibbles: [opts.bucket],
       keccak256: ethyKeccak256,
       leaves: opts.leaves,
+      omitLeafNodes,
       maxAnchorSnapshots: maxAnchors,
     })
     return new BucketSubtreeTrie(opts.bucket, account, maxAnchors, opts.dataDir)

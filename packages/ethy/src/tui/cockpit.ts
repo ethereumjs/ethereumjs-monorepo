@@ -29,6 +29,15 @@ const BOX_LABEL: Record<CapabilityId, string> = {
 /** Inner content rows per box (excluding top/bottom border and vertical padding). */
 const COCKPIT_CONTENT_ROWS = 4
 
+function triePostureTag(spine: EthySpine, trieReady: boolean): string {
+  if (trieReady) return 'Trie ✓'
+  const build = spine.custodyTrieBuild
+  if (build !== undefined) {
+    return `Trie #${build.bucket.toString(16)} ${Math.max(0, Math.min(99, Math.round(build.pct)))}%`
+  }
+  return 'Flat'
+}
+
 function formatBlockNum(n: bigint): string {
   return `#${n.toLocaleString('en-US')}`
 }
@@ -421,7 +430,7 @@ function nodePulsePairs(spine: EthySpine): TwoColumnPair[] {
             ? `${liveLead} · Custody ${closedAssigned}/${assignedN} (${activeSyncDetail})`
             : assignedN === 16 && closedN === 16
               ? `${liveLead} · Full 16/16 (Private)`
-              : `${liveLead} · Custody ${assignedN}/16 (${formatBucketList(assignedBuckets)} · ${trieReady ? 'Trie ✓' : 'Flat'})`
+              : `${liveLead} · Custody ${assignedN}/16 (${formatBucketList(assignedBuckets)} · ${triePostureTag(spine, trieReady)})`
         : undefined
     const snapCount = snapSessionCount(spine)
     const workingSet =
@@ -470,7 +479,7 @@ function nodePulsePairs(spine: EthySpine): TwoColumnPair[] {
       rawNextEvent !== 'Live' &&
       rawNextEvent !== 'Synced' &&
       rawNextEvent !== 'Catching up'
-    const windowPosture = isCustodyMachineMode(mode) ? (trieReady ? 'Trie ✓' : 'Flat') : 'Synced'
+    const windowPosture = isCustodyMachineMode(mode) ? triePostureTag(spine, trieReady) : 'Synced'
     const thirdRow: TwoColumnPair = hasActionableRefresh
       ? { label: 'Refresh', value: rawNextEvent }
       : {
@@ -698,7 +707,7 @@ function p2pCustodyRow(spine: EthySpine, c: P2pCitizenship): string {
       spine.machine?.hopBuckets ?? countBits16(0xffff & ~effectiveUncovered),
     )
     const map = formatSwarmBucketMap(localMask, effectiveUncovered)
-    const statusTag = c.kind === 'paused' ? 'stale' : c.trieReady ? 'Trie ✓' : 'Flat'
+    const statusTag = c.kind === 'paused' ? 'stale' : triePostureTag(spine, c.trieReady)
     return `${map} ${reachable}/16 · ${statusTag}`
   }
 

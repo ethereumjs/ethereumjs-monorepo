@@ -38,4 +38,11 @@ export class InMemoryBinaryPathStore implements BinaryPathNodeStore {
       }
     }
   }
+
+  /** Total stored nodes across all 256 in-memory shards. */
+  size(): number {
+    let total = 0
+    for (const shard of this._shards) total += shard.size
+    return total
+  }
 }

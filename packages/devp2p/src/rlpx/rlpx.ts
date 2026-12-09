@@ -48,13 +48,17 @@ const MAX_DIAL_QUEUE = 512
  */
 const MAX_DIAL_LATER = 2048
 /** Outbound TCP connect timeout (RLPx handshake uses {@link RLPxOptions.timeout}). */
-const DIAL_TCP_TIMEOUT_MS = 5_000
+const DIAL_TCP_TIMEOUT_MS = 4_000
 /** Maximum simultaneous outbound TCP dials in flight once established so we don't trigger firewall storms. */
-const MAX_CONCURRENT_PENDING_DIALS = 6
-/** Higher concurrent outbound dial ceiling during cold warmup (< 3 peers) to clear unreachable ENRs faster. */
+const MAX_CONCURRENT_PENDING_DIALS = 8
+/** Higher concurrent outbound dial ceiling while under-peered to clear unreachable/full ENRs faster. */
 const MAX_WARMUP_CONCURRENT_PENDING_DIALS = 16
-/** Connected peer threshold below which warmup dial concurrency applies. */
-const WARMUP_DIAL_PEER_THRESHOLD = 3
+/** Connected peer threshold below which high-concurrency outbound dialing applies. */
+const WARMUP_DIAL_PEER_THRESHOLD = 8
+/** Connected SNAP peer threshold below which high-concurrency outbound dialing stays active when snap1 is mounted. */
+const MIN_SNAP_PEERS_FOR_STEADY_DIALS = 6
+/** Maximum temporarily-full (`TOO_MANY_PEERS`) peers remembered for retry after their dial hold expires. */
+const MAX_RETRY_PEERS = 512
 /** After remote TOO_MANY_PEERS, skip this id until hold expires (doubles per consecutive hit up to cap). */
 export const TOO_MANY_PEERS_DIAL_HOLD_MS = 60_000
 /** Maximum backoff hold after repeated consecutive TOO_MANY_PEERS rejections from the same peer. */
@@ -108,10 +112,16 @@ export class RLPx {
   protected _crawlerBan = new Set<string>()
   /** Non-loopback remote IPs observed running rotating-ID scout crawlers. */
   protected _crawlerIpBan = new Set<string>()
-  /** Short post-TOO_MANY_PEERS dial skip; cleared from LRU so DNS can retry later. */
+  /** Persistent session blocklist for peers that failed handshake with network/genesis/fork mismatch. */
+  protected _wrongChainBan = new Set<string>()
+  /** Short post-TOO_MANY_PEERS dial skip; cleared from LRU so DNS/retry can redial later. */
   protected _peerDialHoldUntil = new Map<string, number>()
   /** Consecutive TOO_MANY_PEERS rejections per peer id for exponential dial backoff. */
   protected _peerTooManyPeersCount = new Map<string, number>()
+  /** Recent outbound PeerInfo by id so DNS/directory peers rejected with TOO_MANY_PEERS can be retried after hold expires. */
+  protected _dialedPeerInfo = new LRUCache<string, PeerInfo>({ max: 2048 })
+  /** Temporarily-full peers queued for retry once their {@link _peerDialHoldUntil} expires. */
+  protected _retryPeers = new Map<string, PeerInfo>()
   protected _peersQueue: { peer: PeerInfo; ts: number }[]
   /** Bonded peers we have not dialed yet. Kept off the LRU so a full queue does not drop them. */
   protected _peersDeferred: PeerInfo[]
@@ -245,6 +255,10 @@ export class RLPx {
     if (!(peer.id instanceof Uint8Array)) throw new TypeError('Expected peer.id as Uint8Array')
     // Using deprecated bytesToUnprefixedHex for performance: used as Map keys for peer lookups.
     const peerKey = bytesToUnprefixedHex(peer.id)
+    if (this._wrongChainBan.has(peerKey) || this._crawlerBan.has(peerKey)) {
+      return
+    }
+    this._dialedPeerInfo.set(peerKey, peer)
     if (opts?.priority === true) {
       this._peerDialHoldUntil.delete(peerKey)
       this._peersLRU.delete(peerKey)
@@ -330,18 +344,43 @@ export class RLPx {
     return Math.max(this._maxPeers - this._connectedPeerCount(), 0)
   }
 
+  _isUnderPeered(): boolean {
+    const needSnapPeers =
+      this._wireCapabilityNames.includes('snap1') &&
+      this._connectedSnapPeerCount() < MIN_SNAP_PEERS_FOR_STEADY_DIALS
+    const peerTarget = Math.min(WARMUP_DIAL_PEER_THRESHOLD, this._discoveryLowWaterMark)
+    return this._connectedPeerCount() < peerTarget || needSnapPeers
+  }
+
   _canStartOutboundDial(): boolean {
     if (this._connectedPeerCount() >= this._maxPeers) return false
-    const needSnapPeers =
-      this._wireCapabilityNames.includes('snap1') && this._connectedSnapPeerCount() < 2
-    const pendingCap =
-      this._connectedPeerCount() < WARMUP_DIAL_PEER_THRESHOLD || needSnapPeers
-        ? MAX_WARMUP_CONCURRENT_PENDING_DIALS
-        : MAX_CONCURRENT_PENDING_DIALS
+    const pendingCap = this._isUnderPeered()
+      ? MAX_WARMUP_CONCURRENT_PENDING_DIALS
+      : MAX_CONCURRENT_PENDING_DIALS
     const maxPending = Math.min(this._maxPeers, pendingCap)
     if (this._pendingDials.size >= maxPending) return false
-    if (this._connectedPeerCount() + this._pendingDials.size >= this._maxPeers + 2) return false
+    if (this._connectedPeerCount() + this._pendingDials.size >= this._maxPeers + 4) return false
     return true
+  }
+
+  /** Session-ban a peer that failed handshake due to network, genesis, or fork mismatch. */
+  banWrongChainPeer(id: Uint8Array): void {
+    const key = bytesToUnprefixedHex(id)
+    if (this._wrongChainBan.size >= 4096) {
+      const oldest = this._wrongChainBan.values().next().value
+      if (oldest !== undefined) this._wrongChainBan.delete(oldest)
+    }
+    this._wrongChainBan.add(key)
+    this._peersLRU.set(key, true)
+    this._peerDialHoldUntil.delete(key)
+    this._peerTooManyPeersCount.delete(key)
+    this._retryPeers.delete(key)
+    this._peersQueue = this._peersQueue.filter(
+      (item) => item.peer.id === undefined || bytesToUnprefixedHex(item.peer.id) !== key,
+    )
+    this._peersDeferred = this._peersDeferred.filter(
+      (item) => item.id === undefined || bytesToUnprefixedHex(item.id) !== key,
+    )
   }
 
   _getOpenQueueSlots() {
@@ -359,7 +398,7 @@ export class RLPx {
     if (peerIp !== undefined && this._crawlerIpBan.has(peerIp)) return
     // Using deprecated bytesToUnprefixedHex for performance: used as LRU cache keys for peer tracking.
     const key = bytesToUnprefixedHex(peer.id)
-    if (this._crawlerBan.has(key)) return
+    if (this._crawlerBan.has(key) || this._wrongChainBan.has(key)) return
     if (this._peersLRU.has(key)) return
     const holdUntil = this._peerDialHoldUntil.get(key)
     if (holdUntil !== undefined) {
@@ -436,7 +475,7 @@ export class RLPx {
       const peerIp = normalizeRemoteIp(peer.address)
       if (peerIp !== undefined && this._crawlerIpBan.has(peerIp)) continue
       const key = bytesToUnprefixedHex(peer.id)
-      if (this._crawlerBan.has(key)) continue
+      if (this._crawlerBan.has(key) || this._wrongChainBan.has(key)) continue
       if (this._peersLRU.has(key)) continue
       const holdUntil = this._peerDialHoldUntil.get(key)
       if (holdUntil !== undefined) {
@@ -462,6 +501,9 @@ export class RLPx {
   }
 
   _connectToPeer(peer: PeerInfo) {
+    if (peer.id !== undefined) {
+      this._dialedPeerInfo.set(bytesToUnprefixedHex(peer.id), peer)
+    }
     this.connect(peer).catch((err: unknown) => {
       const code = typeof err === 'object' && err !== null && 'code' in err ? String(err.code) : ''
       const message = err instanceof Error ? err.message : String(err)
@@ -651,7 +693,7 @@ export class RLPx {
 
       // Using deprecated bytesToUnprefixedHex for performance: used as Map keys for peer lookups.
       const peerKey = bytesToUnprefixedHex(id!)
-      if (this._crawlerBan.has(peerKey)) {
+      if (this._crawlerBan.has(peerKey) || this._wrongChainBan.has(peerKey)) {
         return peer.disconnect(DISCONNECT_REASON.USELESS_PEER)
       }
       const item = this._peers.get(peerKey)
@@ -664,6 +706,7 @@ export class RLPx {
       peer.events.on('pong', (rttMs?: number) => {
         if (rttMs !== undefined) this._peerRtt.set(peerKey, rttMs)
         this._peerTooManyPeersCount.delete(peerKey)
+        this._retryPeers.delete(peerKey)
       })
       this._enforceEthyPeerReserve(peer)
       this.events.emit('peer:added', peer)
@@ -738,8 +781,10 @@ export class RLPx {
         this._crawlerIpBan.add(remoteIp)
       }
       this._peersLRU.set(peerKey, true)
+      this._retryPeers.delete(peerKey)
     } else if (nonSnapClient) {
       this._peersLRU.set(peerKey, true)
+      this._retryPeers.delete(peerKey)
     } else if (reason === DISCONNECT_REASON.TOO_MANY_PEERS) {
       const getProtocols = peer.getProtocols
       const protocols = typeof getProtocols === 'function' ? getProtocols.call(peer) : undefined
@@ -747,6 +792,7 @@ export class RLPx {
         protocols !== undefined && protocols.some((p) => p.constructor.name === 'SNAP')
       if (snapWanted && protocols !== undefined && !negotiatedSnap) {
         this._peersLRU.set(peerKey, true)
+        this._retryPeers.delete(peerKey)
       } else {
         const streak = (this._peerTooManyPeersCount.get(peerKey) ?? 0) + 1
         if (this._peerTooManyPeersCount.size >= 4096 && !this._peerTooManyPeersCount.has(peerKey)) {
@@ -764,6 +810,14 @@ export class RLPx {
         const holdMs = Math.min(baseHoldMs * 2 ** (streak - 1), maxHoldMs)
         this._peersLRU.delete(peerKey)
         this._peerDialHoldUntil.set(peerKey, Date.now() + holdMs)
+        const remembered = this._dialedPeerInfo.get(peerKey)
+        if (remembered !== undefined && !this._wrongChainBan.has(peerKey)) {
+          if (this._retryPeers.size >= MAX_RETRY_PEERS && !this._retryPeers.has(peerKey)) {
+            const oldest = this._retryPeers.keys().next().value
+            if (oldest !== undefined) this._retryPeers.delete(oldest)
+          }
+          this._retryPeers.set(peerKey, remembered)
+        }
       }
     } else if (reason === DISCONNECT_REASON.TIMEOUT || reason === DISCONNECT_REASON.NETWORK_ERROR) {
       this._peerTooManyPeersCount.delete(peerKey)
@@ -928,6 +982,71 @@ export class RLPx {
     }
   }
 
+  /**
+   * Re-feed ready retry peers (e.g. DNS peers whose `TOO_MANY_PEERS` hold expired)
+   * and DPT k-bucket peers into the dial pipeline when the dial queue and deferred
+   * list have drained.
+   */
+  _reseedReadyDptPeers(): void {
+    if (this._peersQueue.length > 0 || this._peersDeferred.length > 0) return
+    if (!this._canStartOutboundDial()) return
+    const now = Date.now()
+    const priority: PeerInfo[] = []
+    const neighbors: PeerInfo[] = []
+    const seenKeys = new Set<string>()
+
+    for (const [key, peer] of this._retryPeers) {
+      if (peer.id === undefined || peer.tcpPort === undefined || peer.tcpPort === null) {
+        this._retryPeers.delete(key)
+        continue
+      }
+      if (
+        this._peers.has(key) ||
+        this._pendingDials.has(key) ||
+        this._crawlerBan.has(key) ||
+        this._wrongChainBan.has(key)
+      ) {
+        this._retryPeers.delete(key)
+        continue
+      }
+      if (this._peersLRU.has(key)) continue
+      const holdUntil = this._peerDialHoldUntil.get(key)
+      if (holdUntil !== undefined && holdUntil > now) continue
+      this._retryPeers.delete(key)
+      seenKeys.add(key)
+      if (isPriorityDiscoveredPeer(peer)) priority.push(peer)
+      else neighbors.push(peer)
+    }
+
+    if (this._dpt !== null && typeof this._dpt.getPeers === 'function') {
+      const dptPeers = this._dpt.getPeers()
+      for (const peer of dptPeers) {
+        if (peer.id === undefined || peer.tcpPort === undefined || peer.tcpPort === null) continue
+        const key = bytesToUnprefixedHex(peer.id as Uint8Array)
+        if (seenKeys.has(key)) continue
+        if (isPriorityDiscoveredPeer(peer)) priority.push(peer)
+        else neighbors.push(peer)
+      }
+    }
+    const ordered = priority.length > 0 ? [...priority, ...neighbors] : neighbors
+    for (const peer of ordered) {
+      const key = bytesToUnprefixedHex(peer.id! as Uint8Array)
+      if (
+        this._peers.has(key) ||
+        this._pendingDials.has(key) ||
+        this._peersLRU.has(key) ||
+        this._crawlerBan.has(key) ||
+        this._wrongChainBan.has(key)
+      ) {
+        continue
+      }
+      const holdUntil = this._peerDialHoldUntil.get(key)
+      if (holdUntil !== undefined && holdUntil > now) continue
+      this._onDiscoveredPeer(peer)
+      if (!this._canStartOutboundDial() && this._peersQueue.length >= 32) break
+    }
+  }
+
   _refillConnections() {
     if (!this._isAlive()) return
     if (this._preferEthyDiscovery && this._peersQueue.length > 1) {
@@ -950,13 +1069,27 @@ export class RLPx {
     }
     // Rotating selection counter going in loop from 0..9
     this._refillIntervalSelectionCounter = (this._refillIntervalSelectionCounter + 1) % 10
+    const underPeered = this._isUnderPeered()
     this._dialQueuedDirectoryPeers()
     this._promoteDeferredDials()
+    if (
+      this._peersQueue.length === 0 &&
+      this._peersDeferred.length === 0 &&
+      (underPeered || this._refillIntervalSelectionCounter === 0)
+    ) {
+      this._reseedReadyDptPeers()
+    }
     if (this._hasReadyDirectoryPeer()) return
 
     this._peersQueue = this._peersQueue.filter((item) => {
       if (!this._canStartOutboundDial()) return true
       if (item.ts > Date.now()) return true
+
+      // While severely under-peered, fill open dial slots directly without skipping 90% of the queue.
+      if (underPeered) {
+        this._connectToPeer(item.peer)
+        return false
+      }
 
       // Randomly distributed selector based on peer ID
       // to decide on subdivided execution

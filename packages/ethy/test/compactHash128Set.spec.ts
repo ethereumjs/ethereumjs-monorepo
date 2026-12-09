@@ -273,4 +273,49 @@ describe('SnapPivotStore zero-thrash resume existence checks', () => {
     store.setSafeContractScanCursor({ bucket: 0x9, byteOffset: 4 })
     expect(store.bucketContractScanFraction(0x8)).toBe(1)
   })
+
+  it('lookupStorageByHash remains visible mid-flush while async shard append is in flight', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ethy-inflight-storage-'))
+    const store = SnapPivotStore.open({
+      dataDir: dir,
+      network: 'sepolia',
+      chainId: 11155111n,
+      genesisHash: networkGenesisHash('sepolia'),
+      enabled: true,
+    })
+    const root = new Uint8Array(32).fill(0xcd)
+    store.activatePivot({
+      blockNumber: 200n,
+      blockHash: new Uint8Array(32).fill(2),
+      stateRoot: root,
+    })
+
+    const accountHash = new Uint8Array(32)
+    accountHash[0] = 0x8a
+    accountHash[31] = 0x42
+    const slotHash = new Uint8Array(32)
+    slotHash[31] = 0x01
+    const slab = new Uint8Array(64)
+    slab.set(slotHash, 0)
+    slab[63] = 0x2a
+
+    void store.appendStorageSlabBatch([{ accountHash, sortedSlab64B: slab }])
+    // Kick off async disk append immediately: moves batch out of bufferedStorageShards
+    // into inFlightStorageShards before fs.promises.appendFile settles.
+    ;(store as unknown as { flushBufferedWrites: () => void }).flushBufferedWrites()
+
+    // Synchronous and async reads right in the mid-flush window must still observe 0x2a.
+    const syncHit = store.lookupStorageByHash(accountHash, slotHash)
+    expect(syncHit).toBeDefined()
+    expect(Array.from(syncHit!)).toEqual([0x2a])
+    const asyncHit = await store.lookupStorageByHashAsync(accountHash, slotHash)
+    expect(asyncHit).toBeDefined()
+    expect(Array.from(asyncHit!)).toEqual([0x2a])
+
+    // Once flushed to disk, reads continue to succeed from the persisted ETY2 shard.
+    await store.drainPendingFlushes()
+    const diskHit = store.lookupStorageByHash(accountHash, slotHash)
+    expect(diskHit).toBeDefined()
+    expect(Array.from(diskHit!)).toEqual([0x2a])
+  })
 })

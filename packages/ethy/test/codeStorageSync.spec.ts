@@ -245,6 +245,12 @@ describe('[Ethy/Sync]: code and storage snap helpers', () => {
       getCodeCalls += 1
       return origGetCode(h)
     }
+    let hasCodeMemCalls = 0
+    const origHasCodeMem = sm.hasCodeInMemory.bind(sm)
+    sm.hasCodeInMemory = (h: Uint8Array) => {
+      hasCodeMemCalls += 1
+      return origHasCodeMem(h)
+    }
     let hasCodeProbes = 0
     let hasStorageProbes = 0
     let scanEnabled = 0
@@ -291,7 +297,8 @@ describe('[Ethy/Sync]: code and storage snap helpers', () => {
     })
     sync.noteAccounts(batch)
     // Only the first 4 entries (filling the cap) should probe code/storage; the remaining 46 spill directly
-    assert.equal(getCodeCalls, 4)
+    assert.equal(getCodeCalls, 0)
+    assert.equal(hasCodeMemCalls, 4)
     assert.equal(hasCodeProbes, 4)
     assert.equal(hasStorageProbes, 4)
     assert.isAbove(scanEnabled, 0)
@@ -806,6 +813,176 @@ describe('[Ethy/Sync]: code and storage snap helpers', () => {
     assert.equal(spine.codesTotal, 42)
     assert.equal(spine.storageAccountsTotal, 50)
     assert.equal(spine.contractsPerSec, 0)
+    sync.stop()
+  })
+
+  it('releases scanBatchWatermarks when queued tasks are pruned by heal, invalidation, refresh, or target-bucket change', () => {
+    const spine = createSpine('sepolia', 11155111n)
+    const sm = createFlatStateManager()
+    const makeHash = (firstByte: number, tag: number): Uint8Array => {
+      const h = new Uint8Array(32)
+      h[0] = firstByte
+      h[31] = tag
+      return h
+    }
+
+    // Four batches refilled from disk, each with 1 storage/code task so every removal path is tested.
+    const acc1 = makeHash(0x80, 1) // pruned via refreshAfterPivotHeal (not in stateManager)
+    const acc2 = makeHash(0x80, 2) // pruned via invalidateAccount (not in stateManager)
+    const acc3 = makeHash(0x80, 3) // pruned via noteAccounts({ isRefresh: true }) with empty storage
+    const acc4 = makeHash(0xf0, 4) // pruned via setTargetBuckets([0x8])
+    const code4 = makeHash(0xaa, 4) // code task in bucket 0xf pruned via setTargetBuckets([0x8])
+    const root1 = makeHash(0x11, 1)
+    const root2 = makeHash(0x22, 2)
+    const root3 = makeHash(0x33, 3)
+    const root4 = makeHash(0x44, 4)
+
+    const batches = [
+      {
+        cursor: { bucket: 0x8, byteOffset: 100 },
+        rows: [{ accountHash: acc1, codeHash: KECCAK256_NULL, storageRoot: root1 }],
+      },
+      {
+        cursor: { bucket: 0x8, byteOffset: 200 },
+        rows: [{ accountHash: acc2, codeHash: KECCAK256_NULL, storageRoot: root2 }],
+      },
+      {
+        cursor: { bucket: 0x8, byteOffset: 300 },
+        rows: [{ accountHash: acc3, codeHash: KECCAK256_NULL, storageRoot: root3 }],
+      },
+      {
+        cursor: { bucket: 0xf, byteOffset: 400 },
+        rows: [{ accountHash: acc4, codeHash: code4, storageRoot: root4 }],
+      },
+    ]
+    let batchIdx = 0
+    let safeCursor: { bucket: number; byteOffset: number } | undefined
+    const fakeSnapStore = {
+      contractScanRemaining: () => batchIdx < batches.length,
+      isBucketContractScanComplete: () => false,
+      persistContractProgress: () => {},
+      hasPersistedCode: () => false,
+      hasPersistedStorageAccount: () => false,
+      snapshotContractScanCursor: () => batches[batchIdx]?.cursor,
+      nextContractScanBatch: () => batches[batchIdx++]?.rows ?? [],
+      setSafeContractScanCursor: (c: { bucket: number; byteOffset: number } | undefined) => {
+        safeCursor = c
+      },
+      contractScanFraction: () => 0.5,
+      enableContractScan: () => {},
+      writeBackpressure: () => false,
+    }
+    const transport: SnapTransport = {
+      snapPeers: () => [],
+      sendAccountRange: () => {},
+      onAccountRange: () => () => {},
+      sendStorageRanges: () => {},
+      onStorageRanges: () => () => {},
+      sendByteCodes: () => {},
+      onByteCodes: () => () => {},
+    }
+    const sync = new SnapCodeAndStorageSynchronizer({
+      spine,
+      stateManager: sm,
+      transport,
+      flightTracker: new SnapPeerFlightTracker(),
+      snapStore: fakeSnapStore as never,
+      getSnapPeers: () => [],
+      peerBusy: () => false,
+      targetBuckets: [0x8, 0xf],
+    })
+    ;(sync as unknown as { refillContractTasksFromDisk: () => void }).refillContractTasksFromDisk()
+    assert.deepEqual(safeCursor, { bucket: 0x8, byteOffset: 100 })
+
+    // 1. refreshAfterPivotHeal removes acc1 (and acc2/acc3/acc4 since none are in empty sm)
+    // Test invalidateAccount & noteAccounts & setTargetBuckets individually first by refilling one by one?
+    // Even better: check invalidateAccount on acc2 first while acc1 pins watermark at 100,
+    // then refresh on acc3, then setTargetBuckets([0x8]) on acc4+code4, then refreshAfterPivotHeal on acc1!
+    sync.invalidateAccount(acc2)
+    assert.deepEqual(safeCursor, { bucket: 0x8, byteOffset: 100 })
+
+    sync.noteAccounts(
+      [{ accountHash: acc3, codeHash: KECCAK256_NULL, storageRoot: KECCAK256_RLP }],
+      {
+        isRefresh: true,
+      },
+    )
+    assert.deepEqual(safeCursor, { bucket: 0x8, byteOffset: 100 })
+
+    sync.setTargetBuckets([0x8])
+    assert.deepEqual(safeCursor, { bucket: 0x8, byteOffset: 100 })
+
+    // Now release acc1 via refreshAfterPivotHeal — ALL 4 watermarks must have cleared cleanly!
+    sync.refreshAfterPivotHeal()
+    assert.equal(safeCursor, undefined, 'all pruned scanBatchWatermarks released without leaking')
+    assert.equal(spine.codesQueued, 0)
+    assert.equal(spine.storageQueued, 0)
+    sync.stop()
+  })
+
+  it('does not invoke coldCodeLookup when skipping already-persisted codes during resume scan', () => {
+    let coldCodeLookups = 0
+    const sm = createFlatStateManager({
+      coldCodeLookup: () => {
+        coldCodeLookups++
+        return new Uint8Array([0x60, 0x00])
+      },
+    })
+    const spine = createSpine('sepolia', 11155111n)
+    const makeHash = (bucket: number, id: number): Uint8Array => {
+      const h = new Uint8Array(32)
+      h[0] = bucket << 4
+      h[31] = id
+      return h
+    }
+    const persistedCode = makeHash(0x8, 1)
+    const missingCode = makeHash(0x8, 2)
+    const persistedAcc = makeHash(0x8, 10)
+    const missingAcc = makeHash(0x8, 11)
+
+    const fakeSnapStore = {
+      contractScanRemaining: () => false,
+      isBucketContractScanComplete: () => false,
+      persistContractProgress: () => {},
+      hasPersistedCode: (h: Uint8Array) => h[31] === persistedCode[31],
+      hasPersistedStorageAccount: () => true,
+      snapshotContractScanCursor: () => undefined,
+      nextContractScanBatch: () => [],
+      setSafeContractScanCursor: () => {},
+      contractScanFraction: () => 0.5,
+      enableContractScan: () => {},
+      writeBackpressure: () => false,
+    }
+    const transport: SnapTransport = {
+      snapPeers: () => [],
+      sendAccountRange: () => {},
+      onAccountRange: () => () => {},
+      sendStorageRanges: () => {},
+      onStorageRanges: () => () => {},
+      sendByteCodes: () => {},
+      onByteCodes: () => () => {},
+    }
+    const sync = new SnapCodeAndStorageSynchronizer({
+      spine,
+      stateManager: sm,
+      transport,
+      flightTracker: new SnapPeerFlightTracker(),
+      snapStore: fakeSnapStore as never,
+      getSnapPeers: () => [],
+      peerBusy: () => false,
+      targetBuckets: [0x8],
+    })
+
+    sync.noteAccounts(
+      [
+        { accountHash: persistedAcc, codeHash: persistedCode, storageRoot: KECCAK256_RLP },
+        { accountHash: missingAcc, codeHash: missingCode, storageRoot: KECCAK256_RLP },
+      ],
+      { fromDiskRefill: true },
+    )
+
+    assert.equal(coldCodeLookups, 0, 'resume scan must never trigger coldCodeLookup disk reads')
+    assert.equal(spine.codesQueued, 1, 'only missing code should be queued')
     sync.stop()
   })
 })

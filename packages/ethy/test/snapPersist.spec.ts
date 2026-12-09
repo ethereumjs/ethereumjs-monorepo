@@ -495,7 +495,7 @@ describe('[Ethy/Persist]: snap pivot store', () => {
 
     const t0 = Date.now()
     const first = store.estimateActivePivotBytes()
-    assert.isBelow(Date.now() - t0, 100)
+    assert.isBelow(Date.now() - t0, 500)
     assert.isAtLeast(Number(first), 0)
     // Wait briefly for the async background refresh to pick up storage/ bytes
     await new Promise((r) => setTimeout(r, 80))

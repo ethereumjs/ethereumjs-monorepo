@@ -182,8 +182,8 @@ export class EthyCodeStorageSynchronizer {
 
       const alreadyCode =
         !needCode ||
-        this.stateManager.getCodeByHash(codeHash) !== undefined ||
-        this.snapStore?.hasPersistedCode(codeHash) === true
+        this.snapStore?.hasPersistedCode(codeHash) === true ||
+        this.stateManager.hasCodeInMemory(codeHash)
       const alreadyStorage =
         !needStorage || this.snapStore?.hasPersistedStorageAccount(accountHash) === true
 
