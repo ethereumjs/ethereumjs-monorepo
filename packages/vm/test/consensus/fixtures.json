@@ -4,11 +4,11 @@
     "tests": {
       "kind": "release",
       "repo": "ethereum/execution-specs",
-      "tag": "tests@v21.0.1",
+      "tag": "tests@v21.0.3",
       "asset": "fixtures.tar.gz",
-      "url": "https://github.com/ethereum/execution-specs/releases/download/tests%40v21.0.1/fixtures.tar.gz",
-      "sha256": "b9b14391ed1a625e4ca9a058c055d0eacd98a42b76c7a6127c640cdc2d3c9439",
-      "size": 999553432,
+      "url": "https://github.com/ethereum/execution-specs/releases/download/tests%40v21.0.3/fixtures.tar.gz",
+      "sha256": "46bd48fb71a23da084218fe856fe442ab0c8d00c85c1c1aead0d2a965804fd24",
+      "size": 944748649,
       "extractPaths": ["fixtures/state_tests", "fixtures/blockchain_tests", "fixtures/.meta"],
       "retainTarball": true,
       "runnableForks": [
@@ -31,11 +31,15 @@
         "PragueToOsakaAtTime15k",
         "Osaka",
         "OsakaToBPO1AtTime15k",
+        "BPO1",
         "BPO1ToBPO2AtTime15k",
-        "BPO2ToBPO3AtTime15k",
-        "BPO3ToBPO4AtTime15k",
+        "BPO2",
         "BPO2ToAmsterdamAtTime15k",
-        "Amsterdam"
+        "Amsterdam",
+        "AmsterdamToBPOIncreaseAtTime15k",
+        "AmsterdamBPOIncrease",
+        "AmsterdamToBPODecreaseAtTime15k",
+        "AmsterdamBPODecrease"
       ]
     },
     "legacy": {
