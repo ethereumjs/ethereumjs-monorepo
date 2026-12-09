@@ -33,6 +33,8 @@
     "genWithdrawalsTrieRoot",
     "getDifficulty",
     "paramsBlock",
-    "valuesArrayToHeaderData"
+    "peekBlockHeaderRlp",
+    "valuesArrayToHeaderData",
+    "verifyBlockBundleRoots"
   ]
 }
