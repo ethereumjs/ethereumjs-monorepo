@@ -462,6 +462,14 @@ Every Work Package delivers a **runnable, observable, and live-testable incremen
                                                               │
                                                               ▼
                                           ┌─────────────────────────────────────────┐
+                                          │ WP-21b: Upstream Library Graduation —   │
+                                          │         Core Primitives, Verification,  │
+                                          │         Execution & Scale Tooling       │
+                                          │         (READY_FOR_PLANNING)            │
+                                          └───────────────────┬─────────────────────┘
+                                                              │
+                                                              ▼
+                                          ┌─────────────────────────────────────────┐
                                           │ WP-22: Home-Router NAT Topology &       │
                                           │        Day-0 Mainnet Bootstrap (SKETCH, │
                                           │        absorbs WP-09)                   │
