@@ -951,8 +951,8 @@ export class CustodyStateResolver {
         hasRightHint: ethyWireKind(decoded[4]) !== 0,
       })
       if (!verified.ok) return undefined
-      const last =
-        verified.lastKey ?? (lastWire instanceof Uint8Array ? lastWire : new Uint8Array(32))
+      if (slab.length > 0 && verified.lastKey === undefined) return undefined
+      const last = verified.lastKey ?? new Uint8Array(32)
       const hasRight = verified.hasRight
       const binary = findAccountBinaryInSlab(slab, accountHash)
       if (binary !== undefined) {

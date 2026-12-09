@@ -150,12 +150,15 @@ function dispatchCardFromRecord(obj: Record<string, unknown>): ChainDispatchCard
     typeof obj.suggestedAction === 'string'
       ? sanitizeDispatchField(obj.suggestedAction, 512)
       : undefined
+  const rawAddr = typeof obj.relatedAddress === 'string' ? obj.relatedAddress.trim() : undefined
+  const relatedAddress =
+    rawAddr !== undefined && /^0x[0-9a-fA-F]{40}$/.test(rawAddr) ? rawAddr : undefined
   return {
     category: typeof obj.category === 'string' ? obj.category : 'watch',
     severity: typeof obj.severity === 'string' ? obj.severity : 'notable',
     headline,
     body,
-    relatedAddress: typeof obj.relatedAddress === 'string' ? obj.relatedAddress : undefined,
+    relatedAddress,
     suggestedAction: suggestedAction && suggestedAction.length > 0 ? suggestedAction : undefined,
     atMs: Date.now(),
     deterministic: false,

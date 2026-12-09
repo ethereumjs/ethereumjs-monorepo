@@ -30,6 +30,7 @@ export function resolveSandboxOpts(opts?: EnqueueSandboxOpts): Required<EnqueueS
 }
 
 const MAX_CONCURRENT = 4
+const MAX_RPC_CONCURRENT = MAX_CONCURRENT - 1
 const MAX_LANE_DEPTH: Record<SandboxLane, number> = {
   rpc: 32,
   identity: 8,
@@ -59,12 +60,20 @@ const laneQueues: Record<SandboxLane, PendingJob<unknown>[]> = {
   ai_probe: [],
 }
 
+const activeByLane: Record<SandboxLane, number> = {
+  rpc: 0,
+  identity: 0,
+  ai_probe: 0,
+}
+
 let activeCount = 0
 
 const LANE_DRAIN_ORDER: SandboxLane[] = ['rpc', 'identity', 'ai_probe']
 
 function dequeueOne(): PendingJob<unknown> | undefined {
   for (const lane of LANE_DRAIN_ORDER) {
+    // Reserve one concurrency slot for identity / ai_probe so RPC floods cannot starve them.
+    if (lane === 'rpc' && activeByLane.rpc >= MAX_RPC_CONCURRENT) continue
     const q = laneQueues[lane]
     if (q.length > 0) return q.shift()
   }
@@ -76,8 +85,10 @@ function tryPump(): void {
     const job = dequeueOne()
     if (job === undefined) return
     activeCount++
+    activeByLane[job.lane]++
     void runJob(job).finally(() => {
       activeCount--
+      activeByLane[job.lane]--
       tryPump()
     })
   }

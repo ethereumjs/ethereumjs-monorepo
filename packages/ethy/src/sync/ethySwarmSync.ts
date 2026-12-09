@@ -823,11 +823,11 @@ export class EthySwarmSynchronizer {
       return
     }
     this.chunkFlights.delete(this.flightKey(parsed.reqId))
-    const doneKey = this.chunkDoneKey(parsed.bucketIndex, parsed.originHash)
+    const doneKey = this.chunkDoneKey(flight.bucketIndex, flight.originHash)
     if (!equalsBytes(parsed.chunkStateRoot, flight.chunkStateRoot)) {
       this.noteChunkFailure(
-        parsed.bucketIndex,
-        parsed.originHash,
+        flight.bucketIndex,
+        flight.originHash,
         flight.originIndex,
         doneKey,
         'chunk state root mismatch',
@@ -836,8 +836,8 @@ export class EthySwarmSynchronizer {
     }
     if (!equalsBytes(parsed.originHash, flight.originHash)) {
       this.noteChunkFailure(
-        parsed.bucketIndex,
-        parsed.originHash,
+        flight.bucketIndex,
+        flight.originHash,
         flight.originIndex,
         doneKey,
         'chunk origin hash mismatch',
@@ -846,8 +846,8 @@ export class EthySwarmSynchronizer {
     }
     if (parsed.binaryAccountsSlab.length === 0) {
       this.noteChunkFailure(
-        parsed.bucketIndex,
-        parsed.originHash,
+        flight.bucketIndex,
+        flight.originHash,
         flight.originIndex,
         doneKey,
         'empty proven chunk',
@@ -1246,7 +1246,16 @@ export class EthySwarmSynchronizer {
         block.headerRlp.length > 0
           ? headFieldsFromHeaderRlp(block.headerRlp, chain, hardfork)
           : null
-      if (fields !== null && block.blockNumber === flight.startBlock) {
+      if (fields === null || fields.number !== block.blockNumber) {
+        recordDiagnostic(this.opts.spine, {
+          subsystem: 'bal',
+          severity: 'warn',
+          message: `ETHY BAL_RANGE missing or mismatched header at #${block.blockNumber.toString()}`,
+          peerId,
+        })
+        return
+      }
+      if (block.blockNumber === flight.startBlock) {
         const parent = parentHashFromHeaderRlp(block.headerRlp, chain)
         if (
           parent === undefined ||
@@ -1260,7 +1269,7 @@ export class EthySwarmSynchronizer {
           })
           return
         }
-      } else if (fields !== null && verifiedRows.length > 0) {
+      } else if (verifiedRows.length > 0) {
         const parent = parentHashFromHeaderRlp(block.headerRlp, chain)
         const priorFields = verifiedRows[verifiedRows.length - 1]!.fields
         if (
@@ -1277,12 +1286,21 @@ export class EthySwarmSynchronizer {
           return
         }
       }
-      if (block.balRlp.length > 0 && block.headerRlp.length > 0) {
-        const expectedBalHash = extractBlockAccessListHashFromHeaderRlp(
-          block.headerRlp,
-          chain,
-          hardfork,
-        )
+      const expectedBalHash = extractBlockAccessListHashFromHeaderRlp(
+        block.headerRlp,
+        chain,
+        hardfork,
+      )
+      if (expectedBalHash !== null && block.balRlp.length === 0) {
+        recordDiagnostic(this.opts.spine, {
+          subsystem: 'bal',
+          severity: 'warn',
+          message: `ETHY BAL_RANGE block #${block.blockNumber.toString()} rejected: missing BAL for non-empty header hash`,
+          peerId,
+        })
+        return
+      }
+      if (block.balRlp.length > 0) {
         let balJson: import('@ethereumjs/util').BALJSONBlockAccessList | undefined
         try {
           const bal = createBlockLevelAccessListFromRLP(block.balRlp)
@@ -1309,9 +1327,7 @@ export class EthySwarmSynchronizer {
       } else {
         verifiedRows.push({ block, fields })
       }
-      if (fields !== null) {
-        prevHash = fields.blockHash
-      }
+      prevHash = fields.blockHash
     }
 
     const rowsWithBal = verifiedRows

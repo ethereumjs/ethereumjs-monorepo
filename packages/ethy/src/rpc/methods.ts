@@ -531,9 +531,18 @@ export async function dispatchRpcMethod(
           error: err(-32602, `Too many addresses (max ${MAX_LOG_ADDRESSES})`),
         }
       }
-      if (Array.isArray(f.topics) && f.topics.length > MAX_TOPIC_RULES) {
-        return {
-          error: err(-32602, `Too many topic rules (max ${MAX_TOPIC_RULES})`),
+      if (Array.isArray(f.topics)) {
+        if (f.topics.length > 4) {
+          return {
+            error: err(-32602, 'Too many topic positions (max 4)'),
+          }
+        }
+        for (const rule of f.topics) {
+          if (Array.isArray(rule) && rule.length > MAX_TOPIC_RULES) {
+            return {
+              error: err(-32602, `Too many topic rules (max ${MAX_TOPIC_RULES})`),
+            }
+          }
         }
       }
       let fromN: bigint
@@ -608,7 +617,7 @@ export async function dispatchRpcMethod(
             if (!ok) continue
           }
           out.push(log)
-          if (out.length >= MAX_LOGS) {
+          if (out.length > MAX_LOGS) {
             return {
               error: err(-32005, `Log result exceeds maximum of ${MAX_LOGS} entries`),
             }
