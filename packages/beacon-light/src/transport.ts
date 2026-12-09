@@ -1,5 +1,9 @@
 import type { Common } from '@ethereumjs/common'
-import { EthereumJSErrorWithoutCode, bytesToHex } from '@ethereumjs/util'
+import {
+  EthereumJSErrorWithoutCode,
+  bytesToHex,
+  readResponseBytesWithLimit,
+} from '@ethereumjs/util'
 import { sha256 as nobleSha256 } from '@noble/hashes/sha2.js'
 
 import { hashTreeRootBeaconBlockHeader } from './ssz.ts'
@@ -62,46 +66,6 @@ export function validateBeaconEndpoint(url: string, allowInsecureHttp: boolean =
   throw EthereumJSErrorWithoutCode(`unsupported beacon endpoint scheme: ${parsed.protocol}`)
 }
 
-async function readJsonBodyLimited(res: Response, maxBytes: number): Promise<unknown> {
-  const contentLength = res.headers.get('content-length')
-  if (contentLength !== null) {
-    const len = Number(contentLength)
-    if (Number.isFinite(len) && len > maxBytes) {
-      throw new Error(`beacon response body exceeds ${maxBytes} bytes`)
-    }
-  }
-  if (res.body === null) {
-    const text = await res.text()
-    if (new TextEncoder().encode(text).byteLength > maxBytes) {
-      throw new Error(`beacon response body exceeds ${maxBytes} bytes`)
-    }
-    return JSON.parse(text)
-  }
-  const reader = res.body.getReader()
-  const chunks: Uint8Array[] = []
-  let total = 0
-  for (;;) {
-    const { done, value } = await reader.read()
-    if (done) break
-    if (value !== undefined) {
-      total += value.byteLength
-      if (total > maxBytes) {
-        await reader.cancel()
-        throw new Error(`beacon response body exceeds ${maxBytes} bytes`)
-      }
-      chunks.push(value)
-    }
-  }
-  const merged = new Uint8Array(total)
-  let off = 0
-  for (const c of chunks) {
-    merged.set(c, off)
-    off += c.byteLength
-  }
-  const text = new TextDecoder().decode(merged)
-  return JSON.parse(text)
-}
-
 function normalizeBase(url: string): string {
   return url.replace(/\/+$/, '')
 }
@@ -154,7 +118,8 @@ export class BeaconLightTransport {
           lastError = new Error(`HTTP ${res.status} from ${base}`)
           continue
         }
-        const json = await readJsonBodyLimited(res, this.maxResponseBytes)
+        const body = await readResponseBytesWithLimit(res, this.maxResponseBytes)
+        const json = JSON.parse(new TextDecoder().decode(body))
         this.lastGoodEndpoint = base
         return json
       } catch (e) {
