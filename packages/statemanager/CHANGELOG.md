@@ -10,6 +10,7 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/)
 
 ### `@ethereumjs/statemanager`
 
+- Export `captureBalUndo`, `revertBalUndo`, `BalUndoRing`, `CompactHash128Set`, and `NegativeLookupBloom` for BAL reorg undo and resume-scale sets.
 - `FlatStateManager` stores accounts as 104-byte binary records; add `putSnapBinaryAccountsBatch` and `getBinaryAccountByHash`.
 - `consumeBAL()` accepts optional `shouldApplyAccount`; `FlatStateManager` pins only filtered account rows.
 
