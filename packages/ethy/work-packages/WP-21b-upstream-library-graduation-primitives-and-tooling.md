@@ -1,10 +1,10 @@
 # WP-21b: Upstream Library Graduation — Core Primitives, Verification, Execution & Scale Tooling
 
-- **Status:** `READY_FOR_PLANNING` *(Coordinator **D-181**)*
+- **Status:** `PLANNED` *(Planner **D-182**, Coordinator **D-181**)*
 - **Holistic Domain:** Cross-Cutting Ecosystem Leverage (`#1 Cryptography & Consensus`, `#2 Swarm & Reorgs`, `#5 Load & Memory`, `#6 Security`, `#8/#9 Developer & RPC Ecosystem` — [`HOLISTIC-MATRIX.md`](../HOLISTIC-MATRIX.md))
 - **Dependencies:** `WP-21a` (`DONE`)
 - **Coordinator:** Gemini 4 Neon
-- **Planner:** Grok 4.7 *(pending)*
+- **Planner:** Grok 4.7 *(**D-182** — §2 complete)*
 - **Implementer:** Composer 2.5 *(pending)*
 
 ---
@@ -160,7 +160,133 @@ Keeping this work inside the Ethy roadmap as **`WP-21b`** gives two concrete adv
 
 ## 2. Concrete Implementation Plan (Planner — Grok 4.7)
 
-*Pending Planner pass.*
+### Design Refinements (D-182)
+
+- **Ten atomic commits (D-008):** `util` → `mpt` → `tx` → `block` → `statemanager` → `evm` → `vm` → `devp2p` → `beacon-light` → `ethy`. Each commit is green on its own (`tsc`, package `npm test`, spellcheck, Biome). Regenerate `config/public-api-snapshots/<pkg>.json` via `node --import tsx/esm scripts/regenerate-public-api-snapshots.mjs` in the same package commit; add `## Unreleased` CHANGELOG lines and JSDoc on new exports.
+- **Dependencies:** Ethy already lists all workspace `@ethereumjs/*` targets. No new third-party runtime deps. Ethy keeps `@awasm/noble`; library code defaults to `@noble/hashes` `keccak_256` unless `keccak256Fn` / `Common.customCrypto.keccak256` is threaded from above.
+- **Ethy local copies:** Keep Ethy implementations until commit 10 so commits 1–9 do not require ethy edits (statemanager scale structs are **copied** in commit 5 and **deleted** in ethy only in commit 10).
+- **Out of scope (unchanged):** Disk `BinaryPathNodeStore`, WASM in libraries, `rpc/security.ts`, DeFi/ERC catalogs, Ethy orchestration.
+
+### Design locks
+
+| Topic | Lock |
+| --- | --- |
+| Receipts / bloom | Common-free in `util`; VM `Bloom` class API unchanged; fix `DataView` byteOffset in VM commit |
+| EIP-4844 upfront | `getUpfrontCost()` stays 1559-only on `Blob4844Tx`; new `getBlobFeeCost()` for admission + VM max-balance check only |
+| `validateTxAdmission` | Pure in `tx`; caller supplies `{ nonce, balance }`; no `statemanager` dep |
+| `verifyMultiProof` | Generic in `mpt`; `verifyStatyMultiProof` stays STATY wrapper (caps, codes) |
+| Malformed wire input | `decodeWireReceipt`, `peekBlockHeaderRlp`, `tryDecode*` return `undefined` or `{ ok: false }`; no throws |
+| JSON-RPC codec | Strict `0x` quantity (no leading zeros except `0x0`); Ethy `quantities.ts` becomes re-exports; internal `parseDataHex` may still prefix missing `0x` before strict parse |
+| VM execution helpers | `estimateGas` / `createAccessList` use `checkpoint` + `revert` per probe; `applyStateOverride` returns `{ ok, reason? }` not Ethy JSON-RPC errors |
+| BAL undo | `captureBalUndo` / `revertBalUndo` touch accounts + storage only; Ethy adds `StatyWriteIndex` + spine in `capturePreBlockUndo` / `ReorgUndoLog.rewindTo` |
+| Enode | `parseEnodeUrl` keeps throw-on-bad-URL; add `[IPv6]`, UDP discovery port query bounds `1..65535` |
+| devp2p exports | `verifyDiscv4EnrRecord` already public via `dpt`; add `isPublicRoutableIp` to package barrel |
+
+### Implementation order
+
+1. **Commit 1 — `@ethereumjs/util`**
+2. **Commit 2 — `@ethereumjs/mpt`**
+3. **Commit 3 — `@ethereumjs/tx`**
+4. **Commit 4 — `@ethereumjs/block`**
+5. **Commit 5 — `@ethereumjs/statemanager`**
+6. **Commit 6 — `@ethereumjs/evm`**
+7. **Commit 7 — `@ethereumjs/vm`**
+8. **Commit 8 — `@ethereumjs/devp2p`**
+9. **Commit 9 — `@ethereumjs/beacon-light`**
+10. **Commit 10 — `@ethereumjs/ethy` adoption**
+
+---
+
+### Commit 1 — `@ethereumjs/util`
+
+**New modules** (barrel [`packages/util/src/index.ts`](../../../util/src/index.ts)):
+
+| File | Exports |
+| --- | --- |
+| `src/bloom.ts` | `buildLogsBloom(logs, keccak256Fn?)` — port byte-index math from [`verifyBundleRoots.ts`](../../src/sync/verifyBundleRoots.ts) (lines 30–57); `undefined` on bad log shape |
+| `src/receipt.ts` | `decodeWireReceipt(raw)`, `encodeCanonicalReceiptLeaf(raw, keccak256Fn?)` — eth/68 + eth/69 + typed leaf paths from `canonicalReceiptLeaf` (lines 63–94) |
+| `src/httpBody.ts` | `readResponseBytesWithLimit(res, maxBytes)` — `Content-Length`, stream cancel on overflow, `body === null` UTF-8 measure |
+| `src/rpc.ts` | `toRpcQuantity`, `parseRpcQuantity`, `toRpcData`, `parseRpcData` |
+| `src/provider.ts` | Extend `FetchFromProviderOptions` with `maxResponseBytes?`, `checkRpcError?` (defaults off); keep timeout through body read; optional RPC error throw |
+
+**Tests:** `test/bloom.spec.ts`, `receipt.spec.ts`, `httpBody.spec.ts`, extend `provider.spec.ts`, `rpc.spec.ts` (sliced keccak, eth/68/69 leaves, stream cap, strict quantity).
+
+---
+
+### Commit 2 — `@ethereumjs/mpt`
+
+- Move [`fastTrieRoot.ts`](../../src/sync/fastTrieRoot.ts) → `packages/mpt/src/sortedRoot.ts`, export `computeSortedTrieRoot(keys, values, hashFn?)` default `keccak_256`.
+- Add `packages/mpt/src/proof/multi.ts` — `verifyMultiProof(root, queries, proofNodes, opts?)` shared `MapDB`, caps, sorted-key checks; body from [`multiProofVerify.ts`](../../src/staty/multiProofVerify.ts) without STATY constants.
+
+**Tests:** Oracle vs `putSortedLeaves` + `root()` (vectors from `packages/ethy/test/fastTrieRoot.spec.ts`); multi-proof inclusion/exclusion, cap exceeded.
+
+---
+
+### Commit 3 — `@ethereumjs/tx`
+
+- `Blob4844Tx.getBlobFeeCost()`
+- `getEffectiveChainId(tx)` in `src/chainId.ts`
+- `validateTxAdmission(tx, ctx)` in `src/admission.ts` — replaces inline logic in [`txpool/validate.ts`](../../src/txpool/validate.ts)
+
+**Tests:** `getUpfrontCost` vectors unchanged; admission rejects size, signature, chain id, nonce window, gas, 4844 balance.
+
+---
+
+### Commit 4 — `@ethereumjs/block`
+
+- `verifyBlockBundleRoots` in `src/verifyBundle.ts` — port [`verifyBundleRoots.ts`](../../src/sync/verifyBundleRoots.ts); accept header RLP or `BlockHeader`; thread `common.customCrypto.keccak256`.
+- `peekBlockHeaderRlp` in `src/header/peek.ts` — fixed field indices; `blockAccessListHash` only when RLP length warrants (avoid `valuesArrayToHeaderData` mis-assign — see [`constructors.ts`](../../../block/src/header/constructors.ts) line 32).
+
+**Tests:** Forged roots, legacy type-0 tx, eth/69 receipts, custom keccak.
+
+---
+
+### Commit 5 — `@ethereumjs/statemanager`
+
+- `src/balUndo.ts` — `captureBalUndo`, `revertBalUndo`, `BalUndoRing`; pattern from [`reorgCoordinator.ts`](../../src/sync/reorgCoordinator.ts) `capturePreBlockUndo` without write index.
+- `src/scale/compactHash128Set.ts`, `negativeLookupBloom.ts` — copy from ethy persist; export on barrel; move unit tests; **do not delete ethy files until commit 10**.
+
+---
+
+### Commit 6 — `@ethereumjs/evm`
+
+- `src/revert.ts` — `decodeRevertReason`
+- `src/bytecodeStatic.ts` — `walkBytecode`, `parseEip7702Delegation`, `parseEip1167Proxy`, `hasEip1967ProxySlots`, `extractBytecodeSelectors`; export `opcodeImmediateByteCount`
+
+**Tests:** Error/Panic selectors, PUSH4 scan, 7702/1167 fixtures from ethy fingerprint tests where applicable.
+
+---
+
+### Commit 7 — `@ethereumjs/vm`
+
+- Fix [`bloom/index.ts`](../../../vm/src/bloom/index.ts) `DataView` offset + `or()` loop bound (`i < 256`).
+- `stateOverride.ts`, `estimateGas.ts`, `createAccessList.ts` — port from ethy `stateOverride.ts` / `sandbox.ts`; 4844 max-balance check uses `getBlobFeeCost()`.
+
+**Tests:** Bloom slice offset; override bounds; access list smoke on typed tx.
+
+---
+
+### Commit 8 — `@ethereumjs/devp2p`
+
+- `src/enode.ts` — `parseEnodeUrl`, `formatEnodeUrl`
+- Barrel: `isPublicRoutableIp`
+- `tryDecodeEth*` / `tryDecodeSnap*` beside encoders in `protocol/eth/codec.ts` + snap decode module
+
+**Tests:** IPv6 round-trip; one valid + one truncated payload per decoder.
+
+---
+
+### Commit 9 — `@ethereumjs/beacon-light`
+
+- [`transport.ts`](../../../beacon-light/src/transport.ts) `readJsonBodyLimited` → `readResponseBytesWithLimit` + `JSON.parse`
+
+---
+
+### Commit 10 — `@ethereumjs/ethy` adoption
+
+Wire all call sites per §1.2 Item 12; delete duplicated bodies; run full ethy suite (767+): `securityProofBind`, `securityRpc`, `fastTrieRoot`, `reorgSafety`, `scenarioLifecycle`. Expected deltas: stricter quantity hex; stricter enode UDP discovery port bounds.
+
+**PR labels (when opened):** `package: monorepo` + each touched package; `PR state: WIP` until adoption commit lands; `type: refactor` + `type: enhancement`; `test: browser` if util `Response` path ships (browser boundary).
 
 ---
 
