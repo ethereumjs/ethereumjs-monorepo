@@ -36,11 +36,16 @@ import type { SendMethod } from '../types.ts'
 export { EthMessageCodeNames, EthMessageCodes } from './eth/codes.ts'
 export {
   buildGetBlockHeadersFromJSON,
+  type DecodedEthResponse,
   encodeGetBlockHeaders,
   ethUsesRequestId,
   getBlockHeadersQueryFromJSON,
   isMessageCodeAllowed,
   requestIdFromPayload,
+  tryDecodeEthBlockAccessLists,
+  tryDecodeEthBlockBodies,
+  tryDecodeEthBlockHeaders,
+  tryDecodeEthReceipts,
 } from './eth/codec.ts'
 
 export interface EthStatusMsg extends Array<Uint8Array | Uint8Array[]> {}

@@ -67,11 +67,14 @@
     "ethUsesRequestId",
     "ethyMessageNameToCode",
     "ethyStatusFromGenesisHex",
+    "formatEnodeUrl",
     "genPrivateKey",
     "getBlockHeadersQueryFromJSON",
     "id2pk",
     "isMessageCodeAllowed",
+    "isPublicRoutableIp",
     "networkProfilesEqual",
+    "parseEnodeUrl",
     "parseEthyStatus",
     "pk2id",
     "requestIdFromPayload",
@@ -80,6 +83,14 @@
     "sanitizeHelloClientId",
     "subnetKeyForIp",
     "tcpPortFromDiscv4Enr",
-    "tryServeEthyGet"
+    "tryDecodeEthBlockAccessLists",
+    "tryDecodeEthBlockBodies",
+    "tryDecodeEthBlockHeaders",
+    "tryDecodeEthReceipts",
+    "tryDecodeSnapAccountRange",
+    "tryDecodeSnapByteCodes",
+    "tryDecodeSnapStorageRanges",
+    "tryServeEthyGet",
+    "verifyDiscv4EnrRecord"
   ]
 }
