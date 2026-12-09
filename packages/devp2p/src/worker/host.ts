@@ -557,6 +557,7 @@ export class Devp2pWorkerHost {
       if (peerId !== undefined) {
         this._ethyWitnessThrottles.delete(peerId)
         this._ethyPexSent.delete(peerId)
+        this._ethyPexOutstanding.delete(peerId)
         this._ethyDemotedPeers.delete(peerId)
         wasVerified = this._statusVerifiedPeers.delete(peerId)
       }
@@ -1093,13 +1094,10 @@ export class Devp2pWorkerHost {
       const ethy = this._findEthy(peerId)
       if (ethy === undefined) continue
       const reqId = this._ethyPexReqId++
-      const req: Input[] = [
-        bigIntToUnpaddedBytes(reqId),
-        bigIntToUnpaddedBytes(16n),
-        intToUnpaddedBytes(desired),
-      ]
+      const reqIdField = bigIntToUnpaddedBytes(reqId)
+      const req: Input[] = [reqIdField, bigIntToUnpaddedBytes(16n), intToUnpaddedBytes(desired)]
+      this._trackEthyPexRequest(peerId, reqIdField)
       ethy.sendMessage(EthyMessageCodes.GET_ETHY_PEERS, req)
-      this._trackEthyPexRequest(peerId, bigIntToUnpaddedBytes(reqId))
     }
   }
 
@@ -1137,12 +1135,13 @@ export class Devp2pWorkerHost {
       if (ethy !== undefined) {
         const desired = this._networkProfile?.desiredEthyBucketsMask ?? 0
         const reqId = this._ethyPexReqId++
-        const req: Input[] = [bigIntToUnpaddedBytes(reqId), bigIntToUnpaddedBytes(16n)]
+        const reqIdField = bigIntToUnpaddedBytes(reqId)
+        const req: Input[] = [reqIdField, bigIntToUnpaddedBytes(16n)]
         if (desired !== 0) {
           req.push(intToUnpaddedBytes(desired))
         }
+        this._trackEthyPexRequest(peerId, reqIdField)
         ethy.sendMessage(EthyMessageCodes.GET_ETHY_PEERS, req)
-        this._trackEthyPexRequest(peerId, bigIntToUnpaddedBytes(reqId))
       }
     }
   }
@@ -1160,7 +1159,7 @@ export class Devp2pWorkerHost {
     outstanding.delete(reqKey)
     const peers = payload[1]
     if (!Array.isArray(peers) || this._localNodeId === null || this._rlpx === null) return
-    const senderEp = sender.advertisedTcpEndpoint() ?? sender.endpointTcp()
+    const senderEp = sender.endpointTcp()
     const allowPrivateTargets = senderEp !== undefined && isLoopbackNormalized(senderEp.address)
     let processed = 0
     for (const row of peers) {
@@ -1173,12 +1172,13 @@ export class Devp2pWorkerHost {
       if (!(peerId instanceof Uint8Array) || peerId.length !== 64) continue
       if (!(addressBytes instanceof Uint8Array) || !(tcpPortField instanceof Uint8Array)) continue
       if (!(udpPortField instanceof Uint8Array)) continue
+      if (tcpPortField.length > 4 || udpPortField.length > 4) continue
       const address = new TextDecoder().decode(addressBytes)
       if (net.isIP(address) === 0) continue
       if (!allowPrivateTargets && !isPublicRoutableIp(address)) continue
       const tcpPort = bytesToInt(tcpPortField)
       const udpPort = bytesToInt(udpPortField)
-      if (tcpPort < 1 || tcpPort > 65_535 || udpPort < 1 || udpPort > 65_535) continue
+      if (tcpPort < 1 || tcpPort > 65_535 || udpPort < 0 || udpPort > 65_535) continue
       if (bytesToUnprefixedHex(peerId) === bytesToUnprefixedHex(this._localNodeId)) continue
       this._ethyKnown.noteDialFromPex(peerId, address, tcpPort, udpPort)
       processed++

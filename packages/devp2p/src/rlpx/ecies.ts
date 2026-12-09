@@ -277,7 +277,19 @@ export class ECIES {
       remotePublicKey = id2pk(decrypted.subarray(97, 161))
       nonce = decrypted.subarray(161, 193)
     } else {
-      const decoded = unstrictDecode(decrypted) as Uint8Array[]
+      const decoded = unstrictDecode(decrypted)
+      if (
+        !Array.isArray(decoded) ||
+        decoded.length < 3 ||
+        !(decoded[0] instanceof Uint8Array) ||
+        decoded[0].length !== 65 ||
+        !(decoded[1] instanceof Uint8Array) ||
+        decoded[1].length !== 64 ||
+        !(decoded[2] instanceof Uint8Array) ||
+        decoded[2].length !== 32
+      ) {
+        throw EthereumJSErrorWithoutCode('invalid EIP-8 auth RLP shape')
+      }
 
       signature = decoded[0].subarray(0, 64)
       recoveryId = decoded[0][64]
@@ -360,7 +372,17 @@ export class ECIES {
       remoteEphemeralPublicKey = id2pk(decrypted.subarray(0, 64))
       remoteNonce = decrypted.subarray(64, 96)
     } else {
-      const decoded = unstrictDecode(decrypted) as Uint8Array[]
+      const decoded = unstrictDecode(decrypted)
+      if (
+        !Array.isArray(decoded) ||
+        decoded.length < 2 ||
+        !(decoded[0] instanceof Uint8Array) ||
+        decoded[0].length !== 64 ||
+        !(decoded[1] instanceof Uint8Array) ||
+        decoded[1].length !== 32
+      ) {
+        throw EthereumJSErrorWithoutCode('invalid EIP-8 ack RLP shape')
+      }
 
       remoteEphemeralPublicKey = id2pk(decoded[0])
       remoteNonce = decoded[1]

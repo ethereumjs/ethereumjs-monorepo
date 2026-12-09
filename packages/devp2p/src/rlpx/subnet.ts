@@ -85,7 +85,7 @@ export function isPublicRoutableIp(ip: string): boolean {
       nums.push(n)
     }
     const [a, b] = nums
-    if (a === 0 || a === 10 || a === 127) return false
+    if (a === 0 || a === 10 || a === 127 || a >= 224) return false
     if (a === 100 && b >= 64 && b <= 127) return false
     if (a === 169 && b === 254) return false
     if (a === 172 && b >= 16 && b <= 31) return false
@@ -94,9 +94,18 @@ export function isPublicRoutableIp(ip: string): boolean {
   }
   const groups = expandIpv6Groups(normalized)
   if (groups === undefined) return false
-  if (groups.slice(0, 7).every((g) => g === '0') && groups[7] === '1') return false
+  const allZeroPrefix7 = groups.slice(0, 7).every((g) => g === '0')
+  if (allZeroPrefix7 && (groups[7] === '0' || groups[7] === '1')) return false
+  // Handle hex-encoded IPv4-mapped IPv6 (::ffff:0:0/96)
+  if (groups.slice(0, 5).every((g) => g === '0') && groups[5] === 'ffff') {
+    const hi = Number.parseInt(groups[6]!, 16)
+    const lo = Number.parseInt(groups[7]!, 16)
+    const mapped = `${(hi >>> 8) & 0xff}.${hi & 0xff}.${(lo >>> 8) & 0xff}.${lo & 0xff}`
+    return isPublicRoutableIp(mapped)
+  }
   const g0 = Number.parseInt(groups[0]!, 16)
   if ((g0 & 0xfe00) === 0xfc00) return false
   if ((g0 & 0xffc0) === 0xfe80) return false
+  if ((g0 & 0xff00) === 0xff00) return false
   return true
 }

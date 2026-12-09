@@ -55,34 +55,41 @@ export function discv4ENRList(
   return [signature, seq, ...pairs]
 }
 
-/** Verify EIP-778 signature and optional secp256k1 pubkey ↔ discv4 peer id binding. */
+/** Verify EIP-778 signature (64-byte canonical or 65-byte legacy) and optional secp256k1 pubkey ↔ discv4 peer id binding. */
 export function verifyDiscv4EnrRecord(record: unknown[], expectedPeerId?: Uint8Array): boolean {
   if (!Array.isArray(record) || record.length < 3) return false
   const [signature, seq, ...pairs] = record
-  if (!(signature instanceof Uint8Array) || signature.length !== 65) return false
+  if (!(signature instanceof Uint8Array)) return false
+  if (signature.length !== 64 && signature.length !== 65) return false
   if (!(seq instanceof Uint8Array)) return false
-  const content = RLP.encode([seq, ...(pairs as Input[])])
-  let pubkey: Uint8Array | undefined
-  for (let i = 0; i + 1 < pairs.length; i += 2) {
-    const rawKey = pairs[i]
-    if (!(rawKey instanceof Uint8Array)) continue
-    const key = new TextDecoder().decode(rawKey)
-    if (key === 'secp256k1') {
-      const val = pairs[i + 1]
-      if (val instanceof Uint8Array && val.length === 33) pubkey = val
-      break
+  if (pairs.length % 2 !== 0) return false
+  try {
+    const content = RLP.encode([seq, ...(pairs as Input[])])
+    let pubkey: Uint8Array | undefined
+    for (let i = 0; i + 1 < pairs.length; i += 2) {
+      const rawKey = pairs[i]
+      if (!(rawKey instanceof Uint8Array)) continue
+      const key = new TextDecoder().decode(rawKey)
+      if (key === 'secp256k1') {
+        const val = pairs[i + 1]
+        if (val instanceof Uint8Array && val.length === 33) pubkey = val
+        break
+      }
     }
-  }
-  if (pubkey === undefined) return false
-  const ok = secp256k1.verify(signature.subarray(0, 64), keccak_256(content), pubkey, {
-    lowS: false,
-    prehash: false,
-  })
-  if (!ok) return false
-  if (expectedPeerId !== undefined && !equalsPeerId(expectedPeerId, pk2id(pubkey))) {
+    if (pubkey === undefined) return false
+    const sigCompact = signature.length === 65 ? signature.subarray(0, 64) : signature
+    const ok = secp256k1.verify(sigCompact, keccak_256(content), pubkey, {
+      lowS: false,
+      prehash: false,
+    })
+    if (!ok) return false
+    if (expectedPeerId !== undefined && !equalsPeerId(expectedPeerId, pk2id(pubkey))) {
+      return false
+    }
+    return true
+  } catch {
     return false
   }
-  return true
 }
 
 function equalsPeerId(a: Uint8Array, b: Uint8Array): boolean {

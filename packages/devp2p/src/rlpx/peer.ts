@@ -442,10 +442,15 @@ export class Peer {
     if (
       !Array.isArray(payload) ||
       payload.length < 5 ||
+      !(payload[0] instanceof Uint8Array) ||
+      payload[0].length > 4 ||
       !(payload[1] instanceof Uint8Array) ||
       !Array.isArray(payload[2]) ||
       payload[2].length > MAX_HELLO_CAPABILITIES ||
-      !(payload[4] instanceof Uint8Array)
+      !(payload[3] instanceof Uint8Array) ||
+      payload[3].length > 4 ||
+      !(payload[4] instanceof Uint8Array) ||
+      payload[4].length !== 64
     ) {
       return this.disconnect(DISCONNECT_REASON.PROTOCOL_ERROR)
     }
@@ -454,7 +459,12 @@ export class Peer {
       if (!Array.isArray(item) || item.length < 2) {
         return this.disconnect(DISCONNECT_REASON.PROTOCOL_ERROR)
       }
-      if (!(item[0] instanceof Uint8Array) || !(item[1] instanceof Uint8Array)) {
+      if (
+        !(item[0] instanceof Uint8Array) ||
+        item[0].length > 16 ||
+        !(item[1] instanceof Uint8Array) ||
+        item[1].length > 4
+      ) {
         return this.disconnect(DISCONNECT_REASON.PROTOCOL_ERROR)
       }
       capabilities.push({ name: bytesToUtf8(item[0]), version: bytesToInt(item[1]) })
