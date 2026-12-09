@@ -52,6 +52,10 @@ export interface ThreadedNetworkInitOptions {
   ethyWitnessDir?: string
   sharedCodeDir?: string
   ethyStorageDir?: string
+  /** Max simultaneous peers per IPv4 /16 or IPv6 /32 (loopback exempt). */
+  maxPeersPerSubnet?: number
+  /** Outbound dial ids exempt from subnet deferral (unprefixed hex). */
+  subnetExemptPeerIds?: string[]
 }
 
 /** Remote ETHY/0 STATUS fields exposed on worker telemetry. */

@@ -77,6 +77,8 @@
     "requestIdFromPayload",
     "resolveCapabilities",
     "resolveThreadedNetworkModuleUrl",
+    "sanitizeHelloClientId",
+    "subnetKeyForIp",
     "tcpPortFromDiscv4Enr",
     "tryServeEthyGet"
   ]

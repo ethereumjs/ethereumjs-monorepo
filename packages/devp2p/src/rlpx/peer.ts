@@ -18,7 +18,15 @@ import * as snappy from 'snappyjs'
 import { DISCONNECT_REASON, DisconnectReasonNames } from '../types.ts'
 import { devp2pDebug, formatLogData } from '../util.ts'
 
+import { MAX_ETHY_MESSAGE_BYTES } from '../protocol/ethy/codec.ts'
+
 import { ECIES } from './ecies.ts'
+import {
+  MAX_RLPX_COMPRESSED_FRAME_BYTES,
+  MAX_RLPX_CONTROL_UNCOMPRESSED_BYTES,
+  MAX_RLPX_SUBPROTOCOL_UNCOMPRESSED_BYTES,
+  readSnappyUncompressedLength,
+} from './snappyBounds.ts'
 import { SocketByteQueue } from './socketByteQueue.ts'
 import { subprotocolErrorDropsPeer } from './subprotocolError.ts'
 
@@ -36,6 +44,18 @@ const BASE_PROTOCOL_VERSION = 5
 const BASE_PROTOCOL_LENGTH = 16
 
 const PING_INTERVAL = 15000 // 15 sec * 1000
+const MAX_HELLO_CLIENT_ID_CHARS = 256
+
+/** Strip ASCII control / ESC from untrusted HELLO clientId strings. */
+export function sanitizeHelloClientId(raw: string): string {
+  let out = ''
+  for (let i = 0; i < raw.length && out.length < MAX_HELLO_CLIENT_ID_CHARS; i++) {
+    const code = raw.charCodeAt(i)
+    if (code <= 0x1f || code === 0x7f) continue
+    out += raw[i]
+  }
+  return out
+}
 
 export type PREFIXES = (typeof PREFIXES)[keyof typeof PREFIXES]
 
@@ -404,7 +424,7 @@ export class Peer {
   _handleHello(payload: any) {
     this._hello = {
       protocolVersion: bytesToInt(payload[0]),
-      clientId: bytesToUtf8(payload[1]),
+      clientId: sanitizeHelloClientId(bytesToUtf8(payload[1])),
       capabilities: payload[2].map((item: any) => {
         return { name: bytesToUtf8(item[0]), version: bytesToInt(item[1]) }
       }),
@@ -566,11 +586,35 @@ export class Peer {
       this.DEBUG && this._logger('invalid header size!')
       return
     }
+    if (size > MAX_RLPX_COMPRESSED_FRAME_BYTES) {
+      this.disconnect(DISCONNECT_REASON.PROTOCOL_ERROR)
+      return
+    }
 
     this._state = 'Body'
     this._nextPacketSize = size + 16
     if (size % 16 > 0) this._nextPacketSize += 16 - (size % 16)
     this._socketQueue.consume(bytesCount)
+  }
+
+  _snappyUncompressedLimit(protocolName: string): number {
+    if (protocolName === 'Peer') return MAX_RLPX_CONTROL_UNCOMPRESSED_BYTES
+    if (protocolName === 'ETHY') return MAX_ETHY_MESSAGE_BYTES
+    return MAX_RLPX_SUBPROTOCOL_UNCOMPRESSED_BYTES
+  }
+
+  _uncompressSnappyPayload(compressed: Uint8Array, protocolName: string): Uint8Array | undefined {
+    const limit = this._snappyUncompressedLimit(protocolName)
+    const uncompressedLen = readSnappyUncompressedLength(compressed)
+    if (uncompressedLen === undefined || uncompressedLen > limit) {
+      this.disconnect(
+        protocolName === 'Peer'
+          ? DISCONNECT_REASON.PROTOCOL_ERROR
+          : DISCONNECT_REASON.SUBPROTOCOL_ERROR,
+      )
+      return undefined
+    }
+    return snappy.uncompress(compressed)
   }
 
   /**
@@ -626,7 +670,9 @@ export class Peer {
       let compressed = false
       const origPayload = payload
       if (this._hello !== null && this._hello.protocolVersion >= 5) {
-        payload = snappy.uncompress(payload)
+        const uncompressed = this._uncompressSnappyPayload(payload, protocolName)
+        if (uncompressed === undefined) return
+        payload = uncompressed
         compressed = true
       }
       // Hotfix, 2021-09-21
@@ -651,7 +697,9 @@ export class Peer {
             if (compressed) {
               payload = RLP.decode(origPayload)
             } else {
-              payload = RLP.decode(snappy.uncompress(payload))
+              const uncompressed = this._uncompressSnappyPayload(payload, 'Peer')
+              if (uncompressed === undefined) return
+              payload = RLP.decode(uncompressed)
             }
           } else {
             throw EthereumJSErrorWithoutCode(e)

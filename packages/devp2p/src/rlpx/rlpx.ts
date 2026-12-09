@@ -19,6 +19,7 @@ import { DISCONNECT_REASON, DisconnectReasonNames } from '../types.ts'
 import { devp2pDebug, formatLogId, pk2id } from '../util.ts'
 
 import { Peer } from './peer.ts'
+import { subnetKeyForIp } from './subnet.ts'
 
 import type { Common } from '@ethereumjs/common'
 import type { Debugger } from 'debug'
@@ -141,6 +142,8 @@ export class RLPx {
   protected _discoveryMetrics: import('../discovery/metrics.ts').DiscoveryMetrics | undefined
 
   private DEBUG: boolean
+  protected _maxPeersPerSubnet: number | undefined
+  protected _subnetExemptPeerIds: Set<string>
 
   constructor(privateKey: Uint8Array, options: RLPxOptions) {
     this.events = new EventEmitter<RLPxEvent>()
@@ -161,6 +164,10 @@ export class RLPx {
     this._discoveryLowWaterMark = lowWater
     this._minEthyPeers = options.minEthyPeers ?? 0
     this._maxGuestEthyPeers = options.maxGuestEthyPeers ?? 6
+    this._maxPeersPerSubnet = options.maxPeersPerSubnet
+    this._subnetExemptPeerIds = new Set(
+      (options.subnetExemptPeerIds ?? []).map((id) => id.toLowerCase()),
+    )
 
     this.clientId =
       options.clientId ?? utf8ToBytes(`ethereumjs-devp2p/${os.platform()}-${os.arch()}/nodejs`)
@@ -256,6 +263,10 @@ export class RLPx {
     // Using deprecated bytesToUnprefixedHex for performance: used as Map keys for peer lookups.
     const peerKey = bytesToUnprefixedHex(peer.id)
     if (this._wrongChainBan.has(peerKey) || this._crawlerBan.has(peerKey)) {
+      return
+    }
+    if (this._shouldDeferOutboundForSubnet(peer, peerKey)) {
+      this._deferDiscoveredPeer(peer, peerKey)
       return
     }
     this._dialedPeerInfo.set(peerKey, peer)
@@ -404,6 +415,10 @@ export class RLPx {
     if (holdUntil !== undefined) {
       if (holdUntil > Date.now()) return
       this._peerDialHoldUntil.delete(key)
+    }
+    if (this._shouldDeferOutboundForSubnet(peer, key)) {
+      this._deferDiscoveredPeer(peer, key)
+      return
     }
 
     const priority = isPriorityDiscoveredPeer(peer)
@@ -630,6 +645,44 @@ export class RLPx {
     return n
   }
 
+  _peerRemoteIp(peer: Peer): string | undefined {
+    return normalizeRemoteIp(peer['_socket']?.remoteAddress)
+  }
+
+  _countSubnetPeers(subnetKey: string): number {
+    let n = 0
+    for (const item of this._peers.values()) {
+      if (!(item instanceof Peer)) continue
+      const ip = this._peerRemoteIp(item)
+      if (ip === undefined) continue
+      const key = subnetKeyForIp(ip)
+      if (key === subnetKey) n++
+    }
+    for (const [peerKey, _socket] of this._pendingDials) {
+      const info = this._dialedPeerInfo.get(peerKey)
+      const ip = normalizeRemoteIp(info?.address)
+      if (ip === undefined) continue
+      const key = subnetKeyForIp(ip)
+      if (key === subnetKey) n++
+    }
+    return n
+  }
+
+  _subnetAtCapacity(ip: string | undefined): boolean {
+    if (this._maxPeersPerSubnet === undefined || ip === undefined) return false
+    if (isLoopbackIp(ip)) return false
+    const subnetKey = subnetKeyForIp(ip)
+    if (subnetKey === undefined) return false
+    return this._countSubnetPeers(subnetKey) >= this._maxPeersPerSubnet
+  }
+
+  _shouldDeferOutboundForSubnet(peer: PeerInfo, peerKey: string): boolean {
+    if (this._maxPeersPerSubnet === undefined) return false
+    if (this._subnetExemptPeerIds.has(peerKey.toLowerCase())) return false
+    const ip = normalizeRemoteIp(peer.address)
+    return this._subnetAtCapacity(ip)
+  }
+
   _onConnect(socket: net.Socket, peerId: Uint8Array | null) {
     if (this.DEBUG) {
       this._debug(`connected to ${socket.remoteAddress}:${socket.remotePort}, handshake waiting..`)
@@ -648,6 +701,10 @@ export class RLPx {
         socket.destroy()
         return
       }
+    }
+    if (inbound && !isLoopback && this._subnetAtCapacity(remoteIp)) {
+      socket.destroy()
+      return
     }
 
     const peer: Peer = new Peer({
@@ -879,6 +936,9 @@ export class RLPx {
     }
     if (profile.maxGuestEthyPeers !== undefined) {
       this._maxGuestEthyPeers = profile.maxGuestEthyPeers
+    }
+    if (profile.maxPeersPerSubnet !== undefined) {
+      this._maxPeersPerSubnet = profile.maxPeersPerSubnet
     }
     this._profileDiscoveryMode = profile.discoveryMode
     this._preferEthyDiscovery = profile.preferEthyDiscovery === true

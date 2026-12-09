@@ -275,6 +275,8 @@ export interface NetworkProfile {
   preferEthyDiscovery?: boolean
   /** Bucket mask for outbound `GET_ETHY_PEERS` (custody dial hint). */
   desiredEthyBucketsMask?: number
+  /** Max simultaneous peers per IPv4 /16 or IPv6 /32 (loopback exempt). Unset = no cap. */
+  maxPeersPerSubnet?: number
 }
 
 export type ProtocolType = (typeof ProtocolType)[keyof typeof ProtocolType]
@@ -397,6 +399,10 @@ export interface RLPxOptions {
   maxGuestEthyPeers?: number
 
   discoveryMetrics?: import('./discovery/metrics.ts').DiscoveryMetrics
+  /** Max simultaneous peers per IPv4 /16 or IPv6 /32 (loopback exempt). Unset = no cap. */
+  maxPeersPerSubnet?: number
+  /** Outbound dial ids exempt from {@link maxPeersPerSubnet} deferral (unprefixed hex). */
+  subnetExemptPeerIds?: string[]
 }
 
 export type SendMethod = (code: number, data: Uint8Array) => any

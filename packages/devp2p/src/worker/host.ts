@@ -481,6 +481,8 @@ export class Devp2pWorkerHost {
       discoveryMetrics: this._discoveryMetrics,
       // Geth's RLPx read deadline is 30s. A 10s pong timer drops a peer that is busy serving snap.
       pingTimeout: 30_000,
+      maxPeersPerSubnet: opts.maxPeersPerSubnet,
+      subnetExemptPeerIds: opts.subnetExemptPeerIds,
     })
     const initialProfile: NetworkProfile = {
       capabilities: this._rlpx.getWireCapabilityNames(),
