@@ -558,6 +558,7 @@ export class Peer {
    */
   _handleDisconnect(payload: any) {
     this._closed = true
+    this._socketQueue.clear()
     // When `payload` is from rlpx it is `Uint8Array` and when from subprotocol it is `[Uint8Array]`
     this._disconnectReason = (
       payload instanceof Uint8Array
@@ -629,6 +630,7 @@ export class Peer {
     const size = this._eciesSession.parseHeader(parseData)
     if (size === undefined) {
       this.DEBUG && this._logger('invalid header size!')
+      this.disconnect(DISCONNECT_REASON.PROTOCOL_ERROR)
       return
     }
     if (size > MAX_RLPX_COMPRESSED_FRAME_BYTES) {
@@ -671,8 +673,13 @@ export class Peer {
     const body = this._eciesSession.parseBody(parseData)
     if (!body) {
       this.DEBUG && this._logger('empty body!')
+      this.disconnect(DISCONNECT_REASON.PROTOCOL_ERROR)
       return
     }
+    // Consume the decrypted frame before dispatching so synchronous disconnect()
+    // calls inside handlers (which clear `_socketQueue`) do not leave a stale
+    // consume at the end of `_handleBody()`.
+    this._socketQueue.consume(bytesCount)
     this.DEBUG &&
       this._logger(
         `Received body ${this._socket.remoteAddress}:${this._socket.remotePort} ${formatLogData(
@@ -754,7 +761,6 @@ export class Peer {
       if (protocolName !== 'Peer' && this.subprotocolDispatch !== undefined) {
         const route = this.subprotocolDispatch(protocolName, msgCode, payload)
         if (route === 'handled') {
-          this._socketQueue.consume(bytesCount)
           return
         }
       }
@@ -766,7 +772,6 @@ export class Peer {
       }
       this.DEBUG && this._logger(`Error on peer subprotocol message handling: ${err}`)
     }
-    this._socketQueue.consume(bytesCount)
   }
 
   /**
@@ -812,6 +817,7 @@ export class Peer {
     clearTimeout(this._pingTimeoutId!)
 
     this._closed = true
+    this._socketQueue.clear()
     if (this._connected) this.events.emit('close', this._disconnectReason, this._disconnectWe)
   }
 
