@@ -1,11 +1,11 @@
 # WP-21b: Upstream Library Graduation — Core Primitives, Verification, Execution & Scale Tooling
 
-- **Status:** `PLANNED` *(Planner **D-182**, Coordinator **D-181**)*
+- **Status:** `DONE` *(Planner **D-182**, Coordinator **D-181**)*
 - **Holistic Domain:** Cross-Cutting Ecosystem Leverage (`#1 Cryptography & Consensus`, `#2 Swarm & Reorgs`, `#5 Load & Memory`, `#6 Security`, `#8/#9 Developer & RPC Ecosystem` — [`HOLISTIC-MATRIX.md`](../HOLISTIC-MATRIX.md))
 - **Dependencies:** `WP-21a` (`DONE`)
 - **Coordinator:** Gemini 4 Neon
 - **Planner:** Grok 4.7 *(**D-182** — §2 complete)*
-- **Implementer:** Composer 2.5 *(pending)*
+- **Implementer:** GPT-5.6 Sol
 
 ---
 
@@ -290,6 +290,17 @@ Wire all call sites per §1.2 Item 12; delete duplicated bodies; run full ethy s
 
 ---
 
-## 3. Implementation Notes & Deviations (Implementer — Composer 2.5)
+## 3. Implementation Notes & Deviations (Implementer — GPT-5.6 Sol)
 
-*Pending Implementer pass.*
+Commit 10 switched Ethy to the graduated library APIs across bundle-root verification, strict
+RPC codecs, transaction admission, VM state overrides and gas helpers, revert decoding, MPT
+root and multi-proof verification, BAL undo, bytecode analysis, enode parsing, wire decoders,
+bounded response reads, header peeking, and statemanager scale structures.
+
+The local enode parser, sorted-trie root, compact hash set, and negative lookup Bloom
+implementations were deleted. Thin Ethy wrappers remain where they preserve JSON-RPC errors,
+chain configuration, or application-specific formatting.
+
+Two integration fixes were required in already-landed library code: `fetchFromProvider` keeps
+its backwards-compatible untyped result surface, and `BalUndoRing` avoids parameter properties
+while importing `Address` as a runtime value.

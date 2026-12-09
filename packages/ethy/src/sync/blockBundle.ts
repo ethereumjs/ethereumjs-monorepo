@@ -1,4 +1,4 @@
-import { createBlockHeaderFromBytesArray } from '@ethereumjs/block'
+import { createBlockHeaderFromBytesArray, peekBlockHeaderRlp } from '@ethereumjs/block'
 import type { FlatStateManager } from '@ethereumjs/statemanager'
 
 import type { ChainConfig } from '@ethereumjs/common'
@@ -241,20 +241,7 @@ export function parentHashFromHeaderRlp(
   headerRlp: Uint8Array,
   _chain?: ChainConfig,
 ): Uint8Array | undefined {
-  try {
-    const raw = RLP.decode(headerRlp)
-    if (
-      Array.isArray(raw) &&
-      raw.length > 0 &&
-      raw[0] instanceof Uint8Array &&
-      raw[0].length === 32
-    ) {
-      return raw[0]
-    }
-    return undefined
-  } catch {
-    return undefined
-  }
+  return peekBlockHeaderRlp(headerRlp)?.parentHash
 }
 
 export function advanceBlockBundleEthMessage(
@@ -306,7 +293,7 @@ export function advanceBlockBundleEthMessage(
     if (!requestIdMatches(bundle.ethVersion, msg.payload, bundle.bodiesRequestId)) {
       return 'ignore'
     }
-    const bodyRlp = parseFirstBodyFromBlockBodiesPayload(msg.payload)
+    const bodyRlp = parseFirstBodyFromBlockBodiesPayload(bundle.ethVersion, msg.payload)
     if (bodyRlp === null) return 'failed'
     bundle.bodyRlp = bodyRlp
     bundle.stage = 'receipts'

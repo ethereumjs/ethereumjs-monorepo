@@ -25,6 +25,7 @@ import {
 } from '@ethereumjs/util'
 import { secp256k1 } from '@noble/curves/secp256k1.js'
 
+import { parseEnodeUrl } from '@ethereumjs/devp2p'
 import { DEFAULT_CUSTODY_COUNT } from '../cli/args.ts'
 import { getEthyClientVersion } from '../clientMeta.ts'
 import { ethyKeccak256 } from '../crypto/keccak.ts'
@@ -230,7 +231,6 @@ import {
   syncEthyPivotServeDir,
 } from './ethyAdvertise.ts'
 import { p2pHandshakeStatusFields } from './genesisStatus.ts'
-import { parseEnodeUrl } from './parseEnode.ts'
 import {
   EthMessageCodes,
   encodeGetBlockAccessListsPayload,
@@ -2425,7 +2425,7 @@ export async function startPeerCoordinator(
     if (handleHealEthMessage(msg)) return true
     if (bundleFetch === undefined || msg.peerId !== bundleFetch.peerId) return false
     if (msg.code === EthMessageCodes.BLOCK_BODIES && bundleFetch.stage === 'bodies') {
-      const bodyRlp = parseFirstBodyFromBlockBodiesPayload(msg.payload)
+      const bodyRlp = parseFirstBodyFromBlockBodiesPayload(bundleFetch.ethVersion, msg.payload)
       if (bodyRlp === null) {
         bundleFetch = undefined
         recordDiagnostic(spine, {

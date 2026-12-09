@@ -6,6 +6,8 @@ type rpcParams = {
   params: (string | string[] | boolean | number)[]
 }
 
+type DefaultRpcResult = Awaited<ReturnType<Response['json']>>
+
 /** Options for {@link fetchFromProvider}. */
 export type FetchFromProviderOptions = {
   /** Request timeout in milliseconds (default: 60000) */
@@ -39,7 +41,7 @@ export const fetchFromProvider = async (
   url: string,
   params: rpcParams,
   options?: FetchFromProviderOptions,
-) => {
+): Promise<DefaultRpcResult> => {
   const timeout = options?.timeout ?? 60_000
   const data = JSON.stringify({
     method: params.method,

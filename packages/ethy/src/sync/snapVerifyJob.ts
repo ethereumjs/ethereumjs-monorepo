@@ -1,3 +1,4 @@
+import { tryDecodeSnapByteCodes, tryDecodeSnapStorageRanges } from '@ethereumjs/devp2p'
 import { type HashKeysFunction, verifyMerkleRangeProof } from '@ethereumjs/mpt'
 
 import { RLP } from '@ethereumjs/rlp'
@@ -11,7 +12,7 @@ import {
 } from '@ethereumjs/util'
 import { ethyKeccak256, initEthyKeccak } from '../crypto/keccak.ts'
 
-import { computeSortedTrieRoot } from './fastTrieRoot.ts'
+import { computeSortedTrieRoot } from '@ethereumjs/mpt'
 import {
   accountRangeRowsFromRaw,
   compareBytes32,
@@ -514,30 +515,17 @@ export async function verifyStorageRangeJob(
     (opts.storageRoot !== undefined
       ? [{ accountHash: new Uint8Array(32), storageRoot: opts.storageRoot }]
       : [])
-  let decoded: unknown[]
-  try {
-    decoded = RLP.decode(opts.replyPayload) as unknown[]
-  } catch {
+  const decoded = tryDecodeSnapStorageRanges(opts.replyPayload)
+  if (decoded === undefined) {
     return { ok: false, hasRight: false, reason: 'storage RLP decode failed' }
   }
-  const ranges = decoded[1] as unknown
-  const proofRaw = decoded[2]
+  const ranges = decoded.slots
+  const proof = decoded.proof
   if (!Array.isArray(ranges)) {
     return { ok: false, hasRight: false, reason: 'storage ranges not array' }
   }
-  let proof: Uint8Array[] | null = null
-  if (Array.isArray(proofRaw)) {
-    try {
-      proof = proofRaw.map((n) => {
-        if (!(n instanceof Uint8Array)) throw new Error('proof node not bytes')
-        return n
-      })
-    } catch (err: unknown) {
-      return { ok: false, hasRight: false, reason: errorText(err) }
-    }
-  }
   if (ranges.length === 0) {
-    if (proof !== null && proof.length > 0 && accounts.length > 0) {
+    if (proof.length > 0 && accounts.length > 0) {
       try {
         await verifyMerkleRangeProof(
           accounts[0]!.storageRoot,
@@ -670,16 +658,11 @@ export async function verifyByteCodesJob(
   useKeyHashingFunction: HashKeysFunction = ethyKeccak256,
 ): Promise<ByteCodesVerifyResult> {
   await initEthyKeccak()
-  let decoded: unknown[]
-  try {
-    decoded = RLP.decode(opts.replyPayload) as unknown[]
-  } catch {
+  const decoded = tryDecodeSnapByteCodes(opts.replyPayload)
+  if (decoded === undefined) {
     return { ok: false, reason: 'bytecodes RLP decode failed' }
   }
-  const codesRaw = decoded[1]
-  if (!Array.isArray(codesRaw)) {
-    return { ok: false, reason: 'bytecodes payload not array' }
-  }
+  const codesRaw = decoded.codes
   const expectedByHex = new Map<string, number>()
   for (let i = 0; i < opts.expectedHashes.length; i++) {
     const h = opts.expectedHashes[i]!

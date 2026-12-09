@@ -1,7 +1,6 @@
-import { createBlockHeaderFromBytesArray } from '@ethereumjs/block'
-import { type ChainConfig, Common } from '@ethereumjs/common'
+import { peekBlockHeaderRlp } from '@ethereumjs/block'
+import type { ChainConfig } from '@ethereumjs/common'
 import type { Devp2pWorkerClient } from '@ethereumjs/devp2p'
-import { RLP } from '@ethereumjs/rlp'
 import { type FlatStateManager, consumeBALBatch } from '@ethereumjs/statemanager'
 import {
   type Address,
@@ -161,18 +160,10 @@ export function extractBlockAccessListHashFromHeaderRlp(
   chain: ChainConfig,
   hardfork: string,
 ): Uint8Array | null {
-  const common = new Common({ chain, hardfork })
-  try {
-    const raw = RLP.decode(headerRlp)
-    const header = createBlockHeaderFromBytesArray(raw as never, {
-      common,
-      skipConsensusFormatValidation: true,
-    })
-    const balHash = header.blockAccessListHash
-    return balHash !== undefined && balHash.length > 0 ? balHash : null
-  } catch {
-    return null
-  }
+  void chain
+  void hardfork
+  const balHash = peekBlockHeaderRlp(headerRlp)?.blockAccessListHash
+  return balHash !== undefined && balHash.length > 0 ? balHash : null
 }
 
 export async function applyBlockBal(
@@ -184,15 +175,10 @@ export async function applyBlockBal(
   syncBuckets?: SnapBucket[],
   opts?: { includeBalJson?: boolean },
 ): Promise<{ ok: boolean; applied: boolean; balJson?: BALJSONBlockAccessList; reason?: string }> {
-  const common = new Common({ chain, hardfork })
-  const raw = headerRlp instanceof Uint8Array ? RLP.decode(headerRlp) : headerRlp
-  let header
-  try {
-    header = createBlockHeaderFromBytesArray(raw as never, {
-      common,
-      skipConsensusFormatValidation: true,
-    })
-  } catch {
+  void chain
+  void hardfork
+  const header = peekBlockHeaderRlp(headerRlp)
+  if (header === undefined) {
     return { ok: true, applied: false, reason: 'header parse skipped' }
   }
   const balHash = header.blockAccessListHash

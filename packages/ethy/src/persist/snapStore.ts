@@ -18,6 +18,7 @@ import {
 } from '@ethereumjs/util'
 import { bytesToHex, bytesToUnprefixedHex, unprefixedHexToBytes } from '@ethereumjs/util'
 
+import { CompactHash128Set } from '@ethereumjs/statemanager'
 import { ethyKeccak256 } from '../crypto/keccak.ts'
 import {
   compareBytes32,
@@ -41,7 +42,6 @@ import {
   readBalTailBundle,
   readBalTailManifest,
 } from './balTailArchive.ts'
-import { CompactHash128Set } from './compactHash128Set.ts'
 import { decodeHealBundleRlp } from './healBundle.ts'
 import {
   BINARY_ACCOUNT_JOURNAL_MAGIC,

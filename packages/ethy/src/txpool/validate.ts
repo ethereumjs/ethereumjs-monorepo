@@ -1,6 +1,6 @@
 import { type ChainConfig, Common } from '@ethereumjs/common'
 import { type FlatStateManager, StateMissUnavailableError } from '@ethereumjs/statemanager'
-import { TransactionType, createTxFromRLP, isBlob4844Tx } from '@ethereumjs/tx'
+import { createTxFromRLP, validateTxAdmission } from '@ethereumjs/tx'
 import { bytesToHex, hexToBytes } from '@ethereumjs/util'
 
 import type { JsonRpcError } from '../rpc/types.ts'
@@ -11,14 +11,29 @@ function err(code: number, message: string): { error: JsonRpcError } {
 
 const RAW_TX_MAX_BYTES = 128 * 1024
 
-function signedTxChainId(tx: ReturnType<typeof createTxFromRLP>): bigint | undefined {
-  if (tx.type !== TransactionType.Legacy) {
-    return (tx as { chainId: bigint }).chainId
+function admissionError(
+  reason: string,
+  tx?: ReturnType<typeof createTxFromRLP>,
+): { error: JsonRpcError } {
+  const messages: Record<string, string> = {
+    'transaction exceeds 131072 byte cap': `Transaction exceeds ${RAW_TX_MAX_BYTES} byte cap`,
+    'invalid transaction signature': 'Invalid transaction signature',
+    'transaction chain id mismatch': 'Transaction chain id mismatch',
+    'transaction nonce too low': 'Transaction nonce too low',
+    'transaction nonce too high': 'Transaction nonce too high',
+    'transaction gas limit exceeds block gas limit':
+      'Transaction gas limit exceeds block gas limit',
+    'insufficient funds for transaction': 'Insufficient funds for transaction',
   }
-  const v = tx.v
-  if (v === undefined) return undefined
-  if (v >= 35n) return (v - 35n) / 2n
-  return undefined
+  if (reason === 'intrinsic gas too low' && tx !== undefined) {
+    return err(
+      -32000,
+      `Intrinsic gas too low: gasLimit ${tx.gasLimit.toString()} < required ${tx
+        .getIntrinsicGas()
+        .toString()}`,
+    )
+  }
+  return err(-32000, messages[reason] ?? reason)
 }
 
 export async function validateRawTransaction(
@@ -45,16 +60,15 @@ export async function validateRawTransaction(
   } catch {
     return err(-32602, 'Invalid RLP transaction')
   }
-  if (!tx.isSigned() || !tx.verifySignature()) {
-    return err(-32000, 'Invalid transaction signature')
-  }
-  const txChainIdOnWire = signedTxChainId(tx)
-  if (txChainIdOnWire !== undefined && txChainIdOnWire !== chainId) {
-    return err(-32000, 'Transaction chain id mismatch')
-  }
-  if (tx.type !== TransactionType.Legacy && (tx as { chainId: bigint }).chainId !== chainId) {
-    return err(-32000, 'Transaction chain id mismatch')
-  }
+  const structural = validateTxAdmission(tx, {
+    chainId,
+    blockGasLimit,
+    nonce: tx.nonce,
+    balance: 1n << 512n,
+    rawByteLength: raw.length,
+    rawMaxBytes: RAW_TX_MAX_BYTES,
+  })
+  if (!structural.ok) return admissionError(structural.reason, tx)
   const sender = tx.getSenderAddress()
   let account
   try {
@@ -67,36 +81,16 @@ export async function validateRawTransaction(
   }
   const nonce = account?.nonce ?? 0n
   const balance = account?.balance ?? 0n
-  if (tx.nonce < nonce) {
-    return err(-32000, 'Transaction nonce too low')
-  }
-  if (tx.nonce > nonce + 15n) {
-    return err(-32000, 'Transaction nonce too high')
-  }
-  const gasLimit = tx.gasLimit
-  if (gasLimit > blockGasLimit) {
-    return err(-32000, 'Transaction gas limit exceeds block gas limit')
-  }
-  const intrinsicGas = tx.getIntrinsicGas()
-  if (gasLimit < intrinsicGas) {
-    return err(
-      -32000,
-      `Intrinsic gas too low: gasLimit ${gasLimit.toString()} < required ${intrinsicGas.toString()}`,
-    )
-  }
-  let feePerGas =
-    'gasPrice' in tx && tx.gasPrice !== undefined
-      ? tx.gasPrice
-      : 'maxFeePerGas' in tx
-        ? tx.maxFeePerGas
-        : 0n
-  let maxCost = tx.value + gasLimit * feePerGas
-  if (isBlob4844Tx(tx)) {
-    maxCost +=
-      BigInt(tx.numBlobs()) * (common.param('blobGasPerBlob') as bigint) * tx.maxFeePerBlobGas
-  }
-  if (balance < maxCost) {
-    return err(-32000, 'Insufficient funds for transaction')
+  const admission = validateTxAdmission(tx, {
+    chainId,
+    blockGasLimit,
+    nonce,
+    balance,
+    rawByteLength: raw.length,
+    rawMaxBytes: RAW_TX_MAX_BYTES,
+  })
+  if (!admission.ok) {
+    return admissionError(admission.reason, tx)
   }
   const hash = bytesToHex(tx.hash())
   return { hash, raw }

@@ -1,6 +1,14 @@
 import { createBlockHeaderFromBytesArray, createBlockHeaderFromRLP } from '@ethereumjs/block'
 import { Common } from '@ethereumjs/common'
-import { EthMessageCodes, buildGetBlockHeadersFromJSON, ethUsesRequestId } from '@ethereumjs/devp2p'
+import {
+  EthMessageCodes,
+  buildGetBlockHeadersFromJSON,
+  ethUsesRequestId,
+  tryDecodeEthBlockAccessLists,
+  tryDecodeEthBlockBodies,
+  tryDecodeEthBlockHeaders,
+  tryDecodeEthReceipts,
+} from '@ethereumjs/devp2p'
 import { RLP } from '@ethereumjs/rlp'
 import {
   type PrefixedHexString,
@@ -39,6 +47,24 @@ function safeRlpDecodeValue(value: unknown): unknown | null {
   } catch {
     return null
   }
+}
+
+function decodeBlockHeaderRows(ethVersion: number, payload: Uint8Array): unknown[] | undefined {
+  const decoded = tryDecodeEthBlockHeaders(ethVersion, payload)
+  if (decoded !== undefined) return decoded.headers
+  const envelope = safeRlpDecode(payload)
+  if (!Array.isArray(envelope)) return undefined
+  const rows = ethUsesRequestId(ethVersion) ? envelope[1] : envelope
+  return Array.isArray(rows) ? rows : undefined
+}
+
+function decodeBlockBodyRows(ethVersion: number, payload: Uint8Array): unknown[] | undefined {
+  const decoded = tryDecodeEthBlockBodies(ethVersion, payload)
+  if (decoded !== undefined) return decoded.bodies
+  const envelope = safeRlpDecode(payload)
+  if (!Array.isArray(envelope)) return undefined
+  const rows = ethUsesRequestId(ethVersion) ? envelope[1] : envelope
+  return Array.isArray(rows) ? rows : undefined
 }
 
 /** RLP payload for `GET_BLOCK_HEADERS` (one header at `blockHashHex`). */
@@ -126,18 +152,8 @@ export function parsePivotHeaderFromBlockHeadersPayload(
   expectedHashHex: string | undefined,
   chain: ChainConfig,
 ): ParsedPivotHeader | null {
-  const decoded = safeRlpDecode(payload)
-  if (!Array.isArray(decoded)) return null
-
-  let headersRaw: unknown
-  if (ethUsesRequestId(ethVersion)) {
-    if (decoded.length < 2) return null
-    headersRaw = decoded[1]
-  } else {
-    headersRaw = decoded[0]
-  }
-
-  if (!Array.isArray(headersRaw) || headersRaw.length === 0) return null
+  const headersRaw = decodeBlockHeaderRows(ethVersion, payload)
+  if (headersRaw === undefined || headersRaw.length === 0) return null
 
   const first = headersRaw[0]
   const header = headerFromRaw(first, chain)
@@ -189,16 +205,8 @@ export function firstHeaderRlpFromBlockHeadersPayload(
   ethVersion: number,
   payload: Uint8Array,
 ): Uint8Array | null {
-  const decoded = safeRlpDecode(payload)
-  if (!Array.isArray(decoded)) return null
-  let headersRaw: unknown
-  if (ethUsesRequestId(ethVersion)) {
-    if (decoded.length < 2) return null
-    headersRaw = decoded[1]
-  } else {
-    headersRaw = decoded[0]
-  }
-  if (!Array.isArray(headersRaw) || headersRaw.length === 0) return null
+  const headersRaw = decodeBlockHeaderRows(ethVersion, payload)
+  if (headersRaw === undefined || headersRaw.length === 0) return null
   const first = headersRaw[0]
   if (first instanceof Uint8Array) return first
   return RLP.encode(first as never)
@@ -240,11 +248,12 @@ export function encodeGetBlockAccessListsPayload(
   return RLP.encode([id, [blockHash]] as never)
 }
 
-export function parseFirstBodyFromBlockBodiesPayload(payload: Uint8Array): Uint8Array | null {
-  const decoded = safeRlpDecode(payload)
-  if (!Array.isArray(decoded) || decoded.length < 2) return null
-  const bodies = decoded[1]
-  if (!Array.isArray(bodies) || bodies.length === 0) return null
+export function parseFirstBodyFromBlockBodiesPayload(
+  ethVersion: number,
+  payload: Uint8Array,
+): Uint8Array | null {
+  const bodies = decodeBlockBodyRows(ethVersion, payload)
+  if (bodies === undefined || bodies.length === 0) return null
   const first = bodies[0]
   if (first instanceof Uint8Array) return first
   return RLP.encode(first as never)
@@ -273,9 +282,8 @@ export function parseReceiptsReplyPayload(
     }
   }
   if (ethUsesRequestId(ethVersion)) {
-    if (decoded.length < 2) return null
-    const lists = decoded[1]
-    if (!Array.isArray(lists) || lists.length === 0) return null
+    const lists = tryDecodeEthReceipts(ethVersion, payload)?.receipts
+    if (lists === undefined || lists.length === 0) return null
     return {
       receiptsListRlp: RLP.encode(lists[0] as never),
       lastBlockIncomplete: false,
@@ -328,17 +336,8 @@ function headersRawFromBlockHeadersPayload(
   ethVersion: number,
   payload: Uint8Array,
 ): unknown[] | null {
-  const decoded = safeRlpDecode(payload)
-  if (!Array.isArray(decoded)) return null
-  let headersRaw: unknown
-  if (ethUsesRequestId(ethVersion)) {
-    if (decoded.length < 2) return null
-    headersRaw = decoded[1]
-  } else {
-    headersRaw = decoded[0]
-  }
-  if (!Array.isArray(headersRaw) || headersRaw.length === 0) return null
-  return headersRaw
+  const headers = decodeBlockHeaderRows(ethVersion, payload)
+  return headers !== undefined && headers.length > 0 ? headers : null
 }
 
 /** Decode a contiguous header batch; verifies parentHash chain from `priorTipHash` when set. */
@@ -385,10 +384,8 @@ export function encodeGetBlockAccessListsBatchPayload(
 
 /** Parse all RLP block access lists in a batch reply (may be shorter than requested). */
 export function parseBlockAccessListsBatchPayload(payload: Uint8Array): Uint8Array[] | null {
-  const decoded = safeRlpDecode(payload)
-  if (!Array.isArray(decoded) || decoded.length < 2) return null
-  const lists = decoded[1]
-  if (!Array.isArray(lists)) return null
+  const lists = tryDecodeEthBlockAccessLists(71, payload)?.blockAccessLists
+  if (lists === undefined) return null
   const out: Uint8Array[] = []
   for (const item of lists) {
     if (item instanceof Uint8Array) {
@@ -413,11 +410,12 @@ export function encodeGetBlockBodiesBatchPayload(
   return RLP.encode(body as never)
 }
 
-export function parseBlockBodiesBatchPayload(payload: Uint8Array): Uint8Array[] | null {
-  const decoded = safeRlpDecode(payload)
-  if (!Array.isArray(decoded) || decoded.length < 2) return null
-  const bodies = decoded[1]
-  if (!Array.isArray(bodies)) return null
+export function parseBlockBodiesBatchPayload(
+  ethVersion: number,
+  payload: Uint8Array,
+): Uint8Array[] | null {
+  const bodies = decodeBlockBodyRows(ethVersion, payload)
+  if (bodies === undefined) return null
   const out: Uint8Array[] = []
   for (const item of bodies) {
     if (item instanceof Uint8Array) {

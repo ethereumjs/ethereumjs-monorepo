@@ -1,3 +1,4 @@
+import { tryDecodeSnapAccountRange } from '@ethereumjs/devp2p'
 import { MerklePatriciaTrie, createMerkleProof } from '@ethereumjs/mpt'
 import { RLP } from '@ethereumjs/rlp'
 import { SNAP_BINARY_ACCOUNT_SLAB_RECORD_SIZE } from '@ethereumjs/statemanager'
@@ -292,26 +293,9 @@ export function peekAccountRangeLastKey(
 export function decodeAccountRangePayload(
   payload: Uint8Array,
 ): DecodedAccountRangePayload | undefined {
-  const bytes = asBytes(payload)
-  if (bytes === undefined) return undefined
-  let decoded: unknown[]
-  try {
-    decoded = RLP.decode(bytes) as unknown[]
-  } catch {
-    return undefined
-  }
-  const reqRaw = decoded[0]
-  if (!(reqRaw instanceof Uint8Array)) return undefined
-  const reqId = reqRaw.length === 0 ? 0n : bytesToBigInt(reqRaw)
-  const accountsRaw = decoded[1] as Array<[unknown, unknown]>
-  if (!Array.isArray(accountsRaw)) return undefined
-  let proof: Uint8Array[]
-  try {
-    proof = proofNodeList(decoded[2])
-  } catch {
-    return undefined
-  }
-  return { reqId, accountsRaw, proof }
+  const decoded = tryDecodeSnapAccountRange(payload)
+  if (decoded === undefined) return undefined
+  return { reqId: decoded.requestId, accountsRaw: decoded.accounts, proof: decoded.proof }
 }
 
 /** Expand slim account bodies into trie keys, canonical RLP values, and optional slab rows. */
@@ -392,15 +376,6 @@ export async function ingestAccountRangeReply(
     putBatch(batch)
   }
   return result
-}
-
-function proofNodeList(raw: unknown): Uint8Array[] {
-  if (!Array.isArray(raw)) return []
-  return raw.map((node) => {
-    const bytes = asBytes(node)
-    if (bytes === undefined) throw new Error('account range proof node is not bytes')
-    return bytes
-  })
 }
 
 /** Binary journal rows from a verified ACCOUNT_RANGE reply (single RLP decode). */

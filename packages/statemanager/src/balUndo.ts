@@ -1,5 +1,5 @@
-import type { Account, Address, BALInput } from '@ethereumjs/util'
-import { bytesToUnprefixedHex, decodeBALToBinary, setLengthLeft } from '@ethereumjs/util'
+import type { Account, BALInput } from '@ethereumjs/util'
+import { Address, bytesToUnprefixedHex, decodeBALToBinary, setLengthLeft } from '@ethereumjs/util'
 import { keccak_256 } from '@noble/hashes/sha3.js'
 
 export type BalAccountUndo = {
@@ -99,8 +99,11 @@ export async function revertBalUndo(
 /** Ring buffer of BAL undo frames for finality-window reorgs. */
 export class BalUndoRing {
   private readonly frames: BalUndoFrame[] = []
+  private readonly maxFrames: number
 
-  constructor(private readonly maxFrames: number) {}
+  constructor(maxFrames: number) {
+    this.maxFrames = maxFrames
+  }
 
   get depth(): number {
     return this.frames.length

@@ -1,4 +1,4 @@
-import { concatBytes } from '@ethereumjs/util'
+import { readResponseBytesWithLimit } from '@ethereumjs/util'
 
 import type { LocalLlmProviderKind } from '../persist/userConfig.ts'
 import { LlmWireError } from './llmWireError.ts'
@@ -294,31 +294,15 @@ async function postOllamaChat(
 }
 
 async function readJSONWithByteCap(res: Response): Promise<unknown> {
-  const reader = res.body?.getReader()
-  if (reader === undefined) {
-    const text = await res.text()
-    if (new TextEncoder().encode(text).byteLength > LLM_JSON_MAX_BYTES) {
+  try {
+    const bytes = await readResponseBytesWithLimit(res, LLM_JSON_MAX_BYTES)
+    return JSON.parse(new TextDecoder().decode(bytes)) as unknown
+  } catch (error) {
+    if (error instanceof Error && error.message.includes('response body exceeds')) {
       throw new LlmWireError('http_error', 'LLM response exceeded size cap')
     }
-    return JSON.parse(text) as unknown
+    throw error
   }
-  const chunks: Uint8Array[] = []
-  let total = 0
-  for (;;) {
-    const { done, value } = await reader.read()
-    if (done) break
-    if (value !== undefined) {
-      total += value.length
-      if (total > LLM_JSON_MAX_BYTES) {
-        await reader.cancel()
-        throw new LlmWireError('http_error', 'LLM response exceeded size cap')
-      }
-      chunks.push(value)
-    }
-  }
-  const combined = chunks.length === 1 ? chunks[0]! : concatBytes(...chunks)
-  const text = new TextDecoder().decode(combined)
-  return JSON.parse(text) as unknown
 }
 
 export async function postChatCompletion(

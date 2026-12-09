@@ -287,7 +287,7 @@ export function advanceBalBatchEthMessage(
   }
   if (msg.code === EthMessageCodes.BLOCK_BODIES && batch.stage === 'bodies') {
     if (!requestIdMatches(batch.ethVersion, msg.payload, batch.bodiesRequestId)) return 'ignore'
-    const bodies = parseBlockBodiesBatchPayload(msg.payload)
+    const bodies = parseBlockBodiesBatchPayload(batch.ethVersion, msg.payload)
     if (bodies === null || bodies.length === 0) return 'failed'
     batch.bodiesRlp = bodies
     batch.stage = 'receipts'
