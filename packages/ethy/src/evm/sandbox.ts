@@ -99,7 +99,7 @@ function buildUnsignedTx(
   const maxPrio = parsed.maxPriorityFeePerGas ?? 0n
   const txData: Record<string, unknown> = {
     to: parsed.to?.toString(),
-    data: parsed.data.length > 0 ? `0x${bytesToHex(parsed.data)}` : undefined,
+    data: parsed.data.length > 0 ? bytesToHex(parsed.data) : undefined,
     value: parsed.value,
     gasLimit,
     maxFeePerGas: maxFee,
@@ -206,6 +206,11 @@ export function createEthySandbox(opts: {
           })
           return { result: quantityHex(gas) }
         } catch (e) {
+          const revertErr = e as Error & { returnValue?: Uint8Array }
+          if (revertErr instanceof Error && revertErr.message === 'revert') {
+            const ret = revertErr.returnValue ?? new Uint8Array(0)
+            return err(3, formatExecutionReverted(ret), dataHex(ret))
+          }
           return catchSandboxError(e)
         }
       }, laneOpts).catch(catchSandboxError)

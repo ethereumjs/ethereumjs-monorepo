@@ -29,7 +29,7 @@ function admissionError(
     return err(
       -32000,
       `Intrinsic gas too low: gasLimit ${tx.gasLimit.toString()} < required ${tx
-        .getIntrinsicGas()
+        .getMinimumGasLimit()
         .toString()}`,
     )
   }

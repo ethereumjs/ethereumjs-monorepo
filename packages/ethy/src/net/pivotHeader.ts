@@ -111,7 +111,6 @@ export function encodeGetBlockHeadersByNumberPayload(
 
 function blockNumberFromHeaderRaw(first: unknown): bigint | undefined {
   const fields = first instanceof Uint8Array ? (safeRlpDecodeValue(first) as unknown[]) : first
-  if (!Array.isArray(fields)) return undefined
   if (!Array.isArray(fields) || fields.length < 9) return undefined
   const num = fields[8]
   if (!(num instanceof Uint8Array)) return undefined
@@ -120,7 +119,6 @@ function blockNumberFromHeaderRaw(first: unknown): bigint | undefined {
 
 function timestampFromHeaderRaw(first: unknown): bigint | undefined {
   const fields = first instanceof Uint8Array ? (safeRlpDecodeValue(first) as unknown[]) : first
-  if (!Array.isArray(fields)) return undefined
   if (!Array.isArray(fields) || fields.length < 12) return undefined
   const ts = fields[11]
   if (!(ts instanceof Uint8Array)) return undefined

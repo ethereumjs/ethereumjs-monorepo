@@ -1,5 +1,4 @@
 import { decodeRevertReason } from '@ethereumjs/evm'
-import { bytesToHex } from '@ethereumjs/util'
 
 import { lookupFunctionSelector } from '../contracts/signatureCatalog.ts'
 
@@ -12,9 +11,8 @@ export function formatExecutionReverted(returnValue: Uint8Array): string {
     const code = `0x${decoded.code.toString(16)}`
     return `execution reverted: ${decoded.label ?? `panic ${code}`}`
   }
-  if (returnValue.length >= 4) {
-    const sel = `0x${bytesToHex(returnValue.subarray(0, 4))}`
-    const known = lookupFunctionSelector(sel)
+  if (decoded.kind === 'Custom' && decoded.selector.length === 10) {
+    const known = lookupFunctionSelector(decoded.selector)
     if (known !== undefined) {
       return `execution reverted: ${known.signature}`
     }

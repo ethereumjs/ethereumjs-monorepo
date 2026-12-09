@@ -2,6 +2,8 @@ import { verifyBlockBundleRoots } from '@ethereumjs/block'
 import type { ChainConfig } from '@ethereumjs/common'
 import { Common } from '@ethereumjs/common'
 
+import { ethyKeccak256 } from '../crypto/keccak.ts'
+
 export type VerifyBundleRootsOpts = {
   headerRlp: Uint8Array
   bodyRlp: Uint8Array
@@ -13,7 +15,10 @@ export type VerifyBundleRootsOpts = {
 export async function verifyBundleRoots(
   opts: VerifyBundleRootsOpts,
 ): Promise<{ ok: true } | { ok: false; reason: string }> {
-  const common = new Common({ chain: opts.chain })
+  const common = new Common({
+    chain: opts.chain,
+    customCrypto: { keccak256: ethyKeccak256 },
+  })
   common.setHardfork(opts.hardfork)
   return verifyBlockBundleRoots({
     common,
