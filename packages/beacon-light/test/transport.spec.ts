@@ -56,11 +56,13 @@ function bootstrapEnvelope(bootstrap: ReturnType<typeof buildBootstrap>) {
 }
 
 describe('[BeaconLight]: transport and wire', () => {
-  it('validateBeaconEndpoint() rejects insecure remote http overrides', () => {
+  it('validateBeaconEndpoint() rejects insecure remote http and unsupported schemes', () => {
     assert.throws(
       () => validateBeaconEndpoint('http://evil.example'),
       /insecure http beacon endpoint/,
     )
+    assert.throws(() => validateBeaconEndpoint('ftp://evil.example'), /unsupported beacon endpoint/)
+    assert.equal(validateBeaconEndpoint('http://custom.lan:5052', true), 'http://custom.lan:5052')
     assert.equal(validateBeaconEndpoint('http://127.0.0.1:5052'), 'http://127.0.0.1:5052')
     assert.equal(
       validateBeaconEndpoint('https://lodestar-mainnet.chainsafe.io'),
@@ -80,7 +82,7 @@ describe('[BeaconLight]: transport and wire', () => {
     )
   })
 
-  it('rotates endpoints when response body exceeds max bytes', async () => {
+  it('rotates endpoints when response body exceeds max bytes (header or chunked stream)', async () => {
     const common = new Common({ chain: Hoodi })
     const bootstrap = buildBootstrap(8192)
     const body = bootstrapEnvelope(bootstrap)
@@ -107,6 +109,41 @@ describe('[BeaconLight]: transport and wire', () => {
     const parsed = await transport.fetchBootstrap('0x' + '11'.repeat(32))
     assert.equal(parsed.header.beacon.slot, bootstrap.header.beacon.slot)
     assert.ok(calls >= 2)
+
+    // Streaming overflow without Content-Length cancels stream mid-read and rotates
+    let cancelled = false
+    let streamCalls = 0
+    const streamFetch = async (url: string | URL) => {
+      streamCalls++
+      if (String(url).includes('stream-bomb.example')) {
+        let sent = 0
+        const stream = new ReadableStream<Uint8Array>({
+          pull(controller) {
+            if (sent < 50) {
+              sent++
+              controller.enqueue(new Uint8Array(4096).fill(0x61))
+            } else {
+              controller.close()
+            }
+          },
+          cancel() {
+            cancelled = true
+          },
+        })
+        return new Response(stream, { status: 200 })
+      }
+      return new Response(JSON.stringify(body), { status: 200 })
+    }
+    const streamTransport = new BeaconLightTransport({
+      common,
+      overrideEndpoint: 'https://stream-bomb.example',
+      maxResponseBytes: 64 * 1024,
+      fetchImpl: streamFetch as typeof fetch,
+    })
+    const parsedStream = await streamTransport.fetchBootstrap('0x' + '11'.repeat(32))
+    assert.equal(parsedStream.header.beacon.slot, bootstrap.header.beacon.slot)
+    assert.equal(cancelled, true)
+    assert.ok(streamCalls >= 2)
   })
 
   it('rotates endpoints on HTTP errors', async () => {

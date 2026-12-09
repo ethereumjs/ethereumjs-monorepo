@@ -72,7 +72,7 @@ async function readJsonBodyLimited(res: Response, maxBytes: number): Promise<unk
   }
   if (res.body === null) {
     const text = await res.text()
-    if (text.length > maxBytes) {
+    if (new TextEncoder().encode(text).byteLength > maxBytes) {
       throw new Error(`beacon response body exceeds ${maxBytes} bytes`)
     }
     return JSON.parse(text)
