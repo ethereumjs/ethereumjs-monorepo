@@ -428,8 +428,7 @@ Every Work Package delivers a **runnable, observable, and live-testable incremen
                                           ┌─────────────────────────────────────────┐
                                           │ WP-19: Mainnet Load, Memory Stability,  │
                                           │        P2P Serving Hardening & 4-Tier   │
-                                          │        Scale Assurance                  │
-                                          │        (READY_FOR_PLANNING)             │
+                                          │        Scale Assurance (DONE)           │
                                           └───────────────────┬─────────────────────┘
                                                               │
                                                               ▼
@@ -447,10 +446,11 @@ Every Work Package delivers a **runnable, observable, and live-testable incremen
                                           │         Smoke Gate (DONE)               │
                                           └───────────────────┬─────────────────────┘
                                                               │
-                                                              ▼ (Holistic Pre-Beta / v1 Tracks — SKETCH)
+                                                              ▼ (Holistic Pre-Beta / v1 Tracks)
                                           ┌─────────────────────────────────────────┐
                                           │ WP-21: Security, Threat Model &         │
-                                          │        Supply-Chain Hardening (SKETCH)  │
+                                          │        Supply-Chain Hardening           │
+                                          │        (READY_FOR_PLANNING)             │
                                           └───────────────────┬─────────────────────┘
                                                               │
                                                               ▼
