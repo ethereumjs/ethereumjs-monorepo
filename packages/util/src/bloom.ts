@@ -28,7 +28,7 @@ export function buildLogsBloom(
 ): Uint8Array | undefined {
   const bloom = new Uint8Array(256)
   for (const entry of logs) {
-    if (!Array.isArray(entry) || entry.length < 3) return undefined
+    if (!Array.isArray(entry) || entry.length !== 3) return undefined
     const addr = entry[0]
     const topics = entry[1]
     const data = entry[2]

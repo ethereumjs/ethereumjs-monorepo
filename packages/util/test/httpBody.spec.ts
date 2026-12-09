@@ -29,4 +29,15 @@ describe('[Util/HttpBody]: readResponseBytesWithLimit', () => {
       // expected
     }
   })
+
+  it('rejects negative, fractional, and non-finite maxBytes', async () => {
+    for (const bad of [-1, Number.NaN, Number.POSITIVE_INFINITY, 1.5]) {
+      try {
+        await readResponseBytesWithLimit(new Response('ok'), bad)
+        assert.fail(`expected throw for maxBytes=${bad}`)
+      } catch {
+        // expected
+      }
+    }
+  })
 })

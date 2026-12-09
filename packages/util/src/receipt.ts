@@ -14,70 +14,13 @@ export type WireReceipt = {
   logs: unknown[]
 }
 
-/**
- * Decode one wire receipt without throwing.
- *
- * Supports legacy RLP lists, typed `type || rlp`, and raw canonical trie leaf bytes.
- */
-export function decodeWireReceipt(raw: unknown): WireReceipt | undefined {
-  if (raw instanceof Uint8Array) {
-    if (raw.length === 0) return undefined
-    let payload: unknown = raw
-    let txType = 0
-    if (raw[0]! <= 0x7f) {
-      txType = raw[0]!
-      try {
-        payload = RLP.decode(raw.subarray(1))
-      } catch {
-        return undefined
-      }
-    }
-    if (!Array.isArray(payload) || payload.length < 3) return undefined
-    const isEth69 =
-      payload.length === 4 &&
-      payload[2] instanceof Uint8Array &&
-      (payload[2] as Uint8Array).length !== 256
-    if (isEth69) {
-      const [txTypeRaw, status, cumGas, logs] = payload
-      if (
-        !(txTypeRaw instanceof Uint8Array) ||
-        !(status instanceof Uint8Array) ||
-        !(cumGas instanceof Uint8Array) ||
-        !Array.isArray(logs)
-      ) {
-        return undefined
-      }
-      const type = txTypeRaw.length === 0 ? 0 : bytesToInt(txTypeRaw)
-      return {
-        txType: txType === 0 ? type : txType,
-        postStateOrStatus: status,
-        cumulativeGasUsed: cumGas,
-        logs,
-      }
-    }
-    const status = payload[0]
-    const cumGas = payload[1]
-    const bloomMaybe = payload[2]
-    const logs = payload[payload.length - 1]
-    if (
-      !(status instanceof Uint8Array) ||
-      !(cumGas instanceof Uint8Array) ||
-      !Array.isArray(logs)
-    ) {
-      return undefined
-    }
-    const logsBloom =
-      bloomMaybe instanceof Uint8Array && bloomMaybe.length === 256 ? bloomMaybe : undefined
-    return {
-      txType,
-      postStateOrStatus: status,
-      cumulativeGasUsed: cumGas,
-      logsBloom,
-      logs,
-    }
-  }
-  if (!Array.isArray(raw) || raw.length !== 4) return undefined
+function decodeReceiptTuple(
+  raw: readonly unknown[],
+  forcedTxType?: number,
+): WireReceipt | undefined {
+  if (raw.length !== 4) return undefined
 
+  // eth/68 receipt tuple: [postStateOrStatus, cumulativeGasUsed, logsBloom(256), logs]
   if (raw[2] instanceof Uint8Array && raw[2].length === 256) {
     if (
       !(raw[0] instanceof Uint8Array) ||
@@ -87,7 +30,7 @@ export function decodeWireReceipt(raw: unknown): WireReceipt | undefined {
       return undefined
     }
     return {
-      txType: 0,
+      txType: forcedTxType ?? 0,
       postStateOrStatus: raw[0],
       cumulativeGasUsed: raw[1],
       logsBloom: raw[2],
@@ -95,6 +38,10 @@ export function decodeWireReceipt(raw: unknown): WireReceipt | undefined {
     }
   }
 
+  // Typed canonical receipt bytes (type || rlp(...)) must always carry a 256-byte bloom.
+  if (forcedTxType !== undefined) return undefined
+
+  // eth/69 receipt tuple: [txType, postStateOrStatus, cumulativeGasUsed, logs]
   const [txTypeRaw, statusRaw, cumGasRaw, logsRaw] = raw
   if (
     !(txTypeRaw instanceof Uint8Array) ||
@@ -113,6 +60,41 @@ export function decodeWireReceipt(raw: unknown): WireReceipt | undefined {
     cumulativeGasUsed: cumGasRaw,
     logs: logsRaw,
   }
+}
+
+/**
+ * Decode one wire receipt without throwing.
+ *
+ * Supports legacy RLP lists, typed `type || rlp`, and raw canonical trie leaf bytes.
+ */
+export function decodeWireReceipt(raw: unknown): WireReceipt | undefined {
+  if (raw instanceof Uint8Array) {
+    if (raw.length === 0) return undefined
+    const first = raw[0]!
+    if (first >= 0x01 && first <= 0x7f) {
+      let payload: unknown
+      try {
+        payload = RLP.decode(raw.subarray(1))
+      } catch {
+        return undefined
+      }
+      if (!Array.isArray(payload)) return undefined
+      return decodeReceiptTuple(payload, first)
+    }
+    if (first >= 0xc0) {
+      let payload: unknown
+      try {
+        payload = RLP.decode(raw)
+      } catch {
+        return undefined
+      }
+      if (!Array.isArray(payload)) return undefined
+      return decodeReceiptTuple(payload)
+    }
+    return undefined
+  }
+  if (!Array.isArray(raw)) return undefined
+  return decodeReceiptTuple(raw)
 }
 
 /**

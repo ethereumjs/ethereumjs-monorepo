@@ -60,23 +60,30 @@ export const fetchFromProvider = async (
     timer = setTimeout(() => controller.abort(), timeout)
   }
 
-  const res = await fetch(url, {
-    headers: {
-      'content-type': 'application/json',
-    },
-    method: 'POST',
-    body: data,
-    signal,
-  })
-
   try {
+    const res = await fetch(url, {
+      headers: {
+        'content-type': 'application/json',
+      },
+      method: 'POST',
+      body: data,
+      signal,
+    })
+
     if (!res.ok) {
+      const readErrorText = async (): Promise<string> => {
+        if (options?.maxResponseBytes !== undefined) {
+          const errBytes = await readResponseBytesWithLimit(res, options.maxResponseBytes)
+          return new TextDecoder().decode(errBytes)
+        }
+        return res.text()
+      }
       throw EthereumJSErrorWithoutCode(
         `JSONRPCError: ${JSON.stringify(
           {
             method: params.method,
             status: res.status,
-            message: await res.text().catch(() => {
+            message: await readErrorText().catch(() => {
               return 'Could not parse error message likely because of a network error'
             }),
           },

@@ -18,12 +18,16 @@ describe('[Util/Bloom]: buildLogsBloom', () => {
     const topicPad = new Uint8Array(64)
     topicPad.set(topic, 16)
     const logsPadded = [[padded.subarray(40, 60), [topicPad.subarray(16, 48)], new Uint8Array(0)]]
-    const bloomSlice = buildLogsBloom(logsPadded, (msg) => keccak_256(msg))
+    const slicedKeccak = (msg: Uint8Array) => {
+      const slab = new Uint8Array(64).fill(0xff)
+      slab.set(keccak_256(msg), 17)
+      return slab.subarray(17, 49)
+    }
+    const bloomSlice = buildLogsBloom(logsPadded, slicedKeccak)
     assert.isDefined(bloomDirect)
     assert.isDefined(bloomSlice)
-    assert.equal(
-      Buffer.from(bloomDirect!).toString('hex'),
-      Buffer.from(bloomSlice!).toString('hex'),
-    )
+    assert.deepEqual(bloomSlice, bloomDirect)
+    // Extra elements in a wire log tuple are rejected
+    assert.isUndefined(buildLogsBloom([[addr, [topic], new Uint8Array(0), new Uint8Array(0)]]))
   })
 })

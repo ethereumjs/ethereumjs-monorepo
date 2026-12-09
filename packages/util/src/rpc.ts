@@ -1,11 +1,18 @@
 import { bytesToHex, hexToBigInt, hexToBytes } from './bytes.ts'
+import { EthereumJSErrorWithoutCode } from './errors.ts'
 import { isHexString } from './internal.ts'
 import type { PrefixedHexString } from './types.ts'
 
 /** Canonical JSON-RPC `QUANTITY` encoding (`0x0` for zero, no leading zero digits). */
 export function toRpcQuantity(n: bigint | number): PrefixedHexString {
+  if (typeof n === 'number' && (!Number.isFinite(n) || !Number.isInteger(n))) {
+    throw EthereumJSErrorWithoutCode(`RPC quantity must be a finite integer, got ${n}`)
+  }
   const v = typeof n === 'number' ? BigInt(n) : n
-  if (v <= 0n) return '0x0'
+  if (v < 0n) {
+    throw EthereumJSErrorWithoutCode(`RPC quantity must be non-negative, got ${v}`)
+  }
+  if (v === 0n) return '0x0'
   return `0x${v.toString(16)}` as PrefixedHexString
 }
 
@@ -49,6 +56,15 @@ export type ParseRpcDataOpts = {
 export function parseRpcData(hex: unknown, opts?: ParseRpcDataOpts): Uint8Array | undefined {
   if (typeof hex !== 'string' || !hex.startsWith('0x')) return undefined
   if (!isHexString(hex)) return undefined
+  if (
+    opts?.exactBytes !== undefined &&
+    (!Number.isInteger(opts.exactBytes) || opts.exactBytes < 0)
+  ) {
+    return undefined
+  }
+  if (opts?.maxBytes !== undefined && (!Number.isInteger(opts.maxBytes) || opts.maxBytes < 0)) {
+    return undefined
+  }
   try {
     const raw = hexToBytes(hex as PrefixedHexString)
     if (opts?.exactBytes !== undefined && raw.length !== opts.exactBytes) return undefined

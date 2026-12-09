@@ -36,4 +36,37 @@ describe('[Util/Receipt]: wire receipt codec', () => {
     assert.isDefined(leaf)
     assert.deepEqual(leaf, inner)
   })
+
+  it('decodeWireReceipt handles raw canonical legacy and typed leaf bytes and rejects malformed tuples', () => {
+    const bloom = new Uint8Array(256).fill(0x01)
+    const legacyLeaf = RLP.encode([Uint8Array.from([1]), Uint8Array.from([0x52, 0x08]), bloom, []])
+    const decodedLegacy = decodeWireReceipt(legacyLeaf)
+    assert.isDefined(decodedLegacy)
+    assert.equal(decodedLegacy!.txType, 0)
+    assert.deepEqual(decodedLegacy!.logsBloom, bloom)
+
+    const typedLeaf = new Uint8Array(1 + legacyLeaf.length)
+    typedLeaf[0] = 2
+    typedLeaf.set(legacyLeaf, 1)
+    const decodedTyped = decodeWireReceipt(typedLeaf)
+    assert.isDefined(decodedTyped)
+    assert.equal(decodedTyped!.txType, 2)
+    assert.deepEqual(decodedTyped!.logsBloom, bloom)
+
+    // Invalid prefix 0x00, truncated 3-element tuple, and typed leaf missing 256B bloom must fail
+    const badPrefix = new Uint8Array(1 + legacyLeaf.length)
+    badPrefix[0] = 0
+    badPrefix.set(legacyLeaf, 1)
+    assert.isUndefined(decodeWireReceipt(badPrefix))
+    assert.isUndefined(decodeWireReceipt([Uint8Array.from([1]), Uint8Array.from([1]), []]))
+    const badTypedNoBloom = new Uint8Array(
+      1 + RLP.encode([Uint8Array.from([1]), Uint8Array.from([1]), new Uint8Array(32), []]).length,
+    )
+    badTypedNoBloom[0] = 2
+    badTypedNoBloom.set(
+      RLP.encode([Uint8Array.from([1]), Uint8Array.from([1]), new Uint8Array(32), []]),
+      1,
+    )
+    assert.isUndefined(decodeWireReceipt(badTypedNoBloom))
+  })
 })
