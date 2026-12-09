@@ -73,12 +73,24 @@ async function main(): Promise<void> {
   })
   node.spine.custodyDialCount = custodyResolution.count
 
+  if (
+    cli.aiAllowUnverifiedDownload ||
+    process.env.ETHY_ALLOW_UNVERIFIED_AI_DOWNLOAD === '1' ||
+    process.env.ETHY_ALLOW_UNVERIFIED_AI_DOWNLOAD === 'true'
+  ) {
+    recordDiagnostic(node.spine, {
+      subsystem: 'ai',
+      severity: 'warn',
+      message: 'Unverified AI binary/model downloads enabled (--ai-allow-unverified-download)',
+    })
+  }
   const aiRuntime = createAiRuntimeController({
     node,
     dataDir: cli.dataDir,
     initial: aiResolution.effective,
     recordFixturePath: cli.recordFixturePath,
     sessionNoSave: aiResolution.sessionOnly,
+    allowUnverifiedDownload: cli.aiAllowUnverifiedDownload,
   })
   node.aiRuntime = aiRuntime
   node.hybridEngine?.attachAiRuntime(aiRuntime, aiResolution.sessionOnly)

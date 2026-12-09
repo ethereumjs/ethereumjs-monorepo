@@ -20,7 +20,7 @@ export function isLoopbackBindHost(host: string): boolean {
   return LOOPBACK_BIND.has(host.trim().toLowerCase())
 }
 
-export function parseRpcHostsCsv(raw: string | undefined, boundHost: string): string[] {
+export function parseRpcHostsCsv(raw: string | undefined, _boundHost: string): string[] {
   if (raw === undefined || raw.trim().length === 0) {
     return ['localhost', '127.0.0.1', '[::1]', '::1']
   }
@@ -62,25 +62,31 @@ function hostAllowed(hostHeader: string | undefined, cfg: RpcSecurityConfig): bo
   if (cfg.hostCheckDisabled) return true
   if (hostHeader === undefined || hostHeader.length === 0) return false
   const host = normalizeHostHeader(hostHeader)
+  const rawLower = hostHeader.trim().toLowerCase()
   return cfg.allowedHosts.some((allowed) => {
     const a = allowed.toLowerCase()
-    if (a === host) return true
-    if (hostHeader.toLowerCase() === a) return true
-    if (hostHeader.toLowerCase().endsWith(`:${cfg.boundHost}`) && a === host) return true
-    return false
+    return a === host || rawLower === a
   })
 }
 
-function corsOriginAllowed(origin: string, cfg: RpcSecurityConfig): boolean {
+const CHROME_EXT_ORIGIN_RE = /^chrome-extension:\/\/[a-z0-9]+$/iu
+const MOZ_EXT_ORIGIN_RE = /^moz-extension:\/\/[a-z0-9-]+$/iu
+
+export function corsOriginAllowed(origin: string, cfg: RpcSecurityConfig): boolean {
   if (cfg.corsWildcard) return true
   if (cfg.corsDomains.length === 0) return false
   for (const rule of cfg.corsDomains) {
     if (rule === origin) return true
-    if (rule === 'chrome-extension://*' && origin.startsWith('chrome-extension://')) return true
-    if (rule === 'moz-extension://*' && origin.startsWith('moz-extension://')) return true
-    if (rule.startsWith('http://localhost:') && origin.startsWith('http://localhost:')) return true
-    if (rule.startsWith('http://127.0.0.1:') && origin.startsWith('http://127.0.0.1:')) return true
+    if (rule === 'chrome-extension://*' && CHROME_EXT_ORIGIN_RE.test(origin)) return true
+    if (rule === 'moz-extension://*' && MOZ_EXT_ORIGIN_RE.test(origin)) return true
+    if (rule === 'http://localhost:*' && /^http:\/\/localhost(?::\d+)?$/u.test(origin)) return true
+    if (rule === 'https://localhost:*' && /^https:\/\/localhost(?::\d+)?$/u.test(origin))
+      return true
     if (rule === 'localhost:*' && /^https?:\/\/localhost(?::\d+)?$/u.test(origin)) return true
+    if (rule === 'http://127.0.0.1:*' && /^http:\/\/127\.0\.0\.1(?::\d+)?$/u.test(origin))
+      return true
+    if (rule === 'https://127.0.0.1:*' && /^https:\/\/127\.0\.0\.1(?::\d+)?$/u.test(origin))
+      return true
     if (rule === '127.0.0.1:*' && /^https?:\/\/127\.0\.0\.1(?::\d+)?$/u.test(origin)) return true
   }
   return false
@@ -126,7 +132,7 @@ export function applyRpcRequestPreflight(
       'Access-Control-Allow-Headers': 'content-type',
     }
     if (origin !== undefined && corsOriginAllowed(origin, cfg)) {
-      headers['Access-Control-Allow-Origin'] = origin
+      headers['Access-Control-Allow-Origin'] = cfg.corsWildcard ? '*' : origin
       headers['Vary'] = 'Origin'
     }
     res.writeHead(204, headers)

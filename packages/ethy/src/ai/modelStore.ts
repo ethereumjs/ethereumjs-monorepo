@@ -1,4 +1,3 @@
-import * as crypto from 'node:crypto'
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 import { Readable } from 'node:stream'
@@ -6,7 +5,12 @@ import { pipeline } from 'node:stream/promises'
 import type { ReadableStream as NodeWebReadableStream } from 'node:stream/web'
 
 import { resolveEthyDataDir } from '../persist/ethyDataRoot.ts'
-import { downloadWithCurl, isCurlAvailable } from './curlDownload.ts'
+import { downloadWithCurl, isCurlAvailable, sha256FileHexAsync } from './curlDownload.ts'
+import {
+  assertCustomDownloadDigestPolicy,
+  resolveSha256OrAllowUnverified,
+  validateDownloadUrl,
+} from './downloadUrl.ts'
 import { ggufMagicAt } from './ggufValidate.ts'
 import { probeHardware } from './hardwareCheck.ts'
 import { type ManagedModelSpec, resolveModelDownloadUrl } from './managedModel.ts'
@@ -26,6 +30,8 @@ export type EnsureManagedModelOpts = {
   freeDiskBytes?: number
   minValidBytes?: number
   sha256?: string
+  /** Opt in to custom URL downloads without a pinned SHA-256 digest. */
+  allowUnverifiedDownload?: boolean
   /** Optional curl `--limit-rate` string (e.g. `'8M'`) during active state sync. */
   rateLimit?: string
   /** Force or disable native `curl` child-process download (defaults to auto when `fetchImpl` unset). */
@@ -68,14 +74,8 @@ async function validateFinalFileAsync(
   const head = readFileHead(filePath, 4)
   if (!ggufMagicAt(head)) return false
   if (sha256 === undefined) return true
-  const hash = crypto.createHash('sha256')
-  await new Promise<void>((resolve, reject) => {
-    const stream = fs.createReadStream(filePath)
-    stream.on('data', (chunk) => hash.update(chunk))
-    stream.on('error', reject)
-    stream.on('end', () => resolve())
-  })
-  return hash.digest('hex') === sha256.toLowerCase()
+  const actual = await sha256FileHexAsync(filePath)
+  return actual === sha256.toLowerCase()
 }
 
 function assertDiskSpace(
@@ -116,7 +116,22 @@ export async function ensureManagedModel(
   fs.mkdirSync(dir, { recursive: true })
   const { final, part } = modelPaths(dir, spec.filename)
   const minBytes = opts.minValidBytes ?? spec.minValidBytes
-  const sha = opts.sha256 ?? spec.sha256
+
+  const downloadUrl = resolveModelDownloadUrl(spec)
+  const isOfficialUrl = downloadUrl === spec.downloadUrl
+  const digestPolicy = resolveSha256OrAllowUnverified({
+    envSha: opts.sha256 ?? process.env.ETHY_DEFAULT_MODEL_SHA256,
+    allowUnverifiedFlag: opts.allowUnverifiedDownload,
+    contextLabel: 'ETHY_DEFAULT_MODEL_URL',
+  })
+  const sha = assertCustomDownloadDigestPolicy({
+    isOfficialUrl,
+    pinnedSha256: opts.sha256 ?? spec.sha256,
+    envSha256: digestPolicy.sha256,
+    allowUnverified: digestPolicy.allowUnverified,
+    contextLabel: 'managed model download',
+  })
+  validateDownloadUrl(downloadUrl, { allowHttpLoopback: !isOfficialUrl })
 
   if (await validateFinalFileAsync(final, minBytes, sha)) {
     return final
@@ -136,9 +151,11 @@ export async function ensureManagedModel(
   if (shouldUseCurl) {
     throwIfAborted()
     await downloadWithCurl({
-      url: resolveModelDownloadUrl(spec),
+      url: downloadUrl,
       partPath: part,
       expectedBytes: spec.expectedBytes,
+      expectedSha256: sha,
+      allowHttpLoopback: !isOfficialUrl,
       resume: true,
       rateLimit: opts.rateLimit,
       signal: opts.signal,
@@ -172,7 +189,7 @@ export async function ensureManagedModel(
 
       let res: Response
       try {
-        res = await fetchFn(resolveModelDownloadUrl(spec), { headers, signal: opts.signal })
+        res = await fetchFn(downloadUrl, { headers, signal: opts.signal })
       } catch (e) {
         if (opts.signal?.aborted === true) throw new ModelDownloadAbortedError()
         throw e
@@ -252,14 +269,8 @@ export async function ensureManagedModel(
     throw new Error('Downloaded file is not a valid GGUF archive')
   }
   if (sha !== undefined) {
-    const hash = crypto.createHash('sha256')
-    await new Promise<void>((resolve, reject) => {
-      const stream = fs.createReadStream(part)
-      stream.on('data', (c) => hash.update(c))
-      stream.on('error', reject)
-      stream.on('end', () => resolve())
-    })
-    if (hash.digest('hex') !== sha.toLowerCase()) {
+    const actual = await sha256FileHexAsync(part)
+    if (actual !== sha.toLowerCase()) {
       fs.unlinkSync(part)
       throw new Error('SHA-256 mismatch for downloaded model')
     }

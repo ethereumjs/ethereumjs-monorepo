@@ -1,44 +1,89 @@
-# Ethy threat model
+# Ethy Threat Model (`THREAT-MODEL.md`)
 
-Authoritative trust boundaries for the Ethy desktop node: P2P, beacon REST, local JSON-RPC, managed AI downloads, on-chain untrusted text, and terminal output.
+> **Scope note:** This document describes Ethy's engineering trust boundaries, attacker model, and implemented mitigations for developers and operators. It is **not** a vulnerability disclosure or bug-bounty policy.
 
-This document is **not** a vulnerability disclosure policy or bug-bounty program.
+---
 
-## Trust boundaries
+## 1. System Architecture & Trust Boundaries
+
+Ethy (`@ethereumjs/ethy`) connects five distinct trust zones inside a single desktop / headless process:
 
 ```
-[Internet P2P] ──RLPx/Snappy caps/subnet diversity──► [Ethy execution + custody]
-[Beacon HTTPS] ──size-capped REST──► [CL light client verify]
-[Browser / dapp / wallet] ──Host+CORS+JSON POST──► [127.0.0.1 JSON-RPC]
-[GitHub / HuggingFace] ──pinned SHA-256──► [Managed llama-server + GGUF]
-[On-chain strings] ──sanitize + XML framing──► [Local LLM prompts]
-[LLM + P2P clientId] ──sanitizeTerminalText──► [User terminal]
+  [Untrusted P2P Swarm: DevP2P / RLPx / ETH / SNAP / ETHY/0]
+                          │  (1) Wire framing, Snappy bounds, subnet caps,
+                          │      MPT/BAL/BLS cryptographic verification
+                          ▼
+  [Untrusted Beacon CL REST APIs] ──(2) HTTPS + 2 MiB body cap + BLS sync committee──▶ [Ethy Core & Local Disk]
+                                                                                          │      │
+  [Untrusted Remote Releases: GitHub / HuggingFace] ──(3) HTTPS + Pinned SHA-256──────────┘      │
+                                                                                                 │
+  [Local Browser / Wallet / Dapp / CLI] ◀──(4) Loopback bind + Host/CORS/415──────────────[JSON-RPC :8545]
+                                                                                                 │
+  [Local Terminal & Optional Local LLM] ◀──(5) Tag framing + Read-only tools + ANSI strip────────┘
 ```
 
-| Boundary | Trust level | Primary mitigations |
-| --- | --- | --- |
-| P2P peers | Untrusted | Snappy pre-length caps, frame ceiling, `/16` subnet diversity, sanitized `HELLO.clientId` |
-| Beacon REST | Semi-trusted TLS | `https:` endpoints, 2 MiB body cap, loopback-only `http:` overrides |
-| JSON-RPC callers | Untrusted (browser CSRF) | Loopback bind default, strict `Host`, `Content-Type: application/json`, opt-in CORS |
-| AI release downloads | Untrusted until verified | Pinned archive + GGUF SHA-256, safe tarball/zip extraction, hardened `curl` |
-| On-chain / P2P text | Untrusted content | `<untrusted_onchain_data>` framing, output URL stripping, read-only LLM tools |
-| Terminal | User-owned | OSC/CSI/C0/C1 and bidirectional override stripping on untrusted ingress |
+| Boundary | Untrusted Input | Security Control | Code Location |
+| --- | --- | --- | --- |
+| **1. DevP2P / RLPx** | Frame headers, Snappy payloads, `HELLO.clientId`, peer IPs, `ETHY/0` & `SNAP/1` chunks | Pre-allocation `uint32` Snappy header bounds (`64 KiB` control / `16 MiB` subprotocol), compressed frame ceiling, `HELLO.clientId` control stripping + `256`-char cap, IPv4 `/16` & IPv6 `/32` subnet peer caps (`maxPeersPerSubnet: 2`, loopback & `--connect` exempt), MPT/BAL/witness proof verification | `packages/devp2p/src/rlpx/snappyBounds.ts`, `peer.ts`, `subnet.ts`, `rlpx.ts`; `packages/ethy/src/persist/peerBook.ts` |
+| **2. Beacon CL REST** | Remote HTTP JSON responses, endpoint URLs | `MAX_BEACON_RESPONSE_BYTES` (`2 MiB`) streaming + `Content-Length` cap with mid-stream cancel & failover; HTTPS required for non-loopback `overrideEndpoint` unless `allowInsecureHttp: true`; BLS12-381 Sync Committee verification | `packages/beacon-light/src/transport.ts`, `client.ts` |
+| **3. AI Supply Chain** | Prebuilt `llama-server` archives & `Qwen3.5-2B` GGUF model downloads | HTTPS-only official downloads (`curl` HTTPS protocol & redirect lock, integer `--max-filesize`, `--` terminator), pinned `SHA-256` digests on all 4 platforms (`llama.cpp` `b13098`) + default GGUF, pre-extraction path traversal & symlink/hard-link checks, post-extraction `.verified.json` re-checked before every spawn | `packages/ethy/src/ai/llamaServerBin.ts`, `curlDownload.ts`, `downloadUrl.ts`, `managedModel.ts`, `modelStore.ts`, `managedRunner.ts` |
+| **4. Local JSON-RPC** | Browser tabs, DNS-rebinding pages, cross-origin scripts, oversized/batch bodies | Loopback bind (`127.0.0.1`) by default; non-loopback `--rpc-host` refused without `--rpc-allow-remote`; `Host` allowlist; CORS disabled by default (no wildcard `*`); strict `Content-Type: application/json` (`415`); `1 MiB` body & `64`-item batch caps; HTTP header/request timeouts | `packages/ethy/src/rpc/security.ts`, `server.ts`, `cli/main.ts` |
+| **5. AI & Terminal** | On-chain graffiti, ERC-20 names/symbols, ENS names, bytecode strings, calldata, peer IDs, LLM replies | `<untrusted_onchain_data field="...">` tag framing with tag-escape neutralization; strict read-only LLM tool allowlist (`isLlmToolAllowed`, no `drop`/`send`/`pause`/`resume`/`reassign` and no `disconnectPeer` handle); phishing URL stripping; `sanitizeTerminalText` (OSC/CSI/DCS/8-bit C1/bidirectional overrides) | `packages/ethy/src/ai/untrustedText.ts`, `forensicDossierBuilder.ts`, `storyNarrator.ts`, `parseStoryOutput.ts`, `localHttpEngine.ts`, `toolCatalog.ts`; `packages/ethy/src/tui/ansi.ts` |
 
-## Supply-chain verification
+---
 
-- Official `ggml-org/llama.cpp` `b12535` platform archives and the default `Qwen3.5-2B-Q4_K_M.gguf` pin lowercase 64-hex SHA-256 digests in source.
-- Managed installs verify the archive before extraction and store `.verified.json` with the extracted `llama-server` binary hash; managed binaries are re-checked before spawn.
-- `ETHY_LLAMA_SERVER_BIN` / PATH `llama-server` skips download verification (explicit operator trust).
-- Custom download URLs require `ETHY_LLAMA_SERVER_SHA256` / `ETHY_DEFAULT_MODEL_SHA256` or `--ai-allow-unverified-download` / `ETHY_ALLOW_UNVERIFIED_AI_DOWNLOAD=1`.
+## 2. Attacker & Threat Matrix
 
-## JSON-RPC wallet guidance
+| Attacker Class | Attack Vector | Mitigation | Residual Risk |
+| --- | --- | --- | --- |
+| **Malicious P2P Peer** | 100 MiB / 4 GiB Snappy decompression bomb in a tiny RLPx frame | `readSnappyUncompressedLength` unsigned `uint32` check rejects oversized frames before calling `snappy.uncompress` and disconnects (`PROTOCOL_ERROR` / `SUBPROTOCOL_ERROR`). | CPU work of initial decryption on valid frames up to `16 MiB`. |
+| **Malicious P2P Peer** | Eclipse attack filling all peer slots from one cloud `/16` or IPv6 `/32` | `maxPeersPerSubnet: 2` on RLPx inbound & outbound connections plus `PEER_BOOK_MAX_PER_SUBNET = 4` / `2` dials per subnet in `PeerBookStore`. | Distributed multi-ASN Sybil fleets (mitigated further by CL weak subjectivity & Day-0 bootstrap in `WP-22`/`WP-23`). |
+| **Malicious P2P Peer / Proposer** | Terminal escape injection (OSC 52 clipboard write, title spoof, CSI clear, RLO spoofing) in `HELLO.clientId`, block `extraData` graffiti, or contract strings | Stripped at `devp2p` `HELLO` decode, `peerCoordinator`/`peerBook` ingress, `LiveHeadPlaza`/debug views, and all LLM story/intent displays via `sanitizeTerminalText`. | None for known ANSI/OSC/CSI/C1/bidirectional sequences; future terminal-proprietary extensions remain an ongoing review item. |
+| **Compromised Mirror / MITM** | Tampered `llama-server` release archive, zip-slip / escaping symlink, or tampered GGUF weights | HTTPS + pinned `SHA-256` verification before extraction/rename; archive entry & verbose `tar` symlink/hard-link checks; `.verified.json` re-verified before every child spawn. | Upstream maintainer key compromise at the time a pin is updated (always verify digests from official release metadata when bumping pins). |
+| **Malicious Website in Local Browser** | CSRF (`text/plain`), cross-origin `fetch()`, or DNS rebinding targeting `http://127.0.0.1:8545` | `Host` header allowlist (`localhost`, `127.0.0.1`, `[::1]`), CORS off by default (`403` on any unexpected `Origin`), strict `application/json` `Content-Type` (`415`). | Local processes on the same machine can still call loopback JSON-RPC (no authentication; same model as Geth/Reth). |
+| **On-Chain Prompt Injector** | Adversarial instructions or phishing URLs inside ERC-20 `name()`/`symbol()`, ENS names, calldata, or validator graffiti | Wrapped in `<untrusted_onchain_data>` with explicit system boundary directives; LLM restricted to read-only catalog (`isLlmToolAllowed`); HTTP/HTTPS/`www.` URLs stripped from LLM outputs. | Small local models can still misread benign prose; no automated state mutation or signing is reachable from the LLM. |
+| **Rogue Beacon CL Endpoint** | Infinite chunked response stream or HTTP downgrade | `BeaconLightTransport` enforces `2 MiB` cap on both `Content-Length` and streaming `ReadableStream`, cancels mid-stream, and rotates to the next endpoint; remote `http://` rejected by default. | Metadata visibility of requested roots to the configured CL provider (addressed in `WP-24`). |
 
-- **Default:** `--rpc-host 127.0.0.1`, strict `Host`, no wildcard CORS, `POST` JSON only.
-- **Local dapp dev:** `--rpc-cors-domain http://localhost:5173` (or `127.0.0.1:*`, extension patterns).
-- **Remote exposure:** `--rpc-allow-remote` plus a reverse proxy with authentication — Ethy has no RPC auth layer.
+---
 
-## Non-goals (follow-up work packages)
+## 3. Supply-Chain Pinning & Update Policy
 
-- Open-world `0x0b` cold-miss privacy and tx broadcast IP leakage (`WP-24`).
-- CL weak-subjectivity / multi-endpoint bootstrap quorum (`WP-23`).
-- Multi-instance locking and disk-full guardrails (`WP-25`).
+1. **Pinned `llama.cpp` Release (`b13098`):**
+   - `packages/ethy/src/ai/llamaServerBin.ts` pins `LLAMA_CPP_RELEASE_TAG = 'b13098'` (includes Qwen 4 model architecture support) with exact `expectedBytes` and `SHA-256` digests for all four prebuilt targets: `darwin-arm64`, `darwin-x64`, `linux-x64`, and `win32-x64`.
+   - After extraction, Ethy writes `<dataDir>/bin/llama-<tag>/.verified.json` recording the archive and binary `SHA-256` digests, and re-verifies the managed binary on disk before spawning.
+2. **Pinned Default GGUF Model (`Qwen3.5-2B-Q4_K_M.gguf`):**
+   - `packages/ethy/src/ai/managedModel.ts` pins the HuggingFace LFS `SHA-256` (`oid`) and expected byte size. Streaming verification runs on `.part` before atomic rename to the final path.
+3. **Custom Mirror / Override Policy (Fail-Closed):**
+   - Setting `ETHY_LLAMA_SERVER_URL` or `ETHY_DEFAULT_MODEL_URL` to a non-official URL **fails closed** unless a matching 64-hex `ETHY_LLAMA_SERVER_SHA256` / `ETHY_DEFAULT_MODEL_SHA256` is supplied **or** the user explicitly passes `--ai-allow-unverified-download` (or `ETHY_ALLOW_UNVERIFIED_AI_DOWNLOAD=1`), which logs a `warn` diagnostic in `/diag`.
+   - Plain `http://` is permitted only for loopback (`127.0.0.1`, `localhost`, `::1`) on custom override URLs; remote URLs must use `https://`.
+4. **Updating Pins Safely:**
+   - Fetch release asset digests and sizes directly from the official upstream release API (`ggml-org/llama.cpp` GitHub Releases API `digest` field; HuggingFace `lfs.oid` API), update all four platform entries together, and run `npm test` in `packages/ethy` (which asserts 64-hex pins across all 4 platforms and default model).
+
+---
+
+## 4. JSON-RPC Exposure & Wallet Configuration
+
+- **Default posture (safest for CLI / Foundry / local scripts):**
+  - Binds `127.0.0.1:8545`, accepts `Host: localhost | 127.0.0.1 | [::1]`, rejects cross-origin browser requests (`cors=off`), requires `Content-Type: application/json`.
+  - Inspect live posture anytime with `/rpc` (`Security: bind=... hosts=... cors=...`).
+- **Local dapp development (`Vite` / `Next.js`):**
+  ```bash
+  ethy --rpc-cors-domain http://localhost:5173
+  ```
+  Explicit port rules match that exact origin only (`http://localhost:5173` does **not** match `:3000` or `localhost:5173.evil.com`). Use `http://localhost:*` only when multiple ephemeral loopback dev ports are needed.
+- **Browser wallet extensions (MetaMask / Frame / Chromium & Firefox wallets):**
+  ```bash
+  ethy --rpc-cors-domain "chrome-extension://*,moz-extension://*"
+  ```
+- **Remote / server deployments:**
+  - Non-loopback `--rpc-host` (for example `0.0.0.0`) refuses to start unless `--rpc-allow-remote` is explicitly passed.
+  - Because Ethereum JSON-RPC has **no built-in authentication or TLS**, always terminate TLS and authentication in a reverse proxy (`nginx`, `Caddy`, or VPN/SSH tunnel) and set `--rpc-hosts <your-domain>` explicitly.
+
+---
+
+## 5. Explicit Non-Goals & Deferred Tracks
+
+- **No wallet key custody or transaction signing:** Ethy never holds private keys or signs transactions (`eth_sendRawTransaction` accepts pre-signed raw bytes only).
+- **Network privacy & metadata resistance** (Closed-World vs. Open-World `0x0b` query visibility, multi-custodian rotation, CL endpoint privacy): tracked in [`WP-24`](./work-packages/WP-24-wallet-dapp-rpc-ecosystem-and-privacy-boundaries.md).
+- **Live hardfork transitions & CL weak-subjectivity expiry recovery:** tracked in [`WP-23`](./work-packages/WP-23-live-hardforks-cl-weak-subjectivity-and-schema-evolution.md).
+- **Multi-instance disk locks, free-space guardrails & container/systemd ops:** tracked in [`WP-25`](./work-packages/WP-25-data-lifecycle-crash-recovery-and-cross-platform-ops.md).

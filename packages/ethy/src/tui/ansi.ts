@@ -40,8 +40,10 @@ export function stripAnsi(s: string): string {
   return s.replace(/\x1b\[[0-9;]*m/g, '')
 }
 
-const OSC_RE = /\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g
+const OSC_RE = /\x1b\][^\x07\x1b]*(?:\x07|\x1b\\|$)/g
 const CSI_RE = /\x1b\[[ -?]*[ -/]*[@-~]/g
+const C1_CSI_RE = /\x9b[ -?]*[ -/]*[@-~]/g
+const C1_OSC_RE = /\x9d[^\x07\x9c]*(?:\x07|\x9c|$)/g
 const DCS_RE = /\x1b[PX^_][\s\S]*?(?:\x1b\\|$)/g
 const TWO_BYTE_ESC_RE = /\x1b[@-Z\\-_]/g
 const C1_RE = /[\x80-\x9f]/g
@@ -50,12 +52,13 @@ const BIDI_OVERRIDE_RE = /[\u202A-\u202E\u2066-\u2069]/g
 /** Strip terminal control sequences from untrusted text (preserves intentional Ethy SGR only when applied before styling). */
 export function sanitizeTerminalText(raw: string, opts?: { allowNewlines?: boolean }): string {
   const allowNewlines = opts?.allowNewlines === true
-  let out = raw
+  const out = raw
     .replace(OSC_RE, '')
     .replace(CSI_RE, '')
+    .replace(C1_CSI_RE, '')
+    .replace(C1_OSC_RE, '')
     .replace(DCS_RE, '')
     .replace(TWO_BYTE_ESC_RE, '')
-    .replace(/\x9b/g, '')
     .replace(BIDI_OVERRIDE_RE, '')
     .replace(C1_RE, '')
   let cleaned = ''

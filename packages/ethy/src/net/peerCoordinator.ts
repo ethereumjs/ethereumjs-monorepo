@@ -215,6 +215,7 @@ import {
   shouldLockSnapAfterGrace,
 } from '../sync/syncSourceSelector.ts'
 import { livePlazaWidget } from '../tools/livePlaza.ts'
+import { sanitizeTerminalText } from '../tui/ansi.ts'
 import { createEthyTxPool } from '../txpool/pool.ts'
 import { activeHardfork, advertisedForkHash, chainConfigForNetwork } from './chainHardfork.ts'
 import {
@@ -376,7 +377,7 @@ function mapPeer(
   }
   return {
     id: snapshot.id,
-    clientName: snapshot.clientId || 'unknown',
+    clientName: sanitizeTerminalText(snapshot.clientId || 'unknown').slice(0, 128) || 'unknown',
     caps: [...snapshot.caps],
     snapSession: snapshot.snapSession === true,
     ethySession: snapshot.ethySession === true,

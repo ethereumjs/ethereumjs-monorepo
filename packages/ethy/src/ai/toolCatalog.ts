@@ -73,3 +73,9 @@ export function isToolAllowed(spine: EthySpine, toolId: string): boolean {
   const catalog = buildToolCatalog(spine, 'interactive')
   return catalog.some((t) => t.id === toolId.toLowerCase())
 }
+
+/** Strict read-only tool gate for LLM-originated tool selections (excludes write tools and /send). */
+export function isLlmToolAllowed(spine: EthySpine, toolId: string): boolean {
+  const catalog = buildToolCatalog(spine, 'llm')
+  return catalog.some((t) => t.id === toolId.toLowerCase())
+}

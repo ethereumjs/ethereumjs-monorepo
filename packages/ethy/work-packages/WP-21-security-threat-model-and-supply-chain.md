@@ -329,10 +329,10 @@ Changes outside `packages/ethy` MUST remain backwards-compatible and be isolated
 
 ---
 
-## 3. Implementation Notes & Deviations (Implementer — Composer 2.5)
+## 3. Implementation Notes & Deviations (Implementer — Composer 2.5 + Coordinator Review — **D-176**)
 
-- Shipped in three commits: `@ethereumjs/devp2p` → `@ethereumjs/beacon-light` → `@ethereumjs/ethy` (**D-008**).
-- Pinned release digests verified from `ggml-org/llama.cpp` `b12535` assets and HuggingFace LFS `oid` for `Qwen3.5-2B-Q4_K_M.gguf`.
-- macOS `curl` uses `--proto-default https` (not `--proto =https`).
-- `assertCustomDownloadDigestPolicy` does not apply official pins to custom override URLs unless `ETHY_*_SHA256` is set or unverified opt-in is active.
-- Story prompt framing uses `storyNarrator` boundary rule plus `untrustedText` helpers; further field-level wraps can expand in follow-up without changing trust boundaries.
+- Shipped in atomic **D-008** commits (`@ethereumjs/devp2p` → `@ethereumjs/beacon-light` → `@ethereumjs/ethy`).
+- Pinned release digests verified from `ggml-org/llama.cpp` **`b13098`** (bumped from `b12535` during Coordinator review **D-176** for Qwen 4 support) and HuggingFace LFS `oid` for `Qwen3.5-2B-Q4_K_M.gguf`.
+- macOS `curl` uses `--proto-default https` (not `--proto =https`) and integer `Math.ceil` `--max-filesize`.
+- `assertCustomDownloadDigestPolicy` is enforced on both `ensureLlamaServerBin` and `ensureManagedModel` and does not apply official pins to custom override URLs unless `ETHY_*_SHA256` is set or `--ai-allow-unverified-download` / `ETHY_ALLOW_UNVERIFIED_AI_DOWNLOAD=1` opt-in is active.
+- Coordinator review (**D-176**) closed 7 real security/correctness gaps found in initial implementation: `devp2p` signed-int32 Snappy length-header bypass & full IPv6 crash, `rpc/security.ts` localhost CORS prefix/suffix bypass, `LocalHttpIntentEngine` read-only tool bypass (`isLlmToolAllowed`), dead `assertManagedLlamaBinaryVerified` wiring, `forensicDossierBuilder` untrusted field wrapping, `sanitizeTerminalText` TUI display call sites, and expanded `THREAT-MODEL.md` + adversarial test coverage.

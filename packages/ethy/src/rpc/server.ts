@@ -147,7 +147,7 @@ export async function startJsonRpcServer(
         const buf = chunk as Buffer
         size += buf.length
         if (size > BODY_MAX_BYTES) {
-          res.writeHead(413, { 'Content-Type': 'application/json' })
+          res.writeHead(413, { 'Content-Type': 'application/json', ...corsHeaders })
           res.end(
             JSON.stringify({
               jsonrpc: '2.0',
@@ -164,7 +164,7 @@ export async function startJsonRpcServer(
       try {
         parsed = JSON.parse(raw)
       } catch {
-        res.writeHead(200, { 'Content-Type': 'application/json' })
+        res.writeHead(200, { 'Content-Type': 'application/json', ...corsHeaders })
         res.end(
           JSON.stringify({
             jsonrpc: '2.0',
@@ -176,7 +176,7 @@ export async function startJsonRpcServer(
       }
       if (Array.isArray(parsed)) {
         if (parsed.length === 0) {
-          res.writeHead(200, { 'Content-Type': 'application/json' })
+          res.writeHead(200, { 'Content-Type': 'application/json', ...corsHeaders })
           res.end(
             JSON.stringify({
               jsonrpc: '2.0',
@@ -187,7 +187,7 @@ export async function startJsonRpcServer(
           return
         }
         if (parsed.length > BATCH_MAX) {
-          res.writeHead(200, { 'Content-Type': 'application/json' })
+          res.writeHead(200, { 'Content-Type': 'application/json', ...corsHeaders })
           res.end(
             JSON.stringify({
               jsonrpc: '2.0',

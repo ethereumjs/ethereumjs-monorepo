@@ -16,6 +16,9 @@ export function validateDownloadUrl(raw: string, opts: DownloadUrlValidationOpts
   } catch {
     throw new Error(`invalid download URL: ${raw}`)
   }
+  if (parsed.username !== '' || parsed.password !== '') {
+    throw new Error('download URL must not contain credentials')
+  }
   if (parsed.protocol === 'https:') return parsed
   if (parsed.protocol === 'http:' && opts.allowHttpLoopback === true) {
     if (isLoopbackDownloadHost(parsed.hostname)) return parsed

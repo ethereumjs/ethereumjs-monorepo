@@ -97,6 +97,7 @@ describe('modelStore ensureManagedModel', () => {
     const final = await ensureManagedModel(spec, {
       dataDir,
       minValidBytes: 1024,
+      sha256: sha256Hex(body),
       freeDiskBytes: body.length + 1_000_000_000,
       onProgress: (p) => progress.push(p.pct),
     })
@@ -124,6 +125,7 @@ describe('modelStore ensureManagedModel', () => {
     const final = await ensureManagedModel(spec, {
       dataDir,
       minValidBytes: 1024,
+      sha256: sha256Hex(body),
       freeDiskBytes: body.length + 1_000_000_000,
     })
     await srv.close()
@@ -145,6 +147,7 @@ describe('modelStore ensureManagedModel', () => {
       ensureManagedModel(spec, {
         dataDir,
         minValidBytes: 1024,
+        allowUnverifiedDownload: true,
         freeDiskBytes: 1_000_000_000,
       }),
     ).rejects.toThrow(/GGUF/)
@@ -154,6 +157,7 @@ describe('modelStore ensureManagedModel', () => {
       ensureManagedModel(spec, {
         dataDir,
         minValidBytes: 1024,
+        allowUnverifiedDownload: true,
         freeDiskBytes: 100,
       }),
     ).rejects.toThrow(/disk space/)
@@ -175,6 +179,7 @@ describe('modelStore ensureManagedModel', () => {
       dataDir,
       signal: ac.signal,
       minValidBytes: 1024,
+      allowUnverifiedDownload: true,
       freeDiskBytes: body.length + 1_000_000_000,
     })
     ac.abort()

@@ -4,6 +4,7 @@ import * as path from 'node:path'
 import { type PeerInfo, type WorkerPeerSnapshot, subnetKeyForIp } from '@ethereumjs/devp2p'
 
 import { peerIdToBytes } from '../net/pivotHeader.ts'
+import { sanitizeTerminalText } from '../tui/ansi.ts'
 
 /** One remembered RLPx peer for this chain (session quality, not UDP bonds). */
 export type PeerBookRow = {
@@ -106,10 +107,10 @@ export function peerBookFilePath(dataDir: string, network: string): string {
 }
 
 export function clientFamilyFromClientId(clientId: string): string | undefined {
-  const trimmed = clientId.trim()
+  const trimmed = sanitizeTerminalText(clientId).trim()
   if (trimmed.length === 0) return undefined
   const slash = trimmed.indexOf('/')
-  return slash > 0 ? trimmed.slice(0, slash) : trimmed.split(/\s+/)[0]
+  return (slash > 0 ? trimmed.slice(0, slash) : trimmed.split(/\s+/)[0])?.slice(0, 48)
 }
 
 function lastSuccessAt(row: PeerBookRow): number | undefined {

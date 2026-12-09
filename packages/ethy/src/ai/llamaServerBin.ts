@@ -7,7 +7,7 @@ import { pipeline } from 'node:stream/promises'
 import type { ReadableStream as NodeWebReadableStream } from 'node:stream/web'
 
 import { resolveEthyDataDir } from '../persist/ethyDataRoot.ts'
-import { downloadWithCurl, isCurlAvailable } from './curlDownload.ts'
+import { downloadWithCurl, isCurlAvailable, sha256FileHexAsync } from './curlDownload.ts'
 import {
   assertCustomDownloadDigestPolicy,
   resolveSha256OrAllowUnverified,
@@ -15,7 +15,7 @@ import {
 } from './downloadUrl.ts'
 import type { ModelDownloadProgress } from './modelStore.ts'
 
-export const LLAMA_CPP_RELEASE_TAG = 'b12535'
+export const LLAMA_CPP_RELEASE_TAG = 'b13098'
 
 export type LlamaServerReleaseAsset = {
   tag: string
@@ -31,32 +31,32 @@ const RELEASE_ASSETS: Record<string, LlamaServerReleaseAsset> = {
     tag: LLAMA_CPP_RELEASE_TAG,
     filename: `llama-${LLAMA_CPP_RELEASE_TAG}-bin-macos-arm64.tar.gz`,
     url: `https://github.com/ggml-org/llama.cpp/releases/download/${LLAMA_CPP_RELEASE_TAG}/llama-${LLAMA_CPP_RELEASE_TAG}-bin-macos-arm64.tar.gz`,
-    expectedBytes: 17_335_652,
-    sha256: '3486ab83d0e561e1771b1eafc6719804d89fb74e81c47aab7c1a418c96e6b532',
+    expectedBytes: 17_239_529,
+    sha256: '2a67bba7a36e5be7a5ce371c7b78e6825ea11fc65e5c6d660bc57e7b8e4a087c',
     archiveKind: 'tar.gz',
   },
   'darwin-x64': {
     tag: LLAMA_CPP_RELEASE_TAG,
     filename: `llama-${LLAMA_CPP_RELEASE_TAG}-bin-macos-x64.tar.gz`,
     url: `https://github.com/ggml-org/llama.cpp/releases/download/${LLAMA_CPP_RELEASE_TAG}/llama-${LLAMA_CPP_RELEASE_TAG}-bin-macos-x64.tar.gz`,
-    expectedBytes: 13_109_389,
-    sha256: 'f2a73ce33821adec95fb123d2ac8776ac0f70fab47c64bb1a84ccdcf4f96cd67',
+    expectedBytes: 12_819_701,
+    sha256: '4c7a54face5d5a35f72b16c0b99ecd2acc711cd92da7057f0969540b98c9cb04',
     archiveKind: 'tar.gz',
   },
   'linux-x64': {
     tag: LLAMA_CPP_RELEASE_TAG,
     filename: `llama-${LLAMA_CPP_RELEASE_TAG}-bin-ubuntu-x64.tar.gz`,
     url: `https://github.com/ggml-org/llama.cpp/releases/download/${LLAMA_CPP_RELEASE_TAG}/llama-${LLAMA_CPP_RELEASE_TAG}-bin-ubuntu-x64.tar.gz`,
-    expectedBytes: 23_899_232,
-    sha256: '5cc6b603996adfe38108d3c76e37308736b034c959ca1c0353cd82af8db305d5',
+    expectedBytes: 23_835_603,
+    sha256: '6e9891c4d3af850a1f879aae301e2cc0c45f30d5da2efae9551788cfe2e627e8',
     archiveKind: 'tar.gz',
   },
   'win32-x64': {
     tag: LLAMA_CPP_RELEASE_TAG,
     filename: `llama-${LLAMA_CPP_RELEASE_TAG}-bin-win-cpu-x64.zip`,
     url: `https://github.com/ggml-org/llama.cpp/releases/download/${LLAMA_CPP_RELEASE_TAG}/llama-${LLAMA_CPP_RELEASE_TAG}-bin-win-cpu-x64.zip`,
-    expectedBytes: 25_696_689,
-    sha256: '595522a63267853c71460c0d5f021d44a0642852f28e65532ddaab65c584aab1',
+    expectedBytes: 25_644_888,
+    sha256: 'edb9bea2c1365f09508dbe6e1090e31c20ba4c3af64540494da4bef56b120283',
     archiveKind: 'zip',
   },
 }
@@ -149,15 +149,18 @@ export type EnsureLlamaServerBinOpts = {
   allowUnverifiedDownload?: boolean
 }
 
-function sha256FileHex(filePath: string): string {
+function sha256FileHexSync(filePath: string): string {
   const hash = createHash('sha256')
   hash.update(fs.readFileSync(filePath))
   return hash.digest('hex')
 }
 
-function assertArchiveSha256(archivePath: string, expectedSha256: string | undefined): void {
+async function assertArchiveSha256(
+  archivePath: string,
+  expectedSha256: string | undefined,
+): Promise<void> {
   if (expectedSha256 === undefined) return
-  const actual = sha256FileHex(archivePath)
+  const actual = await sha256FileHexAsync(archivePath)
   if (actual !== expectedSha256.toLowerCase()) {
     try {
       fs.unlinkSync(archivePath)
@@ -193,9 +196,53 @@ export function validateArchiveEntryPaths(entries: string[], destDir: string): v
   }
 }
 
+/**
+ * Validate verbose `tar` listing lines for symlink or hard-link targets that escape `destDir`.
+ * Relative sibling symlinks inside the release bundle (e.g. `llama.0.dylib -> llama.dylib`)
+ * are allowed only when their resolved target stays within `destDir`.
+ */
+export function validateTarVerboseLinks(verboseLines: string[], destDir: string): void {
+  const destRoot = path.resolve(destDir)
+  for (const rawLine of verboseLines) {
+    const line = rawLine.trim()
+    if (line.length === 0) continue
+    const modeChar = line[0]
+    if (modeChar !== 'l' && modeChar !== 'h') continue
+    const arrowIdx = line.indexOf(' -> ')
+    const linkIdx = arrowIdx === -1 ? line.indexOf(' link to ') : -1
+    if (arrowIdx === -1 && linkIdx === -1) continue
+    const sep = arrowIdx !== -1 ? ' -> ' : ' link to '
+    const idx = arrowIdx !== -1 ? arrowIdx : linkIdx
+    const before = line.slice(0, idx).trim()
+    const target = line.slice(idx + sep.length).trim()
+    const entryName = before.split(/\s+/u).pop() ?? ''
+    if (
+      target.startsWith('/') ||
+      target.startsWith('\\') ||
+      /^[a-zA-Z]:[\\/]/u.test(target) ||
+      target.includes('\0')
+    ) {
+      throw new Error(`archive link target is absolute or invalid: ${entryName} -> ${target}`)
+    }
+    const baseDir =
+      modeChar === 'h' ? destRoot : path.dirname(path.resolve(destRoot, path.normalize(entryName)))
+    const resolvedTarget = path.resolve(baseDir, target)
+    if (!resolvedTarget.startsWith(destRoot + path.sep) && resolvedTarget !== destRoot) {
+      throw new Error(`archive link escapes destination: ${entryName} -> ${target}`)
+    }
+  }
+}
+
 function listArchiveEntries(archivePath: string, kind: 'tar.gz' | 'zip'): string[] {
   if (kind === 'tar.gz') {
     const out = execFileSync('tar', ['-tzf', archivePath], { encoding: 'utf8' })
+    return out
+      .split(/\r?\n/u)
+      .map((line) => line.trim())
+      .filter((line) => line.length > 0)
+  }
+  if (process.platform === 'win32') {
+    const out = execFileSync('tar', ['-tf', archivePath], { encoding: 'utf8' })
     return out
       .split(/\r?\n/u)
       .map((line) => line.trim())
@@ -213,6 +260,8 @@ function extractArchive(archivePath: string, destDir: string, kind: 'tar.gz' | '
   const entries = listArchiveEntries(archivePath, kind)
   validateArchiveEntryPaths(entries, destDir)
   if (kind === 'tar.gz') {
+    const verbose = execFileSync('tar', ['-t', '-z', '-v', '-f', archivePath], { encoding: 'utf8' })
+    validateTarVerboseLinks(verbose.split(/\r?\n/u), destDir)
     execFileSync('tar', ['-xzf', archivePath, '-C', destDir], { stdio: 'ignore' })
     return
   }
@@ -238,7 +287,15 @@ function readVerifiedManifest(dataDir?: string): VerifiedLlamaManifest | undefin
   const file = verifiedManifestPath(dataDir)
   if (!fs.existsSync(file)) return undefined
   try {
-    return JSON.parse(fs.readFileSync(file, 'utf8')) as VerifiedLlamaManifest
+    const parsed = JSON.parse(fs.readFileSync(file, 'utf8')) as Partial<VerifiedLlamaManifest>
+    if (
+      typeof parsed.tag !== 'string' ||
+      typeof parsed.binarySha256 !== 'string' ||
+      !/^[0-9a-f]{64}$/iu.test(parsed.binarySha256)
+    ) {
+      return undefined
+    }
+    return parsed as VerifiedLlamaManifest
   } catch {
     return undefined
   }
@@ -250,34 +307,57 @@ function writeVerifiedManifest(dataDir: string | undefined, manifest: VerifiedLl
   fs.writeFileSync(file, JSON.stringify(manifest, null, 2))
 }
 
-function verifyManagedLlamaBinary(binPath: string, dataDir?: string): void {
+function verifyManagedLlamaBinary(
+  binPath: string,
+  dataDir?: string,
+  opts?: { allowUnverifiedDownload?: boolean },
+): void {
   const fromEnv = process.env.ETHY_LLAMA_SERVER_BIN
   if (fromEnv !== undefined && fromEnv.length > 0) return
-  const root = managedLlamaBinRoot(dataDir)
-  if (!path.resolve(binPath).startsWith(path.resolve(root))) return
+  const root = path.resolve(managedLlamaBinRoot(dataDir))
+  const resolvedBin = path.resolve(binPath)
+  if (!resolvedBin.startsWith(root + path.sep) && resolvedBin !== root) return
+
   const manifest = readVerifiedManifest(dataDir)
-  if (manifest === undefined) return
-  const actual = sha256FileHex(binPath)
-  if (actual !== manifest.binarySha256) {
+  if (manifest === undefined) {
+    const allowUnverified =
+      opts?.allowUnverifiedDownload === true ||
+      process.env.ETHY_ALLOW_UNVERIFIED_AI_DOWNLOAD === '1' ||
+      process.env.ETHY_ALLOW_UNVERIFIED_AI_DOWNLOAD === 'true'
+    if (allowUnverified) return
+    throw new Error(
+      `managed llama-server binary is missing a valid .verified.json manifest (delete ${root} to re-download or pass --ai-allow-unverified-download)`,
+    )
+  }
+  const actual = sha256FileHexSync(resolvedBin)
+  if (actual !== manifest.binarySha256.toLowerCase()) {
     throw new Error(`managed llama-server binary SHA-256 mismatch (${actual})`)
   }
 }
 
-export function assertManagedLlamaBinaryVerified(dataDir?: string): void {
+export function assertManagedLlamaBinaryVerified(
+  dataDir?: string,
+  opts?: { allowUnverifiedDownload?: boolean },
+): void {
   const bin = resolveLlamaServerBin(dataDir)
   if (bin === undefined) return
-  verifyManagedLlamaBinary(bin, dataDir)
+  verifyManagedLlamaBinary(bin, dataDir, opts)
 }
 
 /**
  * Resolve an existing `llama-server` or auto-bootstrap the official prebuilt
- * release binary (~17–25 MB) into `<dataDir>/bin/llama-<tag>/`.
+ * release binary (~13–26 MB) into `<dataDir>/bin/llama-<tag>/`.
  */
 export async function ensureLlamaServerBin(
   opts: EnsureLlamaServerBinOpts = {},
 ): Promise<string | undefined> {
   const existing = resolveLlamaServerBin(opts.dataDir)
-  if (existing !== undefined) return existing
+  if (existing !== undefined) {
+    verifyManagedLlamaBinary(existing, opts.dataDir, {
+      allowUnverifiedDownload: opts.allowUnverifiedDownload,
+    })
+    return existing
+  }
 
   const platform = opts.platform ?? process.platform
   const arch = opts.arch ?? process.arch
@@ -285,19 +365,20 @@ export async function ensureLlamaServerBin(
   if (asset === undefined) return undefined
 
   const officialUrl = RELEASE_ASSETS[`${platform}-${arch}`]?.url ?? asset.url
+  const isOfficialUrl = asset.url === officialUrl
   const digestPolicy = resolveSha256OrAllowUnverified({
     envSha: process.env.ETHY_LLAMA_SERVER_SHA256,
     allowUnverifiedFlag: opts.allowUnverifiedDownload,
     contextLabel: 'ETHY_LLAMA_SERVER_URL',
   })
   const expectedArchiveSha = assertCustomDownloadDigestPolicy({
-    isOfficialUrl: asset.url === officialUrl,
+    isOfficialUrl,
     pinnedSha256: asset.sha256,
     envSha256: digestPolicy.sha256,
     allowUnverified: digestPolicy.allowUnverified,
     contextLabel: 'llama-server download',
   })
-  validateDownloadUrl(asset.url, { allowHttpLoopback: true })
+  validateDownloadUrl(asset.url, { allowHttpLoopback: !isOfficialUrl })
 
   const binParent = path.dirname(managedLlamaBinRoot(opts.dataDir))
   const finalDir = managedLlamaBinRoot(opts.dataDir)
@@ -327,6 +408,7 @@ export async function ensureLlamaServerBin(
         partPath: archivePath,
         expectedBytes: asset.expectedBytes,
         expectedSha256: expectedArchiveSha,
+        allowHttpLoopback: !isOfficialUrl,
         resume: false,
         signal: opts.signal,
         onProgress: opts.onProgress,
@@ -371,7 +453,7 @@ export async function ensureLlamaServerBin(
       emitProgress(downloaded, true)
     }
 
-    assertArchiveSha256(archivePath, expectedArchiveSha)
+    await assertArchiveSha256(archivePath, expectedArchiveSha)
     extractArchive(archivePath, tmpDir, asset.archiveKind)
     const extractedBin = findLlamaServerInDir(tmpDir, platform)
     if (extractedBin === undefined) {
@@ -394,7 +476,7 @@ export async function ensureLlamaServerBin(
       writeVerifiedManifest(opts.dataDir, {
         tag: asset.tag,
         archiveSha256: expectedArchiveSha,
-        binarySha256: sha256FileHex(managedBin),
+        binarySha256: await sha256FileHexAsync(managedBin),
         binaryRelPath: rel,
       })
     }

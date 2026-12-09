@@ -8,6 +8,7 @@ import type { EthySpine, ManagedAiPhase, ManagedAiState } from '../spine/types.t
 import { llamaServerLogPath } from './aiRunTrace.ts'
 import { FetchLlmTransport, type LlmTransport } from './fixtureEngine.ts'
 import {
+  assertManagedLlamaBinaryVerified,
   ensureLlamaServerBin,
   llamaServerAssetForPlatform,
   resolveLlamaServerBin,
@@ -49,6 +50,8 @@ export type CreateManagedModelRunnerOpts = {
   ensureModel?: typeof ensureManagedModel
   /** Defer spawning llama-server (~2.5 GB RAM) while `SNAP_SYNCING` (default true). */
   deferWhileSyncing?: boolean
+  /** Explicit opt-in for custom URL downloads without a pinned SHA-256 digest. */
+  allowUnverifiedDownload?: boolean
 }
 
 const HEALTH_POLL_MS = 250
@@ -272,6 +275,12 @@ export function createManagedModelRunner(opts: CreateManagedModelRunnerOpts): Ma
     modelPath: string,
     signal?: AbortSignal,
   ): Promise<boolean> => {
+    // Re-verify managed binary digest before spawning (guards against on-disk tampering)
+    if (opts.resolveBin === undefined) {
+      assertManagedLlamaBinaryVerified(opts.dataDir, {
+        allowUnverifiedDownload: opts.allowUnverifiedDownload,
+      })
+    }
     if (await spawnOnce(bin, modelPath, signal, true)) return true
     appendLlamaDiag('retry spawn without --reasoning-budget')
     return spawnOnce(bin, modelPath, signal, false)
@@ -341,6 +350,7 @@ export function createManagedModelRunner(opts: CreateManagedModelRunnerOpts): Ma
           llamaBin = await ensureBin({
             dataDir: opts.dataDir,
             signal: opts.signal,
+            allowUnverifiedDownload: opts.allowUnverifiedDownload,
             onProgress: (p) => {
               if (stale()) return
               setManagedPhase(opts.spine, {
@@ -380,6 +390,7 @@ export function createManagedModelRunner(opts: CreateManagedModelRunnerOpts): Ma
         const modelPath = await ensureModel(spec, {
           dataDir: opts.dataDir,
           signal: opts.signal,
+          allowUnverifiedDownload: opts.allowUnverifiedDownload,
           rateLimit: isHeavySync ? SYNC_DOWNLOAD_RATE_LIMIT : undefined,
           onProgress: (p) => {
             if (stale()) return

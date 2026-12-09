@@ -1,6 +1,7 @@
 import { bytesToHex } from '@ethereumjs/util'
 
 import type { DebugSectionSpec, EthySpine, WidgetSpec } from '../spine/types.ts'
+import { sanitizeTerminalText } from '../tui/ansi.ts'
 
 export function livePlazaDebugSections(spine: EthySpine): DebugSectionSpec[] {
   const head = spine.lastVerifiedBlockNumber ?? spine.headBlockNumber
@@ -10,7 +11,10 @@ export function livePlazaDebugSections(spine: EthySpine): DebugSectionSpec[] {
     spine.clStatus === 'verified' && spine.clParticipationPct !== undefined
       ? `verified · ${spine.clParticipationPct.toFixed(1)}% BLS`
       : (spine.clStatus ?? '—')
-  const graffiti = spine.economy?.latestProposerGraffiti ?? '—'
+  const graffiti =
+    spine.economy?.latestProposerGraffiti !== undefined
+      ? sanitizeTerminalText(spine.economy.latestProposerGraffiti)
+      : '—'
   const extraHex = spine.economy?.latestExtraDataHex ?? '—'
   return [
     {
