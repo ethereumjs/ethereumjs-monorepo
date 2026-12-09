@@ -18,6 +18,11 @@ export const MAX_IN_FLIGHT_PROVEN = 4
 /** Extra pipeline depth for fast proven peers (WP-04g, WP-06e). */
 export const MAX_IN_FLIGHT_FAST_PROVEN = 6
 
+/** Deeper pipeline depths for code/storage backfill (small per-account replies, high RTT sensitivity). */
+export const CODE_STORAGE_IN_FLIGHT_PROBE = 2
+export const CODE_STORAGE_IN_FLIGHT_PROVEN = 8
+export const CODE_STORAGE_IN_FLIGHT_FAST_PROVEN = 12
+
 export const HIGH_LATENCY_MS = 400
 export const FAST_LATENCY_MS = 250
 
@@ -68,6 +73,17 @@ export function maxInFlightForPeer(peer: SnapSchedulePeer): number {
       return MAX_IN_FLIGHT_PROVEN
     default:
       return MAX_IN_FLIGHT_PROBE
+  }
+}
+
+export function maxCodeStorageInFlightForPeer(peer: SnapSchedulePeer): number {
+  switch (snapPeerTier(peer)) {
+    case 'fast':
+      return CODE_STORAGE_IN_FLIGHT_FAST_PROVEN
+    case 'standard':
+      return CODE_STORAGE_IN_FLIGHT_PROVEN
+    default:
+      return CODE_STORAGE_IN_FLIGHT_PROBE
   }
 }
 

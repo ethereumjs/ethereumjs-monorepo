@@ -4,19 +4,26 @@ import { equalsBytes } from '@ethereumjs/util'
 import { ethyKeccak256 } from '../crypto/keccak.ts'
 import type { SnapPivotStore } from '../persist/snapStore.ts'
 import { enqueueProtocol } from '../runtime/lanes.ts'
-import { CANONICAL_PIVOT_GRID_BLOCKS } from '../sync/blockCalendar.ts'
+import {
+  CANONICAL_PIVOT_GRID_BLOCKS,
+  FINALITY_SAFETY_DEPTH_BLOCKS,
+  REORG_SAFETY_LAG_BLOCKS,
+} from '../sync/blockCalendar.ts'
 import { applyBalToBucketSubtree } from './balSubtreeApply.ts'
+import { BucketSegmentEngine, removeLegacyTrieLayout } from './bucketSegmentEngine.ts'
 import { BucketSubtreeTrie } from './bucketSubtreeTrie.ts'
+import { DiskBackedSlabLeafStore } from './diskBackedSlabLeafStore.ts'
+import { buildBucketSubtreeParallel } from './parallelSubtreeBuild.ts'
 import {
   type BucketRootCandidates,
   assembleRootBranch,
   encodeRootBranch,
   noteSubtreeRootCandidate,
 } from './rootBranchAssembler.ts'
-import { SlabOverlayLeafStore } from './slabLeafStore.ts'
-import { loadSortedSubtreeSlabRows } from './subtreeSlabBuild.ts'
+import { streamSortedSubtreeSlabRows } from './subtreeSlabBuild.ts'
 
 const MAX_TRACKED_ANCHORS = 16
+const MAX_PENDING_BAL_QUEUE = 128
 
 export type VerifiedAnchor = {
   anchorBlock: bigint
@@ -36,6 +43,7 @@ export type SubtreeCustodyRegistryOpts = {
   snapRootBranchRlp?: Uint8Array
   anchorGridBlocks?: bigint
   onByzantinePeers?: (anchorBlock: bigint, peerIds: string[]) => void
+  onBuildProgress?: (progress: { bucket: number; pct: number } | undefined) => void
 }
 
 /** In-process coordinator for live custody subtree tries (WP-16f). */
@@ -54,8 +62,16 @@ export class SubtreeCustodyRegistry {
   private readonly _snapBootstrap: boolean
   private readonly _anchorGridBlocks: bigint
   private readonly _onByzantinePeers?: (anchorBlock: bigint, peerIds: string[]) => void
+  private readonly _onBuildProgress?: (
+    progress: { bucket: number; pct: number } | undefined,
+  ) => void
+  private _queuedSlabStarts = 0
   private _snapRootBranchRlp?: Uint8Array
   private _opChain: Promise<void> = Promise.resolve()
+  private _chainHead?: bigint
+  private _safeHead?: bigint
+  private _lastAppliedBlock?: bigint
+  private readonly _pendingLagBal: Array<{ blockNumber: bigint; bal: BALInput }> = []
 
   constructor(opts: SubtreeCustodyRegistryOpts) {
     this._localPeerIdHex = opts.localPeerIdHex
@@ -65,13 +81,16 @@ export class SubtreeCustodyRegistry {
     this._snapRootBranchRlp = opts.snapRootBranchRlp
     this._anchorGridBlocks = opts.anchorGridBlocks ?? CANONICAL_PIVOT_GRID_BLOCKS
     this._onByzantinePeers = opts.onByzantinePeers
+    this._onBuildProgress = opts.onBuildProgress
     for (const b of opts.buckets) {
+      const leaves =
+        opts.snapStore !== undefined ? new DiskBackedSlabLeafStore(opts.snapStore, b) : undefined
       this._tries.set(
         b,
         BucketSubtreeTrie.create({
           bucket: b,
           dataDir: opts.dataDir,
-          leaves: opts.snapStore !== undefined ? new SlabOverlayLeafStore() : undefined,
+          leaves,
         }),
       )
     }
@@ -89,8 +108,72 @@ export class SubtreeCustodyRegistry {
     this._snapRootBranchRlp = rlp
   }
 
+  /** Live execution head for trie lag (`head - REORG_SAFETY_LAG`). */
+  noteChainHead(head: bigint, safeHead?: bigint): void {
+    this._chainHead = head
+    this._safeHead = safeHead
+    void this._enqueueOp(async () => {
+      await this._drainLagBalQueue()
+    })
+  }
+
+  /** Missing buckets across all 16 world nibbles `0..15` needed to assemble `RootNode(#A)`. */
+  missingCustodyBucketsAtAnchor(anchorBlock: bigint): number {
+    const book = this._candidateBook(anchorBlock)
+    let mask = 0
+    for (let b = 0; b < 16; b++) {
+      const per = book.get(b)
+      if (per === undefined || per.size === 0) mask |= 1 << b
+    }
+    return mask
+  }
+
+  lastAppliedBlock(): bigint | undefined {
+    return this._lastAppliedBlock
+  }
+
+  /**
+   * Drop queued lagged BALs strictly above `keepThrough` and invalidate any anchors above it
+   * after a chain reorg (WP-17 Items G & L).
+   */
+  rewindTo(keepThrough: bigint): Promise<void> {
+    return this._enqueueOp(async () => {
+      const kept = this._pendingLagBal.filter((p) => p.blockNumber <= keepThrough)
+      this._pendingLagBal.length = 0
+      this._pendingLagBal.push(...kept)
+      if (this._chainHead !== undefined && this._chainHead > keepThrough) {
+        this._chainHead = keepThrough
+      }
+      for (const key of [...this._verified.keys()]) {
+        if (BigInt(key) > keepThrough) {
+          this._verified.delete(key)
+        }
+      }
+      for (const key of [...this._localSlotByAnchor.keys()]) {
+        if (BigInt(key) > keepThrough) {
+          const anchor = BigInt(key)
+          for (const [, trie] of this._tries) {
+            trie.releaseAnchor(anchor)
+          }
+          this._localSlotByAnchor.delete(key)
+        }
+      }
+      if (this._lastAppliedBlock !== undefined && this._lastAppliedBlock > keepThrough) {
+        this._lastAppliedBlock = keepThrough
+      }
+    })
+  }
+
   trie(b: number): BucketSubtreeTrie | undefined {
     return this._tries.get(b)
+  }
+
+  /** Wait until all currently scheduled slab builds and queued ops finish (tests / shutdown). */
+  async waitForPending(): Promise<void> {
+    while (this._queuedSlabStarts > 0) {
+      await new Promise<void>((r) => setImmediate(r))
+    }
+    await this._opChain
   }
 
   trieBucketsBitmask(): number {
@@ -136,7 +219,13 @@ export class SubtreeCustodyRegistry {
       return
     }
     this._scheduledSlabBuild.add(bucket)
-    enqueueProtocol(() => this._enqueueOp(() => this._buildFromSlabs(bucket)))
+    this._queuedSlabStarts++
+    // Kick off on the protocol lane without returning the long-running build promise,
+    // otherwise `lanes.ts` awaits the entire slab-to-trie build and starves P2P telemetry.
+    enqueueProtocol(() => {
+      this._queuedSlabStarts = Math.max(0, this._queuedSlabStarts - 1)
+      void this._enqueueOp(() => this._buildFromSlabs(bucket))
+    })
   }
 
   private async _buildFromSlabs(bucket: number): Promise<void> {
@@ -144,17 +233,48 @@ export class SubtreeCustodyRegistry {
     const store = this._snapStore
     if (store === undefined) return
 
-    const rows = await loadSortedSubtreeSlabRows(store, bucket)
-    const leaves = new SlabOverlayLeafStore(rows)
-
-    const rebuilt = await BucketSubtreeTrie.fromSortedLeaves({
-      bucket,
-      dataDir: this._dataDir,
-      leaves,
-      rows,
-    })
-    this._tries.set(bucket, rebuilt)
-    this._builtFromSlab.add(bucket)
+    const dataDir = this._dataDir
+    const leaves = new DiskBackedSlabLeafStore(store, bucket)
+    const canReopen =
+      dataDir !== undefined && (await BucketSegmentEngine.hasPopulatedAccountRoot(dataDir, bucket))
+    let completed = false
+    try {
+      if (!canReopen) {
+        this._onBuildProgress?.({ bucket, pct: 0 })
+      }
+      const rebuilt = canReopen
+        ? await BucketSubtreeTrie.reopen({ bucket, dataDir, leaves })
+        : dataDir !== undefined
+          ? await buildBucketSubtreeParallel({
+              dataDir,
+              bucket,
+              snapStore: store,
+              leaves,
+              onProgress: (pct) => this._onBuildProgress?.({ bucket, pct }),
+            })
+          : await BucketSubtreeTrie.fromSortedLeaves({
+              bucket,
+              dataDir,
+              leaves,
+              rows: streamSortedSubtreeSlabRows(store, bucket, {
+                onProgress: (pct) => this._onBuildProgress?.({ bucket, pct }),
+              }),
+            })
+      this._tries.set(bucket, rebuilt)
+      this._builtFromSlab.add(bucket)
+      completed = true
+      if (dataDir !== undefined) {
+        removeLegacyTrieLayout(dataDir, bucket)
+      }
+    } finally {
+      if (!completed) {
+        this._scheduledSlabBuild.delete(bucket)
+      }
+      const morePending = [...this._scheduledSlabBuild].some((b) => !this._builtFromSlab.has(b))
+      if (!morePending) {
+        this._onBuildProgress?.(undefined)
+      }
+    }
 
     const allBuilt = [...this._tries.keys()].every((b) => this._builtFromSlab.has(b))
     if (allBuilt && this._pendingBalQueue.length > 0) {
@@ -165,9 +285,39 @@ export class SubtreeCustodyRegistry {
     }
   }
 
+  private trieCommitThrough(): bigint | undefined {
+    if (this._chainHead === undefined) return undefined
+    let through = this._chainHead - REORG_SAFETY_LAG_BLOCKS
+    if (
+      this._safeHead !== undefined &&
+      this._chainHead - this._safeHead <= FINALITY_SAFETY_DEPTH_BLOCKS
+    ) {
+      through = through < this._safeHead ? through : this._safeHead
+    }
+    return through < 0n ? 0n : through
+  }
+
+  private async _drainLagBalQueue(): Promise<void> {
+    const through = this.trieCommitThrough()
+    if (through === undefined) return
+    const ready = this._pendingLagBal
+      .filter((p) => p.blockNumber <= through)
+      .sort((a, b) => Number(a.blockNumber - b.blockNumber))
+    if (ready.length === 0) return
+    const kept = this._pendingLagBal.filter((p) => p.blockNumber > through)
+    this._pendingLagBal.length = 0
+    this._pendingLagBal.push(...kept)
+    for (const p of ready) {
+      await this._applyVerifiedBalInternal(p.blockNumber, p.bal)
+    }
+  }
+
   private async _applyVerifiedBalInternal(blockNumber: bigint, bal: BALInput): Promise<void> {
     for (const [, trie] of this._tries) {
       await applyBalToBucketSubtree(trie, bal, this._snapStore)
+    }
+    if (this._lastAppliedBlock === undefined || blockNumber > this._lastAppliedBlock) {
+      this._lastAppliedBlock = blockNumber
     }
     if (blockNumber % this._anchorGridBlocks === 0n) {
       this.captureLocalAnchor(blockNumber)
@@ -178,7 +328,18 @@ export class SubtreeCustodyRegistry {
     return this._enqueueOp(async () => {
       const awaitingSlab = [...this._tries.keys()].some((b) => !this._builtFromSlab.has(b))
       if (awaitingSlab && this._snapStore !== undefined) {
+        if (this._scheduledSlabBuild.size === 0 && this._builtFromSlab.size === 0) {
+          return
+        }
         this._pendingBalQueue.push({ blockNumber, bal })
+        if (this._pendingBalQueue.length > MAX_PENDING_BAL_QUEUE) {
+          this._pendingBalQueue.splice(0, this._pendingBalQueue.length - MAX_PENDING_BAL_QUEUE)
+        }
+        return
+      }
+      const through = this.trieCommitThrough()
+      if (through !== undefined && blockNumber > through) {
+        this._pendingLagBal.push({ blockNumber, bal })
         return
       }
       await this._applyVerifiedBalInternal(blockNumber, bal)
@@ -189,9 +350,15 @@ export class SubtreeCustodyRegistry {
    * Capture reverse-diff snapshots and record local `h_b` candidates for live `anchorBlock`.
    * Must only be called when the tries are at `anchorBlock`.
    */
-  captureLocalAnchor(anchorBlock: bigint): void {
+  captureLocalAnchor(anchorBlock: bigint, replace = false): void {
     const key = anchorBlock.toString()
-    if (this._localSlotByAnchor.has(key)) return
+    if (this._localSlotByAnchor.has(key) && !replace) return
+    if (replace && this._localSlotByAnchor.has(key)) {
+      for (const [, trie] of this._tries) {
+        trie.releaseAnchor(anchorBlock)
+      }
+      this._localSlotByAnchor.delete(key)
+    }
     const book = this._candidateBook(anchorBlock)
     const localSlots = new Map<number, Uint8Array>()
     for (const [b, trie] of this._tries) {
@@ -222,6 +389,10 @@ export class SubtreeCustodyRegistry {
       const existing = this._verified.get(key)
       if (existing !== undefined && equalsBytes(existing.stateRoot, stateRoot)) {
         return existing
+      }
+      if (existing !== undefined && !equalsBytes(existing.stateRoot, stateRoot)) {
+        this._verified.delete(key)
+        this.captureLocalAnchor(anchorBlock, true)
       }
       // If local tries have not yet captured this anchor and no newer anchor exists, capture now.
       if (!this._localSlotByAnchor.has(key)) {

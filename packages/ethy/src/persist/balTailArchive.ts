@@ -211,6 +211,44 @@ export function appendBalTailBundle(
   writeManifest(pivotRootDir, newEarliest, latest)
 }
 
+export function truncateBalTailFrom(pivotRootDir: string, fromBlock: bigint): void {
+  const man = readBalTailManifest(pivotRootDir)
+  if (man === undefined) return
+  if (fromBlock > man.latest + 1n) return
+  const end = man.latest
+  for (let b = fromBlock; b <= end; b += 1n) {
+    clearBalTailSlot(pivotRootDir, b)
+  }
+  const newLatest = fromBlock - 1n
+  if (newLatest < man.earliest) {
+    const tailDir = balTailDir(pivotRootDir)
+    if (fs.existsSync(tailDir)) {
+      for (const name of fs.readdirSync(tailDir)) {
+        if (name.startsWith('seg-')) {
+          fs.rmSync(path.join(tailDir, name), { force: true })
+        }
+      }
+      fs.rmSync(path.join(tailDir, 'manifest.bin'), { force: true })
+    }
+    return
+  }
+  let newEarliest = man.earliest
+  while (newEarliest <= newLatest && readBalTailBundle(pivotRootDir, newEarliest) === undefined) {
+    newEarliest += 1n
+  }
+  writeManifest(pivotRootDir, newEarliest <= newLatest ? newEarliest : newLatest, newLatest)
+  const tailDir = balTailDir(pivotRootDir)
+  if (fs.existsSync(tailDir)) {
+    for (const name of fs.readdirSync(tailDir)) {
+      if (!name.startsWith('seg-')) continue
+      const num = BigInt(name.replace('seg-', '').replace('.bin', ''))
+      if (num + BAL_SEGMENT_BLOCKS - 1n < newEarliest) {
+        fs.rmSync(path.join(tailDir, name), { force: true })
+      }
+    }
+  }
+}
+
 function clearBalTailSlot(pivotRootDir: string, blockNumber: bigint): void {
   const segStart = segmentStart(blockNumber)
   const index = Number(blockNumber - segStart)

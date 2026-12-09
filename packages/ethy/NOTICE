@@ -1,0 +1,23 @@
+Ethy (@ethereumjs/ethy)
+Copyright (c) 2026 Holger Drewes <holger.drewes@gmail.com>
+
+This software is licensed under the GNU Affero General Public License v3.0
+only (SPDX: AGPL-3.0-only). See the LICENSE file in this directory for the
+full license text.
+
+Commercial Licensing
+--------------------
+If you wish to embed Ethy in a proprietary product, distribute modified
+versions without complying with AGPL-3.0, or operate a closed-source hosted
+service derived from Ethy, a separate commercial license is available from
+the copyright holder:
+
+  Holger Drewes <holger.drewes@gmail.com>
+
+Scope
+-----
+This license and copyright notice apply solely to the @ethereumjs/ethy
+package (`packages/ethy`). The underlying @ethereumjs/* libraries remain
+under their respective licenses (MPL-2.0 / MIT), and the ETHY/0 protocol
+specification in `ethereumjs/protocols` remains openly licensed for
+cross-client implementation.

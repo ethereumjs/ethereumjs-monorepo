@@ -61,6 +61,49 @@ export class SlabOverlayLeafStore implements ExternalLeafStore {
   async del(keyHash32: Uint8Array): Promise<void> {
     this._overlay.set(bytesToUnprefixedHex(keyHash32), null)
   }
+
+  async findByPrefix(
+    fullPrefixNibbles: Uint8Array,
+  ): Promise<{ key: Uint8Array; value: Uint8Array } | null> {
+    const minKey = new Uint8Array(32)
+    const maxKey = new Uint8Array(32)
+    maxKey.fill(0xff)
+    const len = Math.min(64, fullPrefixNibbles.length)
+    for (let i = 0; i < len; i++) {
+      const nib = fullPrefixNibbles[i]! & 0x0f
+      const byteIdx = i >> 1
+      if ((i & 1) === 0) {
+        minKey[byteIdx] = nib << 4
+        maxKey[byteIdx] = (nib << 4) | 0x0f
+      } else {
+        minKey[byteIdx] = (minKey[byteIdx]! & 0xf0) | nib
+        maxKey[byteIdx] = (maxKey[byteIdx]! & 0xf0) | nib
+      }
+    }
+    for (const [hex, val] of this._overlay.entries()) {
+      if (val === null) continue
+      const key = hexTo32(hex)
+      if (compareKeysLex(key, minKey) >= 0 && compareKeysLex(key, maxKey) <= 0) {
+        return { key, value: new Uint8Array(val) }
+      }
+    }
+    let lo = 0
+    let hi = this._sortedKeys.length
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1
+      if (compareKeysLex(this._sortedKeys[mid]!, minKey) < 0) lo = mid + 1
+      else hi = mid
+    }
+    for (let i = lo; i < this._sortedKeys.length; i++) {
+      const key = this._sortedKeys[i]!
+      if (compareKeysLex(key, maxKey) > 0) break
+      const hex = bytesToUnprefixedHex(key)
+      if (this._overlay.get(hex) === null) continue
+      const val = this._base.get(hex)
+      if (val !== undefined) return { key: new Uint8Array(key), value: new Uint8Array(val) }
+    }
+    return null
+  }
 }
 
 function hexTo32(hex: string): Uint8Array {

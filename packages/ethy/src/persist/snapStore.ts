@@ -1,7 +1,7 @@
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 
-import { EthyStorageStore } from '@ethereumjs/devp2p'
+import { CODE_SHARD_INDEX_RECORD_BYTES, EthyStorageStore, SharedCodeDisk } from '@ethereumjs/devp2p'
 import { RLP } from '@ethereumjs/rlp'
 import type { FlatStateManager } from '@ethereumjs/statemanager'
 import {
@@ -16,7 +16,7 @@ import {
   isBinaryAccountContract,
   isBinaryAccountEmptyStorage,
 } from '@ethereumjs/util'
-import { bytesToHex, unprefixedHexToBytes } from '@ethereumjs/util'
+import { bytesToHex, bytesToUnprefixedHex, unprefixedHexToBytes } from '@ethereumjs/util'
 
 import { ethyKeccak256 } from '../crypto/keccak.ts'
 import {
@@ -32,6 +32,7 @@ import { pruneFloor } from '../sync/balRetentionPolicy.ts'
 import type { VerifiedBalBlock } from '../sync/balSync.ts'
 import type { SnapResumeSaved } from '../sync/resumePolicy.ts'
 import { incrementKey32 } from '../sync/syntheticPeer.ts'
+import { noteDiskReadMs } from '../telemetry/runtimeTelemetry.ts'
 import {
   type BalTailBatchEntry,
   appendBalTailBatch,
@@ -40,6 +41,7 @@ import {
   readBalTailBundle,
   readBalTailManifest,
 } from './balTailArchive.ts'
+import { CompactHash128Set } from './compactHash128Set.ts'
 import { decodeHealBundleRlp } from './healBundle.ts'
 import {
   BINARY_ACCOUNT_JOURNAL_MAGIC,
@@ -59,6 +61,22 @@ import {
   appendProofRecordSync,
   proofSidecarPathForJournal,
 } from './proofSidecar.ts'
+import {
+  STORAGE_ETY2_HEADER_BYTES,
+  appendEty2IndexRowsAsync,
+  encodeEty2Batch,
+  encodeEty2BatchFromSortedSlab,
+  encodeEty2IndexRow,
+  ensureEty2ShardIndex,
+  extentFromBatch,
+  isEty2StorageShard,
+  lookupEty2SlotAsync,
+  lookupEty2SlotSync,
+  readEty2IndexAccountHashBytesAsync,
+  readEty2ShardIndex,
+  storageShardIndexPath,
+} from './storageShardEty2.ts'
+import type { StorageEty2Extent, StorageEty2ShardIndex } from './storageShardEty2.ts'
 
 export const SNAP_STORE_SCHEMA = 2
 
@@ -91,6 +109,7 @@ type ActiveMeta = {
   custodyNodeId?: string
   custodyBuckets?: number[]
   custodyPlanes?: Record<string, { accounts: boolean; code: boolean; storage: boolean }>
+  custodyBucketSource?: Record<string, 'ethy' | 'snap-gap-fill' | 'disk'>
 }
 
 type PivotMeta = {
@@ -138,6 +157,26 @@ function readStoredDoc<T>(filePath: string): T {
   return JSON.parse(fs.readFileSync(filePath, 'utf8')) as T
 }
 
+const MAX_PENDING_WRITE_BYTES = 32 * 1024 * 1024
+const CODE_COALESCE_FLUSH_BYTES = 256 * 1024
+const CODE_COALESCE_FLUSH_COUNT = 64
+const STORAGE_COALESCE_FLUSH_BYTES = 256 * 1024
+const STORAGE_COALESCE_FLUSH_COUNT = 32
+const COALESCE_FLUSH_INTERVAL_MS = 250
+const MAX_CACHED_STORAGE_ETY2_SHARDS = 4
+const MAX_CACHED_SHARED_CODE_SHARDS = 32
+
+export type ContractScanCursor = {
+  bucket: number
+  byteOffset: number
+  segment?: string
+}
+
+type SharedCodeShardCache = {
+  idxSize: number
+  entries: Map<string, { offset: number; length: number }>
+}
+
 /** On-disk snap pivot journal for one network. */
 export class SnapPivotStore {
   readonly enabled: boolean
@@ -147,6 +186,7 @@ export class SnapPivotStore {
   private readonly chainId: bigint
   private readonly genesisHash: string
   private activeStateRoot?: string
+  private pivotEpoch = 0
   /** When set, account journal writes go to this pivot without flipping `active.json` (WP-11b snap-mint). */
   private shadowPersistRoot?: string
   private restoredContracts: IngestedAccountMeta[] = []
@@ -179,7 +219,8 @@ export class SnapPivotStore {
     }>
   >()
   private readonly pivotBlockNumberCache = new Map<string, bigint>()
-  private contractScan?: { bucket: number; byteOffset: number; segment?: string }
+  private contractScan?: ContractScanCursor
+  private safeContractScan?: ContractScanCursor
   private contractScanComplete = false
   private contractProgress?: {
     codesTotal: number
@@ -190,8 +231,70 @@ export class SnapPivotStore {
   }
   private readonly codeWriteChains = new Map<string, Promise<void>>()
   private readonly storageWriteChains = new Map<string, Promise<void>>()
-  private readonly persistedCodeHashes = new Set<string>()
-  private readonly persistedStorageAccounts = new Set<string>()
+  private readonly pendingCodeWrites = new Map<string, Uint8Array>()
+  private readonly pendingStorageWrites = new Map<string, number>()
+  private readonly codeShardOffsets = new Map<string, number>()
+  private readonly completeChunkOffsets = new Map<string, number>()
+  private readonly storageBinOffsets = new Map<string, number>()
+  private readonly ensuredStorageDirs = new Set<string>()
+  private readonly ensuredCodeDirs = new Set<string>()
+  private readonly bufferedCodeShards = new Map<
+    string,
+    {
+      codeDir: string
+      bytes: number
+      items: Array<{ hex: string; codeHash: Uint8Array; code: Uint8Array }>
+    }
+  >()
+  private readonly bufferedStorageShards = new Map<
+    string,
+    {
+      storageDir: string
+      chunksDir?: string
+      file: string
+      bytes: number
+      items: Array<{
+        acctHex: string
+        accountHash: Uint8Array
+        batch: Uint8Array
+        completeMeta?: { storageRoot: Uint8Array; chunkBlockNumber: bigint }
+      }>
+    }
+  >()
+  /**
+   * Batches moved out of `bufferedStorageShards` whose async `.bin`/`.idx` appends are still
+   * in flight. Kept readable by `lookupBufferedStorageSlot` until the `finally` block so
+   * concurrent `eth_getStorageAt` reads never see an invisibility gap mid-flush.
+   */
+  private readonly inFlightStorageShards = new Map<
+    string,
+    Array<ReadonlyArray<{ acctHex: string; batch: Uint8Array }>>
+  >()
+  private readonly bufferedCompleteShards = new Map<
+    string,
+    {
+      dir: string
+      bytes: number
+      items: Array<{
+        accountHash: Uint8Array
+        storageRoot: Uint8Array
+        chunkBlockNumber: bigint
+        slotsSlab64B: Uint8Array
+      }>
+    }
+  >()
+  private coalesceFlushTimer?: ReturnType<typeof setTimeout>
+  private pendingWriteBytes = 0
+  private lastContractCursorFlushAt = 0
+  private contractCursorDirty = false
+  private readonly persistedCodeSet = new CompactHash128Set()
+  private readonly persistedStorageSet = new CompactHash128Set()
+  private persistedCodeIndexComplete = false
+  private persistedStorageIndexComplete = false
+  private hasCodeOnDiskForRoot?: { root: string; present: boolean }
+  private hasStorageOnDiskForRoot?: { root: string; present: boolean }
+  private readonly sharedCodeShardIndex = new Map<string, SharedCodeShardCache>()
+  private readonly sharedCodeShardOrder: string[] = []
   private readonly codeLookupIndex = new Map<
     string,
     { fileSize: number; entries: Map<string, { offset: number; length: number }> }
@@ -200,9 +303,12 @@ export class SnapPivotStore {
     string,
     { fileSize: number; batches: StorageBatchSpan[] }
   >()
+  private readonly storageEty2Index = new Map<string, StorageEty2ShardIndex>()
+  private readonly storageEty2Order: string[] = []
   private pivotBytesCache?: { root: string; bytes: bigint; atMs: number }
   private pivotBytesRefreshInFlight = false
   private restoredHealBlocks: VerifiedBalBlock[] = []
+  private contractScanScratchBuf: Buffer | undefined
 
   private constructor(opts: SnapStoreOpenOpts & { root: string; networkDir: string }) {
     this.enabled = opts.enabled
@@ -329,12 +435,25 @@ export class SnapPivotStore {
     if (fs.existsSync(pivotsRoot)) {
       fs.rmSync(pivotsRoot, { recursive: true, force: true })
     }
+    const triesRoot = path.join(this.networkDir, 'tries')
+    if (fs.existsSync(triesRoot)) {
+      fs.rmSync(triesRoot, { recursive: true, force: true })
+    }
     const activePath = path.join(this.networkDir, 'active.json')
     if (fs.existsSync(activePath)) {
       fs.unlinkSync(activePath)
     }
     this.activeStateRoot = undefined
+    this.pivotEpoch += 1
     this.restoredContracts = []
+    this.storageBinOffsets.clear()
+    this.completeChunkOffsets.clear()
+    this.storageEty2Index.clear()
+    this.storageEty2Order.length = 0
+    this.ensuredStorageDirs.clear()
+    this.persistedStorageSet.clear()
+    this.persistedStorageIndexComplete = false
+    this.hasStorageOnDiskForRoot = undefined
   }
 
   noteBucketPivot(bucketIndex: number, blockNumber: bigint): void {
@@ -378,6 +497,9 @@ export class SnapPivotStore {
     patch: Partial<{ accounts: boolean; code: boolean; storage: boolean }>,
   ): void {
     if (!this.enabled) return
+    if (patch.code === true || patch.storage === true) {
+      this.flushBufferedWrites()
+    }
     const active = this.readActive()
     if (active === undefined) return
     const key = bucketIndex.toString(16)
@@ -397,6 +519,20 @@ export class SnapPivotStore {
     writeAtomicDoc(path.join(this.networkDir, 'active.json'), {
       ...active,
       custodyPlanes: next,
+    } satisfies ActiveMeta)
+  }
+
+  updateCustodyBucketSource(bucketIndex: number, source: 'ethy' | 'snap-gap-fill' | 'disk'): void {
+    if (!this.enabled) return
+    const active = this.readActive()
+    if (active === undefined) return
+    const key = bucketIndex.toString(16)
+    writeAtomicDoc(path.join(this.networkDir, 'active.json'), {
+      ...active,
+      custodyBucketSource: {
+        ...(active.custodyBucketSource ?? {}),
+        [key]: source,
+      },
     } satisfies ActiveMeta)
   }
 
@@ -573,6 +709,9 @@ export class SnapPivotStore {
       bucketPivotBlocks: nextBucketPivots,
     } satisfies ActiveMeta)
     this.activeStateRoot = nextRoot
+    this.persistedStorageSet.clear()
+    this.persistedStorageIndexComplete = false
+    this.hasStorageOnDiskForRoot = undefined
     this.seedInitializedAccountFiles(nextRoot)
     const keep = new Set<string>([nextRoot.toLowerCase()])
     if (previousStateRoot !== null && previousStateRoot !== undefined) {
@@ -1127,6 +1266,59 @@ export class SnapPivotStore {
     return this.contractScan !== undefined
   }
 
+  /** Whether on-disk journal contract scanning has moved completely past `bucketIndex`. */
+  isBucketContractScanComplete(bucketIndex: number): boolean {
+    if (!this.enabled || this.contractScanComplete) return true
+    if (this.contractScan === undefined) return true
+    return this.contractScan.bucket > bucketIndex
+  }
+
+  /**
+   * Exact byte-level contract-scan progress (`0..1`) for a single account bucket,
+   * using the safe watermark cursor when available so progress reflects completed
+   * downloads rather than speculative read-ahead. Returns `undefined` when no
+   * on-disk journals exist for the bucket.
+   */
+  bucketContractScanFraction(bucketIndex: number): number | undefined {
+    if (!this.enabled || this.activeStateRoot === undefined) return undefined
+    if (this.contractScanComplete) return 1
+    const cursor = this.safeContractScan ?? this.contractScan
+    if (cursor === undefined) return undefined
+    if (cursor.bucket > bucketIndex) return 1
+    if (cursor.bucket < bucketIndex) return 0
+    const magic = BINARY_ACCOUNT_JOURNAL_MAGIC.length
+    const statPayload = (p: string): number => {
+      try {
+        if (!fs.existsSync(p)) return 0
+        return Math.max(0, fs.statSync(p).size - magic)
+      } catch {
+        return 0
+      }
+    }
+    const prefixPath = this.accountJournalPath(bucketIndex, this.activeStateRoot, 'prefix')
+    const segmentPaths = this.listSegmentJournalFiles(bucketIndex, this.activeStateRoot)
+    const files: Array<{ key: string | undefined; payloadBytes: number }> = [
+      { key: undefined, payloadBytes: statPayload(prefixPath) },
+    ]
+    for (const segPath of segmentPaths) {
+      const segKey = this.segmentKeyFromPath(segPath)
+      if (segKey === undefined) continue
+      files.push({ key: segKey, payloadBytes: statPayload(segPath) })
+    }
+    let totalBytes = 0
+    for (const f of files) totalBytes += f.payloadBytes
+    if (totalBytes === 0) return undefined
+    let doneBytes = 0
+    for (const f of files) {
+      if (f.key === cursor.segment) {
+        doneBytes += Math.min(f.payloadBytes, Math.max(0, cursor.byteOffset - magic))
+        break
+      }
+      doneBytes += f.payloadBytes
+    }
+    return Math.min(1, Math.max(0, doneBytes / totalBytes))
+  }
+
   /** Fraction (`0.0 .. 1.0`) of the 16 account buckets scanned by `contractScan` (WP-06f). */
   contractScanFraction(): number {
     if (!this.enabled || this.contractScanComplete) return 1
@@ -1155,20 +1347,226 @@ export class SnapPivotStore {
     return (b + withinBucket) / 16
   }
 
+  private checkAnyCodeOnDisk(): boolean {
+    const rootKey = this.activeStateRoot ?? ''
+    if (this.hasCodeOnDiskForRoot?.root === rootKey) {
+      return this.hasCodeOnDiskForRoot.present
+    }
+    let present = false
+    const sharedDir = path.join(this.networkDir, 'code')
+    try {
+      if (fs.existsSync(sharedDir) && fs.readdirSync(sharedDir).length > 0) {
+        present = true
+      }
+    } catch {
+      // ignore missing/unreadable dir
+    }
+    if (!present) {
+      const pivotDir = this.activePivotRootDir()
+      if (pivotDir !== undefined) {
+        const localDir = path.join(pivotDir, 'code')
+        try {
+          if (fs.existsSync(localDir) && fs.readdirSync(localDir).length > 0) {
+            present = true
+          }
+        } catch {
+          // ignore
+        }
+      }
+    }
+    this.hasCodeOnDiskForRoot = { root: rootKey, present }
+    return present
+  }
+
+  private checkAnyStorageOnDisk(): boolean {
+    if (this.storageEty2Index.size > 0 || this.storageLookupIndex.size > 0) return true
+    const rootKey = this.activeStateRoot ?? ''
+    if (this.hasStorageOnDiskForRoot?.root === rootKey) {
+      return this.hasStorageOnDiskForRoot.present
+    }
+    let present = false
+    if (this.activeStateRoot !== undefined) {
+      const storageDir = path.join(this.pivotDir(this.activeStateRoot), 'storage')
+      try {
+        if (fs.existsSync(storageDir) && fs.readdirSync(storageDir).length > 0) {
+          present = true
+        }
+      } catch {
+        // ignore
+      }
+    }
+    this.hasStorageOnDiskForRoot = { root: rootKey, present }
+    return present
+  }
+
+  /** True when async code/storage write queues hold >= 32 MiB waiting on disk. */
+  writeBackpressure(): boolean {
+    return this.pendingWriteBytes >= MAX_PENDING_WRITE_BYTES
+  }
+
+  /** Total bytes currently queued in async code/storage disk write chains. */
+  pendingWriteBytesCount(): number {
+    return this.pendingWriteBytes
+  }
+
+  private setStorageEty2Cached(file: string, idx: StorageEty2ShardIndex): void {
+    const existing = this.storageEty2Order.indexOf(file)
+    if (existing >= 0) this.storageEty2Order.splice(existing, 1)
+    this.storageEty2Index.set(file, idx)
+    this.storageEty2Order.push(file)
+    while (this.storageEty2Order.length > MAX_CACHED_STORAGE_ETY2_SHARDS) {
+      const evict = this.storageEty2Order.shift()
+      if (evict !== undefined) this.storageEty2Index.delete(evict)
+    }
+  }
+
+  private loadSharedCodeShardIndex(shard: string): SharedCodeShardCache | undefined {
+    const idxPath = path.join(this.networkDir, 'code', `shard-${shard}.idx`)
+    let stat: fs.Stats
+    try {
+      stat = fs.statSync(idxPath)
+    } catch {
+      return undefined
+    }
+    const alignedSize =
+      Math.floor(stat.size / CODE_SHARD_INDEX_RECORD_BYTES) * CODE_SHARD_INDEX_RECORD_BYTES
+    let cached = this.sharedCodeShardIndex.get(shard)
+    if (cached !== undefined && cached.idxSize === alignedSize) {
+      const pos = this.sharedCodeShardOrder.indexOf(shard)
+      if (pos >= 0) {
+        this.sharedCodeShardOrder.splice(pos, 1)
+        this.sharedCodeShardOrder.push(shard)
+      }
+      return cached
+    }
+    if (cached === undefined || alignedSize < cached.idxSize) {
+      cached = { idxSize: 0, entries: new Map() }
+      this.sharedCodeShardIndex.set(shard, cached)
+      this.sharedCodeShardOrder.push(shard)
+      while (this.sharedCodeShardOrder.length > MAX_CACHED_SHARED_CODE_SHARDS) {
+        const evict = this.sharedCodeShardOrder.shift()
+        if (evict !== undefined) this.sharedCodeShardIndex.delete(evict)
+      }
+    }
+    const delta = alignedSize - cached.idxSize
+    if (delta > 0) {
+      const buf = Buffer.allocUnsafe(delta)
+      const fd = fs.openSync(idxPath, 'r')
+      try {
+        const n = fs.readSync(fd, buf, 0, delta, cached.idxSize)
+        const usable = Math.floor(n / CODE_SHARD_INDEX_RECORD_BYTES) * CODE_SHARD_INDEX_RECORD_BYTES
+        for (let off = 0; off < usable; off += CODE_SHARD_INDEX_RECORD_BYTES) {
+          const hex = buf.subarray(off, off + 32).toString('hex')
+          const offset = Number(buf.readBigUInt64BE(off + 32))
+          const length = buf.readUInt32BE(off + 40)
+          cached.entries.set(hex, { offset, length })
+        }
+        cached.idxSize += usable
+      } finally {
+        fs.closeSync(fd)
+      }
+    }
+    return cached
+  }
+
   hasPersistedCode(codeHash: Uint8Array): boolean {
+    if (!this.enabled || codeHash.length !== 32) return false
+    if (this.persistedCodeSet.hasBytes(codeHash)) return true
+    if (this.persistedCodeIndexComplete) return false
     const hex = bytesToHex(codeHash).slice(2).toLowerCase()
-    if (this.persistedCodeHashes.has(hex)) return true
-    if (!this.enabled) return false
-    const sharedPath = path.join(this.networkDir, 'code', hex.slice(0, 2), hex.slice(2))
-    if (fs.existsSync(sharedPath)) {
-      this.persistedCodeHashes.add(hex)
+    if (this.pendingCodeWrites.has(hex)) return true
+    if (this.persistedCodeSet.size === 0 && !this.checkAnyCodeOnDisk()) return false
+    const shard = hex.slice(0, 2)
+    const shardIdx = this.loadSharedCodeShardIndex(shard)
+    if (shardIdx?.entries.has(hex) === true) {
+      this.markCodePersistedBytes(codeHash)
       return true
+    }
+    const sharedPath = path.join(this.networkDir, 'code', shard, hex.slice(2))
+    if (fs.existsSync(sharedPath)) {
+      this.markCodePersistedBytes(codeHash)
+      return true
+    }
+    const pivotDir = this.activePivotRootDir()
+    if (pivotDir !== undefined) {
+      const localPath = path.join(pivotDir, 'code', `${hex}.bin`)
+      if (fs.existsSync(localPath)) {
+        this.markCodePersistedBytes(codeHash)
+        return true
+      }
     }
     return false
   }
 
   hasPersistedStorageAccount(accountHash: Uint8Array): boolean {
-    return this.persistedStorageAccounts.has(bytesToHex(accountHash).slice(2).toLowerCase())
+    if (!this.enabled || accountHash.length !== 32) return false
+    if (this.persistedStorageSet.hasBytes(accountHash)) return true
+    if (this.persistedStorageIndexComplete) return false
+    const hex = bytesToHex(accountHash).slice(2).toLowerCase()
+    if (this.pendingStorageWrites.has(hex)) return true
+    if (this.persistedStorageSet.size === 0 && !this.checkAnyStorageOnDisk()) {
+      return false
+    }
+    if (this.probeStorageAccountPersisted(hex)) {
+      this.markStoragePersistedBytes(accountHash)
+      return true
+    }
+    return false
+  }
+
+  private markCodePersisted(hex: string): void {
+    this.persistedCodeSet.addHex(hex)
+    this.hasCodeOnDiskForRoot = { root: this.activeStateRoot ?? '', present: true }
+  }
+
+  private markCodePersistedBytes(bytes: Uint8Array, offset = 0): void {
+    this.persistedCodeSet.addBytes(bytes, offset)
+    this.hasCodeOnDiskForRoot = { root: this.activeStateRoot ?? '', present: true }
+  }
+
+  private markStoragePersisted(hex: string): void {
+    this.persistedStorageSet.addHex(hex)
+    this.hasStorageOnDiskForRoot = { root: this.activeStateRoot ?? '', present: true }
+  }
+
+  private markStoragePersistedBytes(bytes: Uint8Array, offset = 0): void {
+    this.persistedStorageSet.addBytes(bytes, offset)
+    this.hasStorageOnDiskForRoot = { root: this.activeStateRoot ?? '', present: true }
+  }
+
+  private probeStorageAccountPersisted(accountHex: string): boolean {
+    if (!this.enabled || this.activeStateRoot === undefined) return false
+    const storageDir = path.join(this.pivotDir(this.activeStateRoot), 'storage')
+    const shard = accountHex.slice(0, 2)
+    const shardFile = path.join(storageDir, `shard-${shard}.bin`)
+    let cached = this.storageEty2Index.get(shardFile)
+    if (cached !== undefined) {
+      if (cached.byAccount.has(accountHex)) return true
+    } else {
+      const idxPath = storageShardIndexPath(shardFile)
+      if (fs.existsSync(idxPath) && fs.existsSync(shardFile)) {
+        try {
+          const stat = fs.statSync(shardFile)
+          const loaded = readEty2ShardIndex(idxPath, stat.size)
+          if (loaded !== undefined) {
+            this.setStorageEty2Cached(shardFile, loaded)
+            cached = loaded
+            if (cached.byAccount.has(accountHex)) return true
+          }
+        } catch {
+          // ignore
+        }
+      }
+    }
+    const direct = path.join(storageDir, `${accountHex}.bin`)
+    if (fs.existsSync(direct)) return true
+    const legacy = this.storageLookupIndex.get(shardFile)
+    if (legacy !== undefined) {
+      for (const batch of legacy.batches) {
+        if (batch.accountHashHex === accountHex) return true
+      }
+    }
+    return false
   }
 
   /** Arm on-disk journal contract scan when live ingest exceeds in-memory contract task cap. */
@@ -1177,8 +1575,36 @@ export class SnapPivotStore {
     this.contractScan = { bucket: 0, byteOffset: BINARY_ACCOUNT_JOURNAL_MAGIC.length }
   }
 
+  /** Return a copy of the current journal scan read-head before pulling the next batch. */
+  snapshotContractScanCursor(): ContractScanCursor | undefined {
+    if (!this.enabled || this.contractScanComplete) return undefined
+    if (this.contractScan === undefined) {
+      return { bucket: 0, byteOffset: BINARY_ACCOUNT_JOURNAL_MAGIC.length }
+    }
+    return {
+      bucket: this.contractScan.bucket,
+      byteOffset: this.contractScan.byteOffset,
+      segment: this.contractScan.segment,
+    }
+  }
+
+  /**
+   * Set the safe checkpoint cursor (the oldest in-flight batch whose tasks have not yet finished
+   * downloading and persisting). `contract-scan.json` persists this cursor instead of the
+   * speculative read-ahead offset so restarts never skip in-memory queued contracts.
+   */
+  setSafeContractScanCursor(cursor: ContractScanCursor | undefined): void {
+    this.safeContractScan =
+      cursor !== undefined
+        ? { bucket: cursor.bucket, byteOffset: cursor.byteOffset, segment: cursor.segment }
+        : undefined
+  }
+
   /** Pull the next window of contract rows from sorted bucket journals. */
-  nextContractScanBatch(maxRows: number): IngestedAccountMeta[] {
+  nextContractScanBatch(
+    maxRows: number,
+    opts?: { skipPersisted?: boolean },
+  ): IngestedAccountMeta[] {
     if (!this.enabled || this.activeStateRoot === undefined || this.contractScanComplete) {
       return []
     }
@@ -1188,8 +1614,16 @@ export class SnapPivotStore {
     const out: IngestedAccountMeta[] = []
     const rowSize = BINARY_ACCOUNT_JOURNAL_RECORD_SIZE
     const chunkRows = 512
-    const chunkBuf = Buffer.alloc(chunkRows * rowSize)
-    while (out.length < maxRows && this.contractScan.bucket < 16) {
+    const chunkBuf =
+      this.contractScanScratchBuf ??
+      (this.contractScanScratchBuf = Buffer.allocUnsafe(chunkRows * rowSize))
+    const canSkipPersisted =
+      opts?.skipPersisted === true &&
+      this.persistedCodeIndexComplete &&
+      this.persistedStorageIndexComplete
+    const maxRowsScanned = canSkipPersisted ? 16_384 : Number.POSITIVE_INFINITY
+    let rowsScanned = 0
+    while (out.length < maxRows && rowsScanned < maxRowsScanned && this.contractScan.bucket < 16) {
       const file = this.contractScanJournalFile()
       if (file === undefined || !fs.existsSync(file)) {
         this.advanceContractScanToNextJournal()
@@ -1201,8 +1635,13 @@ export class SnapPivotStore {
         continue
       }
       const fd = fs.openSync(file, 'r')
+      const maybeMisaligned = (stat.size - BINARY_ACCOUNT_JOURNAL_MAGIC.length) % rowSize !== 0
       try {
-        while (out.length < maxRows && this.contractScan.byteOffset + rowSize <= stat.size) {
+        while (
+          out.length < maxRows &&
+          rowsScanned < maxRowsScanned &&
+          this.contractScan.byteOffset + rowSize <= stat.size
+        ) {
           const remainingBytes = stat.size - this.contractScan.byteOffset
           const rowsToRead = Math.min(chunkRows, Math.floor(remainingBytes / rowSize))
           if (rowsToRead <= 0) break
@@ -1212,13 +1651,33 @@ export class SnapPivotStore {
           if (rowsRead <= 0) break
           for (let r = 0; r < rowsRead; r++) {
             const base = r * rowSize
-            this.contractScan.byteOffset += rowSize
-            const binaryAccount = chunkBuf.subarray(base + 32, base + rowSize)
             if (
-              !isBinaryAccountContract(binaryAccount) &&
-              isBinaryAccountEmptyStorage(binaryAccount)
+              maybeMisaligned &&
+              chunkBuf[base] === BINARY_ACCOUNT_JOURNAL_MAGIC[0] &&
+              chunkBuf[base + 1] === BINARY_ACCOUNT_JOURNAL_MAGIC[1] &&
+              chunkBuf[base + 2] === BINARY_ACCOUNT_JOURNAL_MAGIC[2] &&
+              chunkBuf[base + 3] === BINARY_ACCOUNT_JOURNAL_MAGIC[3]
             ) {
+              // Recover cleanly from legacy pre-fix mid-file magic headers by skipping 4 bytes and re-reading aligned rows.
+              this.contractScan.byteOffset += BINARY_ACCOUNT_JOURNAL_MAGIC.length
+              break
+            }
+            this.contractScan.byteOffset += rowSize
+            rowsScanned++
+            const binaryAccount = chunkBuf.subarray(base + 32, base + rowSize)
+            const hasCode = isBinaryAccountContract(binaryAccount)
+            const hasStorage = !isBinaryAccountEmptyStorage(binaryAccount)
+            if (!hasCode && !hasStorage) {
               continue
+            }
+            if (canSkipPersisted) {
+              const missingCode =
+                hasCode && !this.persistedCodeSet.hasBytes(getBinaryAccountCodeHash(binaryAccount))
+              const missingStorage =
+                hasStorage && !this.persistedStorageSet.hasBytes(chunkBuf.subarray(base, base + 32))
+              if (!missingCode && !missingStorage) {
+                continue
+              }
             }
             out.push({
               accountHash: new Uint8Array(chunkBuf.subarray(base, base + 32)),
@@ -1275,6 +1734,7 @@ export class SnapPivotStore {
     for (let idx = 0; idx < saved.length; idx++) {
       const s = saved[idx]!
       const journal = s.journal === 'prefix' ? 'prefix' : s.journal
+      if (journal.startsWith('refresh-')) continue
       let origin = unprefixedHexToBytes(s.origin.replace(/^0x/i, ''))
       const limit = unprefixedHexToBytes(s.limit.replace(/^0x/i, ''))
       const lastHash = lastHashByJournal.get(journal)
@@ -1354,11 +1814,37 @@ export class SnapPivotStore {
     return entries
   }
 
-  /** Cold bytecode lookup for {@link FlatStateManager} (shared `code/<xx>/<rest>` first, legacy `code/shard-*.bin` fallback). */
+  /** Cold bytecode lookup for {@link FlatStateManager} (shared `code/shard-*.bin`, legacy `code/<xx>/<rest>`, and pivot `code/shard-*.bin`). */
   lookupCodeByHash(codeHash: Uint8Array): Uint8Array | undefined {
     if (!this.enabled) return undefined
     const hashHex = bytesToHex(codeHash).slice(2).toLowerCase()
-    const sharedPath = path.join(this.networkDir, 'code', hashHex.slice(0, 2), hashHex.slice(2))
+    const pending = this.pendingCodeWrites.get(hashHex)
+    if (pending !== undefined) return new Uint8Array(pending)
+    if (this.persistedCodeIndexComplete && !this.persistedCodeSet.hasBytes(codeHash)) {
+      return undefined
+    }
+    if (this.persistedCodeSet.size === 0 && !this.checkAnyCodeOnDisk()) {
+      return undefined
+    }
+    const shard = hashHex.slice(0, 2)
+    const shardIdx = this.loadSharedCodeShardIndex(shard)
+    const shardEntry = shardIdx?.entries.get(hashHex)
+    if (shardEntry !== undefined) {
+      const shardBin = path.join(this.networkDir, 'code', `shard-${shard}.bin`)
+      try {
+        const fd = fs.openSync(shardBin, 'r')
+        const buf = Buffer.allocUnsafe(shardEntry.length)
+        try {
+          const n = fs.readSync(fd, buf, 0, shardEntry.length, shardEntry.offset)
+          if (n === shardEntry.length) return new Uint8Array(buf)
+        } finally {
+          fs.closeSync(fd)
+        }
+      } catch {
+        // fall through to legacy paths
+      }
+    }
+    const sharedPath = path.join(this.networkDir, 'code', shard, hashHex.slice(2))
     if (fs.existsSync(sharedPath)) {
       try {
         return new Uint8Array(fs.readFileSync(sharedPath))
@@ -1371,7 +1857,6 @@ export class SnapPivotStore {
       if (active === undefined) return undefined
       this.activeStateRoot = active.stateRoot
     }
-    const shard = codeHash[0]!.toString(16).padStart(2, '0')
     const file = path.join(this.pivotDir(this.activeStateRoot), 'code', `shard-${shard}.bin`)
     if (!fs.existsSync(file)) return undefined
     const stat = fs.statSync(file)
@@ -1925,6 +2410,11 @@ export class SnapPivotStore {
     if (prior !== undefined) {
       if (prior.stateRoot.toLowerCase() !== stateRootHex.toLowerCase()) {
         previousStateRoot = prior.stateRoot
+        this.storageBinOffsets.clear()
+        this.completeChunkOffsets.clear()
+        this.storageEty2Index.clear()
+        this.storageEty2Order.length = 0
+        this.ensuredStorageDirs.clear()
       } else {
         previousStateRoot = prior.previousStateRoot ?? null
       }
@@ -2121,37 +2611,44 @@ export class SnapPivotStore {
       return Promise.resolve()
     }
     this.lastBuckets = buckets
+    const epoch = this.pivotEpoch
     const file = this.accountJournalPath(bucketIndex, root, journal)
-    const needMagic = !this.initializedAccountFiles.has(file)
-    if (needMagic) this.initializedAccountFiles.add(file)
     const prior = this.accountWriteChains.get(file) ?? Promise.resolve()
-    const next = prior.then(async () => {
-      try {
+    const next = prior
+      .catch(() => undefined)
+      .then(async () => {
+        if (epoch !== this.pivotEpoch || !fs.existsSync(this.networkDir)) return
         const priorSize = fs.existsSync(file) ? fs.statSync(file).size : 0
-        const slabByteOffset = needMagic
-          ? priorSize + BINARY_ACCOUNT_JOURNAL_MAGIC.length
-          : priorSize
-        const body = needMagic
-          ? Buffer.concat([Buffer.from(BINARY_ACCOUNT_JOURNAL_MAGIC), Buffer.from(slab)])
-          : slab
-        await fs.promises.appendFile(file, body)
-        if (proof !== undefined) {
-          const proofFile = proofSidecarPathForJournal(file)
-          appendProofRecordSync(proofFile, {
-            ...proof,
-            slabByteOffset,
-            slabByteLength: slab.length,
-          })
+        const writeMagic = priorSize === 0
+        try {
+          if (writeMagic) {
+            await fs.promises.mkdir(path.dirname(file), { recursive: true })
+          }
+          const slabByteOffset = writeMagic ? BINARY_ACCOUNT_JOURNAL_MAGIC.length : priorSize
+          const body = writeMagic
+            ? Buffer.concat([Buffer.from(BINARY_ACCOUNT_JOURNAL_MAGIC), Buffer.from(slab)])
+            : slab
+          await fs.promises.appendFile(file, body)
+          this.initializedAccountFiles.add(file)
+          if (proof !== undefined) {
+            const proofFile = proofSidecarPathForJournal(file)
+            appendProofRecordSync(proofFile, {
+              ...proof,
+              slabByteOffset,
+              slabByteLength: slab.length,
+            })
+          }
+        } catch (err: unknown) {
+          if (typeof err === 'object' && err !== null && 'code' in err && err.code === 'ENOENT') {
+            return
+          }
+          throw err
         }
         this.dirtyAccountBuckets.add(bucketIndex)
         this.invalidateAccountJournalMeta(bucketIndex)
         this.pendingMetadataFlush = true
         this.maybeFlushMetadata(false)
-      } catch (err) {
-        if (needMagic) this.initializedAccountFiles.delete(file)
-        throw err
-      }
-    })
+      })
     this.accountWriteChains.set(file, next)
     return next
   }
@@ -2307,58 +2804,277 @@ export class SnapPivotStore {
     })
   }
 
+  private scheduleCoalesceFlush(): void {
+    if (this.coalesceFlushTimer !== undefined) return
+    this.coalesceFlushTimer = setTimeout(() => {
+      this.coalesceFlushTimer = undefined
+      this.flushBufferedWrites()
+    }, COALESCE_FLUSH_INTERVAL_MS)
+    this.coalesceFlushTimer.unref?.()
+  }
+
+  /** Kick off async disk appends for all buffered per-shard code/storage/complete batches. */
+  flushBufferedWrites(): void {
+    if (this.coalesceFlushTimer !== undefined) {
+      clearTimeout(this.coalesceFlushTimer)
+      this.coalesceFlushTimer = undefined
+    }
+    for (const shard of [...this.bufferedCodeShards.keys()]) {
+      this.flushBufferedCodeShard(shard)
+    }
+    for (const file of [...this.bufferedStorageShards.keys()]) {
+      this.flushBufferedStorageShard(file)
+    }
+    for (const shard of [...this.bufferedCompleteShards.keys()]) {
+      this.flushBufferedCompleteShard(shard)
+    }
+  }
+
+  private flushBufferedCodeShard(shard: string): void {
+    const buf = this.bufferedCodeShards.get(shard)
+    if (buf === undefined || buf.items.length === 0) return
+    this.bufferedCodeShards.delete(shard)
+    const { codeDir, bytes: weight, items: list } = buf
+    const chainKey = `shared-code:${shard}`
+    const prior = this.codeWriteChains.get(chainKey) ?? Promise.resolve()
+    const next = prior
+      .catch(() => undefined)
+      .then(async () => {
+        try {
+          await SharedCodeDisk.appendShardBatchAsync(
+            codeDir,
+            list,
+            this.codeShardOffsets,
+            this.ensuredCodeDirs,
+          )
+        } catch {
+          // Never poison downstream chained writes or leak pendingWriteBytes on transient I/O errors.
+        } finally {
+          this.pendingWriteBytes = Math.max(0, this.pendingWriteBytes - weight)
+          for (const item of list) {
+            if (this.pendingCodeWrites.get(item.hex) === item.code) {
+              this.pendingCodeWrites.delete(item.hex)
+            }
+          }
+          if (this.codeWriteChains.get(chainKey) === next) this.codeWriteChains.delete(chainKey)
+        }
+      })
+    this.codeWriteChains.set(chainKey, next)
+  }
+
+  private flushBufferedCompleteShard(shard: string): void {
+    const buf = this.bufferedCompleteShards.get(shard)
+    if (buf === undefined || buf.items.length === 0) return
+    this.bufferedCompleteShards.delete(shard)
+    const { dir, bytes: weight, items: list } = buf
+    const chainKey = `storage-chunks:${shard}`
+    const prior = this.storageWriteChains.get(chainKey) ?? Promise.resolve()
+    const next = prior
+      .catch(() => undefined)
+      .then(async () => {
+        try {
+          await EthyStorageStore.writeDiskCompleteBatchAsync(dir, list, this.completeChunkOffsets)
+        } catch {
+          // Never poison downstream chained writes or leak pendingWriteBytes on transient I/O errors.
+        } finally {
+          this.pendingWriteBytes = Math.max(0, this.pendingWriteBytes - weight)
+          if (this.storageWriteChains.get(chainKey) === next) {
+            this.storageWriteChains.delete(chainKey)
+          }
+        }
+      })
+    this.storageWriteChains.set(chainKey, next)
+  }
+
+  private flushBufferedStorageShard(file: string): Promise<void> {
+    const buf = this.bufferedStorageShards.get(file)
+    if (buf === undefined || buf.items.length === 0) return Promise.resolve()
+    this.bufferedStorageShards.delete(file)
+    const { storageDir, chunksDir, bytes: weight, items: list } = buf
+    let inFlight = this.inFlightStorageShards.get(file)
+    if (inFlight === undefined) {
+      inFlight = []
+      this.inFlightStorageShards.set(file, inFlight)
+    }
+    inFlight.push(list)
+    const idxPath = storageShardIndexPath(file)
+    let combinedBinLen = 0
+    for (const entry of list) combinedBinLen += entry.batch.byteLength
+    const combinedBin = Buffer.allocUnsafe(combinedBinLen)
+    let bPos = 0
+    for (const entry of list) {
+      combinedBin.set(entry.batch, bPos)
+      bPos += entry.batch.byteLength
+    }
+    const prior = this.storageWriteChains.get(file) ?? Promise.resolve()
+    const next = prior
+      .catch(() => undefined)
+      .then(async () => {
+        try {
+          if (!this.ensuredStorageDirs.has(storageDir)) {
+            await fs.promises.mkdir(storageDir, { recursive: true })
+            this.ensuredStorageDirs.add(storageDir)
+          }
+          let offset = this.storageBinOffsets.get(file)
+          if (offset === undefined) {
+            try {
+              offset = (await fs.promises.stat(file)).size
+            } catch {
+              offset = 0
+            }
+          }
+          const idxRows: Buffer[] = []
+          const extents: Array<{ acctHex: string; extent: StorageEty2Extent }> = []
+          const completeRefs: Array<{
+            accountHash: Uint8Array
+            storageRoot: Uint8Array
+            chunkBlockNumber: bigint
+            shardPayloadOffset: number
+            slotCount: number
+          }> = []
+          let curOff = offset
+          for (const entry of list) {
+            const extent = extentFromBatch(entry.batch, curOff)
+            if (extent !== undefined) {
+              idxRows.push(encodeEty2IndexRow(entry.accountHash, extent))
+              extents.push({
+                acctHex: entry.acctHex,
+                extent,
+              })
+              if (entry.completeMeta !== undefined && chunksDir !== undefined) {
+                completeRefs.push({
+                  accountHash: entry.accountHash,
+                  storageRoot: entry.completeMeta.storageRoot,
+                  chunkBlockNumber: entry.completeMeta.chunkBlockNumber,
+                  shardPayloadOffset: curOff + STORAGE_ETY2_HEADER_BYTES,
+                  slotCount: extent.slotCount,
+                })
+              }
+            }
+            curOff += entry.batch.byteLength
+          }
+          await fs.promises.appendFile(file, combinedBin)
+          this.storageBinOffsets.set(file, curOff)
+          if (idxRows.length > 0) {
+            await appendEty2IndexRowsAsync(idxPath, Buffer.concat(idxRows))
+          }
+          if (completeRefs.length > 0 && chunksDir !== undefined) {
+            try {
+              await EthyStorageStore.writeDiskCompleteRefBatchAsync(
+                chunksDir,
+                completeRefs,
+                this.ensuredStorageDirs,
+              )
+            } catch {
+              // Keep primary ETY2 shard persistence and offset tracking intact even if ref-index write fails.
+            }
+          }
+          const existingIdx = this.storageEty2Index.get(file)
+          if (existingIdx !== undefined) {
+            for (const { acctHex, extent } of extents) {
+              let extList = existingIdx.byAccount.get(acctHex)
+              if (extList === undefined) {
+                extList = []
+                existingIdx.byAccount.set(acctHex, extList)
+              }
+              extList.push(extent)
+            }
+            existingIdx.fileSize = curOff
+          }
+        } catch {
+          // Never poison downstream chained writes or leak pendingWriteBytes on transient I/O errors.
+        } finally {
+          const activeInFlight = this.inFlightStorageShards.get(file)
+          if (activeInFlight !== undefined) {
+            const idx = activeInFlight.indexOf(list)
+            if (idx >= 0) activeInFlight.splice(idx, 1)
+            if (activeInFlight.length === 0) this.inFlightStorageShards.delete(file)
+          }
+          this.pendingWriteBytes = Math.max(0, this.pendingWriteBytes - weight)
+          for (const entry of list) {
+            const left = (this.pendingStorageWrites.get(entry.acctHex) ?? 1) - 1
+            if (left <= 0) this.pendingStorageWrites.delete(entry.acctHex)
+            else this.pendingStorageWrites.set(entry.acctHex, left)
+          }
+          if (this.storageWriteChains.get(file) === next) this.storageWriteChains.delete(file)
+        }
+      })
+    this.storageWriteChains.set(file, next)
+    return next
+  }
+
   /** Wait for in-flight `storage/shard-*.bin` appends (tests). */
   async flushStorageWrites(): Promise<void> {
+    this.flushBufferedWrites()
     await Promise.all([...this.storageWriteChains.values()])
   }
 
   /** Wait for async journal appends and bucket metadata flushes (tests and clean shutdown). */
   async drainPendingFlushes(): Promise<void> {
+    this.flushBufferedWrites()
     await Promise.all([...this.accountWriteChains.values()])
     await Promise.all([...this.codeWriteChains.values(), ...this.storageWriteChains.values()])
     if (this.bucketsFlushInFlight !== undefined) {
       await this.bucketsFlushInFlight
       this.bucketsFlushInFlight = undefined
     }
+    if (this.contractCursorDirty) {
+      this.persistContractScanCursor()
+    }
   }
 
   flushAll(buckets: SnapBucket[]): void {
+    this.flushBufferedWrites()
     this.flushBuckets(buckets)
     this.maybeFlushMetadata(true)
+    if (this.contractCursorDirty) {
+      this.persistContractScanCursor()
+    }
   }
 
   appendCode(codeHash: Uint8Array, code: Uint8Array): void {
-    if (!this.enabled) return
-    const hex = bytesToHex(codeHash).slice(2).toLowerCase()
-    this.persistedCodeHashes.add(hex)
-    const sharedFile = path.join(this.networkDir, 'code', hex.slice(0, 2), hex.slice(2))
-    try {
-      if (!fs.existsSync(sharedFile)) {
-        fs.mkdirSync(path.dirname(sharedFile), { recursive: true })
-        const tmp = `${sharedFile}.${process.pid}.${Date.now()}.tmp`
-        fs.writeFileSync(tmp, code)
-        fs.renameSync(tmp, sharedFile)
-      }
-    } catch {
-      // Best-effort shared code mirror; legacy shard write still runs below.
+    this.appendCodeBatch([{ codeHash, code }])
+    if (codeHash.length === 32) {
+      const shard = codeHash[0]!.toString(16).padStart(2, '0')
+      this.flushBufferedCodeShard(shard)
     }
-    if (this.activeStateRoot === undefined) return
-    const pivot = this.pivotDir(this.activeStateRoot)
-    const shard = codeHash[0]!.toString(16).padStart(2, '0')
-    const file = path.join(pivot, 'code', `shard-${shard}.bin`)
-    const record = new Uint8Array(32 + 4 + code.length)
-    record.set(codeHash, 0)
-    new DataView(record.buffer, record.byteOffset + 32, 4).setUint32(0, code.length, false)
-    record.set(code, 36)
-    const prior = this.codeWriteChains.get(file) ?? Promise.resolve()
-    const next = prior.then(async () => {
-      await fs.promises.mkdir(path.dirname(file), { recursive: true })
-      await fs.promises.appendFile(file, record)
-    })
-    this.codeWriteChains.set(file, next)
-    void next.catch(() => {
-      if (this.codeWriteChains.get(file) === next) this.codeWriteChains.delete(file)
-    })
+  }
+
+  /**
+   * Append a batch of verified bytecodes into sharded `networks/<net>/code/shard-XX.{bin,idx}`.
+   * Collapses 128 per-file atomic renames per SNAP reply into batched sequential appends with
+   * exact backpressure accounting.
+   */
+  appendCodeBatch(entries: ReadonlyArray<{ codeHash: Uint8Array; code: Uint8Array }>): void {
+    if (!this.enabled || entries.length === 0) return
+    const codeDir = path.join(this.networkDir, 'code')
+    let needsTimer = false
+    for (const { codeHash, code } of entries) {
+      if (codeHash.length !== 32) continue
+      if (this.persistedCodeSet.hasBytes(codeHash)) continue
+      const hex = bytesToHex(codeHash).slice(2).toLowerCase()
+      this.markCodePersistedBytes(codeHash)
+      const copy = new Uint8Array(code)
+      this.pendingCodeWrites.set(hex, copy)
+      const shard = hex.slice(0, 2)
+      const weight = copy.byteLength + 80
+      this.pendingWriteBytes += weight
+      let buf = this.bufferedCodeShards.get(shard)
+      if (buf === undefined) {
+        buf = { codeDir, bytes: 0, items: [] }
+        this.bufferedCodeShards.set(shard, buf)
+      }
+      buf.bytes += weight
+      buf.items.push({ hex, codeHash: new Uint8Array(codeHash), code: copy })
+      if (buf.bytes >= CODE_COALESCE_FLUSH_BYTES || buf.items.length >= CODE_COALESCE_FLUSH_COUNT) {
+        this.flushBufferedCodeShard(shard)
+      } else {
+        needsTimer = true
+      }
+    }
+    if (needsTimer) {
+      this.scheduleCoalesceFlush()
+    }
   }
 
   /** Persist a verified complete storage trie slab (`kind = 2`) for direct `EthyStorageStore` peer re-serving. */
@@ -2368,13 +3084,57 @@ export class SnapPivotStore {
     chunkBlockNumber: bigint
     slotsSlab64B: Uint8Array
   }): void {
-    if (!this.enabled) return
+    this.appendProvenStorageCompleteBatch([opts])
+    if (opts.accountHash.length === 32) {
+      const shard = opts.accountHash[0]!.toString(16).padStart(2, '0')
+      this.flushBufferedCompleteShard(shard)
+    }
+  }
+
+  /**
+   * Persist a batch of verified complete storage trie slabs (`kind = 2`) into sharded
+   * `storage-chunks/complete-XX.{bin,idx}` files with bounded write backpressure.
+   */
+  appendProvenStorageCompleteBatch(
+    items: ReadonlyArray<{
+      accountHash: Uint8Array
+      storageRoot: Uint8Array
+      chunkBlockNumber: bigint
+      slotsSlab64B: Uint8Array
+    }>,
+  ): void {
+    if (!this.enabled || items.length === 0) return
     const dir = this.activePivotStorageChunksDir()
     if (dir === undefined) return
-    try {
-      EthyStorageStore.writeDiskComplete(dir, opts)
-    } catch {
-      // Best-effort serving mirror.
+    let needsTimer = false
+    for (const opts of items) {
+      if (opts.accountHash.length !== 32 || opts.slotsSlab64B.length === 0) continue
+      const shard = opts.accountHash[0]!.toString(16).padStart(2, '0')
+      const weight = opts.slotsSlab64B.byteLength + 128
+      this.pendingWriteBytes += weight
+      let buf = this.bufferedCompleteShards.get(shard)
+      if (buf === undefined) {
+        buf = { dir, bytes: 0, items: [] }
+        this.bufferedCompleteShards.set(shard, buf)
+      }
+      buf.bytes += weight
+      buf.items.push({
+        accountHash: new Uint8Array(opts.accountHash),
+        storageRoot: new Uint8Array(opts.storageRoot),
+        chunkBlockNumber: opts.chunkBlockNumber,
+        slotsSlab64B: new Uint8Array(opts.slotsSlab64B),
+      })
+      if (
+        buf.bytes >= STORAGE_COALESCE_FLUSH_BYTES ||
+        buf.items.length >= STORAGE_COALESCE_FLUSH_COUNT
+      ) {
+        this.flushBufferedCompleteShard(shard)
+      } else {
+        needsTimer = true
+      }
+    }
+    if (needsTimer) {
+      this.scheduleCoalesceFlush()
     }
   }
 
@@ -2628,9 +3388,14 @@ export class SnapPivotStore {
     maybeYield: () => Promise<void>,
   ): Promise<void> {
     this.contractScanComplete = false
+    this.safeContractScan = undefined
     this.contractProgress = undefined
-    this.persistedCodeHashes.clear()
-    this.persistedStorageAccounts.clear()
+    this.persistedCodeSet.clear()
+    this.persistedStorageSet.clear()
+    this.persistedCodeIndexComplete = false
+    this.persistedStorageIndexComplete = false
+    this.hasCodeOnDiskForRoot = undefined
+    this.hasStorageOnDiskForRoot = undefined
     const p = this.contractScanPath(stateRootHex)
     let doc:
       | {
@@ -2676,14 +3441,16 @@ export class SnapPivotStore {
     }
 
     await this.indexExistingCodeAndStorageDirsAsync(stateRootHex, maybeYield)
+    const indexedCodes = this.persistedCodeSet.size
+    const indexedStorageAccounts = this.persistedStorageSet.size
     if (doc === undefined) {
       this.contractScan = { bucket: 0, byteOffset: BINARY_ACCOUNT_JOURNAL_MAGIC.length }
-      if (this.persistedCodeHashes.size > 0 || this.persistedStorageAccounts.size > 0) {
+      if (indexedCodes > 0 || indexedStorageAccounts > 0) {
         this.contractProgress = {
-          codesTotal: this.persistedCodeHashes.size,
-          codesSynced: this.persistedCodeHashes.size,
-          storageAccountsTotal: this.persistedStorageAccounts.size,
-          storageAccountsSynced: this.persistedStorageAccounts.size,
+          codesTotal: indexedCodes,
+          codesSynced: indexedCodes,
+          storageAccountsTotal: indexedStorageAccounts,
+          storageAccountsSynced: indexedStorageAccounts,
           storageSlotsSynced: 0,
         }
       }
@@ -2693,14 +3460,11 @@ export class SnapPivotStore {
       doc.codesTotal !== undefined ||
       doc.codesSynced !== undefined ||
       doc.storageAccountsTotal !== undefined ||
-      this.persistedCodeHashes.size > 0 ||
-      this.persistedStorageAccounts.size > 0
+      indexedCodes > 0 ||
+      indexedStorageAccounts > 0
     ) {
-      const codesSynced = Math.max(doc.codesSynced ?? 0, this.persistedCodeHashes.size)
-      const storageAccountsSynced = Math.max(
-        doc.storageAccountsSynced ?? 0,
-        this.persistedStorageAccounts.size,
-      )
+      const codesSynced = Math.max(doc.codesSynced ?? 0, indexedCodes)
+      const storageAccountsSynced = Math.max(doc.storageAccountsSynced ?? 0, indexedStorageAccounts)
       this.contractProgress = {
         codesTotal: Math.max(doc.codesTotal ?? 0, codesSynced),
         codesSynced,
@@ -2720,13 +3484,42 @@ export class SnapPivotStore {
     stateRootHex: string,
     maybeYield: () => Promise<void>,
   ): Promise<void> {
+    const sharedCodeDir = path.join(this.networkDir, 'code')
+    if (fs.existsSync(sharedCodeDir)) {
+      try {
+        for (const name of await fs.promises.readdir(sharedCodeDir)) {
+          if (name.startsWith('shard-') && name.endsWith('.idx')) {
+            await this.scanCodeShardIdxHashesAsync(path.join(sharedCodeDir, name), maybeYield)
+          } else if (/^[0-9a-f]{2}$/i.test(name)) {
+            const subDir = path.join(sharedCodeDir, name)
+            try {
+              const entries = await fs.promises.readdir(subDir)
+              const prefix = name.toLowerCase()
+              let scanned = 0
+              for (const f of entries) {
+                if (f.length === 62 && !f.includes('.')) {
+                  this.markCodePersisted(`${prefix}${f.toLowerCase()}`)
+                }
+                scanned++
+                if ((scanned & 0x3ff) === 0) await maybeYield()
+              }
+            } catch {
+              // ignore non-directory or read error
+            }
+          }
+          await maybeYield()
+        }
+      } catch {
+        // ignore read error
+      }
+    }
     const dir = this.pivotDir(stateRootHex)
     const codeDir = path.join(dir, 'code')
     if (fs.existsSync(codeDir)) {
       try {
         for (const name of await fs.promises.readdir(codeDir)) {
           if (name.endsWith('.bin') && name.length === 68 && !name.startsWith('shard-')) {
-            this.persistedCodeHashes.add(name.slice(0, 64).toLowerCase())
+            this.markCodePersisted(name.slice(0, 64).toLowerCase())
           } else if (name.startsWith('shard-') && name.endsWith('.bin')) {
             await this.scanCodeShardHashesAsync(path.join(codeDir, name), maybeYield)
           }
@@ -2741,13 +3534,23 @@ export class SnapPivotStore {
       try {
         for (const name of await fs.promises.readdir(storageDir)) {
           if (name.endsWith('.bin') && name.length === 68 && !name.startsWith('shard-')) {
-            this.persistedStorageAccounts.add(name.slice(0, 64).toLowerCase())
+            this.markStoragePersisted(name.slice(0, 64).toLowerCase())
           } else if (name.startsWith('shard-') && name.endsWith('.bin')) {
             const shardPath = path.join(storageDir, name)
-            const batches = await this.buildStorageShardBatchIndexAsync(shardPath, maybeYield)
-            if (batches !== undefined) {
-              for (const b of batches) {
-                this.persistedStorageAccounts.add(b.accountHashHex)
+            const idxPath = storageShardIndexPath(shardPath)
+            if (fs.existsSync(idxPath)) {
+              // Stream raw 32-byte account hashes straight into the zero-GC CompactHash128Set.
+              await readEty2IndexAccountHashBytesAsync(
+                idxPath,
+                (buf, off) => this.markStoragePersistedBytes(buf, off),
+                maybeYield,
+              )
+            } else {
+              const batches = await this.buildStorageShardBatchIndexAsync(shardPath, maybeYield)
+              if (batches !== undefined) {
+                for (const b of batches) {
+                  this.markStoragePersisted(b.accountHashHex)
+                }
               }
             }
           }
@@ -2756,6 +3559,37 @@ export class SnapPivotStore {
       } catch {
         // ignore read error
       }
+    }
+    this.persistedCodeIndexComplete = true
+    this.persistedStorageIndexComplete = true
+  }
+
+  private async scanCodeShardIdxHashesAsync(
+    filePath: string,
+    maybeYield: () => Promise<void>,
+  ): Promise<void> {
+    let fh: fs.promises.FileHandle | undefined
+    try {
+      fh = await fs.promises.open(filePath, 'r')
+      const chunkRecords = 1024
+      const chunkBuf = Buffer.allocUnsafe(chunkRecords * CODE_SHARD_INDEX_RECORD_BYTES)
+      let filePos = 0
+      while (true) {
+        const { bytesRead } = await fh.read(chunkBuf, 0, chunkBuf.length, filePos)
+        const usable =
+          Math.floor(bytesRead / CODE_SHARD_INDEX_RECORD_BYTES) * CODE_SHARD_INDEX_RECORD_BYTES
+        if (usable <= 0) break
+        for (let off = 0; off < usable; off += CODE_SHARD_INDEX_RECORD_BYTES) {
+          this.markCodePersistedBytes(chunkBuf, off)
+        }
+        filePos += usable
+        await maybeYield()
+        if (bytesRead < chunkBuf.length) break
+      }
+    } catch {
+      // ignore missing/truncated idx
+    } finally {
+      await fh?.close()
     }
   }
 
@@ -2769,9 +3603,8 @@ export class SnapPivotStore {
       let offset = 0
       let scanned = 0
       while (offset + 36 <= buf.length) {
-        const hashHex = buf.subarray(offset, offset + 32).toString('hex')
         const len = buf.readUInt32BE(offset + 32)
-        this.persistedCodeHashes.add(hashHex)
+        this.markCodePersistedBytes(buf, offset)
         offset += 36 + len
         scanned++
         if ((scanned & 0x3ff) === 0) await maybeYield()
@@ -2800,6 +3633,7 @@ export class SnapPivotStore {
     storageAccountsTotal: number,
     storageAccountsSynced: number,
     storageSlotsSynced: number,
+    opts?: { force?: boolean },
   ): void {
     this.contractProgress = {
       codesTotal,
@@ -2808,66 +3642,168 @@ export class SnapPivotStore {
       storageAccountsSynced,
       storageSlotsSynced,
     }
-    this.persistContractScanCursor()
+    this.contractCursorDirty = true
+    const now = Date.now()
+    if (
+      opts?.force === true ||
+      this.contractScanComplete ||
+      now - this.lastContractCursorFlushAt >= 2_000
+    ) {
+      this.persistContractScanCursor()
+    }
   }
 
   private persistContractScanCursor(): void {
     if (!this.enabled || this.activeStateRoot === undefined) return
     const p = this.contractScanPath(this.activeStateRoot)
     const progress = this.contractProgress
-    if (this.contractScanComplete) {
+    if (this.contractScanComplete && this.safeContractScan === undefined) {
       writeAtomicDoc(p, {
         done: true,
         ...(progress ?? {}),
       })
+      this.lastContractCursorFlushAt = Date.now()
+      this.contractCursorDirty = false
       return
     }
-    if (this.contractScan === undefined) return
+    const cursorToSave = this.safeContractScan ?? this.contractScan
+    if (cursorToSave === undefined) return
     writeAtomicDoc(p, {
-      bucket: this.contractScan.bucket,
-      byteOffset: this.contractScan.byteOffset,
-      segment: this.contractScan.segment,
+      bucket: cursorToSave.bucket,
+      byteOffset: cursorToSave.byteOffset,
+      segment: cursorToSave.segment,
       ...(progress ?? {}),
     })
+    this.lastContractCursorFlushAt = Date.now()
+    this.contractCursorDirty = false
   }
 
   appendStorageSlots(
     accountHash: Uint8Array,
     slots: Array<{ slotHash: Uint8Array; value: Uint8Array }>,
   ): Promise<void> {
-    if (!this.enabled || this.activeStateRoot === undefined || slots.length === 0) {
+    if (slots.length === 0) return Promise.resolve()
+    return this.appendStorageSlotsBatch([{ accountHash, slots }])
+  }
+
+  /**
+   * Append a batch of verified storage slot groups into `storage/shard-XX.{bin,idx}`.
+   * Groups accounts by shard, collapses up to 64 accounts per SNAP reply into 1 async `.bin`
+   * append + 1 async `.idx` append per shard (zero sync index writes), tracks byte backpressure,
+   * and updates `storageEty2Index` only when that shard is already hot in the bounded LRU.
+   */
+  appendStorageSlotsBatch(
+    items: ReadonlyArray<{
+      accountHash: Uint8Array
+      slots: Array<{ slotHash: Uint8Array; value: Uint8Array }>
+    }>,
+  ): Promise<void> {
+    if (!this.enabled || this.activeStateRoot === undefined || items.length === 0) {
       return Promise.resolve()
     }
-    this.persistedStorageAccounts.add(bytesToHex(accountHash).slice(2).toLowerCase())
     const pivot = this.pivotDir(this.activeStateRoot)
-    const shard = accountHash[0]!.toString(16).padStart(2, '0')
-    const file = path.join(pivot, 'storage', `shard-${shard}.bin`)
-    const bodyLen = 32 + slots.reduce((sum, s) => sum + 32 + 4 + s.value.length, 0)
-    const batch = new Uint8Array(8 + bodyLen)
-    batch.set(STORAGE_BATCH_MAGIC, 0)
-    new DataView(batch.buffer, batch.byteOffset + 4, 4).setUint32(0, slots.length, false)
-    let off = 8
-    batch.set(accountHash, off)
-    off += 32
-    for (const { slotHash, value } of slots) {
-      batch.set(slotHash, off)
-      off += 32
-      new DataView(batch.buffer, batch.byteOffset + off, 4).setUint32(0, value.length, false)
-      off += 4
-      batch.set(value, off)
-      off += value.length
+    const storageDir = path.join(pivot, 'storage')
+    const promises: Promise<void>[] = []
+    let needsTimer = false
+    for (const { accountHash, slots } of items) {
+      if (accountHash.length !== 32 || slots.length === 0) continue
+      const acctHex = bytesToHex(accountHash).slice(2).toLowerCase()
+      this.markStoragePersistedBytes(accountHash)
+      this.pendingStorageWrites.set(acctHex, (this.pendingStorageWrites.get(acctHex) ?? 0) + 1)
+      const shard = accountHash[0]!.toString(16).padStart(2, '0')
+      const file = path.join(storageDir, `shard-${shard}.bin`)
+      const batch = encodeEty2Batch(accountHash, slots)
+      const weight = batch.byteLength + 140
+      this.pendingWriteBytes += weight
+      let buf = this.bufferedStorageShards.get(file)
+      if (buf === undefined) {
+        buf = { storageDir, file, bytes: 0, items: [] }
+        this.bufferedStorageShards.set(file, buf)
+      }
+      buf.bytes += weight
+      buf.items.push({ acctHex, accountHash: new Uint8Array(accountHash), batch })
+      if (
+        buf.bytes >= STORAGE_COALESCE_FLUSH_BYTES ||
+        buf.items.length >= STORAGE_COALESCE_FLUSH_COUNT
+      ) {
+        promises.push(this.flushBufferedStorageShard(file))
+      } else {
+        needsTimer = true
+      }
     }
-    const prior = this.storageWriteChains.get(file) ?? Promise.resolve()
-    const next = prior.then(async () => {
-      await fs.promises.mkdir(path.dirname(file), { recursive: true })
-      await fs.promises.appendFile(file, batch)
-      this.storageLookupIndex.delete(file)
-    })
-    this.storageWriteChains.set(file, next)
-    const tracked = next.catch(() => {
-      if (this.storageWriteChains.get(file) === next) this.storageWriteChains.delete(file)
-    })
-    return tracked
+    if (needsTimer) {
+      this.scheduleCoalesceFlush()
+    }
+    if (promises.length === 0) return Promise.resolve()
+    return promises.length === 1 ? promises[0]! : Promise.all(promises).then(() => undefined)
+  }
+
+  /**
+   * Append a batch of pre-sorted 64B-per-slot storage slabs directly into coalesced
+   * `storage/shard-XX.{bin,idx}` buffers (zero re-sorting, zero per-slot object traversal).
+   * When `completeMeta` is provided, also emits a zero-duplication 84B pointer row in
+   * `storage-chunks/complete-ref-XX.idx` so `EthyStorageStore` serves `kind=2` slabs directly
+   * from `storage/shard-XX.bin` without duplicating slab bytes to `complete-XX.bin`.
+   */
+  appendStorageSlabBatch(
+    items: ReadonlyArray<{
+      accountHash: Uint8Array
+      sortedSlab64B: Uint8Array
+      completeMeta?: { storageRoot: Uint8Array; chunkBlockNumber: bigint }
+    }>,
+  ): Promise<void> {
+    if (!this.enabled || this.activeStateRoot === undefined || items.length === 0) {
+      return Promise.resolve()
+    }
+    const pivot = this.pivotDir(this.activeStateRoot)
+    const storageDir = path.join(pivot, 'storage')
+    const chunksDir = path.join(pivot, 'storage-chunks')
+    const promises: Promise<void>[] = []
+    let needsTimer = false
+    for (const { accountHash, sortedSlab64B, completeMeta } of items) {
+      if (accountHash.length !== 32 || sortedSlab64B.byteLength < 64) continue
+      const acctHex = bytesToHex(accountHash).slice(2).toLowerCase()
+      this.markStoragePersistedBytes(accountHash)
+      this.pendingStorageWrites.set(acctHex, (this.pendingStorageWrites.get(acctHex) ?? 0) + 1)
+      const shard = accountHash[0]!.toString(16).padStart(2, '0')
+      const file = path.join(storageDir, `shard-${shard}.bin`)
+      const batch = encodeEty2BatchFromSortedSlab(accountHash, sortedSlab64B)
+      const weight = batch.byteLength + 140
+      this.pendingWriteBytes += weight
+      let buf = this.bufferedStorageShards.get(file)
+      if (buf === undefined) {
+        buf = { storageDir, chunksDir, file, bytes: 0, items: [] }
+        this.bufferedStorageShards.set(file, buf)
+      } else if (buf.chunksDir === undefined) {
+        buf.chunksDir = chunksDir
+      }
+      buf.bytes += weight
+      buf.items.push({
+        acctHex,
+        accountHash: new Uint8Array(accountHash),
+        batch,
+        completeMeta:
+          completeMeta !== undefined
+            ? {
+                storageRoot: new Uint8Array(completeMeta.storageRoot),
+                chunkBlockNumber: completeMeta.chunkBlockNumber,
+              }
+            : undefined,
+      })
+      if (
+        buf.bytes >= STORAGE_COALESCE_FLUSH_BYTES ||
+        buf.items.length >= STORAGE_COALESCE_FLUSH_COUNT
+      ) {
+        promises.push(this.flushBufferedStorageShard(file))
+      } else {
+        needsTimer = true
+      }
+    }
+    if (needsTimer) {
+      this.scheduleCoalesceFlush()
+    }
+    if (promises.length === 0) return Promise.resolve()
+    return promises.length === 1 ? promises[0]! : Promise.all(promises).then(() => undefined)
   }
 
   private storageShardFile(accountHash: Uint8Array): string | undefined {
@@ -2879,6 +3815,44 @@ export class SnapPivotStore {
     }
     const shard = accountHash[0]!.toString(16).padStart(2, '0')
     return path.join(this.pivotDir(this.activeStateRoot), 'storage', `shard-${shard}.bin`)
+  }
+
+  private scanEty1BatchIndexFd(fd: number, fileSize: number): StorageBatchSpan[] | undefined {
+    const batches: StorageBatchSpan[] = []
+    const head = Buffer.alloc(40)
+    let offset = 0
+    while (offset + 8 <= fileSize) {
+      if (fs.readSync(fd, head, 0, 8, offset) < 8) break
+      if (!equalsBytes(new Uint8Array(head.subarray(0, 4)), STORAGE_BATCH_MAGIC)) break
+      const slotCount = head.readUInt32BE(4)
+      const dataOffset = offset + 8
+      if (dataOffset + 32 > fileSize) break
+      if (fs.readSync(fd, head, 0, 32, dataOffset) < 32) break
+      const accountHashHex = head.subarray(0, 32).toString('hex')
+      let pos = dataOffset + 32
+      for (let i = 0; i < slotCount; i++) {
+        if (pos + 36 > fileSize) {
+          pos = fileSize + 1
+          break
+        }
+        if (fs.readSync(fd, head, 0, 36, pos) < 36) {
+          pos = fileSize + 1
+          break
+        }
+        const valueLen = head.readUInt32BE(32)
+        pos += 36 + valueLen
+      }
+      if (pos > fileSize) break
+      const batchByteLength = pos - offset
+      batches.push({
+        batchOffset: offset,
+        accountHashHex,
+        slotCount,
+        batchByteLength,
+      })
+      offset += batchByteLength
+    }
+    return batches.length > 0 ? batches : undefined
   }
 
   private parseStorageShardBatchIndexSync(buf: Buffer): StorageBatchSpan[] | undefined {
@@ -2923,45 +3897,24 @@ export class SnapPivotStore {
     maybeYield: () => Promise<void>,
   ): Promise<StorageBatchSpan[] | undefined> {
     try {
-      const buf = await fs.promises.readFile(file)
-      if (buf.length < 8) return undefined
-      if (!equalsBytes(new Uint8Array(buf.subarray(0, 4)), STORAGE_BATCH_MAGIC)) {
-        return undefined
-      }
-      const batches: StorageBatchSpan[] = []
-      let offset = 0
-      let slotsScanned = 0
-      while (offset + 8 <= buf.length) {
-        if (!equalsBytes(new Uint8Array(buf.subarray(offset, offset + 4)), STORAGE_BATCH_MAGIC)) {
-          break
+      const stat = await fs.promises.stat(file)
+      const magic = Buffer.alloc(4)
+      const fd = fs.openSync(file, 'r')
+      try {
+        fs.readSync(fd, magic, 0, 4, 0)
+        if (isEty2StorageShard(magic)) {
+          const idx = ensureEty2ShardIndex(file)
+          if (idx !== undefined) this.setStorageEty2Cached(file, idx)
+          return undefined
         }
-        const slotCount = buf.readUInt32BE(offset + 4)
-        const dataOffset = offset + 8
-        if (dataOffset + 32 > buf.length) break
-        const accountHashHex = buf.subarray(dataOffset, dataOffset + 32).toString('hex')
-        let pos = dataOffset + 32
-        for (let i = 0; i < slotCount; i++) {
-          if (pos + 36 > buf.length) {
-            pos = buf.length + 1
-            break
-          }
-          const valueLen = buf.readUInt32BE(pos + 32)
-          pos += 36 + valueLen
-          slotsScanned++
-          if ((slotsScanned & 0x3fff) === 0) await maybeYield()
-        }
-        if (pos > buf.length) break
-        const batchByteLength = pos - offset
-        batches.push({
-          batchOffset: offset,
-          accountHashHex,
-          slotCount,
-          batchByteLength,
-        })
-        offset += batchByteLength
+        const batches = this.scanEty1BatchIndexFd(fd, stat.size)
+        if (batches !== undefined)
+          this.storageLookupIndex.set(file, { fileSize: stat.size, batches })
+        await maybeYield()
+        return batches
+      } finally {
+        fs.closeSync(fd)
       }
-      this.storageLookupIndex.set(file, { fileSize: buf.length, batches })
-      return batches
     } catch {
       return undefined
     }
@@ -2969,8 +3922,16 @@ export class SnapPivotStore {
 
   private buildStorageShardBatchIndex(file: string): StorageBatchSpan[] | undefined {
     try {
-      const buf = fs.readFileSync(file)
-      return this.parseStorageShardBatchIndexSync(buf)
+      const stat = fs.statSync(file)
+      const magic = Buffer.alloc(4)
+      const fd = fs.openSync(file, 'r')
+      try {
+        if (fs.readSync(fd, magic, 0, 4, 0) < 4) return undefined
+        if (isEty2StorageShard(magic)) return undefined
+        return this.scanEty1BatchIndexFd(fd, stat.size)
+      } finally {
+        fs.closeSync(fd)
+      }
     } catch {
       return undefined
     }
@@ -2978,10 +3939,100 @@ export class SnapPivotStore {
 
   /** Cold storage slot lookup for {@link FlatStateManager} (`storage/shard-*.bin` journals). */
   lookupStorageByHash(accountHash: Uint8Array, slotHash: Uint8Array): Uint8Array | undefined {
+    const diskT0 = Date.now()
+    try {
+      return this.lookupStorageByHashSyncBody(accountHash, slotHash)
+    } finally {
+      noteDiskReadMs(Date.now() - diskT0)
+    }
+  }
+
+  private lookupBufferedStorageSlotInItems(
+    items: ReadonlyArray<{ acctHex: string; batch: Uint8Array }>,
+    acctHex: string,
+    slotHash: Uint8Array,
+  ): Uint8Array | undefined {
+    for (let i = items.length - 1; i >= 0; i--) {
+      const entry = items[i]!
+      if (entry.acctHex !== acctHex) continue
+      const batch = entry.batch
+      if (batch.byteLength < 40) continue
+      const slotCount = new DataView(batch.buffer, batch.byteOffset + 4, 4).getUint32(0, false)
+      let lo = 0
+      let hi = slotCount - 1
+      while (lo <= hi) {
+        const mid = (lo + hi) >>> 1
+        const rowOff = 40 + mid * 64
+        const cmp = compareBytes32(batch.subarray(rowOff, rowOff + 32), slotHash)
+        if (cmp === 0) {
+          const raw32 = batch.subarray(rowOff + 32, rowOff + 64)
+          let start = 0
+          while (start < 32 && raw32[start] === 0) start++
+          return new Uint8Array(raw32.subarray(start))
+        }
+        if (cmp < 0) lo = mid + 1
+        else hi = mid - 1
+      }
+    }
+    return undefined
+  }
+
+  private lookupBufferedStorageSlot(
+    file: string,
+    accountHash: Uint8Array,
+    slotHash: Uint8Array,
+  ): Uint8Array | undefined {
+    const buf = this.bufferedStorageShards.get(file)
+    const inFlight = this.inFlightStorageShards.get(file)
+    if (
+      (buf === undefined || buf.items.length === 0) &&
+      (inFlight === undefined || inFlight.length === 0)
+    ) {
+      return undefined
+    }
+    const acctHex = bytesToHex(accountHash).slice(2).toLowerCase()
+    if (buf !== undefined && buf.items.length > 0) {
+      const hit = this.lookupBufferedStorageSlotInItems(buf.items, acctHex, slotHash)
+      if (hit !== undefined) return hit
+    }
+    if (inFlight !== undefined) {
+      for (let i = inFlight.length - 1; i >= 0; i--) {
+        const hit = this.lookupBufferedStorageSlotInItems(inFlight[i]!, acctHex, slotHash)
+        if (hit !== undefined) return hit
+      }
+    }
+    return undefined
+  }
+
+  private lookupStorageByHashSyncBody(
+    accountHash: Uint8Array,
+    slotHash: Uint8Array,
+  ): Uint8Array | undefined {
     if (!this.enabled) return undefined
     const file = this.storageShardFile(accountHash)
-    if (file === undefined || !fs.existsSync(file)) return undefined
+    if (file === undefined) return undefined
+    const buffered = this.lookupBufferedStorageSlot(file, accountHash, slotHash)
+    if (buffered !== undefined) return buffered
+    if (!fs.existsSync(file)) return undefined
+    const idxPath = storageShardIndexPath(file)
     const stat = fs.statSync(file)
+    let ety2Cached = this.storageEty2Index.get(file)
+    if (ety2Cached === undefined || ety2Cached.fileSize !== stat.size) {
+      if (fs.existsSync(idxPath) && fs.statSync(idxPath).size > 0) {
+        ety2Cached = readEty2ShardIndex(idxPath, stat.size)
+        if (ety2Cached !== undefined) this.setStorageEty2Cached(file, ety2Cached)
+      } else {
+        const built = ensureEty2ShardIndex(file)
+        if (built !== undefined) {
+          ety2Cached = built
+          this.setStorageEty2Cached(file, ety2Cached)
+        }
+      }
+    }
+    if (ety2Cached !== undefined) {
+      const hit = lookupEty2SlotSync(file, ety2Cached, accountHash, slotHash)
+      if (hit !== undefined) return hit
+    }
     let cached = this.storageLookupIndex.get(file)
     if (cached === undefined || cached.fileSize !== stat.size) {
       const batches = this.buildStorageShardBatchIndex(file)
@@ -3019,6 +4070,38 @@ export class SnapPivotStore {
     }
     return undefined
   }
+
+  /** Async cold storage slot lookup (WP-18) — same semantics as {@link lookupStorageByHash}. */
+  async lookupStorageByHashAsync(
+    accountHash: Uint8Array,
+    slotHash: Uint8Array,
+  ): Promise<Uint8Array | undefined> {
+    if (!this.enabled) return undefined
+    const file = this.storageShardFile(accountHash)
+    if (file === undefined) return undefined
+    const buffered = this.lookupBufferedStorageSlot(file, accountHash, slotHash)
+    if (buffered !== undefined) return buffered
+    if (!fs.existsSync(file)) return undefined
+    const stat = await fs.promises.stat(file)
+    const idxPath = storageShardIndexPath(file)
+    let cached = this.storageEty2Index.get(file)
+    if (cached === undefined || cached.fileSize !== stat.size) {
+      const idxStat = await fs.promises.stat(idxPath).catch(() => undefined)
+      const built =
+        idxStat !== undefined && idxStat.size > 0
+          ? readEty2ShardIndex(idxPath, stat.size)
+          : ensureEty2ShardIndex(file)
+      if (built !== undefined) {
+        cached = built
+        this.setStorageEty2Cached(file, cached)
+      }
+    }
+    if (cached !== undefined) {
+      const hit = await lookupEty2SlotAsync(file, cached, accountHash, slotHash)
+      if (hit !== undefined) return hit
+    }
+    return this.lookupStorageByHash(accountHash, slotHash)
+  }
 }
 
 function serializeBuckets(buckets: SnapBucket[]): SerializedBucket[] {
@@ -3029,11 +4112,13 @@ function serializeBuckets(buckets: SnapBucket[]): SerializedBucket[] {
     accountsLoaded: b.accountsLoaded,
     currentLastHash: bytesToHex(b.currentLastHash),
     lastStallReason: b.lastStallReason,
-    subRanges: b.subRanges?.map((c) => ({
-      origin: bytesToHex(c.origin),
-      limit: bytesToHex(c.limit),
-      journal: c.journal,
-    })),
+    subRanges: b.subRanges
+      ?.filter((c) => c.refresh !== true)
+      .map((c) => ({
+        origin: bytesToHex(c.origin),
+        limit: bytesToHex(c.limit),
+        journal: c.journal,
+      })),
   }))
 }
 

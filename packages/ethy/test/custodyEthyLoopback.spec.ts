@@ -53,7 +53,8 @@ describe('[Ethy/Net]: custody zero-snap ETHY loopback', () => {
     fs.writeFileSync(path.join(joinerDir, 'node-key.txt'), `${bytesToUnprefixedHex(joinerKey)}\n`, {
       mode: 0o600,
     })
-    const custody = loadOrAssignCustody(undefined, joinerKey, 2)
+    const joinerNodeId = pk2id(secp256k1.getPublicKey(joinerKey, false))
+    const custody = loadOrAssignCustody(undefined, joinerNodeId, 2)
 
     const seed = await seedDemoEthyPivot({
       dataDir: seederDir,

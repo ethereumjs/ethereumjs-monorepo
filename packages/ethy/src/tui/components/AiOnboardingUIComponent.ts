@@ -83,7 +83,7 @@ function renderWideOnboarding(
   const models = widget.discoveredModels ?? []
   const pick = Math.min(widget.selectedLocalIndex ?? 0, Math.max(0, models.length - 1))
   const shareOn = widget.sharePromptHistory === true
-  const sharePill = shareOn ? `${BOLD}${FG.green}● ON${RESET}` : `${DIM}○ OFF${RESET}`
+  const sharePill = shareOn ? `${BOLD}${FG.cyan}● ON${RESET}` : `${DIM}○ OFF${RESET}`
 
   // 1. Hero Header
   const brand = `${FG.magenta}◆${RESET} ${FG.yellow}◆${RESET} ${FG.green}◆${RESET} ${FG.cyan}◆${RESET}   ${BOLD}Welcome to ETHY${RESET}   ${DIM}·   Choose how you want to run local intelligence${RESET}`
@@ -93,8 +93,8 @@ function renderWideOnboarding(
     const disk =
       hw.freeDiskBytes !== undefined ? ` · ${formatRamGiB(hw.freeDiskBytes)} disk free` : ''
     metaLine = lowHw
-      ? `${FG.yellow}◐${RESET} ${DIM}Hardware ${formatRamGiB(hw.totalRamBytes)} RAM${disk} — Pure Client recommended   ·   P2P & sync warming up${RESET}`
-      : `${FG.green}●${RESET} ${DIM}Hardware ${formatRamGiB(hw.totalRamBytes)} RAM${disk}   ·   P2P & sync warming up in background${RESET}`
+      ? `${FG.cyan}◐${RESET} ${DIM}Hardware ${formatRamGiB(hw.totalRamBytes)} RAM${disk} — Pure Client recommended   ·   P2P & sync warming up${RESET}`
+      : `${FG.cyan}●${RESET} ${DIM}Hardware ${formatRamGiB(hw.totalRamBytes)} RAM${disk}   ·   P2P & sync warming up in background${RESET}`
   } else {
     metaLine = `${DIM}${widget.statusNote ?? 'P2P and sync continue in the background while you choose'}${RESET}`
   }
@@ -120,7 +120,7 @@ function renderWideOnboarding(
 
   const localStatusLine =
     models.length > 0
-      ? `${FG.green}● ${models.length} local model${models.length === 1 ? '' : 's'} detected${RESET}`
+      ? `${FG.cyan}● ${models.length} local model${models.length === 1 ? '' : 's'} detected${RESET}`
       : `${DIM}No local server on :11434${RESET}`
   const c3Intro = wrapToWidth(
     'Connect an existing Ollama, LM Studio, or llama-server.',
@@ -141,7 +141,7 @@ function renderWideOnboarding(
     cardW,
     selected === 1,
     '2 · Pure Client',
-    lowHw ? `No AI ${FG.yellow}(Recommended)${RESET}` : 'No AI · Full-Width TUI',
+    lowHw ? `No AI ${FG.cyan}(Recommended)${RESET}` : 'No AI · Full-Width TUI',
     c2Body,
     selected === 1 ? `${BOLD}${FG.cyan}● Selected${RESET}` : `${DIM}Press 2 or ←/→${RESET}`,
   )
@@ -177,7 +177,7 @@ function renderWideOnboarding(
     detail1 = `${BOLD}Model:${RESET}  ${shown.join(`  ${DIM}│${RESET}  `)}${more}   ${DIM}(↑/↓ cycle)${RESET}`
     detail2 = `${DIM}Prompt history (RAM-only):${RESET} ${sharePill} ${DIM}(M)${RESET}   ${DIM}·${RESET}   ${BOLD}${FG.cyan}Enter${RESET} ${DIM}connect${RESET}   ${DIM}·${RESET}   ${BOLD}←/→${RESET} ${DIM}switch${RESET}`
   } else {
-    detail1 = `${FG.yellow}○${RESET} ${DIM}No local server detected on :11434 / :1234 / :8080 — start Ollama or run /ai url <url>${RESET}`
+    detail1 = `${FG.cyan}○${RESET} ${DIM}No local server detected on :11434 / :1234 / :8080 — start Ollama or run /ai url <url>${RESET}`
     detail2 = `${BOLD}←/→${RESET} ${DIM}pick another mode${RESET}   ${DIM}·${RESET}   ${BOLD}1${RESET} ${DIM}Built-in AI${RESET}   ${DIM}·${RESET}   ${BOLD}2${RESET} ${DIM}Pure Client${RESET}`
   }
 

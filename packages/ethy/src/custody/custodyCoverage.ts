@@ -113,9 +113,11 @@ export function pickRedundantEthyPeerToRotate(input: {
   closedBucketsMask: number
   desiredEthyBucketsMask: number
   peers: readonly CustodyCoveragePeer[]
+  /** When true, allows rotating a purely surplus peer (all buckets >= 3x) even when desired === 0. */
+  allowSurplusWhenSatisfied?: boolean
 }): string | undefined {
   const desired = input.desiredEthyBucketsMask & 0xffff
-  if (desired === 0) return undefined
+  if (desired === 0 && input.allowSurplusWhenSatisfied !== true) return undefined
   const closed = input.closedBucketsMask & 0xffff
   const counts = new Uint8Array(16)
   for (let b = 0; b < 16; b++) {
@@ -127,22 +129,60 @@ export function pickRedundantEthyPeerToRotate(input: {
       if ((m >> b) & 1) counts[b]!++
     }
   }
+  let hasUncovered = false
+  for (let b = 0; b < 16; b++) {
+    if (((desired >> b) & 1) !== 0 && counts[b]! === 0) {
+      hasUncovered = true
+      break
+    }
+  }
   let bestId: string | undefined
+  let bestAtTwo = Number.POSITIVE_INFINITY
+  let bestMinCount = -1
+  let bestSumCount = -1
   let bestBits = Number.POSITIVE_INFINITY
   for (const p of input.peers) {
     if (p.ethySession !== true || p.id === undefined) continue
     const m = peerMask(p)
     if ((m & desired) !== 0) continue
     let soleCustodian = false
+    let atTwoCount = 0
+    let minBucketCount = Number.POSITIVE_INFINITY
+    let sumBucketCount = 0
     for (let b = 0; b < 16; b++) {
-      if (((m >> b) & 1) !== 0 && counts[b]! <= 1) {
-        soleCustodian = true
-        break
+      if (((m >> b) & 1) !== 0) {
+        const c = counts[b]!
+        if (c <= 1) {
+          soleCustodian = true
+          break
+        }
+        if (c === 2) atTwoCount++
+        if (c < minBucketCount) minBucketCount = c
+        sumBucketCount += c
       }
     }
     if (soleCustodian) continue
+    // In satisfied surplus-rotation mode (desired === 0), only evict pure surplus peers (all buckets >= 3x).
+    if (desired === 0 && atTwoCount > 0) continue
+    // When all 16 buckets are already covered and we seek 2x redundancy, avoid evicting a peer
+    // where ALL of its buckets are at 2 (strictly prefer atTwoCount === 0, then atTwoCount === 1).
     const bits = countBits16(m)
-    if (bits < bestBits) {
+    if (!hasUncovered && bits > 0 && atTwoCount >= bits) continue
+    const effectiveMin = minBucketCount === Number.POSITIVE_INFINITY ? 100 : minBucketCount
+    if (
+      atTwoCount < bestAtTwo ||
+      (atTwoCount === bestAtTwo && effectiveMin > bestMinCount) ||
+      (atTwoCount === bestAtTwo &&
+        effectiveMin === bestMinCount &&
+        sumBucketCount > bestSumCount) ||
+      (atTwoCount === bestAtTwo &&
+        effectiveMin === bestMinCount &&
+        sumBucketCount === bestSumCount &&
+        bits < bestBits)
+    ) {
+      bestAtTwo = atTwoCount
+      bestMinCount = effectiveMin
+      bestSumCount = sumBucketCount
       bestBits = bits
       bestId = p.id
     }

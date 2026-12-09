@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/)
 (modification: no type change headlines) and this project adheres to
 [Semantic Versioning](http://semver.org/spec/v2.0.0.html).
 
+## Unreleased
+
+### `@ethereumjs/tx`
+
+- `createBlob4844TxFromSerializedNetworkWrapper()` now rejects a five-item network wrapper whose `wrapper_version` is not 1 (EIP-7594). Version 0 is only valid as the four-item EIP-4844 wrapper.
+
 ## 10.1.3 - 2026-08-21
 
 ### Release round overview

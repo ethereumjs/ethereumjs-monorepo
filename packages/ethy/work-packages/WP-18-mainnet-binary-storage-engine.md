@@ -1,10 +1,10 @@
 # WP-18: Mainnet-Scale Binary Storage Engine (`DiskPathNodeStore` v2, Append-Only Indexed Storage & Streaming Subtree Leaf Store)
 
-- **Status:** `SCOPING` *(Renumbered from `WP-16j` per **D-158**; cleanly separated storage-engine package covering on-disk trie nodes, contract storage persistence, and streaming flat-slab subtree hydration; independent of `WP-17` P2P/clock changes)*
+- **Status:** `DONE` *(Renumbered from `WP-16j` per **D-158**; **D-161 / D-162** shipped & review-hardened — see §3)*
 - **Dependencies:** `WP-16e` (`DONE`), `WP-16f` (`DONE`)
 - **Coordinator:** Gemini 4 Neon
-- **Planner:** *(unassigned until scoping closes)*
-- **Implementer:** *(unassigned)*
+- **Planner:** Grok 4.7 *(complete — **D-161**)*
+- **Implementer:** Composer 2.5 *(initial landing)* · Gemini 4 Neon *(review & hardening — **D-162**)*
 
 ---
 
@@ -83,10 +83,102 @@ Live benchmarks measured on this codebase (`@awasm/noble` Keccak-256 = `1.36M H/
 
 ## 2. Concrete Implementation Plan (Planner — Grok 4.7)
 
-*(Pending — will be authored after scoping closes and status moves to `READY_FOR_PLANNING`.)*
+No new runtime dependencies. No wire or consensus-clock changes. `@ethereumjs/devp2p` (`EthyStorageStore`) lands in a separate **D-008** commit (`ethy` may import `devp2p`, not the reverse); frame magics are specified once here and implemented privately per package.
+
+### 2.1 Design locks (**D-161**)
+
+| Topic | Rule |
+| --- | --- |
+| Files per bucket | `<= 512` files: `256` append-only `sXX.seg` + `256` `sXX.idx` under `tries/<b>/shards/`. Account trie + all contract storage tries in the bucket share segments. |
+| Crash recovery | Append framed records, `fsync`, then commit inactive dual-header slot (generation + CRC). On `reopen()`, pick valid header with higher generation, scan intact frames, truncate torn tail. |
+| Index hot path | `applyBatch` appends frames + unsorted index delta only. Background merge folds delta into sorted base when delta `> 2,048` records. Compaction when dead bytes `> 40%`, never awaited inside `applyBatch`. |
+| Index lookup key | `keccak256(nsKind \|\| accountHash \|\| pathKey)` → 48-byte record `(hash32, offset, length)`. Frame carries real namespace + path key; `getNode` verifies. |
+| Shard byte | `pathKey[1] ?? 0` (same as current `diskPathNodeStore.ts`). `pathKey[0]` is nibble length per `packPath`. |
+| `GlobalNodeCache` | One byte-budget LRU per bucket engine (default **32 MiB**), keyed by namespace + path key, `Map` insertion-order eviction. Owned copies only (no views into segment buffers). |
+| Legacy trie dirs | Do not read `tries/<b>/nodes/` or `tries/<b>/storage/<hex>/nodes/`. If present without segment headers → streaming slab rebuild, delete legacy trees. `scheduleBuildFromSlabs` **reopens** existing segment engine instead of reloading `22M` rows every start. |
+| Storage slot rows (new) | Fixed **64 bytes** (`slotHash` \|\| 32-byte word, left-pad short values). `ETY1` shards stay readable via one-time streamed index build (64 KiB chunks), never whole-shard `readFileSync`. |
+| CI time gates | Prod target: `applyBatch(1_000)` **< 10 ms** on local SSD. Test asserts **< 50 ms** + one append per touched shard (CI disk tolerance). Stream build at `100k` accounts: heap delta **< 64 MB**. |
+
+### 2.2 Part A — segmented trie (`DiskPathNodeStore` v2)
+
+| File | Role |
+| --- | --- |
+| `packages/ethy/src/custody/segmentFrame.ts` | Magic `ETYN` / frame `ETYR`, CRC32, dual-header encode/pick, torn-tail scan. |
+| `packages/ethy/src/custody/bucketSegmentEngine.ts` | `open(dir)`, per-namespace `store(ns)`, shared cache, per-shard mutex, delta merge, compaction. |
+| `packages/ethy/src/custody/globalNodeCache.ts` | Byte-budget LRU. |
+| `packages/ethy/src/custody/diskPathNodeStore.ts` | Rewrite: thin `BinaryPathNodeStore` view (`nsKind 0` account + zero `accountHash`; `nsKind 1` + contract hash). `applyBatch` groups ops by shard → one append per shard. |
+| `packages/ethy/src/custody/bucketSubtreeTrie.ts` | One `BucketSegmentEngine` per bucket when `dataDir` set; account + all `_openStorageTrie` multiplex. Drop per-contract `storage/<hex>/nodes`. `_diskStorageExists` → probe empty root path key in namespace. `reopen` loads engine when headers exist. Tests keep `InMemoryBinaryPathStore` + `SlabOverlayLeafStore`. |
+
+**Frame body:** `nsKind u8`, `accountHash` 32, `pathKeyLen u8`, `pathKey`, `payloadLen u32`, payload, CRC32. Deletes = tombstone frames (`payloadLen = 0`), dropped on compaction.
+
+### 2.3 Part B — append-only storage
+
+#### B1. `EthyStorageStore` (`@ethereumjs/devp2p` — **D-008** commit)
+
+Target: `packages/devp2p/src/serve/ethyStorageStore.ts` (`writeDiskChunk` today read-decode-rewrites entire `<account>.rlp`).
+
+- `<hh>/<accountHex>.chunks.bin` — append-only `ETYS` frames (origin, last, hasRight, proofs, slab, CRC).
+- `<accountHex>.idx` — sorted fixed records: `(originSlotHash, lastSlotHash, offset, length, hasRight)`.
+- New origin `>` last index origin → single index append; same origin → in-place index update; gap insert may rewrite small index only, never chunk bytes.
+- Read: `.chunks.bin` preferred; else legacy `.rlp`. First write migrates, then appends. `sliceKind1` / `pickCoveringDiskChunk` → binary search + positioned read one frame.
+
+**Tests:** extend `packages/devp2p/test/serve/ethyServer.spec.ts` — 500 sequential chunks `<= 1.25×` raw bytes; `kind=1` independent of later chunks; legacy `.rlp` still reads; next write migrates.
+
+#### B2. `SnapPivotStore` storage shards (`@ethereumjs/ethy`)
+
+Target: `packages/ethy/src/persist/snapStore.ts` — stop `storageLookupIndex.delete(file)` on every `appendStorageSlots`; remove full-shard `readFileSync` in cold index build.
+
+- New appends: magic **`ETY2`** — `accountHash`, `slotCount`, `slotCount × 64`-byte rows.
+- Sidecar `storage/shard-XX.idx` — one fixed extent per append `(accountHash, firstSlot, lastSlot, fileOffset, slotCount)`; in-memory `accountHex → extents[]`, updated in place on append.
+- Restart: load `.idx` only; missing index built by streaming `.bin` in 64 KiB chunks once. `ETY1` batches parsed only inside a batch span (existing snap response shape).
+- Lookup: extent list for account → binary search by slot range → interpolation + 64-row window (same pattern as `lookupBinaryAccountInFile`). Cached fd; **< 64 KiB** per lookup.
+- Add `lookupStorageByHashAsync` (`FileHandle.read`). Keep sync `lookupStorageByHash` for `FlatStateManager.coldStorageLookup` in `createEthyNode.ts` (same bounded reads).
+
+**Tests:** extend `packages/ethy/test/snapPersist.spec.ts` — incremental index after second append; no whole-file read on shard; `ETY1` still hits; async/sync agree.
+
+### 2.4 Part C — streaming slabs & disk leaves
+
+| File | Role |
+| --- | --- |
+| `packages/ethy/src/custody/subtreeSlabBuild.ts` | Add `streamSortedSubtreeSlabRows(store, bucket)` async generator: k-way merge over `accountJournalPathsForBucket` (base + segment journals), 64-row windows per file, later files win on equal keys. Yield every **4,096** rows. Keep `loadSortedSubtreeSlabRows` for tests or delegate to stream+collect small fixtures. |
+| `packages/ethy/src/custody/diskBackedSlabLeafStore.ts` | `ExternalLeafStore`: overlay → LRU `<= 16,384` leaves → `SnapPivotStore.lookupBinaryAccountByHash` + `binaryAccountToRLP`. `put`/`del` overlay only. Optional `iterateSorted` for export helpers. |
+| `packages/ethy/src/custody/subtreeCustodyRegistry.ts` | When `snapStore` set: `DiskBackedSlabLeafStore` at create + `_buildFromSlabs`; pass **async stream** to `BucketSubtreeTrie.fromSortedLeaves` (not materialized `rows[]`). Reopen segment trie when shards exist. Post-pivot BALs stay on existing `applyVerifiedBal` queue (not merged into stream). |
+| `packages/ethy/src/custody/slabLeafStore.ts` | Unchanged for tests / in-memory tries. |
+
+### 2.5 Test matrix (new)
+
+| Spec | Locks |
+| --- | --- |
+| `packages/ethy/test/diskSegmentStore.spec.ts` | Reopen equality; torn tail; compaction retains live keys; 500 storage namespaces + account trie `<= 512` files; shared cache byte cap; 1k-op `applyBatch` one append/shard, `< 50 ms`. |
+| `packages/ethy/test/subtreeSlabStream.spec.ts` | 3 overlapping journals vs oracle; merge RAM `<= fileCount × 64` rows; 2k-account disk root vs in-memory oracle; 100k stream heap `< 64 MB`; small-fixture EIP-1186 / range proof vs in-memory oracle. |
+
+Existing `test/subtreeTrieAndRootAssembly.spec.ts` keeps in-memory leaves (no journal dependency).
+
+### 2.6 Implementer commit order
+
+1. `@ethereumjs/devp2p` — append-only `EthyStorageStore` (**D-008**).
+2. `@ethereumjs/ethy` — segment engine + `DiskPathNodeStore` v2 + `BucketSubtreeTrie` multiplexing.
+3. `@ethereumjs/ethy` — `SnapPivotStore` `ETY2` + indexed lookup + async path.
+4. `@ethereumjs/ethy` — streaming merge + `DiskBackedSlabLeafStore` + registry reopen/legacy delete.
+
+### 2.7 Out of scope
+
+`WP-19` (Bloom filters, code sync, RPC, soak pyramid), `WP-17` wire/clock, `WP-22` `meta.json`, `WP-24` disk-full / `ethy.lock`. Tail truncation for trie segments is in-scope here; broader lifecycle ops stay in `WP-24`.
 
 ---
 
 ## 3. Implementation Notes & Deviations (Implementer — Composer 2.5)
 
-*(Pending.)*
+- **D-008 (`devp2p`):** `EthyStorageStore.writeDiskChunk` uses `ETYS` + `.meta`; legacy monolithic `.rlp` kept when an older record must be rewritten in place.
+- **Segment trie:** `BucketSegmentEngine` + dual-header tail truncate; `pickValidHeader` `DataView` offset fix; `resetBucketSegmentEngineCaches()` for tests.
+- **ETY2 storage:** new appends only; cold read via `.idx` (ETY1 shards without sidecar still scanned on lookup).
+- **Slab build:** `loadSortedSubtreeSlabRows` delegates to `streamSortedSubtreeSlabRows`; registry uses `DiskBackedSlabLeafStore` and segment **reopen** when shards exist.
+- **ETY1 index:** `scanEty1BatchIndexFd` avoids whole-shard `readFileSync` on cold index build.
+- **ETY2 index:** `buildEty2IndexFromBin` / `ensureEty2ShardIndex` when `.idx` is missing.
+- **Legacy tries:** `removeLegacyTrieLayout` after slab build; RLP → `ETYS` migration on first append (`devp2p`).
+- **Tests:** §2.5 matrix in `diskSegmentStore`, `subtreeSlabStream`, `snapPersist`, and extended `ethyServer` chunk gate.
+- **Coordinator review & hardening (Gemini 4 Neon, **D-162**):**
+  - **`@ethereumjs/devp2p` (`EthyStorageStore` + `ethyStorageChunkFiles.ts`):** Eliminated `O(N^2)` full-`.chunks.bin` read inside `writeDiskChunk` and `O(N)` full-file read inside `sliceKind1` via `lookupCoveringIndexedChunk` (`O(log C)` `.idx` binary search + single positioned frame read) and `O(1)` sequential `.idx` append; unlinked legacy `.rlp` after migration and reset chunk files on `storageRoot` rotation; upgraded `ethyServer.spec.ts` to 500 distinct sequential chunks + single-frame corruption isolation proof.
+  - **Part A (`segmentFrame.ts` + `bucketSegmentEngine.ts`):** Fixed atomic single-slot dual-header commits (`headerSlotOffset(nextGen)` only writes the inactive 64B slot); eliminated `sXX.idx.delta` so files per bucket stay strictly `<= 512` (`256 sXX.seg + 256 sXX.idx`, created lazily); fixed startup to read only the 128B header (never `readFileSync` on multi-GB `.seg`); added real background dead-space compaction (`> 40%` dead bytes) + parallel shard `applyBatch` + tombstone persistence + `hasPopulatedAccountRoot` so fresh `SubtreeCustodyRegistry` builds never falsely skip `fromSortedLeaves`.
+  - **Part B2 (`storageShardEty2.ts` + `snapStore.ts`):** Fixed critical value-corruption bug (switched from right-pad/strip-trailing-zeros — which corrupted `1e18` / trailing-zero storage slots — to left-pad/strip-leading-zeros per **D-161**); added bounded `< 8 KiB` binary-search row probes in `lookupEty2SlotSync`/`Async`, header+endpoint-only `buildEty2IndexFromBin`, and incremental in-place `storageEty2Index` updates on `appendStorageSlots`.
+  - **Part C (`diskBackedSlabLeafStore.ts` + `subtreeCustodyRegistry.ts` + tests):** Added streaming `DiskBackedSlabLeafStore.iterateSorted()`, wired `hasPopulatedAccountRoot` in `_buildFromSlabs`, and expanded `diskSegmentStore.spec.ts`, `snapPersist.spec.ts`, and `subtreeSlabStream.spec.ts` to test real compaction, dual-header slot recovery, `1e18` trailing-zero preservation, and fresh-vs-reopen `SubtreeCustodyRegistry` with `DiskBackedSlabLeafStore`.

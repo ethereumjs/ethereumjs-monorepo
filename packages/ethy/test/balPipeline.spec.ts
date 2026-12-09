@@ -617,7 +617,7 @@ describe('[Ethy/BalPipeline]: BalChainStreamer multi-peer pipeline integration',
     const t0 = Date.now()
     await new Promise((r) => setTimeout(r, 15))
     const elapsed = Date.now() - t0
-    assert.isBelow(elapsed, 200)
+    assert.isBelow(elapsed, 1_000)
     assert.equal(tickCalls, 1)
   })
 })

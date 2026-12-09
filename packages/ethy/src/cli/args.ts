@@ -1,4 +1,10 @@
 import { parseOllamaModelArg } from '../persist/userConfig.ts'
+import {
+  DEFAULT_SNAP_GAP_FILL,
+  type EthySnapPolicy,
+  parseEthySnapPolicy,
+  validateSnapPolicyFlags,
+} from '../sync/custodyGapFill.ts'
 
 export type EthySyncMode = 'auto' | 'ethy' | 'snap'
 
@@ -28,6 +34,10 @@ export interface EthyCliArgs {
   fullCustody: boolean
   /** Explicit opt-in to mount dial `snap/1` (WP-16d). */
   snapBootstrap: boolean
+  /** Forbid transient `snap/1` gap-fill (WP-20). */
+  ethyOnly: boolean
+  /** Resolved snap mount policy (WP-20). */
+  snapPolicy: EthySnapPolicy
   /** `enode://` URLs for direct dial after P2P start. */
   connectEnodeUrls: string[]
   llmUrl?: string
@@ -83,6 +93,7 @@ export function parseEthyArgs(argv: string[]): EthyCliArgs {
   let custodyCount = DEFAULT_CUSTODY_COUNT
   let fullCustody = false
   let snapBootstrap = false
+  let ethyOnly = false
   let custodyExplicit = false
 
   for (let i = 0; i < args.length; i++) {
@@ -174,6 +185,10 @@ export function parseEthyArgs(argv: string[]): EthyCliArgs {
     }
     if (a === '--snap-bootstrap') {
       snapBootstrap = true
+      continue
+    }
+    if (a === '--ethy-only') {
+      ethyOnly = true
       continue
     }
     if (a === '--llm-url') {
@@ -271,9 +286,19 @@ export function parseEthyArgs(argv: string[]): EthyCliArgs {
   if (syncMode === 'snap') {
     snapBootstrap = true
   }
+  if (syncMode === 'ethy') {
+    ethyOnly = true
+  }
+  validateSnapPolicyFlags(ethyOnly, snapBootstrap)
   if (fullCustody && custodyExplicit) {
     throw new Error('--full cannot be combined with --custody')
   }
+  const snapPolicy = parseEthySnapPolicy({
+    ethyOnly,
+    snapBootstrap,
+    syncMode,
+    defaultGapFill: DEFAULT_SNAP_GAP_FILL,
+  })
 
   return {
     network,
@@ -306,6 +331,8 @@ export function parseEthyArgs(argv: string[]): EthyCliArgs {
     custodyExplicit,
     fullCustody,
     snapBootstrap,
+    ethyOnly,
+    snapPolicy,
   }
 }
 
@@ -314,7 +341,7 @@ export function printEthyUsage(): string {
 
 Usage:
   ethy [network] [--demo] [--headless] [--fresh] [--sync-mode auto|ethy|snap]
-        [--custody 1..16] [--full] [--snap-bootstrap]
+        [--custody 1..16] [--full] [--ethy-only] [--snap-bootstrap]
         [--no-rpc] [--rpc] [--rpc-host HOST] [--rpc-port N]
         [--datadir PATH] [--port N] [--connect enode://...]
         [--no-ai] [--ai default|off|local] [--ollama [model]]
@@ -323,5 +350,9 @@ Usage:
         [--record-fixture PATH]
 
 Networks: sepolia (default), mainnet, hoodi, holesky
+
+Sync (WP-20): default custody uses ETHY/0 first; optional per-bucket snap/1 gap-fill
+after a grace window (v0.1 on). --ethy-only / --sync-mode ethy forbid snap/1.
+--snap-bootstrap / --sync-mode snap skip the grace window for gap-fill.
 `
 }

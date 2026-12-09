@@ -252,6 +252,7 @@ describe('[Ethy/Sync]: BAL catch-up oracle', () => {
 
     // Start streaming and feed blocks basePivot+1 .. basePivot+34 as each GET_BLOCK_HEADERS is requested
     ;(streamer as unknown as { tick: () => void }).tick()
+    let prevHash: Uint8Array = new Uint8Array(32)
     for (let i = 1; i <= 34; i++) {
       const n = basePivot + BigInt(i)
       assert.isAtLeast(pendingOutbound.length, 1)
@@ -267,12 +268,13 @@ describe('[Ethy/Sync]: BAL catch-up oracle', () => {
         {
           number: n,
           timestamp: 2_000_000_000n + BigInt(i),
-          parentHash: new Uint8Array(32),
+          parentHash: prevHash,
           stateRoot,
           blockAccessListHash: bal.hash(),
         },
         { common },
       )
+      prevHash = header.hash()
       const headerRlp = header.serialize()
       streamer.handleEthMessage({
         peerId,

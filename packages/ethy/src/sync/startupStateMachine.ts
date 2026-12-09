@@ -123,12 +123,23 @@ export function planNetworkHeadResume(opts: {
   ethyBalTail: boolean
   ethyAnchorPeerId?: string
   ethyAnchorPivot?: bigint
+  /** Custody fast-onboarding nodes stay on BAL catch-up + HEAD_FOLLOWING (never legacy SNAP_SYNCING). */
+  custodyFastOnboard?: boolean
+  /** Test override for custody stale-reset gap (defaults to BAL_CATCHUP_STALE_WARN_GAP). */
+  custodyStaleGapBlocks?: bigint
 }): NetworkHeadResumeAction {
   if (opts.kind === 'cold') {
     return { action: 'anchor-fresh' }
   }
-  if (opts.kind === 'base-complete') {
+  if (opts.kind === 'base-complete' || opts.custodyFastOnboard === true) {
     const local = opts.localVerifiedBlock ?? opts.pivotBlock ?? 0n
+    const staleGap = opts.custodyStaleGapBlocks ?? BAL_CATCHUP_STALE_WARN_GAP
+    if (opts.custodyFastOnboard === true && opts.kind !== 'base-complete') {
+      const gap = opts.liveHead > local ? opts.liveHead - local : 0n
+      if (gap > staleGap) {
+        return { action: 'reset-stale', savedPivot: opts.pivotBlock ?? local, gap }
+      }
+    }
     if (opts.liveHead <= local) {
       return { action: 'enter-head-following', targetHead: opts.liveHead }
     }

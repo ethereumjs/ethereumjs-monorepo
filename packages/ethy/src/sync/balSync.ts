@@ -8,6 +8,7 @@ import {
   type BALJSONBlockAccessList,
   createBlockLevelAccessListFromRLP,
   equalsBytes,
+  hashBlockAccessListRLP,
 } from '@ethereumjs/util'
 
 import { ethyKeccak256 } from '../crypto/keccak.ts'
@@ -17,6 +18,8 @@ import { compareBytes32 } from '../spine/buckets.ts'
 import { raiseBestPeerHead } from '../spine/chainHead.ts'
 import { setPhase } from '../spine/createSpine.ts'
 import type { EthySpine, SnapBucket } from '../spine/types.ts'
+import type { StatyWriteIndex } from '../staty/writeIndex.ts'
+import { noteBalApplyMs } from '../telemetry/runtimeTelemetry.ts'
 import type { SnapAccountSynchronizer } from './accountSync.ts'
 import {
   type BalBatchMode,
@@ -49,10 +52,18 @@ import {
   advanceBlockBundleEthMessage,
   finalizeBlockBundle,
   headFieldsFromHeaderRlp,
+  parentHashFromHeaderRlp,
   startBlockBundleByNumber,
 } from './blockBundle.ts'
 import { nextCanonicalPivotBlock } from './canonicalPivotGrid.ts'
 import type { SnapCodeAndStorageSynchronizer } from './codeAndStorageSync.ts'
+import {
+  type ReorgTruncationHooks,
+  type ReorgUndoLog,
+  capturePreBlockUndo,
+  shouldRecordUndoFrame,
+  truncateAfterRewind,
+} from './reorgCoordinator.ts'
 import { accountHashFromAddress, isAccountHashSynced } from './syncedAccountHash.ts'
 
 export const PIVOT_HEAL_BLOCK_GAP = 64n
@@ -169,6 +180,7 @@ export async function applyBlockBal(
   chain: ChainConfig,
   hardfork: string,
   syncBuckets?: SnapBucket[],
+  opts?: { includeBalJson?: boolean },
 ): Promise<{ ok: boolean; applied: boolean; balJson?: BALJSONBlockAccessList; reason?: string }> {
   const common = new Common({ chain, hardfork })
   const raw = headerRlp instanceof Uint8Array ? RLP.decode(headerRlp) : headerRlp
@@ -188,16 +200,24 @@ export async function applyBlockBal(
   if (balRlp === undefined || balRlp.length === 0) {
     return { ok: true, applied: false, reason: 'missing BAL (fallback)' }
   }
-  const bal = createBlockLevelAccessListFromRLP(balRlp)
-  if (!equalsBytes(bal.hash(), balHash)) {
+  if (!equalsBytes(hashBlockAccessListRLP(balRlp, ethyKeccak256), balHash)) {
     return { ok: false, applied: false, reason: 'BAL hash mismatch' }
   }
-  const balJson = bal.toJSON()
-  if (syncBuckets !== undefined) {
-    await applySyncedBalDiff(stateManager, balJson, syncBuckets)
-  } else {
-    await stateManager.consumeBAL(balJson)
+  const blockNum = Number(header.number)
+  if (typeof stateManager.setDirtyEpoch === 'function') {
+    stateManager.setDirtyEpoch(blockNum)
   }
+  const balStarted = Date.now()
+  if (syncBuckets !== undefined) {
+    await stateManager.consumeBAL(balRlp, {
+      shouldApplyAccount: (address) => shouldApplySyncedAccount(address, syncBuckets),
+    })
+  } else {
+    await stateManager.consumeBAL(balRlp)
+  }
+  noteBalApplyMs(Date.now() - balStarted)
+  const balJson =
+    opts?.includeBalJson === false ? undefined : createBlockLevelAccessListFromRLP(balRlp).toJSON()
   return { ok: true, applied: true, balJson }
 }
 
@@ -295,6 +315,11 @@ export type HeadFollowerOpts = {
   onDiagnostic?: (severity: 'info' | 'warn' | 'error', message: string, peerId?: string) => void
   economy?: ETHEconomyDataManager
   onRpcBundle?: (note: import('../rpc/types.ts').RpcBundleNote) => void
+  reorgUndoLog?: ReorgUndoLog
+  statyWriteIndex?: StatyWriteIndex
+  reorgTruncationHooks?: ReorgTruncationHooks
+  onReorgRewind?: (keepThrough: number) => void
+  clFinalizedBlock?: () => bigint | undefined
 }
 
 type ReadyBalBatch = {
@@ -335,7 +360,8 @@ export class BalChainStreamer {
   private readonly peerFailureStreak = new Map<string, number>()
   private verifiedTipHash?: Uint8Array
   private lastBatchAppliedAt = 0
-  private readonly nextEthRequestId = { value: 1 }
+  // Start above fixed pivot-bundle request IDs (1..4) so concurrent replies never collide.
+  private readonly nextEthRequestId = { value: 100 }
 
   constructor(opts: HeadFollowerOpts) {
     this.opts = opts
@@ -376,6 +402,21 @@ export class BalChainStreamer {
     void this.tick()
   }
 
+  /** Immediately fail over in-flight BAL requests if their peer disconnected. */
+  notePeersChanged(): void {
+    const { spine } = this.opts
+    const c = this.catchUp
+    if (c === undefined) return
+    const dropped =
+      (c.inFlight !== undefined && !spine.peers.has(c.inFlight.peerId)) ||
+      (c.batchInFlight !== undefined && !spine.peers.has(c.batchInFlight.peerId)) ||
+      (c.pipeline !== undefined &&
+        [...c.pipeline.inFlight.values()].some((f) => !spine.peers.has(f.peerId)))
+    if (dropped) {
+      void this.tick()
+    }
+  }
+
   /** Clear buffered BAL blocks and in-flight fetches when resetting to a fresh pivot. */
   resetForFreshPivot(): void {
     this.catchUp = undefined
@@ -388,6 +429,16 @@ export class BalChainStreamer {
   restoreBuffered(blocks: VerifiedBalBlock[]): void {
     if (blocks.length === 0) return
     const { spine } = this.opts
+    if (spine.phase === 'BAL_CATCHUP' || spine.phase === 'HEAD_FOLLOWING') {
+      // In BAL_CATCHUP / HEAD_FOLLOWING, disk BALs up to lastVerifiedBlockNumber are already
+      // applied; only seed verifiedTipHash for parentHash continuity without polluting buffered.
+      const tip = this.verifiedTip(spine)
+      const match = tip !== undefined ? blocks.find((b) => b.blockNumber === tip) : undefined
+      if (match !== undefined) {
+        this.verifiedTipHash = match.blockHash
+      }
+      return
+    }
     this.buffered.length = 0
     for (const block of blocks) {
       this.buffered.push({ ...block })
@@ -515,10 +566,43 @@ export class BalChainStreamer {
       (peerId, code, payload) => {
         this.opts.sendEthMessage(peerId, code, payload)
       },
+      this.verifiedTipHash,
     )
     if (result === 'ignore') return false
     if (result === 'failed') {
       if (this.catchUp !== undefined) {
+        if (
+          inFlight.parentHashMismatch === true &&
+          this.opts.reorgUndoLog !== undefined &&
+          this.opts.statyWriteIndex !== undefined
+        ) {
+          const keepThrough = Math.max(0, Number(inFlight.blockNumber) - 2)
+          this.opts.onDiagnostic?.(
+            'warn',
+            `Live parentHash mismatch at #${inFlight.blockNumber.toString()} — rewinding to #${keepThrough}`,
+            inFlight.peerId,
+          )
+          this.catchUp.inFlight = undefined
+          this.catchUp.probingNextTip = undefined
+          void this.opts.reorgUndoLog
+            .rewindTo(
+              keepThrough,
+              this.opts.spine,
+              this.opts.statyWriteIndex,
+              this.opts.stateManager,
+            )
+            .then((tip) => {
+              this.verifiedTipHash = tip
+              truncateAfterRewind(keepThrough, this.opts.reorgTruncationHooks ?? {})
+              this.opts.onReorgRewind?.(keepThrough)
+              queueMicrotask(() => this.tick())
+            })
+            .catch(() => {
+              this.verifiedTipHash = undefined
+              queueMicrotask(() => this.tick())
+            })
+          return true
+        }
         const probe = this.catchUp.probingNextTip === true && inFlight.stage === 'headers'
         if (probe) {
           this.catchUp = undefined
@@ -661,6 +745,7 @@ export class BalChainStreamer {
     if (seq === undefined || pipe === undefined || pipe.draining) return
     pipe.draining = true
     let stateChanged = false
+    let drainSliceStart = Date.now()
     try {
       for (;;) {
         if (this.catchUp !== seq || seq.pipeline !== pipe) break
@@ -674,15 +759,28 @@ export class BalChainStreamer {
           ready.blocks.length > 0 &&
           !equalsBytes(ready.blocks[0]!.header.parentHash, this.verifiedTipHash)
         ) {
-          // Cross-batch parentHash mismatch (reorg or inconsistent lookahead peer):
-          // rest peer, clear buffered lookahead, and re-sync cleanly from nextCommitBlock.
+          const mismatchAt = Number(ready.startBlock)
+          const keepThrough = mismatchAt - 1
           restBalCatchUpPeer(this.peerRestUntil, ready.peerId, Date.now(), this.peerFailureStreak)
           this.opts.onDiagnostic?.(
             'warn',
-            `BAL pipeline parentHash mismatch at #${ready.startBlock.toString()} — resetting lookahead`,
+            `BAL pipeline parentHash mismatch at #${ready.startBlock.toString()} — rewinding to #${keepThrough}`,
             ready.peerId,
           )
-          this.verifiedTipHash = undefined
+          if (this.opts.reorgUndoLog !== undefined && this.opts.statyWriteIndex !== undefined) {
+            const tip = await this.opts.reorgUndoLog.rewindTo(
+              keepThrough,
+              this.opts.spine,
+              this.opts.statyWriteIndex,
+              this.opts.stateManager,
+            )
+            this.verifiedTipHash = tip
+            truncateAfterRewind(keepThrough, this.opts.reorgTruncationHooks ?? {})
+            this.opts.onReorgRewind?.(keepThrough)
+          } else {
+            this.verifiedTipHash = undefined
+          }
+          pipe.nextCommitBlock = BigInt(keepThrough + 1)
           pipe.inFlight.clear()
           pipe.ready.clear()
           break
@@ -723,6 +821,10 @@ export class BalChainStreamer {
           }
         }
         this.syncPipelineTelemetry()
+        if (pipe.ready.has(pipe.nextCommitBlock.toString()) && Date.now() - drainSliceStart >= 40) {
+          await new Promise<void>((resolve) => setImmediate(resolve))
+          drainSliceStart = Date.now()
+        }
       }
     } finally {
       pipe.committing = undefined
@@ -748,7 +850,46 @@ export class BalChainStreamer {
     const balTailBatch: BalTailBatchEntry[] = []
 
     if (!snapStreaming && batchBalRlp.length > 0) {
-      await this.opts.stateManager.consumeBALBatch(batchBalRlp)
+      const fin = this.opts.clFinalizedBlock?.()
+      const p2pOnly =
+        this.opts.spine.clStatus === 'p2p_only' || this.opts.spine.clStatus === undefined
+      const head = this.opts.spine.headBlockNumber ?? seq.targetHead
+      const needsPerBlockUndo =
+        this.opts.reorgUndoLog !== undefined &&
+        this.opts.statyWriteIndex !== undefined &&
+        blocks.some((row) => shouldRecordUndoFrame(Number(row.header.number), head, fin, p2pOnly))
+
+      if (!needsPerBlockUndo) {
+        const latestBlockNum = Number(blocks[blocks.length - 1]!.header.number)
+        if (typeof this.opts.stateManager.setDirtyEpoch === 'function') {
+          this.opts.stateManager.setDirtyEpoch(latestBlockNum)
+        }
+        await this.opts.stateManager.consumeBALBatch(batchBalRlp)
+      } else {
+        for (const row of blocks) {
+          if (row.balRlp === undefined || row.balRlp.length === 0) continue
+          const n = Number(row.header.number)
+          if (typeof this.opts.stateManager.setDirtyEpoch === 'function') {
+            this.opts.stateManager.setDirtyEpoch(n)
+          }
+          const record = shouldRecordUndoFrame(n, head, fin, p2pOnly)
+          const balInput = row.balJson ?? row.balRlp
+          const frame = record
+            ? await capturePreBlockUndo(
+                n,
+                row.header.hash,
+                row.header.parentHash,
+                balInput,
+                this.opts.stateManager,
+                this.opts.statyWriteIndex!,
+              )
+            : undefined
+          await this.opts.stateManager.consumeBAL(balInput)
+          if (frame !== undefined) {
+            this.opts.reorgUndoLog!.recordFrame(frame)
+          }
+        }
+      }
     }
 
     for (let i = 0; i < blocks.length; i++) {
@@ -851,6 +992,16 @@ export class BalChainStreamer {
       }
       spine.headBlockNumber = row.header.number
       spine.headStateRoot = row.header.stateRoot
+      if (!snapStreaming) {
+        this.recordAppliedLiveBlock({
+          blockNumber: row.header.number,
+          blockHash: row.header.hash,
+          stateRoot: row.header.stateRoot,
+          headerRlp: row.header.headerRlp,
+          balRlp: row.balRlp,
+          balJson: row.balJson,
+        })
+      }
     }
 
     if (balTailBatch.length > 0) {
@@ -880,6 +1031,7 @@ export class BalChainStreamer {
           spine.balCatchUp.total,
           spine.balCatchUp.applied + blocks.length,
         )
+        spine.balCatchUp.lastAppliedAtMs = Date.now()
       }
     }
     this.recordBatchRate(blocks.length)
@@ -923,11 +1075,15 @@ export class BalChainStreamer {
 
   private downloadTip(spine: EthySpine): bigint | undefined {
     const lastBuffered = this.buffered[this.buffered.length - 1]?.blockNumber
-    if (lastBuffered !== undefined) return lastBuffered
     if (spine.phase === 'SNAP_SYNCING') {
+      if (lastBuffered !== undefined) return lastBuffered
       return spine.pivotBlockNumber ?? spine.lastVerifiedBlockNumber
     }
-    return this.verifiedTip(spine)
+    const verified = this.verifiedTip(spine)
+    if (lastBuffered !== undefined && (verified === undefined || lastBuffered > verified)) {
+      return lastBuffered
+    }
+    return verified
   }
 
   private async finishCatchUpBlock(): Promise<void> {
@@ -936,6 +1092,34 @@ export class BalChainStreamer {
     if (seq === undefined || bundle === undefined) return
     const { spine } = this.opts
     const snapStreaming = spine.phase === 'SNAP_SYNCING'
+    const fin = this.opts.clFinalizedBlock?.()
+    const p2pOnly = spine.clStatus === 'p2p_only' || spine.clStatus === undefined
+    let liveUndoFrame: Awaited<ReturnType<typeof capturePreBlockUndo>> | undefined
+    if (
+      !snapStreaming &&
+      bundle.headerRlp !== undefined &&
+      bundle.balRlp !== undefined &&
+      bundle.balRlp.length > 0 &&
+      this.opts.reorgUndoLog !== undefined &&
+      this.opts.statyWriteIndex !== undefined &&
+      shouldRecordUndoFrame(
+        Number(bundle.blockNumber),
+        spine.headBlockNumber ?? bundle.blockNumber,
+        fin,
+        p2pOnly,
+      )
+    ) {
+      const parentHash =
+        parentHashFromHeaderRlp(bundle.headerRlp, this.opts.chain) ?? new Uint8Array(32)
+      liveUndoFrame = await capturePreBlockUndo(
+        Number(bundle.blockNumber),
+        bundle.hash ?? new Uint8Array(32),
+        parentHash,
+        bundle.balRlp,
+        this.opts.stateManager,
+        this.opts.statyWriteIndex,
+      )
+    }
     await finalizeBlockBundle({
       spine,
       stateManager: this.opts.stateManager,
@@ -952,6 +1136,9 @@ export class BalChainStreamer {
       economy: this.opts.economy,
       onRpcBundle: this.opts.onRpcBundle,
     })
+    if (liveUndoFrame !== undefined) {
+      this.opts.reorgUndoLog?.recordFrame(liveUndoFrame)
+    }
     const fields =
       bundle.headerRlp !== undefined
         ? headFieldsFromHeaderRlp(bundle.headerRlp, this.opts.chain, this.opts.hardfork)
@@ -981,10 +1168,21 @@ export class BalChainStreamer {
       } else {
         spine.lastVerifiedBlockNumber = fields.number
         this.opts.noteVerifiedBlock?.(fields.number)
+        if (bundle.headerRlp !== undefined) {
+          this.recordAppliedLiveBlock({
+            blockNumber: fields.number,
+            blockHash,
+            stateRoot: fields.stateRoot,
+            headerRlp: bundle.headerRlp,
+            balRlp: bundle.balRlp,
+          })
+        }
         if (spine.balCatchUp !== undefined) {
           spine.balCatchUp.applied = Math.min(spine.balCatchUp.total, spine.balCatchUp.applied + 1)
+          spine.balCatchUp.lastAppliedAtMs = Date.now()
         }
         spine.appliedBalCount = (spine.appliedBalCount ?? 0) + 1
+        this.advancePivotForCustodySnap()
       }
     }
     seq.inFlight = undefined
@@ -1033,6 +1231,10 @@ export class BalChainStreamer {
       }
     }
     if (balLists.length > 0) {
+      const latestWindowBlock = Number(window[window.length - 1]!.blockNumber)
+      if (typeof this.opts.stateManager.setDirtyEpoch === 'function') {
+        this.opts.stateManager.setDirtyEpoch(latestWindowBlock)
+      }
       await this.opts.stateManager.consumeBALBatch(balLists, {
         shouldApplyAccount:
           syncBuckets !== undefined
@@ -1103,6 +1305,58 @@ export class BalChainStreamer {
     if (this.buffered.length === 0) return
     const window = this.buffered.splice(0, this.buffered.length)
     await this.applyBufferedWindow(window, undefined)
+  }
+
+  private recordAppliedLiveBlock(block: VerifiedBalBlock): void {
+    this.appliedBalLog.push({ ...block })
+    if (this.appliedBalLog.length > 128) {
+      this.appliedBalLog.shift()
+    }
+  }
+
+  /**
+   * Keep the SNAP pivot inside Geth/Nethermind's 128-block state window during
+   * `HEAD_FOLLOWING` custody SNAP gap-fill (e.g. right after 4,096-block BAL onboarding
+   * or after ~64 live blocks while downloading custody buckets).
+   */
+  advancePivotForCustodySnap(maxLagBlocks = 64n): boolean {
+    const { spine } = this.opts
+    if (spine.phase !== 'HEAD_FOLLOWING' || spine.custodySnapGapFillActive !== true) {
+      return false
+    }
+    const head = spine.lastVerifiedBlockNumber ?? spine.headBlockNumber
+    if (head === undefined) return false
+    const currentPivot = spine.pivotBlockNumber
+    if (currentPivot !== undefined && head >= currentPivot && head - currentPivot < maxLagBlocks) {
+      return false
+    }
+    const safeCutoff = head > SAFE_HEAD_MARGIN ? head - SAFE_HEAD_MARGIN : head
+    let target: VerifiedBalBlock | undefined
+    for (let i = this.appliedBalLog.length - 1; i >= 0; i--) {
+      const row = this.appliedBalLog[i]!
+      if (row.blockNumber <= safeCutoff) {
+        target = row
+        break
+      }
+    }
+    if (target === undefined && this.appliedBalLog.length > 0) {
+      target = this.appliedBalLog[this.appliedBalLog.length - 1]
+    }
+    if (target !== undefined) {
+      if (currentPivot !== undefined && target.blockNumber <= currentPivot) return false
+      spine.pivotBlockNumber = target.blockNumber
+      spine.pivotStateRoot = target.stateRoot
+      spine.pivotStepsCompleted = (spine.pivotStepsCompleted ?? 0) + 1
+      this.opts.onPivotStep?.(target)
+      return true
+    }
+    if (spine.headStateRoot !== undefined && (currentPivot === undefined || head > currentPivot)) {
+      spine.pivotBlockNumber = head
+      spine.pivotStateRoot = spine.headStateRoot
+      spine.pivotStepsCompleted = (spine.pivotStepsCompleted ?? 0) + 1
+      return true
+    }
+    return false
   }
 
   /** BAL blocks applied during snap for late in-flight snap range replies. */

@@ -1,8 +1,8 @@
-# WP-25: Holistic Release Readiness Gate (Recurring Pre-Release Meta-Package)
+# WP-26: Holistic Release Readiness Gate (Recurring Pre-Release Meta-Package)
 
 - **Status:** `RECURRING_GATE` *(Re-executed before `v0.1` / `v1.0` and repeated before every major release; never permanently closed)*
 - **Holistic Domains:** **All 10 Domains (`#1`–`#10`)** ([`HOLISTIC-MATRIX.md`](../HOLISTIC-MATRIX.md))
-- **Dependencies:** Target release milestone packages (`WP-17`–`WP-24` for Mainnet/v1 readiness; scoped subset allowed with explicit waivers for early preview releases)
+- **Dependencies:** Target release milestone packages (`WP-17`–`WP-25` for Mainnet/v1 readiness; scoped subset allowed with explicit waivers for early preview releases)
 - **Coordinator:** Gemini 4 Neon
 - **Planner / Implementer:** *(Invoked only if a gate check uncovers a release blocker)*
 
@@ -10,7 +10,7 @@
 
 ## 1. Purpose & Execution Procedure
 
-`WP-25` is Ethy's permanent **pre-release safety net**. Instead of relying on memory before shipping a new release, every release candidate runs this exact checklist against [`HOLISTIC-MATRIX.md`](../HOLISTIC-MATRIX.md) so regressions, unexamined blind spots, or stale public documentation are caught systematically.
+`WP-26` is Ethy's permanent **pre-release safety net**. Instead of relying on memory before shipping a new release, every release candidate runs this exact checklist against [`HOLISTIC-MATRIX.md`](../HOLISTIC-MATRIX.md) so regressions, unexamined blind spots, or stale public documentation are caught systematically.
 
 ### Step 1 — Automated Code, Security & Scale Gates
 1. **Standard Monorepo Gates:**

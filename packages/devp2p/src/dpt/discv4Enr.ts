@@ -1,5 +1,12 @@
-import { RLP } from '@ethereumjs/rlp'
-import { concatBytes, intToBytes, utf8ToBytes } from '@ethereumjs/util'
+import type { Common } from '@ethereumjs/common'
+import { type Input, RLP } from '@ethereumjs/rlp'
+import {
+  bigIntToUnpaddedBytes,
+  concatBytes,
+  hexToBytes,
+  intToBytes,
+  utf8ToBytes,
+} from '@ethereumjs/util'
 import { secp256k1 } from '@noble/curves/secp256k1.js'
 import { keccak_256 } from '@noble/hashes/sha3.js'
 
@@ -9,24 +16,34 @@ import { ipToBytes } from '../util.ts'
 export function discv4ENRList(
   privateKey: Uint8Array,
   endpoint: { address: string; udpPort: number; tcpPort: number },
-  opts?: { includeEthyTag?: boolean },
-): Uint8Array[] {
+  opts?: { includeEthyTag?: boolean; common?: Common },
+): Input[] {
   const seq = intToBytes(1)
   const port = (value: number) => Uint8Array.from([(value >>> 8) & 0xff, value & 0xff])
-  const pairs = [
-    utf8ToBytes('id'),
-    utf8ToBytes('v4'),
-    utf8ToBytes('ip'),
-    ipToBytes(endpoint.address),
-    utf8ToBytes('secp256k1'),
-    secp256k1.getPublicKey(privateKey, true),
-    utf8ToBytes('tcp'),
-    port(endpoint.tcpPort),
-    utf8ToBytes('udp'),
-    port(endpoint.udpPort),
-  ]
+  // EIP-778 requires ENR key/value pairs to be strictly sorted lexicographically by key:
+  // eth < ethy < id < ip < secp256k1 < tcp < udp
+  const entries: Array<[string, Input]> = []
+  if (opts?.common !== undefined) {
+    const forkHashBytes = hexToBytes(opts.common.forkHash())
+    const nextFork = opts.common.nextHardforkBlockOrTimestamp()
+    const nextForkBytes =
+      nextFork !== null && nextFork > 0n ? bigIntToUnpaddedBytes(nextFork) : new Uint8Array(0)
+    entries.push(['eth', [[forkHashBytes, nextForkBytes]]])
+  }
   if (opts?.includeEthyTag === true) {
-    pairs.push(utf8ToBytes('ethy'), new Uint8Array(0))
+    entries.push(['ethy', new Uint8Array(0)])
+  }
+  entries.push(
+    ['id', utf8ToBytes('v4')],
+    ['ip', ipToBytes(endpoint.address)],
+    ['secp256k1', secp256k1.getPublicKey(privateKey, true)],
+    ['tcp', port(endpoint.tcpPort)],
+    ['udp', port(endpoint.udpPort)],
+  )
+  entries.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+  const pairs: Input[] = []
+  for (const [k, v] of entries) {
+    pairs.push(utf8ToBytes(k), v)
   }
   const content = RLP.encode([seq, ...pairs])
   const sigBytes = secp256k1.sign(keccak_256(content), privateKey, {
@@ -39,12 +56,19 @@ export function discv4ENRList(
 }
 
 /** Read the advertised TCP port from a discv4 ENRResponse record list. */
-export function tcpPortFromDiscv4Enr(record: Uint8Array[]): number | undefined {
+export function tcpPortFromDiscv4Enr(record: unknown[]): number | undefined {
   for (let i = 2; i + 1 < record.length; i += 2) {
-    const key = new TextDecoder().decode(record[i]!)
-    if (key === 'tcp' && record[i + 1]!.length >= 2) {
-      const b = record[i + 1]!
-      return (b[0]! << 8) | b[1]!
+    const rawKey = record[i]
+    if (!(rawKey instanceof Uint8Array)) continue
+    const key = new TextDecoder().decode(rawKey)
+    if (key === 'tcp') {
+      const b = record[i + 1]
+      if (b instanceof Uint8Array && b.length >= 2) {
+        return (b[0]! << 8) | b[1]!
+      }
+      if (b instanceof Uint8Array && b.length === 1) {
+        return b[0]!
+      }
     }
   }
   return undefined

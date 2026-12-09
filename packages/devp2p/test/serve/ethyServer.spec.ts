@@ -9,6 +9,7 @@ import {
   accountToBinaryAccount,
   bigIntToUnpaddedBytes,
   binaryAccountToRLP,
+  bytesToUnprefixedHex,
   createAccount,
   equalsBytes,
   intToUnpaddedBytes,
@@ -72,6 +73,34 @@ const defaultEthyServeOpts = {
 }
 
 describe('[Devp2p/ETHY]: worker serving', () => {
+  it('manifestPage returns <= 2048 entries with hasMore for large buckets (WP-19)', () => {
+    const chunks = new EthyChunkStore()
+    const bucketIndex = 0
+    for (let i = 0; i < 2500; i++) {
+      const originHash = new Uint8Array(32)
+      originHash[30] = i >> 8
+      originHash[31] = i & 0xff
+      const slab = new Uint8Array(136)
+      chunks.put({
+        bucketIndex,
+        originHash,
+        lastHash: originHash,
+        hasRight: 0,
+        chunkStateRoot: originHash,
+        chunkBlockNumber: 1n,
+        binaryAccountsSlab: slab,
+        proofNodes: [],
+      })
+    }
+    const page1 = chunks.manifestPage(bucketIndex, undefined, 2048)
+    assert.equal(page1.entries.length, 2048)
+    assert.isTrue(page1.hasMore)
+    const tail = page1.entries[page1.entries.length - 1]!.originHash
+    const page2 = chunks.manifestPage(bucketIndex, tail, 2048)
+    assert.equal(page2.entries.length, 452)
+    assert.isFalse(page2.hasMore)
+  })
+
   it('tryServeEthyGet() serves PROVEN_ACCOUNT_CHUNK for verifyMerkleRangeProof', async () => {
     const accountKey = new Uint8Array(32)
     accountKey[31] = 0x42
@@ -644,6 +673,340 @@ describe('[Devp2p/ETHY]: worker serving', () => {
 
       // Wrong storageRoot is rejected
       assert.equal(fresh.sliceKind1(acctChunked, rootComplete, s10, 524_288), undefined)
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('EthyStorageStore 500 append-only chunks stay <= 1.25x raw size, O(log C) isolated lookup, and legacy RLP migration', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ethy-chunk-scale-'))
+    try {
+      const acct = new Uint8Array(32).fill(0xcc)
+      const root = new Uint8Array(32).fill(0xdd)
+      let rawBytes = 0
+      const makeSlot = (idx: number): Uint8Array => {
+        const s = new Uint8Array(32)
+        s[29] = (idx >> 16) & 0xff
+        s[30] = (idx >> 8) & 0xff
+        s[31] = idx & 0xff
+        return s
+      }
+      for (let i = 1; i <= 500; i++) {
+        const slot = makeSlot(i * 4)
+        const slab = new Uint8Array(64)
+        slab.set(slot, 0)
+        slab[63] = i & 0xff
+        const proof = new Uint8Array(32).fill(i & 0xff)
+        EthyStorageStore.writeDiskChunk(dir, {
+          accountHash: acct,
+          storageRoot: root,
+          chunkBlockNumber: BigInt(i),
+          originSlotHash: slot,
+          lastSlotHash: slot,
+          hasRight: i < 500 ? 1 : 0,
+          slotsSlab64B: slab,
+          proofNodes: [proof],
+        })
+        rawBytes += 64 + 32 + 32 + 1 + 8 + 4 + (4 + 32) + 4
+      }
+      const hex = bytesToUnprefixedHex(acct)
+      const bin = path.join(dir, hex.slice(0, 2), `${hex}.chunks.bin`)
+      const idxFile = path.join(dir, hex.slice(0, 2), `${hex}.idx`)
+      assert.isTrue(fs.existsSync(bin))
+      assert.isTrue(fs.existsSync(idxFile))
+      const stored = fs.statSync(bin).size
+      assert.isBelow(stored, rawBytes * 1.25)
+
+      const store = new EthyStorageStore()
+      store.setStorageDir(dir)
+      const hitMid = store.sliceKind1(acct, root, makeSlot(250 * 4), 524_288)
+      assert.isDefined(hitMid)
+      assert.equal(hitMid!.slotsSlab64B[63], 250 & 0xff)
+      const hitLast = store.sliceKind1(acct, root, makeSlot(500 * 4), 524_288)
+      assert.isDefined(hitLast)
+      assert.equal(hitLast!.hasRight, 0)
+
+      // Corrupt chunk #1 bytes in `.chunks.bin` and verify lookup for chunk #250 still succeeds
+      // (proving `sliceKind1` performs a positioned single-frame read, not a full-file scan).
+      const fd = fs.openSync(bin, 'r+')
+      try {
+        fs.writeSync(fd, Buffer.from([0x00, 0x00, 0x00, 0x00]), 0, 4, 0)
+      } finally {
+        fs.closeSync(fd)
+      }
+      const hitMidAfterCorrupt0 = store.sliceKind1(acct, root, makeSlot(250 * 4), 524_288)
+      assert.isDefined(hitMidAfterCorrupt0)
+      assert.equal(hitMidAfterCorrupt0!.slotsSlab64B[63], 250 & 0xff)
+
+      // Storage root rotation cleanly resets prior chunks.
+      const newRoot = new Uint8Array(32).fill(0x99)
+      const newSlot = makeSlot(1)
+      const newSlab = new Uint8Array(64)
+      newSlab.set(newSlot, 0)
+      newSlab[63] = 0x42
+      EthyStorageStore.writeDiskChunk(dir, {
+        accountHash: acct,
+        storageRoot: newRoot,
+        chunkBlockNumber: 900n,
+        originSlotHash: newSlot,
+        lastSlotHash: newSlot,
+        hasRight: 0,
+        slotsSlab64B: newSlab,
+        proofNodes: [],
+      })
+      assert.isUndefined(store.sliceKind1(acct, root, makeSlot(250 * 4), 524_288))
+      const rotatedHit = store.sliceKind1(acct, newRoot, newSlot, 524_288)
+      assert.isDefined(rotatedHit)
+      assert.equal(rotatedHit!.slotsSlab64B[63], 0x42)
+
+      // Legacy `.rlp` reads cleanly, migrates on first append, and unlinks `.rlp`.
+      const legacyAcct = new Uint8Array(32).fill(0xee)
+      const legacyRoot = new Uint8Array(32).fill(0xfe)
+      const origin = makeSlot(1)
+      const slab = new Uint8Array(64)
+      slab.set(origin, 0)
+      EthyStorageStore.writeDiskComplete(dir, {
+        accountHash: legacyAcct,
+        storageRoot: legacyRoot,
+        chunkBlockNumber: 1n,
+        slotsSlab64B: slab,
+      })
+      const legacyHex = bytesToUnprefixedHex(legacyAcct)
+      const legacyPath = path.join(dir, legacyHex.slice(0, 2), `${legacyHex}.rlp`)
+      assert.isTrue(fs.existsSync(legacyPath))
+      const fresh = new EthyStorageStore()
+      fresh.setStorageDir(dir)
+      const sliceLegacy = fresh.sliceKind1(legacyAcct, legacyRoot, origin, 524_288)
+      assert.isDefined(sliceLegacy)
+
+      const s2 = makeSlot(2)
+      const slab2 = new Uint8Array(64)
+      slab2.set(s2, 0)
+      EthyStorageStore.writeDiskChunk(dir, {
+        accountHash: legacyAcct,
+        storageRoot: legacyRoot,
+        chunkBlockNumber: 2n,
+        originSlotHash: s2,
+        lastSlotHash: s2,
+        hasRight: 0,
+        slotsSlab64B: slab2,
+        proofNodes: [],
+      })
+      const chunkBin = path.join(dir, legacyHex.slice(0, 2), `${legacyHex}.chunks.bin`)
+      assert.isTrue(fs.existsSync(chunkBin))
+      assert.isFalse(fs.existsSync(legacyPath))
+      assert.isDefined(fresh.sliceKind1(legacyAcct, legacyRoot, s2, 524_288))
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('RollingBlockStore.truncateAbove() drops orphaned blocks cleanly and Minute-1 mask-0 serves verified assets', () => {
+    const blocks = new RollingBlockStore(16)
+    for (let i = 10n; i <= 14n; i++) {
+      const hash = new Uint8Array(32)
+      hash[31] = Number(i)
+      blocks.put({
+        number: i,
+        hash,
+        headerRlp: new Uint8Array([0xc0]),
+        bodyRlp: new Uint8Array([0xc0]),
+        receiptsEth69Rlp: new Uint8Array([0xc0]),
+        balRlp: new Uint8Array([0xc1, Number(i)]),
+      })
+    }
+    blocks.truncateAbove(12n)
+    assert.equal(blocks.size, 3)
+    assert.isDefined(blocks.getByNumber(12n))
+    assert.isUndefined(blocks.getByNumber(13n))
+    assert.isUndefined(blocks.getByNumber(14n))
+
+    // Minute-1 partial-asset reciprocity: mask-0 peer still serves verified BAL & code,
+    // and enforces 2 / 10s witness throttle for mask-0 callers (demoted or bootstrap).
+    const codeDisk = new SharedCodeDisk()
+    const codeHash = new Uint8Array(32).fill(0x5a)
+    const bytecode = new Uint8Array([0x60, 0x01, 0x60, 0x00, 0xf3])
+    codeDisk.put(codeHash, bytecode)
+
+    const balReq = RLP.decode(
+      RLP.encode([bigIntToUnpaddedBytes(1n), bigIntToUnpaddedBytes(11n), intToUnpaddedBytes(2)]),
+    )
+    const balServed = tryServeEthyGet(
+      new EthyChunkStore(),
+      blocks,
+      [],
+      new Uint8Array(64),
+      undefined,
+      'GET_BAL_RANGE',
+      balReq,
+      codeDisk,
+      new EthyStorageStore(),
+      {
+        witnessStore: new EthyWitnessStore(),
+        subtreeBook: new EthySubtreeRootBook(),
+        remoteBucketsBitmask: 0,
+        witnessThrottle: { windowStartMs: 0, count: 0 },
+      },
+    )
+    assert.equal(balServed?.metric, 'bal')
+
+    const codeReq = RLP.decode(
+      RLP.encode([bigIntToUnpaddedBytes(2n), intToUnpaddedBytes(0), [codeHash]]),
+    )
+    const codeServed = tryServeEthyGet(
+      new EthyChunkStore(),
+      blocks,
+      [],
+      new Uint8Array(64),
+      undefined,
+      'GET_PROVEN_STORAGE_OR_CODE',
+      codeReq,
+      codeDisk,
+      new EthyStorageStore(),
+      {
+        witnessStore: new EthyWitnessStore(),
+        subtreeBook: new EthySubtreeRootBook(),
+        remoteBucketsBitmask: 0,
+        witnessThrottle: { windowStartMs: 0, count: 0 },
+      },
+    )
+    assert.equal(codeServed?.metric, 'code')
+  })
+
+  it('SharedCodeDisk and EthyStorageStore serve sharded append-only batches with incremental tail reload', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'devp2p-sharded-serve-'))
+    try {
+      const codeDir = path.join(dir, 'code')
+      const storageDir = path.join(dir, 'storage-chunks')
+
+      const codeHash1 = new Uint8Array(32).fill(0x81)
+      const code1 = new Uint8Array([0x60, 0x01, 0x60, 0x02, 0x01])
+      const codeHash2 = new Uint8Array(32).fill(0x81)
+      codeHash2[31] = 0x82
+      const code2 = new Uint8Array([0x60, 0x2a, 0x00])
+      const codeOffsets = new Map<string, number>()
+
+      await SharedCodeDisk.appendShardBatchAsync(
+        codeDir,
+        [{ codeHash: codeHash1, code: code1 }],
+        codeOffsets,
+      )
+      const codeDisk = new SharedCodeDisk()
+      codeDisk.setCodeDir(codeDir)
+      assert.deepEqual(codeDisk.get(codeHash1), code1)
+      assert.isUndefined(codeDisk.get(codeHash2))
+
+      // Append second code to the SAME shard and verify incremental tail reload picks it up
+      await SharedCodeDisk.appendShardBatchAsync(
+        codeDir,
+        [{ codeHash: codeHash2, code: code2 }],
+        codeOffsets,
+      )
+      assert.deepEqual(codeDisk.get(codeHash2), code2)
+
+      // Sharded complete storage (complete-XX) batch + latest-wins overwrite
+      const acct1 = new Uint8Array(32).fill(0x80)
+      const acct2 = new Uint8Array(32).fill(0x80)
+      acct2[31] = 0x02
+      const root1 = new Uint8Array(32).fill(0x11)
+      const root1Updated = new Uint8Array(32).fill(0x12)
+      const root2 = new Uint8Array(32).fill(0x22)
+      const makeSlab = (slotByte: number, valByte: number): Uint8Array => {
+        const slab = new Uint8Array(64)
+        slab[31] = slotByte
+        slab[63] = valByte
+        return slab
+      }
+      const completeOffsets = new Map<string, number>()
+      await EthyStorageStore.writeDiskCompleteBatchAsync(
+        storageDir,
+        [
+          {
+            accountHash: acct1,
+            storageRoot: root1,
+            chunkBlockNumber: 100n,
+            slotsSlab64B: makeSlab(1, 0xaa),
+          },
+          {
+            accountHash: acct2,
+            storageRoot: root2,
+            chunkBlockNumber: 100n,
+            slotsSlab64B: makeSlab(2, 0xbb),
+          },
+        ],
+        completeOffsets,
+      )
+      const stor = new EthyStorageStore()
+      stor.setStorageDir(storageDir)
+      const k2 = stor.entriesKind2(
+        [
+          { accountHash: acct1, storageRoot: root1 },
+          { accountHash: acct2, storageRoot: root2 },
+        ],
+        65_536,
+      )
+      assert.equal(k2.length, 2)
+      assert.equal(k2[0]!.slotsSlab64B[63], 0xaa)
+      assert.equal(k2[1]!.slotsSlab64B[63], 0xbb)
+
+      // Appending an updated root for acct1 supersedes the older index offset on tail reload
+      await EthyStorageStore.writeDiskCompleteBatchAsync(
+        storageDir,
+        [
+          {
+            accountHash: acct1,
+            storageRoot: root1Updated,
+            chunkBlockNumber: 105n,
+            slotsSlab64B: makeSlab(1, 0xcc),
+          },
+        ],
+        completeOffsets,
+      )
+      const updated = stor.entriesKind2([{ accountHash: acct1, storageRoot: root1Updated }], 65_536)
+      assert.equal(updated.length, 1)
+      assert.equal(updated[0]!.slotsSlab64B[63], 0xcc)
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('EthyStorageStore resolves zero-duplication complete-ref-XX.idx directly from ../storage/shard-XX.bin', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'devp2p-complete-ref-'))
+    const storageDir = path.join(dir, 'storage')
+    const chunksDir = path.join(dir, 'storage-chunks')
+    try {
+      fs.mkdirSync(storageDir, { recursive: true })
+      const acct = new Uint8Array(32).fill(0x8a)
+      const root = new Uint8Array(32).fill(0x33)
+      const slab = new Uint8Array(128)
+      slab[31] = 0x01
+      slab[63] = 0xde
+      slab[64 + 31] = 0x02
+      slab[64 + 63] = 0xad
+      // Write a fake ETY2 record (`40B header + 128B sorted slab`) to `storage/shard-8a.bin`
+      const ety2Bin = path.join(storageDir, 'shard-8a.bin')
+      const frame = new Uint8Array(40 + slab.length)
+      frame.set([0x45, 0x54, 0x59, 0x32], 0)
+      frame.set(acct, 8)
+      frame.set(slab, 40)
+      fs.writeFileSync(ety2Bin, frame)
+
+      await EthyStorageStore.writeDiskCompleteRefBatchAsync(chunksDir, [
+        {
+          accountHash: acct,
+          storageRoot: root,
+          chunkBlockNumber: 200n,
+          shardPayloadOffset: 40,
+          slotCount: 2,
+        },
+      ])
+
+      const stor = new EthyStorageStore()
+      stor.setStorageDir(chunksDir)
+      const k2 = stor.entriesKind2([{ accountHash: acct, storageRoot: root }], 65_536)
+      assert.equal(k2.length, 1)
+      assert.deepEqual(k2[0]!.slotsSlab64B, slab)
+      assert.isFalse(fs.existsSync(path.join(chunksDir, 'complete-8a.bin')))
     } finally {
       fs.rmSync(dir, { recursive: true, force: true })
     }

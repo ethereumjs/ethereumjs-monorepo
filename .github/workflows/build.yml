@@ -209,13 +209,15 @@ jobs:
       dep-cache-key: ${{ needs.build.outputs.dep-cache-key }}
       run-coverage: ${{ needs.detect.outputs.ethy_coverage == 'true' }}
 
+  # Always invoke examples.yml so the required `examples / test-examples` status
+  # check reports on non-package PRs; examples.yml exits early when run-examples is false.
   examples:
     needs: [build, detect]
-    if: needs.detect.outputs.examples == 'true'
     uses: ./.github/workflows/examples.yml
     with:
       dep-cache-key: ${{ needs.build.outputs.dep-cache-key }}
       workspaces: ${{ needs.detect.outputs.workspaces }}
+      run-examples: ${{ needs.detect.outputs.examples == 'true' }}
 
   mpt:
     needs: [build, detect]

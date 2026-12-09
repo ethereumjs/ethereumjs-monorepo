@@ -16,27 +16,30 @@ export type CustodyActiveMeta = {
 
 const ALL_BUCKETS = Array.from({ length: 16 }, (_, i) => i)
 
-/** Deterministic nibble buckets for `--custody <count>` (WP-16d). */
+/**
+ * Deterministic, publicly verifiable nibble buckets for `--custody <count>` (WP-16d).
+ *
+ * Uses a top-down Fisher-Yates permutation of `0..15` seeded by `keccak256(publicNodeId)` so:
+ * 1. Any peer can verify/predict a custodian's buckets from its public ENR / RLPx `nodeId`.
+ * 2. Bucket pairs are independent across the swarm (no fixed `[b, b+8]` failure cohorts).
+ * 3. Prefix-monotonic: increasing `--custody` (e.g. `2 -> 4 -> 8`) preserves earlier buckets.
+ */
 export function selectCustodyBuckets(nodeId: Uint8Array, count: number): number[] {
   if (count >= 16) return [...ALL_BUCKETS]
   if (count < 1 || count > 15) {
     throw new Error(`custody count must be 1..16 (got ${count})`)
   }
-  const start = keccak_256(nodeId)[0]! >> 4
-  if (count === 1) return [start & 0xf]
-  if (count === 2) return [start & 0xf, (start + 8) & 0xf]
-  const out: number[] = []
-  const seen = new Set<number>()
+  const seed = keccak_256(nodeId)
+  const perm = [...ALL_BUCKETS]
   for (let i = 0; i < count; i++) {
-    const step = Math.round((i * 16) / count)
-    let b = (start + step) & 0xf
-    while (seen.has(b)) {
-      b = (b + 1) & 0xf
-    }
-    seen.add(b)
-    out.push(b)
+    const remaining = 16 - i
+    const word = ((seed[i * 2]! << 8) | seed[i * 2 + 1]!) >>> 0
+    const j = i + (word % remaining)
+    const tmp = perm[i]!
+    perm[i] = perm[j]!
+    perm[j] = tmp
   }
-  return out
+  return perm.slice(0, count)
 }
 
 export function custodyBitmask(buckets: readonly number[]): number {
@@ -52,11 +55,15 @@ export function loadOrAssignCustody(
   active: CustodyActiveMeta | undefined,
   nodeId: Uint8Array,
   count: number,
+  opts?: { legacyNodeIdHex?: string },
 ): { buckets: number[]; count: number; nodeIdHex: string } {
   const nodeIdHex = bytesToUnprefixedHex(nodeId)
+  const matchesCurrentOrLegacy =
+    active?.custodyNodeId === nodeIdHex ||
+    (opts?.legacyNodeIdHex !== undefined && active?.custodyNodeId === opts.legacyNodeIdHex)
   if (
-    active?.custodyNodeId === nodeIdHex &&
-    active.custodyCount === count &&
+    matchesCurrentOrLegacy &&
+    active?.custodyCount === count &&
     active.custodyBuckets !== undefined &&
     active.custodyBuckets.length === count
   ) {

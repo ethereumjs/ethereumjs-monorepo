@@ -159,6 +159,21 @@ export type PivotCarry = {
   accounts: number
 }
 
+export interface RuntimeHealthSnapshot {
+  sampledAtMs: number
+  rssMb: number
+  heapUsedMb: number
+  externalMb: number
+  arrayBuffersMb?: number
+  eventLoopP50Ms?: number
+  eventLoopP99Ms?: number
+  balApplyMs?: number
+  subtreeApplyMs?: number
+  coldMissMs?: number
+  diskReadMs?: number
+  rssTrendMbPerHour?: number
+}
+
 export interface EthySpine {
   clientName: string
   clientVersion: string
@@ -177,6 +192,8 @@ export interface EthySpine {
   ethyBucketsBitmask?: number
   /** Live subtree tries verified at recent anchor (`trieBucketsBitmask`, WP-16f). */
   ethyTrieBucketsBitmask?: number
+  /** Active background slab-to-trie build progress (`bucket` nibble 0..15, `pct` 0..99). */
+  custodyTrieBuild?: { bucket: number; pct: number }
   ethyStorageBucketsBitmask?: number
   ethyCodeBucketsBitmask?: number
   /** Effective `--custody` / config dial (1..16). */
@@ -204,7 +221,16 @@ export interface EthySpine {
     viaBootstrap: boolean
   }
   custodyAssemblyLog?: string[]
+  /** Strict `--ethy-only` policy active (never mount `snap/1`, WP-20). */
+  ethyOnly?: boolean
+  /** Provenance per closed bucket (WP-20). */
+  custodyBucketSource?: Partial<Record<number, 'ethy' | 'snap-gap-fill' | 'disk'>>
+  /** Temporary `snap/1` gap-fill in flight (WP-20). */
+  custodySnapGapFillActive?: boolean
+  custodySnapGapFillBuckets?: number[]
   subtreeApplyMs?: number
+  /** Rolling process health for `/diagnose` (WP-19). */
+  runtimeHealth?: RuntimeHealthSnapshot
   currentSlot: number
   pivotBlockNumber?: bigint
   pivotStateRoot?: Uint8Array
@@ -237,6 +263,8 @@ export interface EthySpine {
     total: number
     /** Live catch-up throughput for Node Pulse (WP-07e). */
     blocksPerSec?: number
+    /** Wall-clock ms of the last applied BAL batch/block (for stale rate detection). */
+    lastAppliedAtMs?: number
     /** Parallel BAL batch flights in progress (WP-14). */
     balFlightsInAir?: number
   }
@@ -317,7 +345,12 @@ export interface EthySpine {
 
 export type MachinePlaneStatus = 'active' | 'prewarming' | 'standby' | 'off'
 
-export type SnapDormancyReason = 'default-off' | 'bootstrap-active' | 'dropped-after-close'
+export type SnapDormancyReason =
+  | 'default-off'
+  | 'bootstrap-active'
+  | 'dropped-after-close'
+  | 'custody-gap-fill-complete'
+  | 'ethy-only'
 
 export type MachineSpineSnapshot = {
   mode: string
