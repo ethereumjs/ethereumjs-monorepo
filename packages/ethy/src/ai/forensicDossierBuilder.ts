@@ -17,6 +17,7 @@ import type { InvestigationContext } from './investigationTools.ts'
 import { isDecodedPreview } from './storyBeats.ts'
 import type { StoryBrief } from './storyBrief.ts'
 import type { StoryLead } from './storyDirector.ts'
+import { wrapUntrustedData } from './untrustedText.ts'
 
 export type ForensicDossier = {
   beat: string
@@ -392,7 +393,9 @@ export function renderPromptFacts(opts: {
     lead.subjectKey.startsWith('proposer_graffiti:') &&
     brief.head.proposerGraffiti !== undefined
   ) {
-    lines.push(`Block extraData graffiti: "${brief.head.proposerGraffiti}"`)
+    lines.push(
+      `Block extraData graffiti: ${wrapUntrustedData('proposerGraffiti', brief.head.proposerGraffiti, 256)}`,
+    )
   }
 
   if (toolResults !== undefined && toolResults.length > 0) {

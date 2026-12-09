@@ -41,7 +41,7 @@ const WRITE_TOOLS: Omit<ToolCatalogEntry, 'permission'>[] = [
 
 export function buildToolCatalog(
   spine: EthySpine,
-  mode: 'pulse' | 'interactive',
+  mode: 'pulse' | 'interactive' | 'llm',
 ): ToolCatalogEntry[] {
   const headLocked = !headInspectUnlocked(spine)
   const out: ToolCatalogEntry[] = []
@@ -51,6 +51,7 @@ export function buildToolCatalog(
   }
   if (!headLocked) {
     for (const t of HEAD_TOOLS) {
+      if (mode === 'llm' && t.id === 'send') continue
       out.push({ ...t, permission: 'read' })
     }
   }

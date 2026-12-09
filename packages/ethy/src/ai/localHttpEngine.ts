@@ -94,7 +94,7 @@ export class LocalHttpIntentEngine implements IntentEngine {
     const { spine, lastQuerySlot } = req
     const querySlot = spine.currentSlot
     const stateHeader = formatEthyStateHeader(spine, lastQuerySlot)
-    const catalog = buildToolCatalog(spine, 'interactive')
+    const catalog = buildToolCatalog(spine, 'llm')
     const context = buildCompactDomainContext(spine)
     const turns = this.getTurns()
     const recentDispatches = this.journal?.snapshot(2) ?? []

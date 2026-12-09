@@ -3,6 +3,7 @@ import { formatEthFromWei } from '../economy/format.ts'
 import type { BlockMomentKind, SignalKind, TopContractRow } from '../economy/types.ts'
 import type { EthySpine } from '../spine/types.ts'
 import type { ModelTier } from './modelTier.ts'
+import { wrapUntrustedData } from './untrustedText.ts'
 
 const MOMENT_PRIORITY: BlockMomentKind[] = [
   'graffiti_note',
@@ -189,5 +190,34 @@ export function buildStoryBrief(
 }
 
 export function briefForPrompt(brief: StoryBrief): string {
-  return JSON.stringify(brief)
+  const wrapped: StoryBrief = {
+    ...brief,
+    head: {
+      ...brief.head,
+      proposerGraffiti:
+        brief.head.proposerGraffiti !== undefined
+          ? wrapUntrustedData('proposerGraffiti', brief.head.proposerGraffiti, 256)
+          : undefined,
+    },
+    moments: brief.moments.map((m) => ({
+      ...m,
+      headline: wrapUntrustedData(`moment_${m.kind}`, m.headline, 200),
+    })),
+    signals: brief.signals.map((s) => ({
+      ...s,
+      headline: wrapUntrustedData(`signal_${s.kind}`, s.headline, 200),
+    })),
+    hotContracts: brief.hotContracts.map((c) => ({
+      ...c,
+      knownName:
+        c.knownName !== undefined
+          ? wrapUntrustedData('contract_name', c.knownName, 120)
+          : c.knownName,
+      callPreviews: c.callPreviews?.map((p, i) => wrapUntrustedData(`call_preview_${i}`, p, 160)),
+      eventPreviews: c.eventPreviews?.map((p, i) =>
+        wrapUntrustedData(`event_preview_${i}`, p, 160),
+      ),
+    })),
+  }
+  return JSON.stringify(wrapped)
 }
