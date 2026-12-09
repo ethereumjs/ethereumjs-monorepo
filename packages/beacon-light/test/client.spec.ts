@@ -220,4 +220,52 @@ describe('[BeaconLight]: BeaconLightClient lifecycle', () => {
       }),
     )
   }, 60_000)
+
+  it('rejects signatureSlot in future sync committee periods without a valid next committee', () => {
+    const bootstrap = buildBootstrap(8192)
+    const { secretKeys } = buildTestSyncCommittee()
+    const client = createBeaconLightClient({ common: testCommon })
+    client.bootstrap(bootstrap)
+
+    // Store is period 1 (slot 8192) with empty nextSyncCommittee; signatureSlot in period 2 or period 3 must fail
+    const period2Attested = buildBootstrap(16_384).header
+    const period2Sig = signAttestedHeader(
+      period2Attested,
+      16_385,
+      Array.from({ length: 342 }, (_, i) => i),
+      secretKeys,
+    )
+    assert.throws(
+      () =>
+        client.applyOptimisticUpdate(
+          {
+            attestedHeader: period2Attested,
+            syncAggregate: period2Sig,
+            signatureSlot: 16_385,
+          },
+          { currentSlot: 20_000 },
+        ),
+      /signature sync committee period out of range/,
+    )
+
+    const period3Attested = buildBootstrap(24_576).header
+    const period3Sig = signAttestedHeader(
+      period3Attested,
+      24_577,
+      Array.from({ length: 342 }, (_, i) => i),
+      secretKeys,
+    )
+    assert.throws(
+      () =>
+        client.applyOptimisticUpdate(
+          {
+            attestedHeader: period3Attested,
+            syncAggregate: period3Sig,
+            signatureSlot: 24_577,
+          },
+          { currentSlot: 30_000 },
+        ),
+      /signature sync committee period out of range/,
+    )
+  }, 60_000)
 })
