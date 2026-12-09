@@ -239,4 +239,15 @@ describe('[BeaconLight]: transport and wire', () => {
     assert.equal(updates.length, 1)
     assert.equal(updates[0]!.signatureSlot, bootstrap.header.beacon.slot + 1)
   })
+
+  it('rejects negative execution base_fee_per_gas and malformed execution branch siblings', () => {
+    const bootstrap = buildBootstrap(4000)
+    const badFee = bootstrapEnvelope(bootstrap)
+    badFee.data.header.execution.base_fee_per_gas = '-1'
+    assert.throws(() => parseLightClientBootstrapJson(badFee), /base_fee|negative|integer/i)
+
+    const badBranch = bootstrapEnvelope(bootstrap)
+    badBranch.data.current_sync_committee_branch = ['0x0102']
+    assert.throws(() => parseLightClientBootstrapJson(badBranch), /32|branch/i)
+  })
 })

@@ -1,7 +1,8 @@
 import type { Common } from '@ethereumjs/common'
-import { EthereumJSErrorWithoutCode } from '@ethereumjs/util'
+import { EthereumJSErrorWithoutCode, hexToBytes } from '@ethereumjs/util'
 
 import type { BeaconLightClient } from './client.ts'
+import { wallClockSlot } from './clock.ts'
 import type { BeaconLightStore } from './store.ts'
 import type { BeaconLightTransport } from './transport.ts'
 
@@ -56,7 +57,8 @@ export class LightClientRunner {
       this.common.beaconLightClient()?.defaultCheckpointRoot ??
       (await this.transport.discoverBootstrapBlockRoot())
     const bootstrap = await this.transport.fetchBootstrap(root)
-    this.client.bootstrap(bootstrap)
+    const expectedRoot = hexToBytes(root as `0x${string}`)
+    this.client.bootstrap(bootstrap, expectedRoot)
     this.persist()
   }
 
@@ -65,12 +67,13 @@ export class LightClientRunner {
     const head = this.client.getFinalizedExecution()
     const slot = head?.slot ?? 0
     const period = this.common.syncCommitteePeriodAtSlot(slot)
+    const currentSlot = wallClockSlot(this.common)
     let applied = 0
     try {
       const updates = await this.transport.fetchUpdates(period, maxCount)
       for (const update of updates) {
         try {
-          this.client.applyUpdate(update)
+          this.client.applyUpdate(update, { currentSlot })
           applied++
         } catch {
           // skip invalid update entries from untrusted REST
@@ -81,14 +84,6 @@ export class LightClientRunner {
     }
     if (applied > 0) this.persist()
     return applied
-  }
-
-  async bootstrapFromLiveFinality(): Promise<void> {
-    const root = await this.transport.discoverBootstrapBlockRoot()
-    const bootstrap = await this.transport.fetchBootstrap(root)
-    this.client.bootstrap(bootstrap)
-    await this.catchUpUpdates(2)
-    this.persist()
   }
 
   async pollOnce(): Promise<LightClientPollResult> {
@@ -113,24 +108,18 @@ export class LightClientRunner {
       }
     }
 
+    const currentSlot = wallClockSlot(this.common)
     try {
-      const optResult = this.client.applyOptimisticUpdate(opt)
+      const optResult = this.client.applyOptimisticUpdate(opt, { currentSlot })
       optimisticApplied = optResult.optimisticUpdated
     } catch (firstErr) {
-      // Stored snapshot may be 1+ sync-committee periods behind live head.
-      // Catch up committee periods (or re-bootstrap from live finality if pruned) before giving up.
+      // Stored snapshot may be 1+ sync-committee periods behind live head — catch up updates only.
       updatesApplied += await this.catchUpUpdates(4)
       try {
-        const retryResult = this.client.applyOptimisticUpdate(opt)
+        const retryResult = this.client.applyOptimisticUpdate(opt, { currentSlot })
         optimisticApplied = retryResult.optimisticUpdated
-      } catch {
-        try {
-          await this.bootstrapFromLiveFinality()
-          const rebootResult = this.client.applyOptimisticUpdate(opt)
-          optimisticApplied = rebootResult.optimisticUpdated
-        } catch (finalErr) {
-          lastApplyError = (finalErr as Error).message ?? (firstErr as Error).message
-        }
+      } catch (retryErr) {
+        lastApplyError = (retryErr as Error).message ?? (firstErr as Error).message
       }
     }
 
@@ -143,7 +132,7 @@ export class LightClientRunner {
       this.finalityPollCounter = 1
       try {
         const fin = await this.transport.fetchFinalityUpdate()
-        const finResult = this.client.applyFinalityUpdate(fin)
+        const finResult = this.client.applyFinalityUpdate(fin, { currentSlot })
         finalityApplied = finResult.finalizedUpdated || finResult.periodAdvanced
       } catch {
         // finality may lag; optimistic still counts

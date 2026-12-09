@@ -318,6 +318,9 @@ export class BeaconLightClient {
   }
 
   applyUpdate(update: LightClientUpdate, ctx: ApplyContext = {}): ApplyUpdateResult {
+    if (!this.bootstrapped) {
+      throw EthereumJSErrorWithoutCode('light client not bootstrapped')
+    }
     this.validateUpdateLike(update, ctx)
     const { participantCount, validSig } = this.verifyAggregateOnAttested(update)
     if (!validSig || participantCount < SUPERMAJORITY) {
@@ -329,6 +332,10 @@ export class BeaconLightClient {
     let optimisticUpdated = false
 
     const storePeriod = this.common.syncCommitteePeriodAtSlot(this.finalizedHeader.beacon.slot)
+    const attestedPeriod = this.common.syncCommitteePeriodAtSlot(update.attestedHeader.beacon.slot)
+    if (attestedPeriod !== storePeriod && attestedPeriod !== storePeriod + 1) {
+      throw EthereumJSErrorWithoutCode('attested sync committee period out of range')
+    }
     const updateFinalizedPeriod = this.common.syncCommitteePeriodAtSlot(
       update.finalizedHeader.beacon.slot,
     )
@@ -443,8 +450,17 @@ export class BeaconLightClient {
   }): { participantCount: number; validSig: boolean } {
     const storePeriod = this.common.syncCommitteePeriodAtSlot(this.finalizedHeader.beacon.slot)
     const signaturePeriod = this.common.syncCommitteePeriodAtSlot(update.signatureSlot)
-    const committee =
-      signaturePeriod === storePeriod ? this.currentSyncCommittee : this.nextSyncCommittee
+    let committee: SyncCommittee
+    if (signaturePeriod === storePeriod) {
+      committee = this.currentSyncCommittee
+    } else if (
+      signaturePeriod === storePeriod + 1 &&
+      !isSyncCommitteeEmpty(this.nextSyncCommittee)
+    ) {
+      committee = this.nextSyncCommittee
+    } else {
+      throw EthereumJSErrorWithoutCode('signature sync committee period out of range')
+    }
     const forkSlot = Math.max(0, update.signatureSlot - 1)
     const forkEpoch = epochAtSlot(forkSlot, this.common)
     const forkVersion = this.common.forkVersionAtEpoch(forkEpoch)

@@ -21,6 +21,32 @@ import {
 } from './fixtures/syntheticCommittee.ts'
 
 describe('[BeaconLight]: BeaconLightClient lifecycle', () => {
+  it('applyUpdate throws before bootstrap', () => {
+    const client = createBeaconLightClient({ common: testCommon })
+    const bootstrap = buildBootstrap(100)
+    const { committee, secretKeys } = buildTestSyncCommittee()
+    const attested = bootstrap.header
+    const aggregate = signAttestedHeader(
+      attested,
+      attested.beacon.slot + 1,
+      Array.from({ length: 342 }, (_, i) => i),
+      secretKeys,
+    )
+    assert.throws(
+      () =>
+        client.applyUpdate({
+          attestedHeader: attested,
+          nextSyncCommittee: committee,
+          nextSyncCommitteeBranch: [],
+          finalizedHeader: emptyLightClientHeader(),
+          finalityBranch: [],
+          syncAggregate: aggregate,
+          signatureSlot: attested.beacon.slot + 1,
+        }),
+      /not bootstrapped/,
+    )
+  })
+
   it('bootstrap through period update, finality, and optimistic paths', () => {
     const bootstrap = buildBootstrap(8192)
     const { committee, secretKeys } = buildTestSyncCommittee()
