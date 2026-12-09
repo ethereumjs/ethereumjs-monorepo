@@ -1,5 +1,5 @@
 function normalizeIp(ip: string): string {
-  const trimmed = ip.trim()
+  const trimmed = ip.trim().toLowerCase()
   if (trimmed.startsWith('::ffff:')) {
     return trimmed.slice('::ffff:'.length)
   }
@@ -12,21 +12,28 @@ function isLoopbackNormalized(ip: string): boolean {
   return false
 }
 
-/** Expand a normalized IPv6 address to eight 16-bit hex groups (no ::). */
+/** Expand a normalized IPv6 address to eight 16-bit hex groups (with or without ::). */
 function expandIpv6Groups(ip: string): string[] | undefined {
   if (!ip.includes(':')) return undefined
-  const [head, tail] = ip.split('::')
-  const headParts = head === '' ? [] : head.split(':')
-  const tailParts = tail === '' ? [] : tail.split(':')
-  const missing = 8 - headParts.length - tailParts.length
-  if (missing < 0) return undefined
-  const groups = [...headParts, ...Array.from({ length: missing }, () => '0'), ...tailParts]
-  if (groups.length !== 8) return undefined
+  const doubleColonParts = ip.split('::')
+  if (doubleColonParts.length > 2) return undefined
+  let groups: string[]
+  if (doubleColonParts.length === 1) {
+    groups = ip.split(':')
+    if (groups.length !== 8) return undefined
+  } else {
+    const head = doubleColonParts[0]!
+    const tail = doubleColonParts[1]!
+    const headParts = head === '' ? [] : head.split(':')
+    const tailParts = tail === '' ? [] : tail.split(':')
+    const missing = 8 - headParts.length - tailParts.length
+    if (missing < 1) return undefined
+    groups = [...headParts, ...Array.from({ length: missing }, () => '0'), ...tailParts]
+  }
   const normalized: string[] = []
   for (const g of groups) {
-    if (g === '') return undefined
+    if (!/^[0-9a-f]{1,4}$/u.test(g)) return undefined
     const n = Number.parseInt(g, 16)
-    if (!Number.isFinite(n) || n < 0 || n > 0xffff) return undefined
     normalized.push(n.toString(16))
   }
   return normalized
@@ -43,11 +50,22 @@ export function subnetKeyForIp(ip: string): string | undefined {
   if (normalized.includes(':')) {
     const groups = expandIpv6Groups(normalized)
     if (groups === undefined) return undefined
+    // Also treat expanded IPv6 loopback (0:0:0:0:0:0:0:1) as loopback
+    if (groups.slice(0, 7).every((g) => g === '0') && groups[7] === '1') {
+      return undefined
+    }
     return `v6:${groups[0]}:${groups[1]}`
   }
 
   const octets = normalized.split('.')
   if (octets.length !== 4) return undefined
-  if (octets[0] === '127') return undefined
-  return `v4:${octets[0]}.${octets[1]}`
+  const nums: number[] = []
+  for (const o of octets) {
+    if (!/^\d{1,3}$/u.test(o)) return undefined
+    const n = Number.parseInt(o, 10)
+    if (n < 0 || n > 255) return undefined
+    nums.push(n)
+  }
+  if (nums[0] === 127) return undefined
+  return `v4:${nums[0]}.${nums[1]}`
 }
