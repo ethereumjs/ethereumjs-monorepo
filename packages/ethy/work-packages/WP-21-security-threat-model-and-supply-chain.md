@@ -1,11 +1,11 @@
 # WP-21: Security, Threat Model & Supply-Chain Hardening
 
-- **Status:** `READY_FOR_PLANNING` *(Promoted from `SKETCH` via Coordinator security audit round **D-173** — Gemini 4 Neon)*
+- **Status:** `PLANNED` *(Coordinator scope **D-173** — Gemini 4 Neon; concrete plan **D-174** — Grok 4.7)*
 - **Holistic Domain:** `#6 Security, Threat Model & Supply Chain` ([`HOLISTIC-MATRIX.md`](../HOLISTIC-MATRIX.md))
 - **Dependencies:** `WP-16h` (`DONE`), `WP-17` (`DONE`), `WP-19` (`DONE`), `WP-20` (`DONE`), `WP-20a` (`DONE`)
 - **Coordinator:** Gemini 4 Neon
-- **Planner:** *(ready for Grok 4.7)*
-- **Implementer:** *(pending plan)*
+- **Planner:** Grok 4.7
+- **Implementer:** Composer 2.5 *(pending)*
 
 ---
 
@@ -202,7 +202,130 @@ Changes outside `packages/ethy` MUST remain backwards-compatible and be isolated
 
 ## 2. Concrete Implementation Plan (Planner — Grok 4.7)
 
-*(Ready for Grok 4.7 planning pass.)*
+### Design Refinements (D-174)
+
+- **Three atomic commits (D-008 upstream discipline):** `@ethereumjs/devp2p` → `@ethereumjs/beacon-light` → `@ethereumjs/ethy`. Zero new runtime or dev dependencies; `node:crypto` for streaming `SHA-256` (same as [`modelStore.ts`](../../src/ai/modelStore.ts)).
+- **Real digests, offline CI:** Implementer fetches each official asset once and pins lowercase 64-hex `SHA-256` in source — never placeholders. CI does not download multi-megabyte archives or the 1.28 GB GGUF. Tag stays `b12535` for `llama-server`; GGUF pin is the HuggingFace LFS `oid` for the default `Qwen3.5-2B-Q4_K_M.gguf` release referenced in [`managedModel.ts`](../../src/ai/managedModel.ts), with `expectedBytes` cross-check.
+- **Trusted local binaries:** `ETHY_LLAMA_SERVER_BIN` and `PATH` `llama-server` skip digest verification; only managed `<dataDir>/bin/llama-<tag>/` binaries use archive + `.verified.json` checks (document in `THREAT-MODEL.md`).
+- **RLPx subnet cap default off:** `maxPeersPerSubnet === undefined` preserves raw `RLPx` behavior for existing `devp2p` tests. Every Ethy `NetworkProfile` sets `maxPeersPerSubnet: 2`. Loopback (`127.0.0.0/8`, `::1`, `::ffff:` mapped) is exempt. `--connect` node ids are `subnetExemptPeerIds` for outbound deferral only (not discovery priority peers).
+- **Inbound balance unchanged:** All `BUDGETS` rows already satisfy `maxInbound <= floor(maxPeers / 2)` when `maxPeers >= 4`. Add an invariant test; do not retune budgets.
+- **Public API:** Export only `subnetKeyForIp` from `packages/devp2p` (refresh `config/public-api-snapshots/devp2p.json`). Do not export Snappy length helpers.
+- **TUI measurement:** Keep `stripAnsi` SGR-only; apply new `sanitizeTerminalText` only on untrusted ingress/display strings, never on Ethy chrome that intentionally uses `BOLD` / `FG.*`.
+
+### Implementation order
+
+1. **Commit 1 — `@ethereumjs/devp2p` (Track C)**
+2. **Commit 2 — `@ethereumjs/beacon-light` (Track F transport)**
+3. **Commit 3 — `@ethereumjs/ethy` (Tracks A, B, D, E, peer book subnet caps, `THREAT-MODEL.md`, security specs)**
+
+---
+
+### Commit 1 — `@ethereumjs/devp2p` (Track C)
+
+**New [`packages/devp2p/src/rlpx/snappyBounds.ts`](../../../devp2p/src/rlpx/snappyBounds.ts)** (pure TS, no Node imports):
+
+| Export | Behavior |
+| --- | --- |
+| `readSnappyUncompressedLength(compressed)` | Parse Snappy block base-128 length prefix (max 5 bytes / 32-bit). Truncated or invalid → `undefined`. No output allocation. |
+| `MAX_RLPX_CONTROL_UNCOMPRESSED_BYTES` | `64 KiB` — base `Peer` messages |
+| `MAX_RLPX_SUBPROTOCOL_UNCOMPRESSED_BYTES` | `16 MiB` — `ETH` / `SNAP` / other |
+| `MAX_RLPX_COMPRESSED_FRAME_BYTES` | `16 MiB` — header ceiling in `_handleHeader` (24-bit wire max; bomb defense is uncompressed-length check) |
+
+**[`peer.ts`](../../../devp2p/src/rlpx/peer.ts):**
+
+- `_handleHeader`: `size > MAX_RLPX_COMPRESSED_FRAME_BYTES` → `disconnect(PROTOCOL_ERROR)` before `Body`.
+- `_handleBody`: before **both** `snappy.uncompress` sites, read length; `undefined` or over cap → disconnect (`PROTOCOL_ERROR` for `Peer`, `SUBPROTOCOL_ERROR` for subprotocols). `ETHY` cap = existing `MAX_ETHY_MESSAGE_BYTES` (`2 MiB`).
+- `_handleHello`: cap `clientId` at 256 chars; strip `0x00–0x1f` / `0x7f` before filter and logs.
+
+**New [`subnet.ts`](../../../devp2p/src/rlpx/subnet.ts):** `subnetKeyForIp(ip)` — `::ffff:` collapse, loopback → `undefined`, `v4:a.b` (`/16`), `v6:h0:h1` (`/32` from expanded address).
+
+**[`types.ts`](../../../devp2p/src/types.ts):** optional `maxPeersPerSubnet?: number` on `RLPxOptions` and `NetworkProfile`; optional `subnetExemptPeerIds?: string[]` on `RLPxOptions` (unprefixed id hex).
+
+**[`rlpx.ts`](../../../devp2p/src/rlpx/rlpx.ts):** When `maxPeersPerSubnet` set — inbound `_onConnect` destroys socket at cap (connected + pending, non-loopback); outbound `_onDiscoveredPeer` skips dial at cap unless exempt id; `applyNetworkProfile` copies field.
+
+**Worker plumbing:** [`worker/protocol.ts`](../../../devp2p/src/worker/protocol.ts) `ThreadedNetworkInitOptions`, [`worker/host.ts`](../../../devp2p/src/worker/host.ts) constructor — pass through init options; profile updates via existing `setNetworkProfile`.
+
+**Tests:** `test/rlpx/snappyBounds.spec.ts`, `test/rlpx/subnet.spec.ts`, plus RLPx cap test (in-process helpers or package-visible occupancy counter + `_onConnect` stub — no public sockets).
+
+---
+
+### Commit 2 — `@ethereumjs/beacon-light` (Track F transport)
+
+**[`transport.ts`](../../../beacon-light/src/transport.ts):**
+
+- `MAX_BEACON_RESPONSE_BYTES = 2 MiB`, optional `maxResponseBytes` on opts.
+- `validateBeaconEndpoint(url, allowInsecureHttp?)` on `overrideEndpoint`: `https:` always; `http:` loopback only unless opt-in.
+- `getJson`: reject oversize `Content-Length`; stream body with byte counter before `JSON.parse`; failover to next endpoint.
+
+**Tests:** extend [`test/transport.spec.ts`](../../../beacon-light/test/transport.spec.ts) with fake `fetchImpl` (oversize failover, insecure override rejected, loopback HTTP accepted).
+
+---
+
+### Commit 3 — `@ethereumjs/ethy`
+
+#### Track A — Supply chain
+
+| File | Change |
+| --- | --- |
+| [`llamaServerBin.ts`](../../src/ai/llamaServerBin.ts) | Required `sha256` on `LlamaServerReleaseAsset` + four pins; pre-extract hash; safe `validateArchiveEntryPaths` + `tar -xf` / listing (no PowerShell interpolation); `.verified.json`; managed-binary re-hash before spawn |
+| [`managedModel.ts`](../../src/ai/managedModel.ts) | Pin GGUF `sha256`; custom URL requires hash or opt-in |
+| [`modelStore.ts`](../../src/ai/modelStore.ts) | Ensure `.part` unlink on hash failure |
+| [`downloadUrl.ts`](../../src/ai/downloadUrl.ts) | **New:** `validateDownloadUrl` |
+| [`curlDownload.ts`](../../src/ai/curlDownload.ts) | Curl HTTPS-only protocol flags, `--max-filesize`, `--` before URL |
+| [`args.ts`](../../src/cli/args.ts) | `--ai-allow-unverified-download`; env `ETHY_ALLOW_UNVERIFIED_AI_DOWNLOAD=1`; diagnostics warning |
+
+**Tests:** [`test/securitySupplyChain.spec.ts`](../../test/securitySupplyChain.spec.ts).
+
+#### Track B — JSON-RPC
+
+| File | Change |
+| --- | --- |
+| [`security.ts`](../../src/rpc/security.ts) | **New:** host allowlist, CORS, `Content-Type` gate |
+| [`server.ts`](../../src/rpc/server.ts) | Apply gates before body read; remove `Access-Control-Allow-Origin: *`; HTTP timeouts |
+| [`args.ts`](../../src/cli/args.ts) | `--rpc-hosts`, `--rpc-cors-domain`, `--rpc-allow-remote` |
+| [`spine/types.ts`](../../src/spine/types.ts) | `RpcTelemetry.security` posture |
+| [`cli/main.ts`](../../src/cli/main.ts) | Wire flags into `startJsonRpcServer` |
+
+**Tests:** [`test/securityRpc.spec.ts`](../../test/securityRpc.spec.ts); fix [`test/rpc.spec.ts`](../../test/rpc.spec.ts) client headers if needed.
+
+#### Track C — Ethy P2P / peer book
+
+| File | Change |
+| --- | --- |
+| [`machineOrchestrator.ts`](../../src/sync/machineOrchestrator.ts) | `maxPeersPerSubnet: 2` on boot + machine `profile`; `BUDGETS` inbound invariant test |
+| [`peerCoordinator.ts`](../../src/net/peerCoordinator.ts) | Worker init: `maxPeersPerSubnet: 2`, `subnetExemptPeerIds` from `--connect` |
+| [`peerBook.ts`](../../src/persist/peerBook.ts) | `PEER_BOOK_MAX_PER_SUBNET = 4`, `PEER_BOOK_MAX_DIALS_PER_SUBNET = 2`; loopback exempt |
+
+**Tests:** extend [`test/peerBook.spec.ts`](../../test/peerBook.spec.ts).
+
+#### Track D — Prompt injection
+
+| File | Change |
+| --- | --- |
+| [`untrustedText.ts`](../../src/ai/untrustedText.ts) | **New:** `sanitizeUntrustedOnChainText`, `wrapUntrustedData` |
+| [`forensicDossierBuilder.ts`](../../src/ai/forensicDossierBuilder.ts), [`storyBrief.ts`](../../src/ai/storyBrief.ts), [`chainDetective.ts`](../../src/ai/chainDetective.ts) | Wrap on-chain / peer strings at prompt boundary |
+| [`storyNarrator.ts`](../../src/ai/storyNarrator.ts), [`localHttpEngine.ts`](../../src/ai/localHttpEngine.ts) | Boundary directive in system prompts |
+| [`parseStoryOutput.ts`](../../src/ai/parseStoryOutput.ts) | URL strip + `sanitizeTerminalText` on story fields |
+| [`toolCatalog.ts`](../../src/ai/toolCatalog.ts) | LLM path: read-only catalog (`buildToolCatalog` without `WRITE_TOOLS` / `send`); arg validation before tool dispatch |
+
+**Tests:** [`test/securityPromptInjection.spec.ts`](../../test/securityPromptInjection.spec.ts).
+
+#### Track E — Terminal
+
+| File | Change |
+| --- | --- |
+| [`ansi.ts`](../../src/tui/ansi.ts) | **New:** `sanitizeTerminalText` (OSC/CSI/DCS/C0/C1 and Unicode bidirectional overrides) |
+| [`peerCoordinator.ts`](../../src/net/peerCoordinator.ts), [`peerBook.ts`](../../src/persist/peerBook.ts), plaza/story/KV render paths | Sanitize untrusted display strings |
+
+**Tests:** [`test/securityTerminalSanitize.spec.ts`](../../test/securityTerminalSanitize.spec.ts).
+
+#### Track F — Threat model (Ethy)
+
+**New [`THREAT-MODEL.md`](../THREAT-MODEL.md):** trust boundaries, attacker matrix, digest policy, RPC wallet guidance, non-goals (WP-24 / WP-23 / WP-25). Link from [`README.md`](../README.md) and [`AGENTS.md`](../AGENTS.md). Name `THREAT-MODEL.md` only (no invented disclosure path).
+
+### Implementer gates
+
+`npm run tsc`, `npm test`, Biome, and `npm run spellcheck` green in `devp2p`, `beacon-light`, and `ethy`. No consensus-fixture edits.
 
 ---
 

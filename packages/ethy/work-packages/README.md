@@ -450,7 +450,7 @@ Every Work Package delivers a **runnable, observable, and live-testable incremen
                                           ┌─────────────────────────────────────────┐
                                           │ WP-21: Security, Threat Model &         │
                                           │        Supply-Chain Hardening           │
-                                          │        (READY_FOR_PLANNING)             │
+                                          │        (PLANNED)                        │
                                           └───────────────────┬─────────────────────┘
                                                               │
                                                               ▼
