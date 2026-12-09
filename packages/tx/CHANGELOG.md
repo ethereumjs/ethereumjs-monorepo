@@ -10,6 +10,7 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/)
 
 ### `@ethereumjs/tx`
 
+- Export `getEffectiveChainId`, `validateTxAdmission`, and `Blob4844Tx.getBlobFeeCost()` for pool admission without changing `getUpfrontCost()` semantics.
 - `createBlob4844TxFromSerializedNetworkWrapper()` now rejects a five-item network wrapper whose `wrapper_version` is not 1 (EIP-7594). Version 0 is only valid as the four-item EIP-4844 wrapper.
 
 ## 10.1.3 - 2026-08-21
