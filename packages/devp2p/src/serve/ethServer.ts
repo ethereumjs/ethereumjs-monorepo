@@ -157,12 +157,14 @@ function hashListFromGet(
     if (payload.length < 2) return null
     const hashesRaw = payload[1]
     if (!Array.isArray(hashesRaw)) return null
-    const hashes = hashesRaw.filter(
-      (h): h is Uint8Array => h instanceof Uint8Array && h.length === 32,
-    )
+    const hashes = hashesRaw
+      .filter((h): h is Uint8Array => h instanceof Uint8Array && h.length === 32)
+      .slice(0, 256)
     return { requestId: payload[0] as Input, hashes }
   }
-  const hashes = payload.filter((h): h is Uint8Array => h instanceof Uint8Array && h.length === 32)
+  const hashes = payload
+    .filter((h): h is Uint8Array => h instanceof Uint8Array && h.length === 32)
+    .slice(0, 256)
   return { requestId: intToUnpaddedBytes(1), hashes }
 }
 
@@ -214,13 +216,17 @@ function serveReceipts(
     firstIndex = Number(bytesToBigInt(payload[1] as Uint8Array))
     const hashesRaw = payload[2]
     if (!Array.isArray(hashesRaw)) return undefined
-    hashes = hashesRaw.filter((h): h is Uint8Array => h instanceof Uint8Array && h.length === 32)
+    hashes = hashesRaw
+      .filter((h): h is Uint8Array => h instanceof Uint8Array && h.length === 32)
+      .slice(0, 256)
   } else {
     if (payload.length < 2) return undefined
     requestId = payload[0] as Input
     const hashesRaw = payload[1]
     if (!Array.isArray(hashesRaw)) return undefined
-    hashes = hashesRaw.filter((h): h is Uint8Array => h instanceof Uint8Array && h.length === 32)
+    hashes = hashesRaw
+      .filter((h): h is Uint8Array => h instanceof Uint8Array && h.length === 32)
+      .slice(0, 256)
   }
   if (hashes.length === 0) return undefined
 

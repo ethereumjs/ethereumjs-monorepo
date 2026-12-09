@@ -2,6 +2,7 @@ import * as crypto from 'crypto'
 import { RLP } from '@ethereumjs/rlp'
 import {
   EthereumJSErrorWithoutCode,
+  bytesToHex,
   bytesToInt,
   concatBytes,
   hexToBytes,
@@ -20,6 +21,12 @@ import type { Common, CustomCrypto } from '@ethereumjs/common'
 type Decipher = crypto.Decipher
 
 const debug = debugDefault('devp2p:rlpx:peer')
+const ECIES_MIN_CIPHER_BYTES = 113
+
+function macTagsEqual(expected: Uint8Array, actual: Uint8Array): boolean {
+  if (expected.length !== actual.length) return false
+  return crypto.timingSafeEqual(expected, actual)
+}
 
 function ecdhX(publicKey: Uint8Array, privateKey: Uint8Array) {
   // return (publicKey * privateKey).x
@@ -143,6 +150,9 @@ export class ECIES {
   }
 
   _decryptMessage(data: Uint8Array, sharedMacData: Uint8Array | null = null): Uint8Array {
+    if (data.length < ECIES_MIN_CIPHER_BYTES) {
+      throw EthereumJSErrorWithoutCode('invalid ecies ciphertext: too short')
+    }
     assertEq(
       data.subarray(0, 1),
       hexToBytes('0x04'),
@@ -168,7 +178,11 @@ export class ECIES {
       .createHmac('sha256', mKey)
       .update(concatBytes(dataIV, sharedMacData))
       .digest()
-    assertEq(_tag, tag, 'should have valid tag', debug)
+    if (!macTagsEqual(_tag, tag)) {
+      const fullMsg = `should have valid tag: ${bytesToHex(_tag)} / ${bytesToHex(tag)}`
+      debug(`[ERROR] ${fullMsg}`)
+      throw EthereumJSErrorWithoutCode(fullMsg)
+    }
 
     // decrypt data
     const IV = dataIV.subarray(0, 16)
@@ -392,7 +406,9 @@ export class ECIES {
     if (!this._ingressMac) return
     this._ingressMac.updateHeader(header)
     const _mac = Uint8Array.from(this._ingressMac.digest())
-    assertEq(_mac, mac, 'Invalid MAC', debug)
+    if (!macTagsEqual(_mac, mac)) {
+      throw EthereumJSErrorWithoutCode('Invalid MAC')
+    }
 
     if (!this._ingressAes) return
     header = Uint8Array.from(this._ingressAes.update(header))
@@ -420,7 +436,9 @@ export class ECIES {
     if (!this._ingressMac) return
     this._ingressMac.updateBody(body)
     const _mac = Uint8Array.from(this._ingressMac.digest())
-    assertEq(_mac, mac, 'Invalid MAC', debug)
+    if (!macTagsEqual(_mac, mac)) {
+      throw EthereumJSErrorWithoutCode('Invalid MAC')
+    }
 
     const size = this._bodySize
     this._bodySize = null

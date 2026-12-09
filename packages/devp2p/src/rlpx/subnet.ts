@@ -6,7 +6,7 @@ function normalizeIp(ip: string): string {
   return trimmed
 }
 
-function isLoopbackNormalized(ip: string): boolean {
+export function isLoopbackNormalized(ip: string): boolean {
   if (ip === '::1' || ip === '127.0.0.1') return true
   if (ip.startsWith('127.')) return true
   return false
@@ -68,4 +68,35 @@ export function subnetKeyForIp(ip: string): string | undefined {
   }
   if (nums[0] === 127) return undefined
   return `v4:${nums[0]}.${nums[1]}`
+}
+
+/** True for globally routable literal IPs (no DNS); false for private/special-use ranges. */
+export function isPublicRoutableIp(ip: string): boolean {
+  const normalized = normalizeIp(ip)
+  if (isLoopbackNormalized(normalized)) return false
+  if (!normalized.includes(':')) {
+    const octets = normalized.split('.')
+    if (octets.length !== 4) return false
+    const nums: number[] = []
+    for (const o of octets) {
+      if (!/^\d{1,3}$/u.test(o)) return false
+      const n = Number.parseInt(o, 10)
+      if (n < 0 || n > 255) return false
+      nums.push(n)
+    }
+    const [a, b] = nums
+    if (a === 0 || a === 10 || a === 127) return false
+    if (a === 100 && b >= 64 && b <= 127) return false
+    if (a === 169 && b === 254) return false
+    if (a === 172 && b >= 16 && b <= 31) return false
+    if (a === 192 && b === 168) return false
+    return true
+  }
+  const groups = expandIpv6Groups(normalized)
+  if (groups === undefined) return false
+  if (groups.slice(0, 7).every((g) => g === '0') && groups[7] === '1') return false
+  const g0 = Number.parseInt(groups[0]!, 16)
+  if ((g0 & 0xfe00) === 0xfc00) return false
+  if ((g0 & 0xffc0) === 0xfe80) return false
+  return true
 }

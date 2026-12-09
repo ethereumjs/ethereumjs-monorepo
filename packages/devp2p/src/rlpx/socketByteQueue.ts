@@ -11,6 +11,12 @@ export class SocketByteQueue {
     this._chunks.push(data)
   }
 
+  clear(): void {
+    this._chunks.length = 0
+    this._headIndex = 0
+    this._headOffset = 0
+  }
+
   get byteLength(): number {
     let len = 0
     for (let i = this._headIndex; i < this._chunks.length; i++) {

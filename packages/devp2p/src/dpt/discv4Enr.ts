@@ -10,7 +10,7 @@ import {
 import { secp256k1 } from '@noble/curves/secp256k1.js'
 import { keccak_256 } from '@noble/hashes/sha3.js'
 
-import { ipToBytes } from '../util.ts'
+import { ipToBytes, pk2id } from '../util.ts'
 
 /** EIP-778 node record as an RLP list, for a discv4 ENRResponse (packet type 0x06). */
 export function discv4ENRList(
@@ -53,6 +53,44 @@ export function discv4ENRList(
   })
   const signature = concatBytes(sigBytes.subarray(1), Uint8Array.from([sigBytes[0]!]))
   return [signature, seq, ...pairs]
+}
+
+/** Verify EIP-778 signature and optional secp256k1 pubkey ↔ discv4 peer id binding. */
+export function verifyDiscv4EnrRecord(record: unknown[], expectedPeerId?: Uint8Array): boolean {
+  if (!Array.isArray(record) || record.length < 3) return false
+  const [signature, seq, ...pairs] = record
+  if (!(signature instanceof Uint8Array) || signature.length !== 65) return false
+  if (!(seq instanceof Uint8Array)) return false
+  const content = RLP.encode([seq, ...(pairs as Input[])])
+  let pubkey: Uint8Array | undefined
+  for (let i = 0; i + 1 < pairs.length; i += 2) {
+    const rawKey = pairs[i]
+    if (!(rawKey instanceof Uint8Array)) continue
+    const key = new TextDecoder().decode(rawKey)
+    if (key === 'secp256k1') {
+      const val = pairs[i + 1]
+      if (val instanceof Uint8Array && val.length === 33) pubkey = val
+      break
+    }
+  }
+  if (pubkey === undefined) return false
+  const ok = secp256k1.verify(signature.subarray(0, 64), keccak_256(content), pubkey, {
+    lowS: false,
+    prehash: false,
+  })
+  if (!ok) return false
+  if (expectedPeerId !== undefined && !equalsPeerId(expectedPeerId, pk2id(pubkey))) {
+    return false
+  }
+  return true
+}
+
+function equalsPeerId(a: Uint8Array, b: Uint8Array): boolean {
+  if (a.length !== b.length) return false
+  for (let i = 0; i < a.length; i++) {
+    if (a[i] !== b[i]) return false
+  }
+  return true
 }
 
 /** Read the advertised TCP port from a discv4 ENRResponse record list. */

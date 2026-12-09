@@ -10,8 +10,9 @@ import { EventEmitter } from 'eventemitter3'
 import { LRUCache } from 'lru-cache'
 
 import { ethForkIdFromDiscv4Record, ethyCapableFromDiscv4Record } from '../dns/enrPeerFields.ts'
+import { isLoopbackNormalized } from '../rlpx/subnet.ts'
 import { createDeferred, devp2pDebug, formatLogId, pickAdvertisedIPv4, pk2id } from '../util.ts'
-import { discv4ENRList, tcpPortFromDiscv4Enr } from './discv4Enr.ts'
+import { discv4ENRList, tcpPortFromDiscv4Enr, verifyDiscv4EnrRecord } from './discv4Enr.ts'
 import { discv4ExpirationValid } from './packetExpiry.ts'
 
 import { decode, encode } from './message.ts'
@@ -35,6 +36,8 @@ export class Server {
   protected _endpoint: PeerInfo
   protected _requests: Map<string, any>
   protected _requestsCache: LRUCache<string, Promise<any>>
+  protected _udpBonds: LRUCache<string, boolean>
+  protected _outboundEnrRequestHashes: LRUCache<string, boolean>
   protected _socket: DgramSocket | null
   private _debug: Debugger
 
@@ -53,6 +56,8 @@ export class Server {
     this._endpoint = options.endpoint ?? { address: '0.0.0.0', udpPort: null, tcpPort: null }
     this._requests = new Map()
     this._requestsCache = new LRUCache({ max: 1000, ttl: 1000 }) // 1 sec * 1000
+    this._udpBonds = new LRUCache({ max: 4096, ttl: 12 * 60 * 60 * 1000 })
+    this._outboundEnrRequestHashes = new LRUCache({ max: 4096, ttl: 60_000 })
 
     const createSocket = options.createSocket ?? dgram.createSocket.bind(null, { type: 'udp4' })
     this._socket = createSocket()
@@ -173,11 +178,26 @@ export class Server {
 
   requestEnr(peer: PeerInfo) {
     this._isAliveCheck()
-    this._send(peer, 'enrRequest', {})
+    const hash = this._send(peer, 'enrRequest', {})
+    const rKey = bytesToUnprefixedHex(hash)
+    this._outboundEnrRequestHashes.set(rKey, true)
   }
 
   _isAliveCheck() {
     if (this._socket === null) throw EthereumJSErrorWithoutCode('Server already destroyed')
+  }
+
+  private _bondKey(peerId: Uint8Array, address: string): string {
+    return `${bytesToUnprefixedHex(peerId)}|${address}`
+  }
+
+  private _hasUdpBond(peerId: Uint8Array, address: string): boolean {
+    if (isLoopbackNormalized(address)) return true
+    return this._udpBonds.get(this._bondKey(peerId, address)) === true
+  }
+
+  private _noteUdpBond(peerId: Uint8Array, address: string): void {
+    this._udpBonds.set(this._bondKey(peerId, address), true)
   }
 
   _send(peer: PeerInfo, typename: string, data: any) {
@@ -223,7 +243,9 @@ export class Server {
     if (
       (info.typename === 'findneighbours' ||
         info.typename === 'neighbours' ||
-        info.typename === 'enrRequest') &&
+        info.typename === 'enrRequest' ||
+        info.typename === 'ping' ||
+        info.typename === 'pong') &&
       info.data.timestamp !== undefined &&
       !discv4ExpirationValid(info.data.timestamp)
     ) {
@@ -300,6 +322,7 @@ export class Server {
         const request = this._requests.get(rKey)
         if (request !== undefined) {
           this._requests.delete(rKey)
+          this._noteUdpBond(peerId, rinfo.address)
           request.deferred.resolve({
             id: peerId,
             address: request.peer.address,
@@ -310,6 +333,7 @@ export class Server {
         break
       }
       case 'findneighbours': {
+        if (!this._hasUdpBond(peerId, rinfo.address)) break
         const remote: PeerInfo = {
           id: peerId,
           udpPort: rinfo.port,
@@ -330,6 +354,7 @@ export class Server {
       }
 
       case 'enrRequest': {
+        if (!this._hasUdpBond(peerId, rinfo.address)) break
         const remote: PeerInfo = {
           id: peerId,
           udpPort: rinfo.port,
@@ -359,9 +384,18 @@ export class Server {
       }
 
       case 'enrResponse': {
+        const reqHash = info.data.requestHash as Uint8Array | undefined
+        if (
+          reqHash === undefined ||
+          this._outboundEnrRequestHashes.get(bytesToUnprefixedHex(reqHash)) !== true
+        ) {
+          break
+        }
+        this._outboundEnrRequestHashes.delete(bytesToUnprefixedHex(reqHash))
         const idHex = bytesToUnprefixedHex(peerId)
         this._dpt.clearPendingEnrPeer(idHex)
         const record = info.data.record as Uint8Array[]
+        if (!verifyDiscv4EnrRecord(record, peerId)) break
         const ethForkId = ethForkIdFromDiscv4Record(record)
         if (this._common !== undefined) {
           if (
