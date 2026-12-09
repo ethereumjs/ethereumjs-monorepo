@@ -53,9 +53,9 @@ export async function createProof(
         current = decodeRlpToBinaryNode(current.child.rlp)
         currentIsInline = true
       } else {
-        const nextBytes = await trie._readRecordAt(packPath(path), anchorId)
-        if (nextBytes === null) break
-        current = await trie._materializeRecord(path, nextBytes)
+        const next = await trie._readChildNodeAt(path, anchorId)
+        if (next === null) break
+        current = next
         currentIsInline = false
       }
       continue
@@ -75,9 +75,9 @@ export async function createProof(
       current = decodeRlpToBinaryNode(childRef.rlp)
       currentIsInline = true
     } else {
-      const nextBytes = await trie._readRecordAt(packPath(path), anchorId)
-      if (nextBytes === null) break
-      current = await trie._materializeRecord(path, nextBytes)
+      const next = await trie._readChildNodeAt(path, anchorId)
+      if (next === null) break
+      current = next
       currentIsInline = false
     }
   }

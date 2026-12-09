@@ -1,6 +1,6 @@
 import { getCommandAvailability } from '../../domains/commandAvailability.ts'
 import type { CapabilityId, EthySpine, WidgetSpec } from '../../spine/types.ts'
-import { BOLD, DIM, FG, RESET } from '../ansi.ts'
+import { BOLD, DIM, RESET } from '../ansi.ts'
 import { CAPABILITY_FG, capabilityMark } from '../capabilityMark.ts'
 import { COCKPIT_COLUMN_GAP } from '../cockpit.ts'
 import {
@@ -27,10 +27,12 @@ const DOMAIN_HEAD: Record<CapabilityId, string> = {
 
 function renderCommandRows(
   rows: Array<{ command: string; detail: string }>,
+  domain: CapabilityId,
   spine: EthySpine | undefined,
   colWidth: number,
   labelW: number,
 ): string[] {
+  const domainFg = CAPABILITY_FG[domain]
   const out: string[] = []
   for (const row of rows) {
     const avail =
@@ -49,14 +51,14 @@ function renderCommandRows(
       )
     } else if (avail.status === 'partial') {
       formatted = formatTwoColumnRow(
-        `${BOLD}${FG.cyan}${row.command}${RESET}`,
+        `${BOLD}${domainFg}${row.command}${RESET}`,
         `${DIM}${row.detail}${tag}${RESET}`,
         labelW,
         colWidth,
       )
     } else {
       formatted = formatTwoColumnRow(
-        `${BOLD}${FG.cyan}${row.command}${RESET}`,
+        `${BOLD}${domainFg}${row.command}${RESET}`,
         `${DIM}${row.detail}${RESET}`,
         labelW,
         colWidth,
@@ -89,7 +91,7 @@ function buildUnifiedColumnLines(
     const mark = capabilityMark(domain, status)
     out.push(fixedField(`${mark} ${BOLD}${DOMAIN_HEAD[domain]}${RESET}`, colWidth))
     out.push('')
-    out.push(...renderCommandRows(section.rows ?? [], spine, colWidth, labelW))
+    out.push(...renderCommandRows(section.rows ?? [], domain, spine, colWidth, labelW))
   })
   if (side === 'right') {
     const prompts = widget.aiExamples ?? []
@@ -136,7 +138,7 @@ function buildScopedLeftColumnLines(
         : `  ${BOLD}${section.title}${RESET}`
     out.push(fixedField(header, colWidth))
     out.push('')
-    out.push(...renderCommandRows(section.rows, spine, colWidth, labelW))
+    out.push(...renderCommandRows(section.rows, section.domain ?? domain, spine, colWidth, labelW))
   })
   return out
 }

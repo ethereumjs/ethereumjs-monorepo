@@ -89,6 +89,17 @@ export class RollingBlockStore {
     }
   }
 
+  /** Drop servable blocks strictly above `blockNumber` (WP-17 reorg). */
+  truncateAbove(blockNumber: bigint): void {
+    for (const n of [...this._byNumber.keys()]) {
+      if (n > blockNumber) {
+        const b = this._byNumber.get(n)!
+        this._byNumber.delete(n)
+        this._byHash.delete(bytesToUnprefixedHex(b.hash))
+      }
+    }
+  }
+
   private _evictLowest(): void {
     while (this._byNumber.size > this._maxBlocks) {
       let min = [...this._byNumber.keys()].reduce((a, b) => (a < b ? a : b))

@@ -2,9 +2,16 @@ import { type HashKeysFunction, verifyMerkleRangeProof } from '@ethereumjs/mpt'
 
 import { RLP } from '@ethereumjs/rlp'
 import { SNAP_BINARY_ACCOUNT_SLAB_RECORD_SIZE } from '@ethereumjs/statemanager'
-import { KECCAK256_RLP, binaryAccountToRLP, bytesToBigInt, equalsBytes } from '@ethereumjs/util'
+import {
+  KECCAK256_RLP,
+  binaryAccountToRLP,
+  bytesToBigInt,
+  bytesToUnprefixedHex,
+  equalsBytes,
+} from '@ethereumjs/util'
 import { ethyKeccak256, initEthyKeccak } from '../crypto/keccak.ts'
 
+import { computeSortedTrieRoot } from './fastTrieRoot.ts'
 import {
   accountRangeRowsFromRaw,
   compareBytes32,
@@ -41,6 +48,10 @@ export type StorageAccountVerifyResult = {
   lastKey?: Uint8Array
   reason?: string
   slots?: Array<{ slotHash: Uint8Array; value: Uint8Array }>
+  /** Packed sorted 64B-per-slot slice inside `StorageRangeVerifyResult.packedSlotsSlab`. */
+  slabOffset?: number
+  slabLength?: number
+  slotCount?: number
 }
 
 export type StorageRangeVerifyResult = {
@@ -50,7 +61,24 @@ export type StorageRangeVerifyResult = {
   reason?: string
   slots?: Array<{ slotHash: Uint8Array; value: Uint8Array }>
   perAccount?: StorageAccountVerifyResult[]
+  /** Single contiguous sorted 64B-per-slot slab for all verified accounts (zero-copy transfer). */
+  packedSlotsSlab?: Uint8Array
+  proofNodes?: Uint8Array[]
 }
+
+export type ByteCodesVerifyResult =
+  | {
+      ok: true
+      receivedCount: number
+      receivedBytes: number
+      /** Indices into `expectedHashes` for each verified bytecode. */
+      matchedIndices: Uint32Array
+      /** Single contiguous buffer holding all verified bytecodes (zero-copy transfer). */
+      packedCodes: Uint8Array
+      offsets: Uint32Array
+      lengths: Uint32Array
+    }
+  | { ok: false; reason: string }
 
 function errorText(err: unknown): string {
   return err instanceof Error ? err.message : String(err)
@@ -157,12 +185,14 @@ export async function verifyAccountRangeJob(
 
 const STORAGE_KIND1_SLAB_STRIDE = 64
 
+export type ProvenStorageKind2VerifyResult = { ok: true } | { ok: false; reason: string }
+
 /** Verify a complete small-contract `kind=2` storage slab against `storageRoot`. */
 export async function verifyProvenStorageKind2Slab(
   storageRoot: Uint8Array,
   slotsSlab64B: Uint8Array,
   useKeyHashingFunction: HashKeysFunction = ethyKeccak256,
-): Promise<{ ok: true } | { ok: false; reason: string }> {
+): Promise<ProvenStorageKind2VerifyResult> {
   await initEthyKeccak()
   if (slotsSlab64B.length === 0) {
     return equalsBytes(storageRoot, KECCAK256_RLP)
@@ -172,17 +202,19 @@ export async function verifyProvenStorageKind2Slab(
   if (slotsSlab64B.length % STORAGE_KIND1_SLAB_STRIDE !== 0) {
     return { ok: false, reason: 'invalid storage kind-2 slab length' }
   }
-  const { MerklePatriciaTrie } = await import('@ethereumjs/mpt')
-  const trie = new MerklePatriciaTrie({ useKeyHashingFunction: useKeyHashingFunction })
   const count = slotsSlab64B.length / STORAGE_KIND1_SLAB_STRIDE
   try {
+    const keys = new Array<Uint8Array>(count)
+    const values = new Array<Uint8Array>(count)
     for (let i = 0; i < count; i++) {
       const off = i * STORAGE_KIND1_SLAB_STRIDE
-      const slotHash = slotsSlab64B.subarray(off, off + 32)
-      const slotValue = slotsSlab64B.subarray(off + 32, off + STORAGE_KIND1_SLAB_STRIDE)
-      await trie.put(slotHash, RLP.encode(bytesToBigInt(slotValue)))
+      keys[i] = slotsSlab64B.subarray(off, off + 32)
+      const raw32 = slotsSlab64B.subarray(off + 32, off + STORAGE_KIND1_SLAB_STRIDE)
+      let start = 0
+      while (start < 32 && raw32[start] === 0) start++
+      values[i] = RLP.encode(raw32.subarray(start))
     }
-    const rebuilt = trie.root()
+    const rebuilt = computeSortedTrieRoot(keys, values, useKeyHashingFunction)
     return equalsBytes(rebuilt, storageRoot)
       ? { ok: true }
       : { ok: false, reason: 'storage kind-2 slab root mismatch' }
@@ -231,6 +263,24 @@ export async function verifyProvenStorageKind1Job(
     return { ok: false, hasRight: false, count: 0, reason: 'storage chunk origin mismatch' }
   }
   const lastKey = keys[keys.length - 1]!
+  if (
+    opts.proofNodes.length === 0 &&
+    !opts.hasRightHint &&
+    opts.originSlotHash.every((b) => b === 0)
+  ) {
+    const full = await verifyProvenStorageKind2Slab(opts.storageRoot, slab, useKeyHashingFunction)
+    if (!full.ok) {
+      return { ok: false, hasRight: false, count: 0, reason: full.reason }
+    }
+    return {
+      ok: true,
+      hasRight: false,
+      count,
+      lastKey: new Uint8Array(lastKey),
+      slab: new Uint8Array(slab),
+      rangeOrigin: new Uint8Array(opts.originSlotHash),
+    }
+  }
   try {
     const hasRight = await verifyMerkleRangeProof(
       opts.storageRoot,
@@ -361,17 +411,7 @@ async function verifyAccountSlotList(
   }
   try {
     let hasRight: boolean
-    if (proof !== null && proof.length === 0) {
-      hasRight = await verifyMerkleRangeProof(
-        storageRoot,
-        null,
-        null,
-        keys,
-        values,
-        null,
-        useKeyHashingFunction,
-      )
-    } else if (isLastInReply && proof !== null && proof.length > 0) {
+    if (isLastInReply && proof !== null && proof.length > 0) {
       const lastKey = keys[keys.length - 1]!
       hasRight = await verifyMerkleRangeProof(
         storageRoot,
@@ -383,15 +423,12 @@ async function verifyAccountSlotList(
         useKeyHashingFunction,
       )
     } else {
-      hasRight = await verifyMerkleRangeProof(
-        storageRoot,
-        null,
-        null,
-        keys,
-        values,
-        null,
-        useKeyHashingFunction,
-      )
+      // Complete storage trie (all-elements proof): synchronous stack-trie verification.
+      const computedRoot = computeSortedTrieRoot(keys, values, useKeyHashingFunction)
+      if (!equalsBytes(computedRoot, storageRoot)) {
+        return { ok: false, reason: 'invalid all elements proof: root mismatch' }
+      }
+      hasRight = false
     }
     return { ok: true, hasRight }
   } catch (err: unknown) {
@@ -406,6 +443,7 @@ export async function verifyStorageRangeJob(
     accounts?: Array<{ accountHash: Uint8Array; storageRoot: Uint8Array }>
     replyPayload: Uint8Array
     origin: Uint8Array
+    packSlabs?: boolean
   },
   useKeyHashingFunction: HashKeysFunction = ethyKeccak256,
 ): Promise<StorageRangeVerifyResult> {
@@ -465,6 +503,11 @@ export async function verifyStorageRangeJob(
     return { ok: false, hasRight: false, reason: 'empty storage range without proof' }
   }
   const perAccount: StorageAccountVerifyResult[] = []
+  const packedInputs: Array<{
+    rowIndex: number
+    slots: Array<{ slotHash: Uint8Array; value: Uint8Array }>
+  }> = []
+  let totalPackedSlots = 0
   let flightHasRight = false
   for (let i = 0; i < ranges.length; i++) {
     const parsed = decodeSlotList(ranges[i])
@@ -496,13 +539,54 @@ export async function verifyStorageRangeJob(
     }
     const hasRight = verified.hasRight
     if (hasRight) flightHasRight = true
-    perAccount.push({
-      accountIndex: i,
-      ok: true,
-      hasRight,
-      lastKey: parsed.keys[parsed.keys.length - 1],
-      slots: parsed.decodedSlots,
-    })
+    const lastKeyRaw = parsed.keys[parsed.keys.length - 1]
+    const lastKeyCopy = lastKeyRaw !== undefined ? new Uint8Array(lastKeyRaw) : undefined
+    if (opts.packSlabs === true) {
+      const rowIndex = perAccount.length
+      perAccount.push({
+        accountIndex: i,
+        ok: true,
+        hasRight,
+        lastKey: lastKeyCopy,
+        slotCount: parsed.decodedSlots.length,
+      })
+      if (parsed.decodedSlots.length > 0) {
+        packedInputs.push({ rowIndex, slots: parsed.decodedSlots })
+        totalPackedSlots += parsed.decodedSlots.length
+      }
+    } else {
+      perAccount.push({
+        accountIndex: i,
+        ok: true,
+        hasRight,
+        lastKey: lastKeyCopy,
+        slots: parsed.decodedSlots,
+        slotCount: parsed.decodedSlots.length,
+      })
+    }
+  }
+  let packedSlotsSlab: Uint8Array | undefined
+  if (opts.packSlabs === true) {
+    packedSlotsSlab = new Uint8Array(totalPackedSlots * STORAGE_KIND1_SLAB_STRIDE)
+    let off = 0
+    for (const item of packedInputs) {
+      const row = perAccount[item.rowIndex]!
+      row.slabOffset = off
+      row.slabLength = item.slots.length * STORAGE_KIND1_SLAB_STRIDE
+      // `parsed.keys` was already verified strictly ascending by `computeSortedTrieRoot` / `verifyMerkleRangeProof`.
+      for (const s of item.slots) {
+        if (s.slotHash.length === 32) {
+          packedSlotsSlab.set(s.slotHash, off)
+        } else {
+          const src =
+            s.slotHash.length > 32 ? s.slotHash.subarray(s.slotHash.length - 32) : s.slotHash
+          packedSlotsSlab.set(src, off + (32 - src.length))
+        }
+        const val = s.value.length > 32 ? s.value.subarray(s.value.length - 32) : s.value
+        packedSlotsSlab.set(val, off + 32 + (32 - val.length))
+        off += STORAGE_KIND1_SLAB_STRIDE
+      }
+    }
   }
   const first = perAccount[0]
   return {
@@ -511,6 +595,71 @@ export async function verifyStorageRangeJob(
     lastKey: first?.lastKey,
     slots: first?.slots,
     perAccount,
+    packedSlotsSlab,
+    proofNodes: proof ?? undefined,
+  }
+}
+
+/** CPU-heavy BYTECODES verify (RLP decode + keccak256 off the main thread). */
+export async function verifyByteCodesJob(
+  opts: {
+    expectedHashes: Uint8Array[]
+    replyPayload: Uint8Array
+  },
+  useKeyHashingFunction: HashKeysFunction = ethyKeccak256,
+): Promise<ByteCodesVerifyResult> {
+  await initEthyKeccak()
+  let decoded: unknown[]
+  try {
+    decoded = RLP.decode(opts.replyPayload) as unknown[]
+  } catch {
+    return { ok: false, reason: 'bytecodes RLP decode failed' }
+  }
+  const codesRaw = decoded[1]
+  if (!Array.isArray(codesRaw)) {
+    return { ok: false, reason: 'bytecodes payload not array' }
+  }
+  const expectedByHex = new Map<string, number>()
+  for (let i = 0; i < opts.expectedHashes.length; i++) {
+    const h = opts.expectedHashes[i]!
+    if (h.length === 32) {
+      expectedByHex.set(bytesToUnprefixedHex(h), i)
+    }
+  }
+  const matched: Array<{ idx: number; code: Uint8Array }> = []
+  let receivedBytes = 0
+  let totalPackedBytes = 0
+  for (const raw of codesRaw) {
+    if (!(raw instanceof Uint8Array)) continue
+    receivedBytes += raw.length
+    const hashHex = bytesToUnprefixedHex(useKeyHashingFunction(raw))
+    const idx = expectedByHex.get(hashHex)
+    if (idx === undefined) continue
+    expectedByHex.delete(hashHex)
+    matched.push({ idx, code: raw })
+    totalPackedBytes += raw.length
+  }
+  const matchedIndices = new Uint32Array(matched.length)
+  const offsets = new Uint32Array(matched.length)
+  const lengths = new Uint32Array(matched.length)
+  const packedCodes = new Uint8Array(totalPackedBytes)
+  let off = 0
+  for (let i = 0; i < matched.length; i++) {
+    const item = matched[i]!
+    matchedIndices[i] = item.idx
+    offsets[i] = off
+    lengths[i] = item.code.length
+    packedCodes.set(item.code, off)
+    off += item.code.length
+  }
+  return {
+    ok: true,
+    receivedCount: codesRaw.length,
+    receivedBytes,
+    matchedIndices,
+    packedCodes,
+    offsets,
+    lengths,
   }
 }
 

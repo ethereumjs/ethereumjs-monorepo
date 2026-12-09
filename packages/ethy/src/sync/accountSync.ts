@@ -112,7 +112,7 @@ export type SnapAccountSynchronizerOpts = {
   snapStore?: SnapPivotStore
   peerBook?: PeerBookStore
   verifyPool?: SnapVerifyPool
-  onAccountsIngested?: (entries: IngestedAccountMeta[]) => void
+  onAccountsIngested?: (entries: IngestedAccountMeta[], opts?: { isRefresh?: boolean }) => void
   onSlabCommitted?: (flight: InFlightRange, lastKey: Uint8Array) => void
   onBucketDone?: (bucketIndex: number) => void
   /** Parallel bucket grid (WP-11b background snap-mint); default `spine.snapBuckets`. */
@@ -121,8 +121,16 @@ export type SnapAccountSynchronizerOpts = {
   pivotAnchor?: { blockNumber: bigint; stateRoot: Uint8Array }
   /** Low-priority mint: do not switch spine phase; cap global in-flight ranges. */
   backgroundMode?: boolean
+  /**
+   * Write verified slabs into live `stateManager` and update `spine` account/rate counters.
+   * Defaults to `!backgroundMode`; custody SNAP gap-fill sets `backgroundMode: true, writeLiveState: true`
+   * so the node stays in `HEAD_FOLLOWING` while actively ingesting and reporting its custody share.
+   */
+  writeLiveState?: boolean
   /** Only schedule buckets with `index <= mintBucketCap` (paced mint). */
   mintBucketCap?: number
+  /** When set, schedule only these nibble buckets (WP-20 gap-fill). */
+  targetBuckets?: readonly number[]
 }
 
 export class SnapAccountSynchronizer {
@@ -134,13 +142,19 @@ export class SnapAccountSynchronizer {
   private readonly snapStore?: SnapPivotStore
   private readonly peerBook?: PeerBookStore
   private readonly verifyPool: SnapVerifyPool
-  private readonly onAccountsIngested?: (entries: IngestedAccountMeta[]) => void
+  private readonly onAccountsIngested?: (
+    entries: IngestedAccountMeta[],
+    opts?: { isRefresh?: boolean },
+  ) => void
   private readonly onSlabCommitted?: (flight: InFlightRange, lastKey: Uint8Array) => void
   private readonly onBucketDone?: (bucketIndex: number) => void
   private readonly accountBuckets?: SnapBucket[]
   private readonly pivotAnchor?: { blockNumber: bigint; stateRoot: Uint8Array }
   private readonly backgroundMode: boolean
+  private readonly writeLiveState: boolean
   private mintBucketCap: number
+  private targetBucketSet: Set<number> | undefined
+  private targetBucketOrder: number[] | undefined
   private reqId = 1n
   private nextCursorId = 256
   private inFlight = new Map<string, InFlightRange>()
@@ -174,7 +188,76 @@ export class SnapAccountSynchronizer {
     this.accountBuckets = opts.accountBuckets
     this.pivotAnchor = opts.pivotAnchor
     this.backgroundMode = opts.backgroundMode === true
+    this.writeLiveState = opts.writeLiveState ?? !this.backgroundMode
     this.mintBucketCap = opts.mintBucketCap ?? 15
+    this.targetBucketOrder =
+      opts.targetBuckets !== undefined && opts.targetBuckets.length > 0
+        ? [...opts.targetBuckets]
+        : undefined
+    this.targetBucketSet =
+      this.targetBucketOrder !== undefined ? new Set(this.targetBucketOrder) : undefined
+  }
+
+  private bucketPriority(bucketIndex: number): number {
+    if (this.targetBucketOrder === undefined) return bucketIndex
+    const idx = this.targetBucketOrder.indexOf(bucketIndex)
+    return idx >= 0 ? idx : 16 + bucketIndex
+  }
+
+  private bucketInScope(bucketIndex: number): boolean {
+    return this.targetBucketSet === undefined || this.targetBucketSet.has(bucketIndex)
+  }
+
+  private scopedBuckets(): SnapBucket[] {
+    return this.buckets().filter((b) => this.bucketInScope(b.index))
+  }
+
+  private accountRangeFraction(): number {
+    const scoped = this.scopedBuckets()
+    if (scoped.length === 0) return 0
+    return computeAccountRangeFraction(scoped)
+  }
+
+  /** Account-range sync fraction [0..1] for a single nibble bucket (used by 5% ETHY preemption). */
+  bucketAccountFraction(bucketIndex: number): number {
+    const bucket = this.buckets()[bucketIndex]
+    if (bucket === undefined) return 0
+    if (bucket.status === 'done') return 1
+    return computeAccountRangeFraction([bucket])
+  }
+
+  setTargetBuckets(buckets: readonly number[] | undefined): void {
+    this.targetBucketOrder = buckets !== undefined && buckets.length > 0 ? [...buckets] : undefined
+    this.targetBucketSet =
+      this.targetBucketOrder !== undefined ? new Set(this.targetBucketOrder) : undefined
+    if (buckets !== undefined) {
+      const drop = new Set<number>()
+      for (const [key, flight] of this.inFlight) {
+        if (!this.bucketInScope(flight.bucket)) {
+          this.inFlight.delete(key)
+          this.inFlightOrigins.delete(originDedupeKey(flight.bucket, flight.origin))
+          this.flightTracker.release(flight.peerId, flight.reqId)
+          drop.add(flight.bucket)
+        }
+      }
+      for (const b of drop) {
+        const bucket = this.buckets()[b]
+        if (bucket !== undefined) {
+          for (const c of ensureBucketSubRanges(bucket)) {
+            if (c.inFlightReqKey !== undefined) {
+              c.inFlightReqKey = undefined
+              this.endCursorVerify(c)
+            }
+          }
+          this.refreshBucketSyncStatus(bucket)
+        }
+      }
+      if (drop.size > 0) this.schedule()
+    }
+  }
+
+  hasPendingTargetBuckets(): boolean {
+    return this.scopedBuckets().some((b) => b.status !== 'done')
   }
 
   private buckets(): SnapBucket[] {
@@ -193,6 +276,7 @@ export class SnapAccountSynchronizer {
   enqueueAccountRefreshCursor(accountHash: Uint8Array): void {
     if (accountHash.length !== 32) return
     const bucketIndex = accountHash[0]! >> 4
+    if (!this.bucketInScope(bucketIndex)) return
     const bucket = this.buckets()[bucketIndex]
     if (bucket === undefined) return
     const ranges = ensureBucketSubRanges(bucket)
@@ -229,7 +313,11 @@ export class SnapAccountSynchronizer {
   }
 
   peerBusy(peerId: string): boolean {
-    return this.flightTracker.has(peerId)
+    const prefix = `${peerId}:`
+    for (const key of this.inFlight.keys()) {
+      if (key === peerId || key.startsWith(prefix)) return true
+    }
+    return false
   }
 
   start(): void {
@@ -240,12 +328,12 @@ export class SnapAccountSynchronizer {
     this.syncStart = Date.now()
     this.lastRateAt = this.syncStart
     this.lastMinRateAt = this.syncStart
-    this.lastAccountCount = this.backgroundMode ? 0 : this.spine.totalAccountsSynced
+    this.lastAccountCount = this.writeLiveState ? this.spine.totalAccountsSynced : 0
     this.minRateSamples = [
       {
         at: this.syncStart,
         count: this.lastAccountCount,
-        frac: computeAccountRangeFraction(this.buckets()),
+        frac: this.accountRangeFraction(),
       },
     ]
     for (const bucket of this.buckets()) {
@@ -300,6 +388,7 @@ export class SnapAccountSynchronizer {
 
   private allCursorsBusy(): boolean {
     for (const bucket of this.buckets()) {
+      if (!this.bucketInScope(bucket.index)) continue
       const hasRefresh = bucketHasActiveRefreshCursors(bucket)
       if (bucket.status === 'done' && !hasRefresh) continue
       if (this.bucketStalled(bucket, Date.now())) continue
@@ -316,6 +405,7 @@ export class SnapAccountSynchronizer {
   private listFreeCursors(now: number): SnapRangeCursor[] {
     const out: SnapRangeCursor[] = []
     for (const bucket of this.buckets()) {
+      if (!this.bucketInScope(bucket.index)) continue
       if (bucket.index > this.mintBucketCap) continue
       const hasRefresh = bucketHasActiveRefreshCursors(bucket)
       if (bucket.status === 'done' && !hasRefresh) continue
@@ -330,7 +420,9 @@ export class SnapAccountSynchronizer {
       }
     }
     out.sort((a, b) => {
-      if (a.bucketIndex !== b.bucketIndex) return a.bucketIndex - b.bucketIndex
+      if (a.bucketIndex !== b.bucketIndex) {
+        return this.bucketPriority(a.bucketIndex) - this.bucketPriority(b.bucketIndex)
+      }
       return compareBytes32(a.origin, b.origin)
     })
     return out
@@ -339,11 +431,14 @@ export class SnapAccountSynchronizer {
   private splitWidestSubRange(): SnapRangeCursor | undefined {
     let best: SnapRangeCursor | undefined
     let bestSpan = MIN_SPLIT_SPAN - 1
+    let bestPriority = Number.POSITIVE_INFINITY
     let bestBucket: SnapBucket | undefined
     let bestIndex = -1
     for (const bucket of this.buckets()) {
+      if (!this.bucketInScope(bucket.index)) continue
       if (bucket.index > this.mintBucketCap) continue
       if (bucket.status === 'done') continue
+      const prio = this.bucketPriority(bucket.index)
       const ranges = ensureBucketSubRanges(bucket)
       for (let i = 0; i < ranges.length; i++) {
         const c = ranges[i]!
@@ -351,8 +446,10 @@ export class SnapAccountSynchronizer {
         if (!cursorActive(c)) continue
         if ((c.verifyingCount ?? 0) > 0) continue
         const span = cursorSpan36(c)
-        if (span >= MIN_SPLIT_SPAN && span > bestSpan) {
+        const preferPriority = this.targetBucketOrder !== undefined && prio !== bestPriority
+        if (span >= MIN_SPLIT_SPAN && (preferPriority ? prio < bestPriority : span > bestSpan)) {
           bestSpan = span
+          bestPriority = prio
           best = c
           bestBucket = bucket
           bestIndex = i
@@ -447,7 +544,8 @@ export class SnapAccountSynchronizer {
 
   private fillPeerSlots(peers: SnapSchedulePeer[], now: number): void {
     const BACKGROUND_MAX_IN_FLIGHT = 4
-    if (this.backgroundMode && this.inFlight.size >= BACKGROUND_MAX_IN_FLIGHT) return
+    const throttleShadow = this.backgroundMode && !this.writeLiveState
+    if (throttleShadow && this.inFlight.size >= BACKGROUND_MAX_IN_FLIGHT) return
     for (const bucket of this.buckets()) {
       ensureBucketSubRanges(bucket)
       if (snapBucketCursorExhausted(bucket)) {
@@ -457,7 +555,7 @@ export class SnapAccountSynchronizer {
     const free = () => this.listFreeCursors(now)
     const pivotBlock = this.pivotBlock()
     for (const peer of peers) {
-      if (this.backgroundMode && this.inFlight.size >= BACKGROUND_MAX_IN_FLIGHT) break
+      if (throttleShadow && this.inFlight.size >= BACKGROUND_MAX_IN_FLIGHT) break
       if (now < (this.peerRestUntil.get(peer.id) ?? 0)) continue
       // Only skip a brand-new unproven peer whose initial STATUS block is far (>32 blocks) behind our pivot;
       // proven peers or peers within the 32-block BLOCK_RANGE_UPDATE interval are already at head!
@@ -469,9 +567,9 @@ export class SnapAccountSynchronizer {
       ) {
         continue
       }
-      const maxInFlight = this.backgroundMode ? 1 : maxInFlightForPeer(peer)
+      const maxInFlight = throttleShadow ? 1 : maxInFlightForPeer(peer)
       while (this.flightTracker.inFlightCount(peer.id) < maxInFlight) {
-        if (this.backgroundMode && this.inFlight.size >= BACKGROUND_MAX_IN_FLIGHT) break
+        if (throttleShadow && this.inFlight.size >= BACKGROUND_MAX_IN_FLIGHT) break
         let cursor: SnapRangeCursor | undefined = free()[0]
         const canSplit =
           peer.snapResponsesOk >= 2 || this.flightTracker.inFlightCount(peer.id) === 0
@@ -490,12 +588,13 @@ export class SnapAccountSynchronizer {
     if (this.pivotRoot() === undefined) return
     const now = Date.now()
     this.refreshAccountRate(now)
+    const scoped = this.scopedBuckets()
     if (
-      this.buckets().length > 0 &&
-      this.buckets().every((b) => b.status === 'done') &&
-      !spineHasActiveRefreshCursors(this.buckets())
+      scoped.length > 0 &&
+      scoped.every((b) => b.status === 'done') &&
+      !spineHasActiveRefreshCursors(scoped)
     ) {
-      if (!this.backgroundMode) {
+      if (this.writeLiveState) {
         this.spine.accountsPerSec = 0
         this.spine.accountsPerMin = 0
         this.spine.snapEtaMinutes = undefined
@@ -510,7 +609,7 @@ export class SnapAccountSynchronizer {
     for (const peer of peers) {
       if (now < (this.peerRestUntil.get(peer.id) ?? 0)) resting++
     }
-    if (!this.backgroundMode) {
+    if (this.writeLiveState) {
       this.spine.snapPeersResting = resting
     }
     if (peers.length === 0) return
@@ -799,6 +898,13 @@ export class SnapAccountSynchronizer {
       this.refreshBucketSyncStatus(bucket)
       return
     }
+    if (!this.bucketInScope(flight.bucket)) {
+      this.inFlightOrigins.delete(originDedupeKey(flight.bucket, flight.origin))
+      this.endCursorVerify(cursor)
+      if (cursor !== undefined) cursor.inFlightReqKey = undefined
+      this.refreshBucketSyncStatus(bucket)
+      return
+    }
     const clipLimit =
       cursor !== undefined
         ? compareBytes32(flight.limit, cursor.limit) <= 0
@@ -856,7 +962,7 @@ export class SnapAccountSynchronizer {
     let persistSlab: Uint8Array | undefined
     if (result.slab !== undefined && result.count > 0) {
       persistSlab = filterAccountSlabWithin(result.slab, flight.origin, clipLimit)
-      if (persistSlab.length > 0 && !this.backgroundMode) {
+      if (persistSlab.length > 0 && this.writeLiveState) {
         this.stateManager.putSnapBinaryAccountsFromSlab(persistSlab)
       }
     }
@@ -865,7 +971,7 @@ export class SnapAccountSynchronizer {
     if (acceptedCount > 0) {
       if (!isRefresh) {
         bucket.accountsLoaded += acceptedCount
-        if (!this.backgroundMode) {
+        if (this.writeLiveState) {
           this.spine.totalAccountsSynced += acceptedCount
         }
       }
@@ -896,7 +1002,7 @@ export class SnapAccountSynchronizer {
             proof,
           )
         }
-        this.onAccountsIngested?.(ingestedMetaFromBinarySlab(persistSlab))
+        this.onAccountsIngested?.(ingestedMetaFromBinarySlab(persistSlab), { isRefresh })
       }
       if (result.hasRight && result.lastKey instanceof Uint8Array) {
         this.onSlabCommitted?.(flight, result.lastKey)
@@ -994,7 +1100,7 @@ export class SnapAccountSynchronizer {
 
   /** Keep TUI speed honest when sync pauses; storage count stays on `totalAccountsSynced`. */
   private refreshAccountRate(now: number): void {
-    if (this.backgroundMode) return
+    if (!this.writeLiveState) return
     const dt = (now - this.lastRateAt) / 1000
     if (dt >= RATE_IDLE_SEC) {
       const delta = this.spine.totalAccountsSynced - this.lastAccountCount
@@ -1004,7 +1110,10 @@ export class SnapAccountSynchronizer {
     }
     const lastSample = this.minRateSamples[this.minRateSamples.length - 1]
     if (lastSample === undefined || now - lastSample.at >= MIN_RATE_SAMPLE_STEP_MS) {
-      const frac = computeAccountRangeFraction(this.spine.snapBuckets)
+      const frac =
+        this.targetBucketSet !== undefined
+          ? this.accountRangeFraction()
+          : computeAccountRangeFraction(this.spine.snapBuckets)
       this.minRateSamples.push({ at: now, count: this.spine.totalAccountsSynced, frac })
       const cutoff = now - MIN_RATE_WINDOW_MS
       while (this.minRateSamples.length > 2 && this.minRateSamples[1]!.at <= cutoff) {
@@ -1022,7 +1131,10 @@ export class SnapAccountSynchronizer {
           rawPerMin <= 0 ? 0 : prev > 0 ? 0.65 * prev + 0.35 * rawPerMin : rawPerMin
         this.spine.accountsPerMin = smoothedPerMin
 
-        const curFrac = computeAccountRangeFraction(this.spine.snapBuckets)
+        const curFrac =
+          this.targetBucketSet !== undefined
+            ? this.accountRangeFraction()
+            : computeAccountRangeFraction(this.spine.snapBuckets)
         const fracDelta = curFrac - anchor.frac
         if (curFrac >= 0.005 && curFrac < 1 && smoothedPerMin > 0) {
           // Because keccak256(address) is uniform across 0x00..0xff, range fraction f

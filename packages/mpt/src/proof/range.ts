@@ -377,7 +377,8 @@ async function hasRightElement(trie: MerklePatriciaTrie, key: Nibbles): Promise<
       pos += node.keyLength()
       node = await trie.lookupNode(node._value)
     } else if (node instanceof LeafMPTNode) {
-      return false
+      // A leaf with another key lies on the right side when its key is greater
+      return nibblesCompare(node._nibbles, key.slice(pos)) > 0
     } else {
       throw EthereumJSErrorWithoutCode('invalid node')
     }

@@ -23,6 +23,7 @@ import type { EthySpine, SnapBucket } from '../spine/types.ts'
 import type { IngestedAccountMeta } from './accountSync.ts'
 import { applyBlockBal, extractBlockAccessListHashFromHeaderRlp, pushBalWindow } from './balSync.ts'
 import { headFieldsFromHeaderRlp } from './blockBundle.ts'
+import { primaryCustodyBucket } from './custodyActivation.ts'
 import {
   type BucketAssignment,
   type EthySeederDescriptor,
@@ -66,6 +67,14 @@ export type EthySwarmSyncOpts = {
   economy?: ETHEconomyDataManager
   /** Disk-only ETHY fetch into `snapStore` shadow persist root (WP-11b). */
   backgroundMode?: boolean
+  /**
+   * When true, write verified accounts into `stateManager`, increment `totalAccountsSynced`,
+   * and emit `onAccountsIngested` / `onSlabCommitted` even when `backgroundMode` is true.
+   * Defaults to `!backgroundMode`; custody background sync sets `backgroundMode: true, writeLiveState: true`.
+   */
+  writeLiveState?: boolean
+  /** Optional hook after a verified live chunk is written (e.g., replay applied BAL blocks). */
+  onSlabCommitted?: (chunkBlockNumber: bigint, rangeOrigin: Uint8Array, lastKey: Uint8Array) => void
   skipBalCatchUp?: boolean
   persistBuckets?: SnapBucket[]
   backgroundMaxChunksInFlight?: number
@@ -112,6 +121,7 @@ function parseBucketManifest(payload: Uint8Array):
       reqId: bigint
       bucketIndex: number
       entries: ManifestEntry[]
+      hasMore: boolean
     }
   | undefined {
   let decoded: unknown
@@ -137,10 +147,18 @@ function parseBucketManifest(payload: Uint8Array):
       hasRightRaw instanceof Uint8Array && hasRightRaw.length > 0 ? bytesToInt(hasRightRaw) : 0
     entries.push({ originHash: origin, lastHash: last, hasRight })
   }
+  let hasMore = false
+  if (decoded.length >= 4) {
+    const flag = decoded[3]
+    if (flag instanceof Uint8Array) {
+      hasMore = flag.length > 0 && bytesToInt(flag) !== 0
+    }
+  }
   return {
     reqId: bytesToBigInt(reqIdRaw),
     bucketIndex: bytesToInt(bucketRaw),
     entries,
+    hasMore,
   }
 }
 
@@ -272,6 +290,8 @@ export class EthySwarmSynchronizer {
   private readonly chunkFlights = new Map<string, ChunkFlight>()
   private readonly manifestRequested = new Set<number>()
   private readonly manifestOrigins = new Map<number, Uint8Array[]>()
+  private readonly manifestPaging = new Map<number, Uint8Array[]>()
+  private readonly pendingManifestReqId = new Map<number, bigint>()
   private readonly nextOriginCursor = new Map<number, number>()
   private readonly nextCommitCursor = new Map<number, number>()
   private readonly reorderBuffers = new Map<number, Map<number, VerifiedChunkCommit>>()
@@ -453,6 +473,11 @@ export class EthySwarmSynchronizer {
 
   private bucketInCustody(bucketIndex: number): boolean {
     const list = this.opts.custodyBuckets
+    if (list !== undefined && list.length > 0 && !list.includes(bucketIndex)) return false
+    if (this.opts.backgroundMode === true) {
+      const snapGap = this.opts.spine.custodySnapGapFillBuckets
+      if (snapGap !== undefined && snapGap.includes(bucketIndex)) return false
+    }
     if (list === undefined || list.length === 0) return true
     return list.includes(bucketIndex)
   }
@@ -508,6 +533,7 @@ export class EthySwarmSynchronizer {
     const mask = this.seedMaskUnion()
     let seededCount = 0
     for (let b = 0; b < 16; b++) {
+      if (!this.bucketInCustody(b)) continue
       if ((mask & (1 << b)) === 0) continue
       if (this.bucketsDone.has(b)) continue
       seededCount++
@@ -523,10 +549,23 @@ export class EthySwarmSynchronizer {
       message: `ETHY swarm sync started at pivot #${this.getAnchorPivotBlock().toString()} (${seededCount}/16 buckets, ${this.seeders.size} seeders)`,
     })
     for (let b = 0; b < 16; b++) {
+      if (!this.bucketInCustody(b)) continue
       if ((mask & (1 << b)) === 0) continue
       if (this.bucketsDone.has(b)) continue
       this.requestManifest(b)
     }
+  }
+
+  /** Re-evaluate custody bucket eligibility when SNAP gap-fill yields a bucket back to ETHY/0. */
+  refreshCustodyScope(): void {
+    if (!this.started || this.stopped) return
+    if (
+      this.opts.backgroundMode === true &&
+      this.requiredBuckets().some((b) => this.bucketInCustody(b) && !this.bucketsDone.has(b))
+    ) {
+      this.accountsPassComplete = false
+    }
+    this.rebuildAssignments()
   }
 
   stop(): void {
@@ -562,16 +601,21 @@ export class EthySwarmSynchronizer {
     return `${bucket}:${bytesToUnprefixedHex(origin)}`
   }
 
-  private requestManifest(bucketIndex: number): void {
+  private requestManifest(bucketIndex: number, afterOriginHash?: Uint8Array): void {
     const assign = this.assignmentForBucket(bucketIndex)
     const peerId = assign?.peerId
     if (peerId === undefined) return
-    this.manifestRequested.add(bucketIndex)
+    if (afterOriginHash === undefined) {
+      this.manifestRequested.add(bucketIndex)
+      this.manifestPaging.set(bucketIndex, [])
+    }
     const reqId = this.nextReqId++
-    const payload = RLP.encode([
-      bigIntToUnpaddedBytes(reqId),
-      intToUnpaddedBytes(bucketIndex),
-    ] as never)
+    this.pendingManifestReqId.set(bucketIndex, reqId)
+    const tail: unknown[] = [bigIntToUnpaddedBytes(reqId), intToUnpaddedBytes(bucketIndex)]
+    if (afterOriginHash !== undefined) {
+      tail.push(afterOriginHash, intToUnpaddedBytes(2048))
+    }
+    const payload = RLP.encode(tail as never)
     this.opts.client.sendEthyMessage(
       peerIdToBytes(peerId),
       EthyMessageCodes.GET_BUCKET_MANIFEST,
@@ -657,24 +701,55 @@ export class EthySwarmSynchronizer {
     })
   }
 
+  private seedersForBucket(bucket: number): number {
+    let n = 0
+    for (const s of this.seeders.values()) {
+      if ((s.bucketsBitmask & (1 << bucket)) !== 0) n++
+    }
+    return n
+  }
+
   private pumpAllBuckets(): void {
     if (this.stopped || this.accountsPassComplete) return
+    const required = this.requiredBuckets()
+    const primary = primaryCustodyBucket(required, this.opts.spine, (b) => this.seedersForBucket(b))
+    const order =
+      primary !== undefined ? [primary, ...required.filter((b) => b !== primary)] : [...required]
     for (let pass = 0; pass < 2; pass++) {
-      for (let step = 0; step < 16; step++) {
+      for (const b of order) {
         if (this.chunkFlights.size >= this.maxChunksInFlight) return
-        const b = (this.roundRobinBucket + step) & 0x0f
         if ((this.seedMaskUnion() & (1 << b)) === 0) continue
+        if (!this.bucketInCustody(b)) continue
         if (this.bucketsDone.has(b)) continue
         this.pumpChunks(b)
       }
-      this.roundRobinBucket = (this.roundRobinBucket + 1) & 0x0f
     }
   }
 
   private async onBucketManifest(payload: Uint8Array): Promise<void> {
     const parsed = parseBucketManifest(payload)
     if (parsed === undefined) return
-    const origins = parsed.entries.map((e) => new Uint8Array(e.originHash))
+    const expectedReqId = this.pendingManifestReqId.get(parsed.bucketIndex)
+    if (expectedReqId !== undefined && parsed.reqId !== expectedReqId) return
+    if (expectedReqId === undefined && this.manifestOrigins.has(parsed.bucketIndex)) return
+    const prev = this.manifestPaging.get(parsed.bucketIndex) ?? []
+    const seen = new Set(prev.map((o) => bytesToUnprefixedHex(o)))
+    const pageOrigins: Uint8Array[] = []
+    for (const e of parsed.entries) {
+      const hex = bytesToUnprefixedHex(e.originHash)
+      if (seen.has(hex)) continue
+      seen.add(hex)
+      pageOrigins.push(new Uint8Array(e.originHash))
+    }
+    const origins = prev.concat(pageOrigins)
+    if (parsed.hasMore && pageOrigins.length > 0) {
+      this.manifestPaging.set(parsed.bucketIndex, origins)
+      const last = pageOrigins[pageOrigins.length - 1]!
+      this.requestManifest(parsed.bucketIndex, last)
+      return
+    }
+    this.pendingManifestReqId.delete(parsed.bucketIndex)
+    this.manifestPaging.delete(parsed.bucketIndex)
     this.manifestOrigins.set(parsed.bucketIndex, origins)
     this.nextOriginCursor.set(parsed.bucketIndex, 0)
     this.nextCommitCursor.set(parsed.bucketIndex, 0)
@@ -748,10 +823,15 @@ export class EthySwarmSynchronizer {
       proofNodes: proofCopy,
       hasRightHint: parsed.hasRight !== 0,
     }
-    const result =
-      this.opts.verifyPool !== undefined
-        ? await this.opts.verifyPool.verifyProvenAccountChunk(verifyArgs)
-        : await verifyProvenAccountChunkJob(verifyArgs)
+    let result: Awaited<ReturnType<typeof verifyProvenAccountChunkJob>>
+    try {
+      result =
+        this.opts.verifyPool !== undefined
+          ? await this.opts.verifyPool.verifyProvenAccountChunk(verifyArgs)
+          : await verifyProvenAccountChunkJob(verifyArgs)
+    } catch {
+      return
+    }
     if (this.stopped) return
     if (!result.ok || result.slab === undefined || result.count === 0) {
       this.noteChunkFailure(
@@ -822,7 +902,7 @@ export class EthySwarmSynchronizer {
       lastKey,
       hasRight,
     } = item
-    const ingestLive = this.opts.backgroundMode !== true
+    const ingestLive = this.opts.writeLiveState ?? this.opts.backgroundMode !== true
     if (bucketSlab.length > 0 && ingestLive) {
       if (
         this.opts.snapStore !== undefined &&
@@ -836,6 +916,9 @@ export class EthySwarmSynchronizer {
         this.opts.stateManager.putSnapBinaryAccountsFromSlab(bucketSlab)
       }
       this.opts.onAccountsIngested?.(ingestedMetaFromBinarySlab(bucketSlab))
+      if (rangeOrigin instanceof Uint8Array && lastKey instanceof Uint8Array) {
+        this.opts.onSlabCommitted?.(chunkBlockNumber, rangeOrigin, lastKey)
+      }
     }
     const buckets = this.persistBuckets()
     const bucket = buckets[bucketIndex]
@@ -977,9 +1060,17 @@ export class EthySwarmSynchronizer {
     if (this.accountsPassComplete) return
     const mask = this.seedMaskUnion()
     const required = this.requiredBuckets()
-    for (const b of required) {
-      if ((mask & (1 << b)) === 0) continue
-      if (!this.bucketsDone.has(b)) return
+    if (this.opts.backgroundMode === true) {
+      // In custody background mode, keep accepting newly arrived seeders or buckets
+      // preempted from SNAP gap-fill until every required custody bucket is done.
+      for (const b of required) {
+        if (!this.bucketsDone.has(b)) return
+      }
+    } else {
+      for (const b of required) {
+        if ((mask & (1 << b)) === 0) continue
+        if (!this.bucketsDone.has(b)) return
+      }
     }
     this.accountsPassComplete = true
     if (this.opts.backgroundMode === true) {

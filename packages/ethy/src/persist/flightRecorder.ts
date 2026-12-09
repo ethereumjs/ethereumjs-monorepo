@@ -146,7 +146,11 @@ export class EthyFlightRecorder {
     const ethyPeers = peers.filter((p) => p.ethySession === true).length
     const doneBuckets = snapBucketsDoneCount(s.snapBuckets)
     const stalledBuckets = s.snapBuckets.filter((b) => b.status === 'stalled').map((b) => b.prefix)
-    const pct = Math.round(computeSnapProgressPct(s) * 10) / 10
+    const balCatchUpActive =
+      s.phase === 'BAL_CATCHUP' && s.balCatchUp !== undefined && s.balCatchUp.total > 0
+    const pct = balCatchUpActive
+      ? Math.round((s.balCatchUp!.applied / s.balCatchUp!.total) * 1000) / 10
+      : Math.round(computeSnapProgressPct(s) * 10) / 10
     const rate = Math.round(s.accountsPerSec)
 
     const phaseChanged = s.phase !== this.lastPhase
@@ -155,7 +159,55 @@ export class EthyFlightRecorder {
     this.lastPivot = s.pivotBlockNumber
 
     const resting = s.snapPeersResting ?? 0
-    const summary = `phase=${s.phase} transport=${s.syncTransport ?? 'unset'} pct=${pct}% acc=${s.totalAccountsSynced} rate=${rate}/s buckets=${doneBuckets}/16 peers=${peers.length}(snap:${snapPeers},serving:${servingSnap},resting:${resting},ethy:${ethyPeers}) pivot=${s.pivotBlockNumber?.toString() ?? '-'} steps=${s.pivotStepsCompleted ?? 0} bal=${s.streamedBalCount ?? 0}/${s.appliedBalCount ?? 0} cl=${s.clStatus ?? '-'}`
+    const balLabel = balCatchUpActive
+      ? `${s.balCatchUp!.applied}/${s.balCatchUp!.total}`
+      : (s.streamedBalCount ?? 0) > 0
+        ? `${s.streamedBalCount}/${s.appliedBalCount ?? 0}`
+        : `${s.appliedBalCount ?? 0}`
+    const rlpxSnap = s.discovery?.rlpx
+    const dnsSnap = s.discovery?.dns
+    const netSuffix =
+      (peers.length === 0 || s.phase === 'P2P_WARMUP' || s.phase === 'BAL_CATCHUP') &&
+      rlpxSnap !== undefined
+        ? ` rlpx=${rlpxSnap.dials}d/${rlpxSnap.connected}c/${rlpxSnap.statusOk}ok/${rlpxSnap.handshakeRejects?.slots ?? 0}full${
+            dnsSnap !== undefined
+              ? ` dns=${dnsSnap.peersAdded}/${dnsSnap.forkRejected ?? 0}rej`
+              : ''
+          }`
+        : ''
+    const p99Ms = s.runtimeHealth?.eventLoopP99Ms
+    const rssMb = s.runtimeHealth?.rssMb
+    const elLagSuffix =
+      p99Ms !== undefined && p99Ms >= 500
+        ? ` elP99=${Math.round(p99Ms)}ms${rssMb !== undefined ? ` rss=${Math.round(rssMb)}MB` : ''}`
+        : ''
+    const assignedCustody = s.custodyBuckets ?? []
+    const custodyActive = s.custodySnapGapFillActive === true && assignedCustody.length > 0
+    let custodySuffix = ''
+    let effectivePct = pct
+    if (custodyActive) {
+      const closedMask = s.closedBucketsMask ?? 0
+      const pctMap = s.custodyBucketSyncPct ?? {}
+      let sum = 0
+      let closedAssigned = 0
+      for (const b of assignedCustody) {
+        if ((closedMask & (1 << b)) !== 0) {
+          sum += 100
+          closedAssigned += 1
+        } else {
+          sum += Math.min(99, Math.max(0, pctMap[b] ?? 0))
+        }
+      }
+      const custodyPct = Math.min(99, Math.floor(sum / assignedCustody.length))
+      effectivePct = custodyPct
+      custodySuffix = ` custody=${closedAssigned}/${assignedCustody.length}(${custodyPct}%)`
+    }
+    const cRate = Math.round(s.contractsPerSec ?? 0)
+    const contractSuffix =
+      cRate > 0 || (custodyActive && (s.codesTotal ?? 0) > 0)
+        ? ` code=${s.codesSynced}/${s.codesTotal ?? 0} stor=${s.storageAccountsSynced ?? 0}/${s.storageAccountsTotal ?? 0} cRate=${cRate}/s`
+        : ''
+    const summary = `phase=${s.phase} transport=${s.syncTransport ?? 'unset'} pct=${effectivePct}% acc=${s.totalAccountsSynced} rate=${rate}/s buckets=${doneBuckets}/16${custodySuffix}${contractSuffix} peers=${peers.length}(snap:${snapPeers},serving:${servingSnap},resting:${resting},ethy:${ethyPeers}) pivot=${s.pivotBlockNumber?.toString() ?? '-'} steps=${s.pivotStepsCompleted ?? 0} bal=${balLabel} cl=${s.clStatus ?? '-'}${netSuffix}${elLagSuffix}`
     this.generalQueue.push(
       formatHumanLine(
         iso,
@@ -171,7 +223,7 @@ export class EthyFlightRecorder {
       kind: 'pulse',
       phase: s.phase,
       transport: s.syncTransport ?? 'unset',
-      pct,
+      pct: effectivePct,
       accounts: s.totalAccountsSynced,
       rate,
       rateMin: Math.round(s.accountsPerMin ?? 0),
@@ -189,13 +241,22 @@ export class EthyFlightRecorder {
       pivotSteps: s.pivotStepsCompleted ?? 0,
       balStreamed: s.streamedBalCount ?? 0,
       balApplied: s.appliedBalCount ?? 0,
+      ...(balCatchUpActive ? { balTarget: s.balCatchUp!.total } : {}),
       cl: s.clStatus ?? 'p2p_only',
+      runtime: s.runtimeHealth,
       rlpx: s.discovery?.rlpx
         ? {
             dials: s.discovery.rlpx.dials,
             conn: s.discovery.rlpx.connected,
             statusOk: s.discovery.rlpx.statusOk,
             slotsReject: s.discovery.rlpx.handshakeRejects?.slots ?? 0,
+          }
+        : undefined,
+      dns: dnsSnap
+        ? {
+            attempts: dnsSnap.attempts,
+            peersAdded: dnsSnap.peersAdded,
+            forkRejected: dnsSnap.forkRejected ?? 0,
           }
         : undefined,
     }

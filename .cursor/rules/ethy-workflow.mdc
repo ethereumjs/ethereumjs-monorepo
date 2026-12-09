@@ -29,7 +29,7 @@ Whenever you complete a planning pass or an implementation pass in `packages/eth
    - **If you are the Implementer (Composer):** After tests, typecheck, and spellcheck are green, update the WP status checkboxes, document any adjustments made during coding in `WP-XX-*.md`, and append a dated summary entry to the **Chronological Progress Log** in `PROGRESS.md`.
 3. **Number-Ahead Roadmap & Holistic Release Re-Check (`HOLISTIC-MATRIX.md`, D-158):**
    - **Number-Ahead Rule:** Foundation work `WP-00`–`WP-16h` is closed history (`DONE`). Every new work package takes the next sequential integer (`WP-17+`) — never attach new sub-letters to closed numbers.
-   - **Pre-Release Re-Check (`WP-25`):** Before any public release (or major milestone), run [`WP-25`](../../packages/ethy/work-packages/WP-25-holistic-release-readiness-gate.md) across all 10 domains in [`packages/ethy/HOLISTIC-MATRIX.md`](../../packages/ethy/HOLISTIC-MATRIX.md), append a dated sign-off snapshot, and refresh the public capability matrix in [`packages/ethy/README.md`](../../packages/ethy/README.md).
+   - **Pre-Release Re-Check (`WP-26`):** Before any public release (or major milestone), run [`WP-26`](../../packages/ethy/work-packages/WP-26-holistic-release-readiness-gate.md) across all 10 domains in [`packages/ethy/HOLISTIC-MATRIX.md`](../../packages/ethy/HOLISTIC-MATRIX.md), append a dated sign-off snapshot, and refresh the public capability matrix in [`packages/ethy/README.md`](../../packages/ethy/README.md).
 
 ## 3. Repository & Dependency Guardrails
 
@@ -46,3 +46,46 @@ Whenever you complete a planning pass or an implementation pass in `packages/eth
    - Follow root `.cursor/rules/git.mdc`: never push, open/merge PRs, or switch branches unless explicitly asked by the human, and never commit production/test code unless asked. When asked to commit, commit upstream library changes separately from `packages/ethy` changes.
    - **Standing local-commit rule for work-package write-ups:** When authoring or updating work packages (`packages/ethy/work-packages/WP-*.md`, `work-packages/README.md`, `packages/ethy/PROGRESS.md`), **always make a minimal local `git commit`** once spellcheck passes (local commit only — never push).
    - Always run `npm run tsc` (in `packages/ethy` and any touched workspace package) and `npm run spellcheck` before finishing your turn.
+
+## 4. Mandatory Turn-End Handoff Banner (No Ambiguous Summaries)
+
+The human hands work between **Coordinator → Planner (Grok) → Implementer (Composer) → Coordinator** across separate chats. They must be able to see in **one second** whether a turn finished the whole Work Package or stopped halfway through.
+
+**Every Planner or Implementer final message MUST start on line 1 with one of these exact headers** (before any prose, bullets, or file lists):
+
+### When fully finished
+
+For the **Planner (Grok)**:
+
+```markdown
+### WP-XX Status: COMPLETE (PLANNED)
+- **Plan coverage:** All §1 requirements planned (Items A–N) · 0 open blockers
+- **Gates:** `spellcheck` PASS · `PROGRESS.md` set to `PLANNED`
+- **Next step:** Ready to hand off to Implementer (Composer)
+```
+
+For the **Implementer (Composer)**:
+
+```markdown
+### WP-XX Status: COMPLETE (READY FOR REVIEW)
+- **Checklist:** X/X planned items done · 0 skipped/deferred
+- **Gates:** `tsc` PASS · `test` PASS (N/N across all touched packages) · `spellcheck` PASS
+- **Next step:** Ready to hand off to Coordinator for review
+```
+
+### When NOT fully finished (partial turn, failing test, or blocker)
+
+```markdown
+### WP-XX Status: INCOMPLETE — DO NOT HAND OFF YET
+- **Done so far:** Items A, B, F–J (X/Y)
+- **Remaining / Failing:** Items C, D, K, O · `test/example.spec.ts` FAIL
+- **Next step:** Reply "continue" to finish the remaining items (or resolve blocker: <one line>)
+```
+
+### Strict Rules
+
+1. **Never soft-word partial completion:** Do not write vague summaries like *"core pieces landed"* or *"most of WP-XX is in"* without an explicit `INCOMPLETE — DO NOT HAND OFF YET` banner on line 1.
+2. **Strict bar for `COMPLETE (READY FOR REVIEW)`:** Emit `COMPLETE` **only** when **every** planned item in `§2` is implemented (not stubbed or silently deferred), **every** test suite in touched packages passes (`0` failures), `npm run tsc` and `npm run spellcheck` exit `0`, and both `WP-XX-*.md` and `PROGRESS.md` are updated (`DONE`). If even one item or gate is left, you **must** emit `INCOMPLETE — DO NOT HAND OFF YET` and keep status `IN_PROGRESS`.
+3. **Strict bar for `COMPLETE (PLANNED)`:** Emit `COMPLETE (PLANNED)` **only** when `§2 Concrete Implementation Plan` covers every requirement in `§1` with concrete files, types, edge cases, and test cases, `PROGRESS.md` is set to `PLANNED`, and `spellcheck` exits `0`. If human input is needed first, emit `INCOMPLETE — NEEDS INPUT` and list the exact questions.
+4. **Planner (Grok) one-shot rule — zero unnecessary back-and-forth:** When assigned a `READY_FOR_PLANNING` Work Package, do **not** ask *"Should I write this into WP-XX?"* or stop to ask for confirmation on routine engineering choices. Inspect the repo, resolve design trade-offs directly in `§2`, update `PROGRESS.md` (`PLANNED` + ADR), run `npm run spellcheck`, make the standing local commit, and start your final message with `### WP-XX Status: COMPLETE (PLANNED)`. Once you emit `COMPLETE (PLANNED)`, do **not** end your message with open-ended confirmation questions (*"Want me to tweak anything before handoff?"*) — keep the handoff unambiguous so the human can immediately pass the WP to Composer.
+5. **Finish the full WP before stopping:** Do not stop after implementing only part of a planned WP unless blocked or forced by turn limits; when forced to stop early, make the remaining checklist explicit in the `INCOMPLETE` banner so the human knows immediately to say *"continue"*.

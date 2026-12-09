@@ -7,7 +7,7 @@ import type { Devp2pWorkerClient } from '@ethereumjs/devp2p'
 import { RLP } from '@ethereumjs/rlp'
 
 import type { BALJSONBlockAccessList } from '@ethereumjs/util'
-import { intToUnpaddedBytes } from '@ethereumjs/util'
+import { equalsBytes, intToUnpaddedBytes } from '@ethereumjs/util'
 import {
   EthMessageCodes,
   type ParsedPivotHeader,
@@ -48,6 +48,8 @@ export type InFlightBlockBundle = {
   receiptsRequestId?: number
   balRequestId?: number
   hasBalHash?: boolean
+  parentHashMismatch?: boolean
+  observedParentHash?: Uint8Array
 }
 
 export type PivotHealSequence = {
@@ -218,11 +220,32 @@ function requestIdMatches(
   return got === expected
 }
 
+export function parentHashFromHeaderRlp(
+  headerRlp: Uint8Array,
+  _chain?: ChainConfig,
+): Uint8Array | undefined {
+  try {
+    const raw = RLP.decode(headerRlp)
+    if (
+      Array.isArray(raw) &&
+      raw.length > 0 &&
+      raw[0] instanceof Uint8Array &&
+      raw[0].length === 32
+    ) {
+      return raw[0]
+    }
+    return undefined
+  } catch {
+    return undefined
+  }
+}
+
 export function advanceBlockBundleEthMessage(
   chain: ChainConfig,
   bundle: InFlightBlockBundle,
   msg: { peerId: string; code: number; payload: Uint8Array },
   sendEth: (peerId: string, code: number, payload: Uint8Array) => void,
+  expectedParentHash?: Uint8Array,
 ): 'progress' | 'complete' | 'failed' | 'ignore' {
   if (msg.peerId !== bundle.peerId) return 'ignore'
   if (msg.code === EthMessageCodes.BLOCK_HEADERS && bundle.stage === 'headers') {
@@ -238,6 +261,14 @@ export function advanceBlockBundleEthMessage(
     )
     if (headerRlp === null || parsed === null || parsed.number !== bundle.blockNumber) {
       return 'failed'
+    }
+    if (expectedParentHash !== undefined) {
+      const parent = parentHashFromHeaderRlp(headerRlp, chain)
+      if (parent === undefined || !equalsBytes(parent, expectedParentHash)) {
+        bundle.parentHashMismatch = true
+        bundle.observedParentHash = parent
+        return 'failed'
+      }
     }
     bundle.headerRlp = headerRlp
     bundle.hash = parsed.hash

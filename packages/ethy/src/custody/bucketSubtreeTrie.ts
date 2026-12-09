@@ -1,6 +1,3 @@
-import * as fs from 'node:fs/promises'
-import * as path from 'node:path'
-
 import {
   type BinaryPathBatchEntry,
   BinaryPathMPT,
@@ -11,7 +8,7 @@ import {
 import { bytesToUnprefixedHex, equalsBytes } from '@ethereumjs/util'
 
 import { ethyKeccak256 } from '../crypto/keccak.ts'
-import { DiskPathNodeStore } from './diskPathNodeStore.ts'
+import { BucketSegmentEngine } from './bucketSegmentEngine.ts'
 import { SlabOverlayLeafStore } from './slabLeafStore.ts'
 
 export type BucketSubtreeTrieOpts = {
@@ -24,10 +21,14 @@ export type BucketSubtreeTrieOpts = {
 
 const MAX_HOT_STORAGE_TRIES = 64
 
+function resolveEngine(dataDir: string, bucket: number): BucketSegmentEngine {
+  return BucketSegmentEngine.openSync(dataDir, bucket)
+}
+
 function resolveAccountStore(opts: BucketSubtreeTrieOpts): BinaryPathNodeStore {
   if (opts.store !== undefined) return opts.store
   if (opts.dataDir !== undefined) {
-    return new DiskPathNodeStore(`${opts.dataDir}/tries/${opts.bucket.toString(16)}/nodes`)
+    return resolveEngine(opts.dataDir, opts.bucket).accountStore()
   }
   return new InMemoryBinaryPathStore()
 }
@@ -50,18 +51,19 @@ export class BucketSubtreeTrie {
     this.bucket = bucket
     this._account = account
     this._maxAnchorSnapshots = maxAnchorSnapshots
-    this._storageBaseDir =
-      dataDir !== undefined ? `${dataDir}/tries/${bucket.toString(16)}/storage` : undefined
+    this._storageBaseDir = dataDir
   }
 
   static create(opts: BucketSubtreeTrieOpts): BucketSubtreeTrie {
     const maxAnchors = opts.maxAnchorSnapshots ?? 4
     const store = resolveAccountStore(opts)
+    const omitLeafNodes = opts.leaves?.findByPrefix !== undefined
     const account = new BinaryPathMPT({
       prefixNibbles: [opts.bucket],
       keccak256: ethyKeccak256,
       store,
       leaves: opts.leaves,
+      omitLeafNodes,
       maxAnchorSnapshots: maxAnchors,
     })
     return new BucketSubtreeTrie(opts.bucket, account, maxAnchors, opts.dataDir)
@@ -76,11 +78,13 @@ export class BucketSubtreeTrie {
   ): Promise<BucketSubtreeTrie> {
     const maxAnchors = opts.maxAnchorSnapshots ?? 4
     const store = resolveAccountStore(opts)
+    const omitLeafNodes = opts.leaves?.findByPrefix !== undefined
     const account = await BinaryPathMPT.buildFromSortedStream(opts.rows, {
       prefixNibbles: [opts.bucket],
       keccak256: ethyKeccak256,
       store,
       leaves: opts.leaves,
+      omitLeafNodes,
       maxAnchorSnapshots: maxAnchors,
     })
     return new BucketSubtreeTrie(opts.bucket, account, maxAnchors, opts.dataDir)
@@ -89,11 +93,13 @@ export class BucketSubtreeTrie {
   static async reopen(opts: BucketSubtreeTrieOpts): Promise<BucketSubtreeTrie> {
     const maxAnchors = opts.maxAnchorSnapshots ?? 4
     const store = resolveAccountStore(opts)
+    const omitLeafNodes = opts.leaves?.findByPrefix !== undefined
     const account = await BinaryPathMPT.open({
       store,
       prefixNibbles: [opts.bucket],
       keccak256: ethyKeccak256,
       leaves: opts.leaves,
+      omitLeafNodes,
       maxAnchorSnapshots: maxAnchors,
     })
     return new BucketSubtreeTrie(opts.bucket, account, maxAnchors, opts.dataDir)
@@ -146,14 +152,30 @@ export class BucketSubtreeTrie {
     return this._account.applyBatch(filtered)
   }
 
-  private _touchStorageCache(hex: string, trie: BinaryPathMPT): void {
+  private _touchStorageCache(hex: string, openedTrie: BinaryPathMPT): void {
     this._storage.delete(hex)
-    this._storage.set(hex, trie)
-    // Only evict when disk-backed AND no live anchor snapshots are pinning reverse-diffs in RAM.
-    if (this._storageBaseDir === undefined || this._activeAnchors.length > 0) return
-    while (this._storage.size > MAX_HOT_STORAGE_TRIES) {
+    this._storage.set(hex, openedTrie)
+    // Only evict when disk-backed; in-memory tries cannot be reopened from disk.
+    if (this._storageBaseDir === undefined) return
+    let guard = 0
+    while (this._storage.size > MAX_HOT_STORAGE_TRIES && guard < this._storage.size + 4) {
+      guard++
       const oldest = this._storage.keys().next().value
       if (oldest === undefined) break
+      const evictCandidate = this._storage.get(oldest)
+      if (evictCandidate === undefined) {
+        this._storage.delete(oldest)
+        continue
+      }
+      if (typeof evictCandidate.hasActiveAnchorDiffs !== 'function') {
+        this._storage.delete(oldest)
+        continue
+      }
+      if (evictCandidate.hasActiveAnchorDiffs()) {
+        this._storage.delete(oldest)
+        this._storage.set(oldest, evictCandidate)
+        continue
+      }
       this._storage.delete(oldest)
     }
   }
@@ -164,21 +186,29 @@ export class BucketSubtreeTrie {
     }
   }
 
-  private _storageNodesDir(hex: string): string | undefined {
-    return this._storageBaseDir !== undefined
-      ? path.join(this._storageBaseDir, hex, 'nodes')
-      : undefined
+  private _contractAccountHash(hex: string): Uint8Array {
+    const out = new Uint8Array(32)
+    const raw = hex.length % 2 === 0 ? hex : `0${hex}`
+    for (let i = 0; i < 32; i++) {
+      const off = i * 2
+      if (off + 2 <= raw.length) out[i] = Number.parseInt(raw.slice(off, off + 2), 16)
+    }
+    return out
   }
 
   private async _diskStorageExists(hex: string): Promise<boolean> {
-    const dir = this._storageNodesDir(hex)
-    if (dir === undefined) return false
-    try {
-      await fs.access(path.join(dir, '00', '00.bin'))
-      return true
-    } catch {
-      return false
-    }
+    if (this._storageBaseDir === undefined) return false
+    const accountHash = this._contractAccountHash(hex)
+    const store = resolveEngine(this._storageBaseDir, this.bucket).namespaceStore({
+      nsKind: 1,
+      accountHash,
+    })
+    const trie = await BinaryPathMPT.open({
+      store,
+      keccak256: ethyKeccak256,
+      maxAnchorSnapshots: this._maxAnchorSnapshots,
+    })
+    return !equalsBytes(trie.root(), trie.EMPTY_TRIE_ROOT)
   }
 
   private async _openStorageTrie(accountHash: Uint8Array): Promise<BinaryPathMPT> {
@@ -188,11 +218,13 @@ export class BucketSubtreeTrie {
       this._touchStorageCache(hex, cached)
       return cached
     }
-    const dir = this._storageNodesDir(hex)
     const trie =
-      dir !== undefined
+      this._storageBaseDir !== undefined
         ? await BinaryPathMPT.open({
-            store: new DiskPathNodeStore(dir),
+            store: resolveEngine(this._storageBaseDir, this.bucket).namespaceStore({
+              nsKind: 1,
+              accountHash: this._contractAccountHash(hex),
+            }),
             keccak256: ethyKeccak256,
             maxAnchorSnapshots: this._maxAnchorSnapshots,
           })

@@ -91,27 +91,29 @@ export function foldWitnessToHead(
     if (idx.lastDeletedBlock > input.anchorBlock) {
       return { ok: true, provenEmptyAccount: true, slots: [] }
     }
-    const maxAccountWrite = Math.max(idx.lastBalanceBlock, idx.lastNonceBlock, idx.lastCodeBlock)
-    if (maxAccountWrite > input.anchorBlock) {
-      const upper = Math.min(maxAccountWrite, ctx.latestVerifiedBlock)
-      for (let b = input.anchorBlock + 1; b <= upper; b++) {
-        const bal = ctx.readVerifiedBal(b)
-        if (bal === undefined) continue
-        const compact = decodeBALToBinary(bal)
-        for (const row of compact) {
-          if (bytesToUnprefixedHex(hashFn(row.address)) !== input.accountHashHex) continue
-          if (row.balance !== undefined) {
-            balance = row.balance.length === 0 ? 0n : bytesToBigInt(row.balance)
-            exists = true
-          }
-          if (row.nonce !== undefined) {
-            nonce = row.nonce.length === 0 ? 0n : bytesToBigInt(row.nonce)
-            exists = true
-          }
-          if (row.code !== undefined) {
-            codeHash = row.code.length === 0 ? KECCAK256_NULL : hashFn(row.code)
-            exists = true
-          }
+    const blockSet = new Set<number>()
+    if (idx.lastBalanceBlock > input.anchorBlock) blockSet.add(idx.lastBalanceBlock)
+    if (idx.lastNonceBlock > input.anchorBlock) blockSet.add(idx.lastNonceBlock)
+    if (idx.lastCodeBlock > input.anchorBlock) blockSet.add(idx.lastCodeBlock)
+    const blocks = [...blockSet].sort((a, b) => a - b)
+    for (const b of blocks) {
+      if (b > ctx.latestVerifiedBlock) continue
+      const bal = ctx.readVerifiedBal(b)
+      if (bal === undefined) continue
+      const compact = decodeBALToBinary(bal)
+      for (const row of compact) {
+        if (bytesToUnprefixedHex(hashFn(row.address)) !== input.accountHashHex) continue
+        if (row.balance !== undefined) {
+          balance = row.balance.length === 0 ? 0n : bytesToBigInt(row.balance)
+          exists = true
+        }
+        if (row.nonce !== undefined) {
+          nonce = row.nonce.length === 0 ? 0n : bytesToBigInt(row.nonce)
+          exists = true
+        }
+        if (row.code !== undefined) {
+          codeHash = row.code.length === 0 ? KECCAK256_NULL : hashFn(row.code)
+          exists = true
         }
       }
     }

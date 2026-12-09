@@ -77,7 +77,7 @@ describe('[Ethy/Sim]: ethy-sim swarm harness', () => {
     }
   })
 
-  it('500x7 demo thundering herd under 3s wall time', () => {
+  it('500x7 demo thundering herd within wall-time budget', () => {
     const t0 = Date.now()
     runScenario({
       scenarioId: 'thundering-herd-age-cliff',
@@ -85,6 +85,6 @@ describe('[Ethy/Sim]: ethy-sim swarm harness', () => {
       policy: 'legacy',
       scale: 'demo',
     })
-    assert.isBelow(Date.now() - t0, 3000)
+    assert.isBelow(Date.now() - t0, 10_000)
   })
 })

@@ -18,8 +18,8 @@ import { EthyCodeStorageSynchronizer } from '../src/sync/ethyCodeStorageSync.ts'
 import { bootNetworkProfile } from '../src/sync/machineOrchestrator.ts'
 
 describe('custodyZeroSnapPolicy', () => {
-  it('bootNetworkProfile(ethy, snapBootstrap=false) omits snap/1', () => {
-    const profile = bootNetworkProfile('ethy', false)
+  it('bootNetworkProfile(ethy) omits snap/1', () => {
+    const profile = bootNetworkProfile('ethy')
     assert.notInclude(profile.capabilities, 'snap1')
     assert.include(profile.capabilities, 'ethy0')
   })

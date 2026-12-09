@@ -17,6 +17,14 @@ export interface ExternalLeafStore {
   get(keyHash32: Uint8Array): Promise<Uint8Array | null | undefined>
   put?(keyHash32: Uint8Array, valueRlp: Uint8Array): Promise<void>
   del?(keyHash32: Uint8Array): Promise<void>
+  /**
+   * Optional prefix lookup for interior-only tries (`omitLeafNodes: true`):
+   * return the unique live `{ key, value }` whose nibbles start with `fullPrefixNibbles`
+   * (including any `prefixNibbles` scope), or `null` if none exists.
+   */
+  findByPrefix?(
+    fullPrefixNibbles: Uint8Array,
+  ): Promise<{ key: Uint8Array; value: Uint8Array } | null | undefined>
 }
 
 export interface BinaryPathMPTOpts {
@@ -26,4 +34,9 @@ export interface BinaryPathMPTOpts {
   prefixNibbles?: readonly number[]
   maxAnchorSnapshots?: number
   leaves?: ExternalLeafStore
+  /**
+   * Omit non-root leaf records from `store` and synthesize leaves on demand via
+   * `leaves.findByPrefix`. Cuts persisted node count and disk usage by ~75% (~4x smaller).
+   */
+  omitLeafNodes?: boolean
 }

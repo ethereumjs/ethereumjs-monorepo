@@ -121,53 +121,53 @@ export async function startJsonRpcServer(
   }
 
   const server = http.createServer(async (req, res) => {
-    res.setHeader('Access-Control-Allow-Origin', '*')
-    res.setHeader('Access-Control-Allow-Headers', 'content-type')
-    res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS')
-    if (req.method === 'OPTIONS') {
-      res.writeHead(204)
-      res.end()
-      return
-    }
-    if (req.method !== 'POST') {
-      res.writeHead(405, { 'Content-Type': 'application/json' })
-      res.end(JSON.stringify({ error: { code: -32600, message: 'POST required' } }))
-      return
-    }
-    const chunks: Buffer[] = []
-    let size = 0
-    for await (const chunk of req) {
-      const buf = chunk as Buffer
-      size += buf.length
-      if (size > BODY_MAX_BYTES) {
-        res.writeHead(413, { 'Content-Type': 'application/json' })
+    try {
+      res.setHeader('Access-Control-Allow-Origin', '*')
+      res.setHeader('Access-Control-Allow-Headers', 'content-type')
+      res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS')
+      if (req.method === 'OPTIONS') {
+        res.writeHead(204)
+        res.end()
+        return
+      }
+      if (req.method !== 'POST') {
+        res.writeHead(405, { 'Content-Type': 'application/json' })
+        res.end(JSON.stringify({ error: { code: -32600, message: 'POST required' } }))
+        return
+      }
+      const chunks: Buffer[] = []
+      let size = 0
+      for await (const chunk of req) {
+        const buf = chunk as Buffer
+        size += buf.length
+        if (size > BODY_MAX_BYTES) {
+          res.writeHead(413, { 'Content-Type': 'application/json' })
+          res.end(
+            JSON.stringify({
+              jsonrpc: '2.0',
+              id: null,
+              error: { code: -32600, message: 'Request body too large' },
+            }),
+          )
+          return
+        }
+        chunks.push(buf)
+      }
+      const raw = Buffer.concat(chunks).toString('utf8')
+      let parsed: unknown
+      try {
+        parsed = JSON.parse(raw)
+      } catch {
+        res.writeHead(200, { 'Content-Type': 'application/json' })
         res.end(
           JSON.stringify({
             jsonrpc: '2.0',
             id: null,
-            error: { code: -32600, message: 'Request body too large' },
+            error: { code: -32700, message: 'Parse error' },
           }),
         )
         return
       }
-      chunks.push(buf)
-    }
-    const raw = Buffer.concat(chunks).toString('utf8')
-    let parsed: unknown
-    try {
-      parsed = JSON.parse(raw)
-    } catch {
-      res.writeHead(200, { 'Content-Type': 'application/json' })
-      res.end(
-        JSON.stringify({
-          jsonrpc: '2.0',
-          id: null,
-          error: { code: -32700, message: 'Parse error' },
-        }),
-      )
-      return
-    }
-    try {
       if (Array.isArray(parsed)) {
         if (parsed.length === 0) {
           res.writeHead(200, { 'Content-Type': 'application/json' })
@@ -191,26 +191,41 @@ export async function startJsonRpcServer(
           )
           return
         }
-        const batch: JsonRpcResponse[] = []
-        for (const row of parsed) {
-          batch.push(await handleOne(ctx, row))
+        const batch: JsonRpcResponse[] = new Array(parsed.length)
+        const BATCH_READ_CONCURRENCY = 4
+        let nextIdx = 0
+        const runRow = async () => {
+          for (;;) {
+            const i = nextIdx++
+            if (i >= parsed.length) return
+            batch[i] = await handleOne(ctx, parsed[i]!)
+          }
         }
+        await Promise.all(
+          Array.from({ length: Math.min(BATCH_READ_CONCURRENCY, parsed.length) }, () => runRow()),
+        )
+        const body = JSON.stringify(batch)
         res.writeHead(200, { 'Content-Type': 'application/json' })
-        res.end(JSON.stringify(batch))
+        res.end(body)
         return
       }
       const single = await handleOne(ctx, parsed)
+      const body = JSON.stringify(single)
       res.writeHead(200, { 'Content-Type': 'application/json' })
-      res.end(JSON.stringify(single))
+      res.end(body)
     } catch {
-      res.writeHead(200, { 'Content-Type': 'application/json' })
-      res.end(
-        JSON.stringify({
-          jsonrpc: '2.0',
-          id: null,
-          error: { code: -32000, message: 'Server error' },
-        }),
-      )
+      if (!res.headersSent) {
+        res.writeHead(200, { 'Content-Type': 'application/json' })
+      }
+      if (!res.writableEnded) {
+        res.end(
+          JSON.stringify({
+            jsonrpc: '2.0',
+            id: null,
+            error: { code: -32000, message: 'Server error' },
+          }),
+        )
+      }
     }
   })
 

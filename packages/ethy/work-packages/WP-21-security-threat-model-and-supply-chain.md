@@ -1,8 +1,8 @@
-# WP-20: Security, Threat Model & Supply-Chain Hardening
+# WP-21: Security, Threat Model & Supply-Chain Hardening
 
-- **Status:** `SKETCH` *(Requires dedicated Coordinator audit round to promote `SKETCH` → `SCOPING` → `READY_FOR_PLANNING` before Planner handoff)*
+- **Status:** `SKETCH` *(Requires dedicated Coordinator audit round to promote `SKETCH` → `READY_FOR_PLANNING` before Planner handoff)*
 - **Holistic Domain:** `#6 Security, Threat Model & Supply Chain` ([`HOLISTIC-MATRIX.md`](../HOLISTIC-MATRIX.md))
-- **Dependencies:** `WP-16h` (`DONE`), `WP-17`, `WP-19`
+- **Dependencies:** `WP-16h` (`DONE`), `WP-17` (`DONE`), `WP-19`, `WP-20`
 - **Coordinator:** Gemini 4 Neon
 - **Planner:** *(unassigned until scoping closes)*
 - **Implementer:** *(unassigned)*
@@ -39,7 +39,7 @@ While Ethy's cryptographic state verification (S0/S1 Merkle, BAL, and BLS sync-c
 
 ## 2. Concrete Implementation Plan (Planner — Grok 4.7)
 
-*(Blocked until Coordinator promotes status from `SKETCH` → `SCOPING` → `READY_FOR_PLANNING`.)*
+*(Blocked until Coordinator promotes status from `SKETCH` → `READY_FOR_PLANNING`.)*
 
 ---
 

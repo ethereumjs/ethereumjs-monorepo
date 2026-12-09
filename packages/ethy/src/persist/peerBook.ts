@@ -25,11 +25,23 @@ export type PeerBookRow = {
   snapCapable?: boolean
 }
 
-export function tooManyPeersHoldMs(vip: boolean, streak: number): number {
-  if (streak <= 0) return 15_000
-  if (streak === 1) return 30_000
-  if (streak === 2) return 60_000
-  return vip ? PEER_TOO_MANY_PEERS_VIP_CAP_MS : PEER_TOO_MANY_PEERS_HOLD_MAX_MS
+export function tooManyPeersHoldMs(vip: boolean, streak: number, snapCapable = false): number {
+  if (vip) {
+    if (streak <= 0) return 15_000
+    if (streak === 1) return 30_000
+    if (streak === 2) return 60_000
+    return PEER_TOO_MANY_PEERS_VIP_CAP_MS
+  }
+  if (snapCapable) {
+    if (streak <= 0) return 20_000
+    if (streak === 1) return 40_000
+    if (streak === 2) return 60_000
+    return PEER_TOO_MANY_PEERS_SNAP_CAP_MS
+  }
+  if (streak <= 0) return 60_000
+  if (streak === 1) return 120_000
+  if (streak === 2) return 240_000
+  return PEER_TOO_MANY_PEERS_HOLD_MAX_MS
 }
 
 /**
@@ -48,6 +60,8 @@ export function timeoutHoldMs(streak: number): number {
 export const PEER_BOOK_STARTUP_DIALS = 6
 /** Backoff cap for peers with no successful snap responses (WP-04a). */
 export const PEER_TOO_MANY_PEERS_HOLD_MAX_MS = 5 * 60 * 1000
+/** Backoff cap for HELLO-verified snapCapable peers that have not landed a slot yet. */
+export const PEER_TOO_MANY_PEERS_SNAP_CAP_MS = 90 * 1000
 export const PEER_TOO_MANY_PEERS_VIP_CAP_MS = 45 * 1000
 export const PEER_STALE_SUCCESS_MS = 7 * 24 * 60 * 60 * 1000
 /** Recently active ETH STATUS peers (within 24h) outrank stale multi-day SNAP rows. */
@@ -167,9 +181,36 @@ function routableAddress(address: string): boolean {
   return address !== '' && address !== '0.0.0.0' && address !== '::'
 }
 
+function isAlienChainClientFamily(family: string | undefined): boolean {
+  const f = family?.toLowerCase() ?? ''
+  if (f.length === 0) return false
+  return (
+    f === 'bor' ||
+    f.startsWith('bor/') ||
+    f.includes('en' + 'er' + 'gi') ||
+    f.includes('gnosis') ||
+    f === 'tempo' ||
+    f.startsWith('tempo/') ||
+    f.includes('op-reth') ||
+    f.includes('op-geth') ||
+    f.includes('polygon') ||
+    f.includes('bsc')
+  )
+}
+
+function isWrongChainDisconnectMessage(upper: string): boolean {
+  return (
+    upper.includes('NETWORK ID MISMATCH') ||
+    upper.includes('GENESIS') ||
+    upper.includes('FORK ID') ||
+    upper.includes('FORK MISMATCH')
+  )
+}
+
 function peerBookDialEligible(row: PeerBookRow, requireSnap = true): boolean {
   const family = row.clientFamily?.toLowerCase() ?? ''
   if (family.includes('scout')) return false
+  if (isAlienChainClientFamily(row.clientFamily)) return false
   if (!requireSnap) {
     return (row.lastStatusAt ?? 0) > 0 || row.snapCapable === true
   }
@@ -204,6 +245,8 @@ export class PeerBookStore {
   private readonly _path: string
   private readonly _enabled: boolean
   private readonly _rows = new Map<string, PeerBookRow>()
+  /** Session ban for peers that failed handshake due to wrong chain or pre-STATUS protocol errors. */
+  private readonly _wrongChainBanned = new Set<string>()
   private _dirty = false
   private _persistTimer: ReturnType<typeof setTimeout> | undefined
 
@@ -234,11 +277,27 @@ export class PeerBookStore {
     return discoveryNodeStorePath(dataDir, network)
   }
 
-  /** Drop stale or fork-mismatched rows before redial. */
+  /** Drop stale, alien-chain, or fork-mismatched rows before redial. */
   pruneOnStart(now: number): void {
     if (!this._enabled) return
     for (const [id, row] of [...this._rows.entries()]) {
       if (row.forkHash !== undefined && row.forkHash !== this.expectedForkHash) {
+        this._rows.delete(id)
+        this._dirty = true
+        continue
+      }
+      if (isAlienChainClientFamily(row.clientFamily)) {
+        this._rows.delete(id)
+        this._dirty = true
+        continue
+      }
+      const success = lastSuccessAt(row)
+      const reasonUpper = row.lastDisconnectReason?.toUpperCase() ?? ''
+      if (
+        isWrongChainDisconnectMessage(reasonUpper) ||
+        (success === undefined &&
+          (reasonUpper.includes('SUBPROTOCOL_ERROR') || reasonUpper.includes('PROTOCOL_ERROR')))
+      ) {
         this._rows.delete(id)
         this._dirty = true
         continue
@@ -250,7 +309,6 @@ export class PeerBookStore {
         if (row.resetStreak > 0) row.resetStreak = 0
         this._dirty = true
       }
-      const success = lastSuccessAt(row)
       if (success === undefined) {
         if (row.snapCapable === true && peerBookDialEligible(row)) {
           continue
@@ -335,9 +393,18 @@ export class PeerBookStore {
     if (!this._enabled) return
     if (peer.address === undefined || peer.tcpPort === undefined) return
     const id = peer.id.toLowerCase()
+    if (this._wrongChainBanned.has(id)) return
+    const family = clientFamilyFromClientId(peer.clientId)
+    if (isAlienChainClientFamily(family)) {
+      this._wrongChainBanned.add(id)
+      if (this._rows.delete(id)) {
+        this.schedulePersist()
+      }
+      return
+    }
     const row = this._ensureRow(id, peer, now)
     if (row === undefined) return
-    row.clientFamily = clientFamilyFromClientId(peer.clientId) ?? row.clientFamily
+    row.clientFamily = family ?? row.clientFamily
     if (peer.snapSession === true) {
       row.snapCapable = true
     } else if (
@@ -392,6 +459,34 @@ export class PeerBookStore {
     this.schedulePersist()
   }
 
+  /** Clear stale warmup dial holds for SNAP-capable peers when snap/1 activates. */
+  resetSnapDialHolds(now: number): void {
+    if (!this._enabled) return
+    let changed = false
+    for (const row of this._rows.values()) {
+      if (row.snapResponsesOk > 0 || row.snapCapable === true) {
+        if (row.dialAfter > now) {
+          row.dialAfter = 0
+          changed = true
+        }
+        if ((row.tooManyPeersStreak ?? 0) > 0) {
+          row.tooManyPeersStreak = 0
+          changed = true
+        }
+      }
+    }
+    if (changed) this.schedulePersist()
+  }
+
+  /** Put a rotated excess non-SNAP peer on a short dial hold so it is not immediately redialed. */
+  noteRotatedNonSnap(peerId: string, now: number): void {
+    if (!this._enabled) return
+    const row = this._rows.get(peerId.toLowerCase())
+    if (row === undefined) return
+    row.dialAfter = Math.max(row.dialAfter, now + 120_000)
+    this.schedulePersist()
+  }
+
   /** Per-attempt dial hold so VIP rotation walks the full book (WP-04f). */
   noteDialAttempt(peerId: string, now: number): void {
     if (!this._enabled) return
@@ -405,28 +500,50 @@ export class PeerBookStore {
   noteDisconnect(peerId: string | undefined, message: string, now: number): void {
     if (!this._enabled || peerId === undefined) return
     const id = peerId.toLowerCase()
+    const upper = message.toUpperCase()
+    if (isWrongChainDisconnectMessage(upper)) {
+      this._wrongChainBanned.add(id)
+      if (this._rows.delete(id)) {
+        this.schedulePersist()
+      }
+      return
+    }
     const row = this._rows.get(id)
     if (row === undefined) return
-    const upper = message.toUpperCase()
     row.lastDisconnectReason = message
 
     if (upper.includes('TOO_MANY_PEERS')) {
       const streak = (row.tooManyPeersStreak ?? 0) + 1
       row.tooManyPeersStreak = streak
       const vip = row.snapResponsesOk > 0
-      row.dialAfter = Math.max(row.dialAfter, now + tooManyPeersHoldMs(vip, streak - 1))
+      row.dialAfter = Math.max(
+        row.dialAfter,
+        now + tooManyPeersHoldMs(vip, streak - 1, row.snapCapable === true),
+      )
       this.schedulePersist()
       return
     }
 
     if (upper.includes('USELESS_PEER') || upper.includes('INCOMPATIBLE_VERSION')) {
-      row.dialAfter = now + PEER_TOO_MANY_PEERS_HOLD_MAX_MS
+      if (row.lastStatusAt === undefined && row.snapResponsesOk === 0) {
+        this._wrongChainBanned.add(id)
+        this._rows.delete(id)
+      } else {
+        row.dialAfter = now + PEER_TOO_MANY_PEERS_HOLD_MAX_MS
+      }
       this.schedulePersist()
       return
     }
 
     if (upper.includes('SUBPROTOCOL_ERROR') || upper.includes('PROTOCOL_ERROR')) {
-      row.dialAfter = now + (row.snapResponsesOk > 0 ? 30_000 : 120_000)
+      // Never retain or retry a peer that failed handshake before completing ETH STATUS
+      // (typically an alien-chain node that rejected our Status with SUBPROTOCOL/PROTOCOL_ERROR).
+      if (row.lastStatusAt === undefined && row.snapResponsesOk === 0) {
+        this._wrongChainBanned.add(id)
+        this._rows.delete(id)
+      } else {
+        row.dialAfter = now + (row.snapResponsesOk > 0 ? 30_000 : 120_000)
+      }
       this.schedulePersist()
       return
     }
@@ -450,6 +567,19 @@ export class PeerBookStore {
       return
     }
 
+    const quittingLike =
+      upper.includes('CLIENT_QUITTING') ||
+      upper.includes('DISCONNECT_REQUESTED') ||
+      upper.endsWith(': EOF') ||
+      upper === 'EOF'
+
+    if (quittingLike) {
+      row.resetStreak++
+      row.dialAfter = Math.max(row.dialAfter, now + timeoutHoldMs(row.resetStreak - 1))
+      this.schedulePersist()
+      return
+    }
+
     const resetLike =
       upper.includes('ECONNRESET') ||
       upper.includes('ECONNREFUSED') ||
@@ -466,6 +596,8 @@ export class PeerBookStore {
         row.dialAfter = now + tooManyPeersHoldMs(vip, row.resetStreak - 1)
       } else if (row.resetStreak >= PEER_RESET_REMOVE_STREAK) {
         this._rows.delete(id)
+      } else {
+        row.dialAfter = Math.max(row.dialAfter, now + timeoutHoldMs(row.resetStreak - 1))
       }
       this.schedulePersist()
     }

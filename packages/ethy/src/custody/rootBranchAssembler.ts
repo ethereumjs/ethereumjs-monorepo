@@ -73,6 +73,21 @@ function collectByzantinePeers(
   return [...new Set(byzantine)]
 }
 
+function majorityHashForBucket(per: Map<string, Uint8Array>): Uint8Array {
+  const counts = new Map<string, { hash: Uint8Array; votes: number }>()
+  for (const h of per.values()) {
+    const key = h.length === 0 ? '' : bytesToUnprefixedHex(h)
+    const row = counts.get(key)
+    if (row === undefined) counts.set(key, { hash: h, votes: 1 })
+    else row.votes++
+  }
+  let best: { hash: Uint8Array; votes: number } | undefined
+  for (const row of counts.values()) {
+    if (best === undefined || row.votes > best.votes) best = row
+  }
+  return best?.hash ?? new Uint8Array(0)
+}
+
 function cartesian<T>(arrays: T[][]): T[][] {
   let acc: T[][] = [[]]
   for (const arr of arrays) {
@@ -111,6 +126,30 @@ export function assembleRootBranch(
       }
     } catch {
       return undefined
+    }
+  }
+
+  const majoritySlots: Uint8Array[] = []
+  let majorityComplete = true
+  for (let b = 0; b < 16; b++) {
+    const per = candidates.get(b)
+    if (per === undefined || per.size === 0) {
+      majorityComplete = false
+      break
+    }
+    majoritySlots.push(majorityHashForBucket(per))
+  }
+  if (
+    majorityComplete &&
+    majoritySlots.length === 16 &&
+    verifyRootBranch(majoritySlots, stateRoot, keccak256)
+  ) {
+    return {
+      ok: true,
+      slots: majoritySlots,
+      rootNodeRlp: encodeRootBranch(majoritySlots),
+      byzantinePeerIds: collectByzantinePeers(candidates, majoritySlots),
+      viaBootstrap: false,
     }
   }
 

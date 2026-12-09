@@ -7,6 +7,7 @@ import {
 import { secp256k1 } from '@noble/curves/secp256k1.js'
 import { keccak_256 } from '@noble/hashes/sha3.js'
 import { EventEmitter } from 'eventemitter3'
+import { LRUCache } from 'lru-cache'
 
 import { markChainDirectoryPeer } from '../discovery/directoryPeer.ts'
 import { DNS } from '../dns/index.ts'
@@ -45,6 +46,8 @@ function peerMatchesChainFork(peer: PeerInfo, common: Common | undefined): boole
 
 /** Cap TCP dial fan-out per DNS refresh (EIP-1459 may return many ENRs). */
 const MAX_DNS_PEER_NEW_PER_REFRESH = 16
+/** Bound queued discv4 neighbour pings so alien-chain bursts cannot build unbounded backlogs. */
+const MAX_PEER_BATCH_QUEUE = 256
 
 /** UDP endpoint of a remote discovery node (never this process). */
 function remoteDiscoveryLabel(peer: PeerInfo): string {
@@ -74,6 +77,10 @@ export class DPT {
 
   protected _onlyConfirmed: boolean
   protected _confirmedPeers: Set<string>
+  /** Live peers probed when their k-bucket was already full; avoids repeat UDP pings without banning them from RLPx. */
+  protected _recentlyProbed: LRUCache<string, PeerInfo>
+  /** Peer IDs awaiting EIP-868 ENRResponse so reverse-ping retry works even when k-bucket is full or ping beats pong. */
+  protected _pendingEnrPeers: LRUCache<string, boolean>
 
   protected _keccakFunction: (msg: Uint8Array) => Uint8Array
   protected _nodeStore: NodeStore
@@ -123,6 +130,8 @@ export class DPT {
     this._revalidatePeers = options.revalidatePeers ?? true
     this._onlyConfirmed = options.onlyConfirmed ?? false
     this._confirmedPeers = new Set()
+    this._recentlyProbed = new LRUCache({ max: 4096, ttl: 5 * 60_000 })
+    this._pendingEnrPeers = new LRUCache({ max: 2048, ttl: 30_000 })
     this._maxInFlightPings = options.maxInFlightPings
 
     this._keccakFunction = options.common?.customCrypto.keccak256 ?? keccak_256
@@ -133,8 +142,17 @@ export class DPT {
     this._kbucket.events.on('ping', this._onKBucketPing.bind(this))
 
     if (this._shouldFindNeighbours) {
-      for (const n of this._nodeStore.list()) {
+      const storedNodes = [...this._nodeStore.list()].sort(
+        (a, b) => (b.lastPong ?? 0) - (a.lastPong ?? 0),
+      )
+      for (const n of storedNodes) {
         if (n.failCount >= 3 || !routableDiscoveryAddress(n.address) || !(n.udpPort > 0)) continue
+        if (
+          this._common !== undefined &&
+          (n.forkHash === undefined || this._common.hardforkForForkHash(n.forkHash) === null)
+        ) {
+          continue
+        }
         try {
           const idHex = n.id.startsWith('0x') ? n.id.slice(2) : n.id
           if (idHex.length !== 128) continue
@@ -147,6 +165,9 @@ export class DPT {
             address: n.address,
             udpPort: n.udpPort,
             tcpPort: n.tcpPort ?? n.udpPort,
+            ...(n.forkHash !== undefined
+              ? { ethForkId: { forkHash: n.forkHash, nextFork: 0n } }
+              : {}),
           })
         } catch {
           // ignore malformed stored node
@@ -169,6 +190,13 @@ export class DPT {
         const seeds = this._storedBootstrapNodes.splice(0, 8)
         for (const seed of seeds) {
           void this.bootstrap(seed).catch(() => {})
+        }
+        // Emit additional fork-verified stored peers immediately so RLPx can dial them without waiting for UDP bonds.
+        const initialDirect = this._storedBootstrapNodes.splice(0, 24)
+        for (const peer of initialDirect) {
+          if (isTcpReadyDirectoryPeer(peer) && !this._banlist.has(peer)) {
+            this.events.emit('peer:new', peer)
+          }
         }
       }
     })
@@ -202,6 +230,7 @@ export class DPT {
 
   destroy(...args: any[]): void {
     clearInterval(this._refreshIntervalId)
+    this._nodeStore.flush?.()
     this._server.destroy(...args)
   }
 
@@ -237,7 +266,11 @@ export class DPT {
         .then(() => {
           if (++count < oldPeers.length) return
           if (err === null) {
-            this._banRemote(newPeer, 300000, 'k-bucket full; existing remotes answered')
+            // Standard Kademlia: leave newPeer out of the full bucket without banning it
+            // from RLPx dial or ENR verification; cache it briefly to skip redundant UDP pings.
+            if (newPeer.id !== undefined) {
+              this._recentlyProbed.set(bytesToUnprefixedHex(newPeer.id), newPeer)
+            }
           } else this._kbucket.add(newPeer)
         })
         .catch((_err: Error) => {
@@ -263,7 +296,10 @@ export class DPT {
       }
       return
     }
-    this._peerBatchQueue.push(...peers)
+    const remaining = MAX_PEER_BATCH_QUEUE - this._peerBatchQueue.length
+    if (remaining > 0) {
+      this._peerBatchQueue.push(...peers.slice(0, remaining))
+    }
     this._drainPeerBatchQueue()
   }
 
@@ -355,13 +391,45 @@ export class DPT {
     // check k-bucket first
     const peer = this._kbucket.get(obj)
     if (peer !== null) return peer
+    const objIdHex = obj.id instanceof Uint8Array ? bytesToUnprefixedHex(obj.id) : undefined
+    if (objIdHex !== undefined) {
+      const recent = this._recentlyProbed.get(objIdHex)
+      if (recent !== undefined) return recent
+      if (
+        this._common !== undefined &&
+        obj.chainDirectory !== true &&
+        obj.ethForkId === undefined
+      ) {
+        this._pendingEnrPeers.set(objIdHex, true)
+      }
+    }
 
     // check that peer is alive
     try {
       const peer = (await this._server.ping(obj)) as PeerInfo
       if (obj.chainDirectory === true) peer.chainDirectory = true
+      if (obj.ethForkId !== undefined) peer.ethForkId = obj.ethForkId
+      if (
+        peer.id !== undefined &&
+        this._common !== undefined &&
+        obj.chainDirectory !== true &&
+        obj.ethForkId === undefined
+      ) {
+        this._pendingEnrPeers.set(bytesToUnprefixedHex(peer.id), true)
+      }
       this._kbucket.add(peer)
-      if (peer.id !== undefined) {
+      const chainVerified =
+        this._common === undefined ||
+        obj.chainDirectory === true ||
+        (obj.ethForkId !== undefined &&
+          this._common.hardforkForForkHash(obj.ethForkId.forkHash) !== null)
+      if (peer.id !== undefined && chainVerified) {
+        if (this._common !== undefined) {
+          this.confirmPeer(bytesToUnprefixedHex(peer.id))
+        }
+        const forkHash =
+          peer.ethForkId?.forkHash ??
+          (this._common !== undefined ? this._common.forkHash() : undefined)
         this._nodeStore.put({
           id: bytesToUnprefixedHex(peer.id),
           address: peer.address!,
@@ -369,6 +437,7 @@ export class DPT {
           tcpPort: peer.tcpPort,
           lastPong: Date.now(),
           failCount: 0,
+          ...(forkHash !== undefined ? { forkHash } : {}),
         })
       }
       // When a Common instance is set, verify the neighbour's EIP-868 eth forkHash via ENRRequest
@@ -387,7 +456,7 @@ export class DPT {
             if (this._discoveryMode !== 'active' || this._banlist.has(peer)) return
             if (this._confirmedPeers.has(idHex)) return
             this.events.emit('peer:new', peer)
-          }, 600)
+          }, 1_200)
           timer.unref?.()
         }
       } else {
@@ -410,31 +479,53 @@ export class DPT {
     const updated = { ...peer, ...endpoint, id }
     this._kbucket.remove(id)
     this._kbucket.add(updated)
+    this.noteVerifiedNode(updated)
+  }
+
+  /** Persist a forkHash-verified node to the node store even when its k-bucket is full. */
+  noteVerifiedNode(peer: PeerInfo): void {
+    if (peer.id === undefined || peer.address === undefined || typeof peer.udpPort !== 'number') {
+      return
+    }
+    const forkHash =
+      peer.ethForkId?.forkHash ?? (this._common !== undefined ? this._common.forkHash() : undefined)
     this._nodeStore.put({
-      id: bytesToUnprefixedHex(id),
-      address: updated.address!,
-      udpPort: updated.udpPort!,
-      tcpPort: updated.tcpPort,
+      id: bytesToUnprefixedHex(peer.id),
+      address: peer.address,
+      udpPort: peer.udpPort,
+      tcpPort: peer.tcpPort,
       lastPong: Date.now(),
       failCount: 0,
+      ...(forkHash !== undefined ? { forkHash } : {}),
     })
+  }
+
+  isPendingEnrPeer(id: string): boolean {
+    return this._pendingEnrPeers.has(id)
+  }
+
+  clearPendingEnrPeer(id: string): void {
+    this._pendingEnrPeers.delete(id)
   }
 
   _recordFail(obj: PeerInfo): void {
     if (obj.id === undefined) return
     const id = bytesToUnprefixedHex(obj.id)
     const prev = this._nodeStore.get(id)
-    const failCount = (prev?.failCount ?? 0) + 1
+    if (prev === undefined) return
+    const failCount = prev.failCount + 1
     if (failCount >= 3) {
+      this._nodeStore.remove(id)
       return
     }
     this._nodeStore.put({
       id,
-      address: obj.address ?? prev?.address ?? '',
-      udpPort: obj.udpPort ?? prev?.udpPort ?? 0,
-      tcpPort: obj.tcpPort ?? prev?.tcpPort,
-      lastPong: prev?.lastPong,
+      address: obj.address ?? prev.address,
+      udpPort: obj.udpPort ?? prev.udpPort,
+      tcpPort: obj.tcpPort ?? prev.tcpPort,
+      lastPong: prev.lastPong,
       failCount,
+      ...(prev.forkHash !== undefined ? { forkHash: prev.forkHash } : {}),
     })
   }
 
@@ -472,6 +563,14 @@ export class DPT {
     }
   }
 
+  isConfirmedPeer(id: string): boolean {
+    return this._confirmedPeers.has(id)
+  }
+
+  get shouldFindNeighbours(): boolean {
+    return this._shouldFindNeighbours
+  }
+
   getPeer(obj: string | Uint8Array | PeerInfo) {
     return this._kbucket.get(obj)
   }
@@ -506,6 +605,20 @@ export class DPT {
 
   banPeer(obj: string | PeerInfo | Uint8Array, maxAge?: number) {
     this._banRemote(obj, maxAge, 'explicit ban')
+    const idHex =
+      typeof obj === 'string'
+        ? obj
+        : obj instanceof Uint8Array
+          ? bytesToUnprefixedHex(obj)
+          : obj.id instanceof Uint8Array
+            ? bytesToUnprefixedHex(obj.id)
+            : typeof obj.id === 'string'
+              ? obj.id
+              : undefined
+    if (idHex !== undefined) {
+      this._confirmedPeers.delete(idHex)
+      this._nodeStore.remove(idHex)
+    }
     this._kbucket.remove(obj)
   }
 
@@ -557,10 +670,15 @@ export class DPT {
         )
       }
 
+      const fastConfirmedCrawl =
+        this._onlyConfirmed && this._confirmedPeers.size > 0 && this._confirmedPeers.size < 32
+      const selectorMod = fastConfirmedCrawl ? 3 : 10
+      const activeSlot = this._refreshIntervalSelectionCounter % selectorMod
+
       for (const peer of peers) {
         // Randomly distributed selector based on peer ID
         // to decide on subdivided execution
-        const selector = bytesToInt((peer.id as Uint8Array).subarray(0, 1)) % 10
+        const selector = bytesToInt((peer.id as Uint8Array).subarray(0, 1)) % selectorMod
         let confirmed = true
         if (this._onlyConfirmed && this._confirmedPeers.size > 0) {
           // Using deprecated bytesToUnprefixedHex for performance: used as Set keys for peer filtering.
@@ -569,7 +687,7 @@ export class DPT {
             confirmed = false
           }
         }
-        if (confirmed && selector === this._refreshIntervalSelectionCounter) {
+        if (confirmed && selector === activeSlot) {
           this._server.findneighbours(peer, randomBytes(64))
         }
       }
@@ -599,6 +717,25 @@ export class DPT {
 
       this._feedDnsDirectoryPeers(dnsPeers)
     }
+
+    if (this._shouldFindNeighbours && this._storedBootstrapNodes.length > 0) {
+      const batch = this._storedBootstrapNodes.splice(0, 16)
+      let bonded = 0
+      const needSeeds =
+        this._common !== undefined
+          ? this._confirmedPeers.size < 64
+          : this._kbucket.getAll().length < 64
+      for (const peer of batch) {
+        if (this._banlist.has(peer)) continue
+        if (isTcpReadyDirectoryPeer(peer)) {
+          this.events.emit('peer:new', peer)
+        }
+        if (needSeeds && bonded < 4 && typeof peer.udpPort === 'number' && peer.udpPort > 0) {
+          bonded++
+          void this.bootstrap(peer).catch(() => {})
+        }
+      }
+    }
   }
 
   /** Verified EIP-1459 peers dial on TCP directly; also bond up to 4 seeds per refresh into DPT when neighbour discovery is on. */
@@ -615,12 +752,16 @@ export class DPT {
       }
       emitted++
       this.events.emit('peer:new', peer)
+      const needSeeds =
+        this._common !== undefined
+          ? this._confirmedPeers.size < 64
+          : this._kbucket.getAll().length < 64
       if (
         this._shouldFindNeighbours &&
         bondedSeeds < 4 &&
         typeof peer.udpPort === 'number' &&
         peer.udpPort > 0 &&
-        this._kbucket.getAll().length < 64
+        needSeeds
       ) {
         bondedSeeds++
         void this.bootstrap(peer).catch(() => {})
