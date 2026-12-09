@@ -2212,6 +2212,12 @@ export async function startPeerCoordinator(
       ...bundleBalHooks,
       economy: opts.economy,
       onRpcBundle: opts.onRpcBundle,
+    }).catch((e) => {
+      recordDiagnostic(spine, {
+        subsystem: 'devp2p',
+        severity: 'warn',
+        message: `Pivot bundle finalize failed: ${e instanceof Error ? e.message : String(e)}`,
+      })
     })
     recordDiagnostic(spine, {
       subsystem: 'devp2p',
@@ -2330,17 +2336,25 @@ export async function startPeerCoordinator(
       ...bundleBalHooks,
       economy: opts.economy,
       onRpcBundle: opts.onRpcBundle,
-    }).then(() => {
-      if (healSeq === undefined) return
-      healSeq.nextBlock += 1n
-      publishHeal()
-      recordDiagnostic(spine, {
-        subsystem: 'bal',
-        severity: 'info',
-        message: `Heal block #${(healSeq.nextBlock - 1n).toString()} applied`,
-      })
-      advanceHealSequence()
     })
+      .then(() => {
+        if (healSeq === undefined) return
+        healSeq.nextBlock += 1n
+        publishHeal()
+        recordDiagnostic(spine, {
+          subsystem: 'bal',
+          severity: 'info',
+          message: `Heal block #${(healSeq.nextBlock - 1n).toString()} applied`,
+        })
+        advanceHealSequence()
+      })
+      .catch((e) => {
+        recordDiagnostic(spine, {
+          subsystem: 'bal',
+          severity: 'warn',
+          message: `Heal block finalize failed: ${e instanceof Error ? e.message : String(e)}`,
+        })
+      })
   }
 
   const startPivotBundleFetch = (
