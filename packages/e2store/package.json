@@ -63,7 +63,7 @@
     "@ethereumjs/rlp": "^10.1.2",
     "@ethereumjs/util": "^10.1.2",
     "level": "^9.0.0",
-    "micro-eth-signer": "^0.15.0",
+    "micro-eth-signer": "^0.20.1",
     "snappyjs": "^0.7.0"
   },
   "devDependencies": {
