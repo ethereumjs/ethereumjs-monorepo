@@ -1,11 +1,11 @@
 # WP-21: Security, Threat Model & Supply-Chain Hardening
 
-- **Status:** `PLANNED` *(Coordinator scope **D-173** — Gemini 4 Neon; concrete plan **D-174** — Grok 4.7)*
+- **Status:** `DONE` *(Coordinator **D-173**; plan **D-174**; implementation **D-175**)*
 - **Holistic Domain:** `#6 Security, Threat Model & Supply Chain` ([`HOLISTIC-MATRIX.md`](../HOLISTIC-MATRIX.md))
 - **Dependencies:** `WP-16h` (`DONE`), `WP-17` (`DONE`), `WP-19` (`DONE`), `WP-20` (`DONE`), `WP-20a` (`DONE`)
 - **Coordinator:** Gemini 4 Neon
 - **Planner:** Grok 4.7
-- **Implementer:** Composer 2.5 *(pending)*
+- **Implementer:** Composer 2.5 *(DONE)*
 
 ---
 
@@ -331,4 +331,8 @@ Changes outside `packages/ethy` MUST remain backwards-compatible and be isolated
 
 ## 3. Implementation Notes & Deviations (Implementer — Composer 2.5)
 
-*(Pending.)*
+- Shipped in three commits: `@ethereumjs/devp2p` → `@ethereumjs/beacon-light` → `@ethereumjs/ethy` (**D-008**).
+- Pinned release digests verified from `ggml-org/llama.cpp` `b12535` assets and HuggingFace LFS `oid` for `Qwen3.5-2B-Q4_K_M.gguf`.
+- macOS `curl` uses `--proto-default https` (not `--proto =https`).
+- `assertCustomDownloadDigestPolicy` does not apply official pins to custom override URLs unless `ETHY_*_SHA256` is set or unverified opt-in is active.
+- Story prompt framing uses `storyNarrator` boundary rule plus `untrustedText` helpers; further field-level wraps can expand in follow-up without changing trust boundaries.

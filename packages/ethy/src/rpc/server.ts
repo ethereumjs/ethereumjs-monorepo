@@ -8,6 +8,12 @@ import { createEthySandbox } from '../evm/sandbox.ts'
 import type { EthySpine } from '../spine/types.ts'
 import { RpcBlockWindowStore } from './blockWindowStore.ts'
 import { type RpcHandlerContext, dispatchRpcMethod, initRpcTelemetry } from './methods.ts'
+import {
+  type RpcSecurityConfig,
+  applyRpcRequestPreflight,
+  describeRpcSecurityPosture,
+  rpcCorsResponseHeaders,
+} from './security.ts'
 import type { JsonRpcResponse, RpcBundleNote } from './types.ts'
 
 const BODY_MAX_BYTES = 1_048_576
@@ -30,6 +36,7 @@ export type StartJsonRpcOpts = {
   host?: string
   port?: number
   portExplicit?: boolean
+  rpcSecurity?: RpcSecurityConfig
   economy?: ETHEconomyDataManager
   blockWindow?: RpcBlockWindowStore
   submitRawTransaction?: RpcHandlerContext['submitRawTransaction']
@@ -120,21 +127,20 @@ export async function startJsonRpcServer(
     submitRawTransaction: opts.submitRawTransaction,
   }
 
+  const securityCfg: RpcSecurityConfig = opts.rpcSecurity ?? {
+    boundHost: host,
+    allowedHosts: ['localhost', '127.0.0.1', '[::1]', '::1'],
+    hostCheckDisabled: false,
+    corsDomains: [],
+    corsWildcard: false,
+  }
+  rpc.security = describeRpcSecurityPosture(securityCfg)
+
   const server = http.createServer(async (req, res) => {
     try {
-      res.setHeader('Access-Control-Allow-Origin', '*')
-      res.setHeader('Access-Control-Allow-Headers', 'content-type')
-      res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS')
-      if (req.method === 'OPTIONS') {
-        res.writeHead(204)
-        res.end()
-        return
-      }
-      if (req.method !== 'POST') {
-        res.writeHead(405, { 'Content-Type': 'application/json' })
-        res.end(JSON.stringify({ error: { code: -32600, message: 'POST required' } }))
-        return
-      }
+      const preflight = applyRpcRequestPreflight(req, res, securityCfg)
+      if (preflight === 'handled') return
+      const corsHeaders = rpcCorsResponseHeaders(req, securityCfg)
       const chunks: Buffer[] = []
       let size = 0
       for await (const chunk of req) {
@@ -205,13 +211,13 @@ export async function startJsonRpcServer(
           Array.from({ length: Math.min(BATCH_READ_CONCURRENCY, parsed.length) }, () => runRow()),
         )
         const body = JSON.stringify(batch)
-        res.writeHead(200, { 'Content-Type': 'application/json' })
+        res.writeHead(200, { 'Content-Type': 'application/json', ...corsHeaders })
         res.end(body)
         return
       }
       const single = await handleOne(ctx, parsed)
       const body = JSON.stringify(single)
-      res.writeHead(200, { 'Content-Type': 'application/json' })
+      res.writeHead(200, { 'Content-Type': 'application/json', ...corsHeaders })
       res.end(body)
     } catch {
       if (!res.headersSent) {
@@ -228,6 +234,9 @@ export async function startJsonRpcServer(
       }
     }
   })
+  server.headersTimeout = 10_000
+  server.requestTimeout = 30_000
+  server.keepAliveTimeout = 5_000
 
   let boundPort: number | undefined
   const tryPorts: number[] =

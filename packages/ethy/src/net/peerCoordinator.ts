@@ -2592,6 +2592,16 @@ export async function startPeerCoordinator(
         endpoint: { address: '0.0.0.0', udpPort: 0, tcpPort: opts.listenPort ?? 0 },
         throttleDiscovery: true,
         minEthyPeers: 4,
+        maxPeersPerSubnet: 2,
+        subnetExemptPeerIds: (opts.connectEnodeUrls ?? [])
+          .map((url) => {
+            try {
+              return bytesToUnprefixedHex(parseEnodeUrl(url).id)
+            } catch {
+              return undefined
+            }
+          })
+          .filter((id): id is string => id !== undefined),
         nodeStorePath: discoveryNodeStorePath(dataDir, network),
         ethyPivotDir: snapStore?.activePivotAccountsDir(),
       },

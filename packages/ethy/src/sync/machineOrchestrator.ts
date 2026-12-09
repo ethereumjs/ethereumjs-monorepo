@@ -443,6 +443,7 @@ export function evaluateMachinePlan(obs: MachineObservation): MachinePlan {
       ethyDiscoveryTag,
       preferEthyDiscovery: mode === 'prewarm-ethy' || isCustodyMode(mode),
       desiredEthyBucketsMask: desiredMask,
+      maxPeersPerSubnet: 2,
     },
   }
 }
@@ -557,6 +558,7 @@ export function bootNetworkProfile(syncMode: SyncMode = 'auto'): NetworkProfile 
     discoveryMode: 'active',
     ethyDiscoveryTag: false,
     preferEthyDiscovery: false,
+    maxPeersPerSubnet: 2,
   }
 }
 

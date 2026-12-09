@@ -13,6 +13,7 @@ import {
   writeUserConfig,
 } from '../persist/userConfig.ts'
 import { initRpcTelemetry } from '../rpc/methods.ts'
+import { isLoopbackBindHost, parseRpcCorsCsv, parseRpcHostsCsv } from '../rpc/security.ts'
 import { type JsonRpcHandle, startJsonRpcServer } from '../rpc/server.ts'
 import { recordDiagnostic } from '../spine/diagnostics.ts'
 import { runEthySession } from '../tui/session.ts'
@@ -115,6 +116,13 @@ async function main(): Promise<void> {
   const chain = chainConfigForNetwork(network)
   const hardfork = activeHardfork(chain)
   if (cli.rpcEnabled) {
+    if (!isLoopbackBindHost(cli.rpcHost) && !cli.rpcAllowRemote) {
+      throw new Error(
+        'non-loopback --rpc-host requires --rpc-allow-remote (JSON-RPC has no authentication; use a reverse proxy)',
+      )
+    }
+    const corsParsed = parseRpcCorsCsv(cli.rpcCorsDomain)
+    const allowedHosts = parseRpcHostsCsv(cli.rpcHosts, cli.rpcHost)
     initRpcTelemetry(node.spine, true)
     rpcHandle = await startJsonRpcServer({
       spine: node.spine,
@@ -125,6 +133,13 @@ async function main(): Promise<void> {
       host: cli.rpcHost,
       port: cli.rpcPort,
       portExplicit: cli.rpcPortExplicit,
+      rpcSecurity: {
+        boundHost: cli.rpcHost,
+        allowedHosts,
+        hostCheckDisabled: cli.rpcHosts?.trim() === '*',
+        corsDomains: corsParsed.domains,
+        corsWildcard: corsParsed.wildcard,
+      },
       economy: node.economy,
       blockWindow: node.blockWindow,
       submitRawTransaction: (hex) => {

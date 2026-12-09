@@ -409,12 +409,19 @@ export type RpcRecentCall = {
   durationMs: number
 }
 
+export type RpcSecurityPosture = {
+  bind: string
+  hosts: string
+  cors: string
+}
+
 export type RpcTelemetry = {
   enabled: boolean
   listening: boolean
   host: string
   port: number
   url: string
+  security?: RpcSecurityPosture
   totalRequests: number
   totalErrors: number
   lastMethod?: string
