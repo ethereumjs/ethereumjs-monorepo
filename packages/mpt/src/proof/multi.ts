@@ -96,7 +96,7 @@ export async function verifyMultiProof(
   })
   if (proofNodes.length > 0) {
     try {
-      await updateMPTFromMerkleProof(stateTrie, proofNodes, false)
+      await updateMPTFromMerkleProof(stateTrie, [...proofNodes], false)
     } catch {
       return { ok: false, code: 'invalid_account_proof', detail: 'proof ingest' }
     }
