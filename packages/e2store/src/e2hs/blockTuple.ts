@@ -23,11 +23,11 @@ export async function decompressE2HSTuple({
 }
 
 export function readE2HSTupleAtOffset(bytes: Uint8Array, offset: number) {
-  const headerWithProofEntry = readEntry(bytes.slice(offset))
+  const headerWithProofEntry = readEntry(bytes.subarray(offset))
   const headerWithProofLength = headerWithProofEntry.data.length + 8
-  const bodyEntry = readEntry(bytes.slice(offset + headerWithProofLength))
+  const bodyEntry = readEntry(bytes.subarray(offset + headerWithProofLength))
   const bodyLength = bodyEntry.data.length + 8
-  const receiptsEntry = readEntry(bytes.slice(offset + headerWithProofLength + bodyLength))
+  const receiptsEntry = readEntry(bytes.subarray(offset + headerWithProofLength + bodyLength))
   return { headerWithProofEntry, bodyEntry, receiptsEntry }
 }
 

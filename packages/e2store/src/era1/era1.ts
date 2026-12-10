@@ -101,11 +101,11 @@ export async function readOtherEntries(bytes: Uint8Array) {
   const lastTuple = readBlockTupleAtOffset(bytes, recordStart, offsets[count - 1])
   const otherEntries = []
   let next = recordStart + offsets[count - 1] + lastTuple.length
-  let nextEntry = readEntry(bytes.slice(next))
+  let nextEntry = readEntry(bytes.subarray(next))
   while (!equalsBytes(nextEntry.type, Era1Types.AccumulatorRoot)) {
     otherEntries.push(nextEntry)
     next = next + nextEntry.data.length + 8
-    nextEntry = readEntry(bytes.slice(next))
+    nextEntry = readEntry(bytes.subarray(next))
   }
   return { accumulatorRoot: nextEntry.data, otherEntries }
 }
