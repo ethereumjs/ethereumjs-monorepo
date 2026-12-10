@@ -1,6 +1,8 @@
 import { highestEthVersion } from '../net/pivotHeader.ts'
-import type { EthySpine } from '../spine/types.ts'
+
 import { BAL_BATCH_MIN_GAP, SERVING_TAIL_BLOCKS } from './balBatch.ts'
+
+import type { EthySpine } from '../spine/types.ts'
 
 export const MAX_READY_BAL_BATCHES = 8
 export const MAX_CONCURRENT_BAL_FLIGHTS = 6

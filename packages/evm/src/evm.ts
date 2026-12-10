@@ -1,5 +1,4 @@
 import { Hardfork } from '@ethereumjs/common'
-import type { BlockLevelAccessList, PrefixedHexString } from '@ethereumjs/util'
 import {
   Account,
   Address,
@@ -57,6 +56,7 @@ import {
 } from './types.ts'
 
 import type { Common, StateManagerInterface } from '@ethereumjs/common'
+import type { BlockLevelAccessList, PrefixedHexString } from '@ethereumjs/util'
 import type { BinaryTreeAccessWitness } from './binaryTreeAccessWitness.ts'
 import type { InterpreterOpts } from './interpreter.ts'
 import type { Timer } from './logger.ts'

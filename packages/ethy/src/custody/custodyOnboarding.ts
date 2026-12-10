@@ -1,7 +1,8 @@
 import { setPhase } from '../spine/createSpine.ts'
-import type { EthySpine } from '../spine/types.ts'
 import { seedBalCatchUp } from '../sync/balSync.ts'
 import { ONBOARDING_BAL_WINDOW_BLOCKS, onboardingBalStartBlock } from '../sync/blockCalendar.ts'
+
+import type { EthySpine } from '../spine/types.ts'
 
 export function custodyFastPathEnabled(opts: { baseSyncComplete: boolean }): boolean {
   return !opts.baseSyncComplete

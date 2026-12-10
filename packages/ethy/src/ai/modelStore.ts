@@ -2,9 +2,9 @@ import * as fs from 'node:fs'
 import * as path from 'node:path'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
-import type { ReadableStream as NodeWebReadableStream } from 'node:stream/web'
 
 import { resolveEthyDataDir } from '../persist/ethyDataRoot.ts'
+
 import { downloadWithCurl, isCurlAvailable, sha256FileHexAsync } from './curlDownload.ts'
 import {
   assertCustomDownloadDigestPolicy,
@@ -14,6 +14,8 @@ import {
 import { ggufMagicAt } from './ggufValidate.ts'
 import { probeHardware } from './hardwareCheck.ts'
 import { type ManagedModelSpec, resolveModelDownloadUrl } from './managedModel.ts'
+
+import type { ReadableStream as NodeWebReadableStream } from 'node:stream/web'
 
 export type ModelDownloadProgress = {
   downloadedBytes: number

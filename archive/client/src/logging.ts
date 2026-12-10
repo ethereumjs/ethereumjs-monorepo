@@ -3,6 +3,7 @@ import * as winston from 'winston'
 import DailyRotateFile from 'winston-daily-rotate-file'
 
 import type { Logger as WinstonLogger } from 'winston'
+
 const { createLogger, format, transports: wTransports } = winston
 
 export type Logger = WinstonLogger
@@ -52,38 +53,32 @@ const errorFormat = format((info: any) => {
  *
  */
 function logFormat(colors = false) {
-  return printf(
-    (info: {
-      level: string
-      message: unknown
-      [key: string]: unknown
-    }) => {
-      let level = info.level.toUpperCase()
+  return printf((info: { level: string; message: unknown; [key: string]: unknown }) => {
+    let level = info.level.toUpperCase()
 
-      if (info.message === undefined) info.message = '(empty message)'
+    if (info.message === undefined) info.message = '(empty message)'
 
-      if (colors) {
-        const color = chalk[LevelColors[info.level as keyof typeof LevelColors]]
-        level = color(level)
+    if (colors) {
+      const color = chalk[LevelColors[info.level as keyof typeof LevelColors]]
+      level = color(level)
 
-        const regex = /(\w+)=(.+?)(?:\s|$)/g
-        const replaceFn = (_: any, tag: string, char: string) => `${color(tag)}=${char} `
-        info.message = (info.message as string).replace(regex, replaceFn)
-        if (typeof info.attentionCL === 'string')
-          info.attentionCL = info.attentionCL.replace(regex, replaceFn)
-        if (typeof info.attentionHF === 'string')
-          info.attentionHF = info.attentionHF.replace(regex, replaceFn)
-      }
+      const regex = /(\w+)=(.+?)(?:\s|$)/g
+      const replaceFn = (_: any, tag: string, char: string) => `${color(tag)}=${char} `
+      info.message = (info.message as string).replace(regex, replaceFn)
+      if (typeof info.attentionCL === 'string')
+        info.attentionCL = info.attentionCL.replace(regex, replaceFn)
+      if (typeof info.attentionHF === 'string')
+        info.attentionHF = info.attentionHF.replace(regex, replaceFn)
+    }
 
-      if (info.attentionCL !== undefined) attentionCL = info.attentionCL as string
-      if (info.attentionHF !== undefined) attentionHF = info.attentionHF as string
-      const CLLog = attentionCL !== null ? `[ ${attentionCL} ] ` : ''
-      const HFLog = attentionHF !== null ? `[ ${attentionHF} ] ` : ''
+    if (info.attentionCL !== undefined) attentionCL = info.attentionCL as string
+    if (info.attentionHF !== undefined) attentionHF = info.attentionHF as string
+    const CLLog = attentionCL !== null ? `[ ${attentionCL} ] ` : ''
+    const HFLog = attentionHF !== null ? `[ ${attentionHF} ] ` : ''
 
-      const msg = `[${info.timestamp}] ${level} ${CLLog}${HFLog}${info.message}`
-      return msg
-    },
-  )
+    const msg = `[${info.timestamp}] ${level} ${CLLog}${HFLog}${info.message}`
+    return msg
+  })
 }
 
 /**

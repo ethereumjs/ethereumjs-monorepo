@@ -2,6 +2,7 @@ import * as fs from 'node:fs'
 import * as path from 'node:path'
 
 import { networkPersistDir } from '../persist/peerBook.ts'
+
 import type { ForensicStaticScan } from './contractForensics.ts'
 
 export type ContractDossierProbes = {

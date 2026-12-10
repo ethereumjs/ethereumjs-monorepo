@@ -1,6 +1,5 @@
-import { assert, describe, it } from 'vitest'
-
 import { NegativeLookupBloom } from '@ethereumjs/statemanager'
+import { assert, describe, it } from 'vitest'
 
 describe('negativeLookupBloom', () => {
   it('stays fixed size and supports negative-only fast path', () => {

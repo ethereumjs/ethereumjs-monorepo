@@ -1,6 +1,5 @@
 import { Mainnet } from '@ethereumjs/common'
 import { type EVMRunCallOpts, activeCostPerStateByte } from '@ethereumjs/evm'
-import type { Address, BlockLevelAccessList, PrefixedHexString } from '@ethereumjs/util'
 import {
   BIGINT_0,
   CLRequest,
@@ -15,6 +14,7 @@ import {
   setLengthLeft,
 } from '@ethereumjs/util'
 
+import type { Address, BlockLevelAccessList, PrefixedHexString } from '@ethereumjs/util'
 import type { RunTxResult } from './types.ts'
 import type { VM } from './vm.ts'
 

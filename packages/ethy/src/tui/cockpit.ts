@@ -8,7 +8,7 @@ import {
 } from '../spine/buckets.ts'
 import { localVerifiedBlock, resolveChainHeadClock } from '../spine/chainHead.ts'
 import { type P2pCitizenship, evaluateP2pCitizenship } from '../spine/createSpine.ts'
-import type { CapabilityId, EthySpine, TuiViewState } from '../spine/types.ts'
+
 import { BOLD, DIM, RESET } from './ansi.ts'
 import { CAPABILITY_FG, capabilityMark } from './capabilityMark.ts'
 import { economyForCockpitDisplay } from './economyCockpitBuffer.ts'
@@ -19,6 +19,8 @@ import {
   widthsFromWeights,
 } from './layout.ts'
 import { innerRowWidth, joinBoxColumns, renderBox } from './roundedBox.ts'
+
+import type { CapabilityId, EthySpine, TuiViewState } from '../spine/types.ts'
 
 const BOX_LABEL: Record<CapabilityId, string> = {
   state: 'State',

@@ -1,5 +1,5 @@
-import repl from 'repl'
 import process from 'process'
+import repl from 'repl'
 
 import { createInlineClient } from '../src/util/index.ts'
 

@@ -4,7 +4,6 @@ import * as snappy from 'snappyjs'
 
 import { DISCONNECT_REASON, ProtocolType } from '../types.ts'
 import { formatLogData } from '../util.ts'
-import { assertSameGenesis, assertSameNetworkId } from './statusAssert.ts'
 
 import {
   type EthyLocalStatusFields,
@@ -17,26 +16,27 @@ import {
 } from './ethy/codec.ts'
 import { EthyMessageCodeNames, EthyMessageCodes } from './ethy/codes.ts'
 import { Protocol } from './protocol.ts'
+import { assertSameGenesis, assertSameNetworkId } from './statusAssert.ts'
 
 import type { Input, NestedUint8Array } from '@ethereumjs/rlp'
 import type { Peer } from '../rlpx/peer.ts'
 import type { SendMethod } from '../types.ts'
 
-export { EthyMessageCodeNames, EthyMessageCodes } from './ethy/codes.ts'
 export {
+  type EthyLocalStatusFields,
+  type EthyPeerStatus,
   MAX_ETHY_MESSAGE_BYTES,
   MAX_ETHY_PROOF_NODES,
   MAX_ETHY_RESPONSE_BYTES,
   MAX_WITNESS_ACCOUNTS,
   MAX_WITNESS_SLOTS,
-  encodeEthyStatus,
-  parseEthyStatus,
-  type EthyLocalStatusFields,
-  type EthyPeerStatus,
   countProofNodesInEthyMessage,
+  encodeEthyStatus,
   ethyMessageNameToCode,
   ethyStatusFromGenesisHex,
+  parseEthyStatus,
 } from './ethy/codec.ts'
+export { EthyMessageCodeNames, EthyMessageCodes } from './ethy/codes.ts'
 
 /** ETHY/0 unified custody state subprotocol over RLPx. */
 export class ETHY extends Protocol {

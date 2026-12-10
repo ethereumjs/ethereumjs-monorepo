@@ -1,23 +1,24 @@
-import type { ChainConfig } from '@ethereumjs/common'
-import type { FlatStateManager } from '@ethereumjs/statemanager'
-
 import { runDossierViewProbes } from '../contracts/contractDossierProbes.ts'
-import type {
-  ContractDossierProbes,
-  ContractDossierStore,
-} from '../contracts/contractDossierStore.ts'
 import { scanBytecodeForensics } from '../contracts/contractForensics.ts'
 import { buildCodeLookup, resolveCodeForAddress } from '../contracts/contractIntelligence.ts'
 import { type KnownContractMeta, knownContractMeta } from '../contracts/knownContracts.ts'
 import { EIP1967_IMPLEMENTATION_SLOT } from '../contracts/signatureCatalog.ts'
+
+import { isDecodedPreview } from './storyBeats.ts'
+import { wrapUntrustedData } from './untrustedText.ts'
+
+import type { ChainConfig } from '@ethereumjs/common'
+import type { FlatStateManager } from '@ethereumjs/statemanager'
+import type {
+  ContractDossierProbes,
+  ContractDossierStore,
+} from '../contracts/contractDossierStore.ts'
 import type { ETHEconomyDataManager } from '../economy/economyDataManager.ts'
 import type { EthySandbox } from '../evm/sandbox.ts'
 import type { EthySpine } from '../spine/types.ts'
 import type { InvestigationContext } from './investigationTools.ts'
-import { isDecodedPreview } from './storyBeats.ts'
 import type { StoryBrief } from './storyBrief.ts'
 import type { StoryLead } from './storyDirector.ts'
-import { wrapUntrustedData } from './untrustedText.ts'
 
 export type ForensicDossier = {
   beat: string

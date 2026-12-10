@@ -18,6 +18,7 @@ import {
   CustodyStateResolver,
   createCustodyResolverHooks,
 } from '../../src/custody/custodyStateResolver.ts'
+
 import type { EthySpine } from '../../src/spine/types.ts'
 import type { StatyWriteIndex } from '../../src/staty/writeIndex.ts'
 import type { SeedDemoStateResult } from '../../src/sync/seedDemoState.ts'

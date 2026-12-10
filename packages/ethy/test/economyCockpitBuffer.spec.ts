@@ -1,11 +1,12 @@
 import { afterEach, describe, expect, it } from 'vitest'
 
-import type { EconomySnapshot } from '../src/economy/types.ts'
 import {
   ECONOMY_COCKPIT_REFRESH_MS,
   economyForCockpitDisplay,
   resetEconomyCockpitBuffer,
 } from '../src/tui/economyCockpitBuffer.ts'
+
+import type { EconomySnapshot } from '../src/economy/types.ts'
 
 function snap(tps: number): EconomySnapshot {
   return {

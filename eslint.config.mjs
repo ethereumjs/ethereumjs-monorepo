@@ -4,12 +4,13 @@
 //
 // Type-aware rules read one `tsconfig.lint.json` per package, so linting one
 // file only builds that package's program (see `packageParserConfigs`).
-import { existsSync, readdirSync } from 'fs'
-import { dirname, join } from 'path'
-import { fileURLToPath } from 'url'
+
 import pluginJs from '@eslint/js'
 import importPlugin from 'eslint-plugin-import'
+import { existsSync, readdirSync } from 'fs'
+import { dirname, join } from 'path'
 import tseslint from 'typescript-eslint'
+import { fileURLToPath } from 'url'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 
@@ -116,13 +117,16 @@ export default [
           allowObjectTypes: 'always',
         },
       ],
-      eqeqeq: 'error',
+      // Checked by the Biome linter instead (biome.json): eqeqeq → noDoubleEquals,
+      // no-debugger → noDebugger, no-var → noVar, import/no-cycle → noImportCycles,
+      // import/no-default-export → noDefaultExport. Keep them off here; the
+      // recommended presets above would otherwise turn some back on.
       'no-console': 'warn',
-      'no-debugger': 'error',
+      'no-debugger': 'off',
       'no-dupe-class-members': 'off',
       'no-extra-semi': 'off',
       'no-unused-vars': 'off',
-      'no-var': 'error',
+      'no-var': 'off',
       'object-shorthand': 'error',
       'prefer-const': 'error',
       'import/default': 'off',
@@ -134,8 +138,7 @@ export default [
       'import/namespace': 'off',
       'import/no-absolute-path': 'error',
       'import/no-anonymous-default-export': 'error',
-      'import/no-cycle': 'error',
-      'import/no-default-export': ['error'],
+      'import/no-cycle': 'off',
       'import/no-deprecated': 'off',
       'import/no-duplicates': 'error',
       'import/no-dynamic-require': 'off',

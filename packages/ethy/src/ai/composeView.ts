@@ -1,9 +1,9 @@
-import type { FlatStateManager } from '@ethereumjs/statemanager'
-
 import { readDomainSnapshots } from '../domains/domainManagers.ts'
-import type { EthySpine, WidgetSpec } from '../spine/types.ts'
 import { bucketsTableWidget, diagnosticsTableWidget, peersTableWidget } from '../tools/diagnose.ts'
 import { economyDeepViewWidget } from '../tools/economyTools.ts'
+
+import type { FlatStateManager } from '@ethereumjs/statemanager'
+import type { EthySpine, WidgetSpec } from '../spine/types.ts'
 
 const MAX_COLS = 8
 const MAX_ROWS = 16

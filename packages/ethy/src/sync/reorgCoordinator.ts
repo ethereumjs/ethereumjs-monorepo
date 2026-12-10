@@ -14,11 +14,13 @@ import {
 } from '@ethereumjs/util'
 
 import { ethyKeccak256 } from '../crypto/keccak.ts'
-import type { NoticeBoard } from '../notify/board.ts'
 import { readBalTailBundle } from '../persist/balTailArchive.ts'
+
+import { FINALITY_SAFETY_DEPTH_BLOCKS } from './blockCalendar.ts'
+
+import type { NoticeBoard } from '../notify/board.ts'
 import type { EthySpine } from '../spine/types.ts'
 import type { StatyAccountIndex, StatyWriteIndex } from '../staty/writeIndex.ts'
-import { FINALITY_SAFETY_DEPTH_BLOCKS } from './blockCalendar.ts'
 
 const MAX_UNDO_FRAMES = Number(FINALITY_SAFETY_DEPTH_BLOCKS)
 

@@ -1,5 +1,3 @@
-import { readFileSync, writeFileSync } from 'fs'
-import { join } from 'path'
 import { createBlock } from '@ethereumjs/block'
 import { EVMMockBlockchain, NobleBLS } from '@ethereumjs/evm'
 import { RLP } from '@ethereumjs/rlp'
@@ -7,7 +5,9 @@ import { createTx } from '@ethereumjs/tx'
 import { bigIntToHex, bytesToHex, hexToBytes, toBytes } from '@ethereumjs/util'
 import { keccak_256 } from '@noble/hashes/sha3.js'
 import { trustedSetup } from '@paulmillr/trusted-setups/fast-peerdas.js'
+import { readFileSync, writeFileSync } from 'fs'
 import { KZG as microEthKZG } from 'micro-eth-signer/kzg.js'
+import { join } from 'path'
 
 import { buildBlock, createVM } from '../../src/index.ts'
 import { rewardAccount } from '../../src/runBlock.ts'
@@ -26,6 +26,7 @@ import type { PostByzantiumTxReceipt } from '../../dist/esm/types.ts'
 import type { BlockBuilder, VM } from '../../src/index.ts'
 import type { AfterTxEvent } from '../../src/types.ts'
 import type { T8NAlloc, T8NEnv, T8NOptions, T8NOutput, T8NReceipt, T8NRejectedTx } from './types.ts'
+
 const kzg = new microEthKZG(trustedSetup)
 
 // Helper methods

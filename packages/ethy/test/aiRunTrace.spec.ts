@@ -1,7 +1,6 @@
 import * as fs from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
-
 import { FlatStateManager } from '@ethereumjs/statemanager'
 import { afterEach, describe, expect, it } from 'vitest'
 

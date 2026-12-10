@@ -1,7 +1,8 @@
 import { bytesToHex } from '@ethereumjs/util'
 
-import type { DebugSectionSpec, EthySpine, WidgetSpec } from '../spine/types.ts'
 import { sanitizeTerminalText } from '../tui/ansi.ts'
+
+import type { DebugSectionSpec, EthySpine, WidgetSpec } from '../spine/types.ts'
 
 export function livePlazaDebugSections(spine: EthySpine): DebugSectionSpec[] {
   const head = spine.lastVerifiedBlockNumber ?? spine.headBlockNumber

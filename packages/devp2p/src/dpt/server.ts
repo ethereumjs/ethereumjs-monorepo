@@ -1,4 +1,3 @@
-import * as dgram from 'dgram'
 import {
   EthereumJSErrorWithoutCode,
   bytesToHex,
@@ -6,20 +5,21 @@ import {
   randomBytes,
 } from '@ethereumjs/util'
 import debugDefault from 'debug'
+import * as dgram from 'dgram'
 import { EventEmitter } from 'eventemitter3'
 import { LRUCache } from 'lru-cache'
 
 import { ethForkIdFromDiscv4Record, ethyCapableFromDiscv4Record } from '../dns/enrPeerFields.ts'
 import { isLoopbackNormalized } from '../rlpx/subnet.ts'
 import { createDeferred, devp2pDebug, formatLogId, pickAdvertisedIPv4, pk2id } from '../util.ts'
+
 import { discv4ENRList, tcpPortFromDiscv4Enr, verifyDiscv4EnrRecord } from './discv4Enr.ts'
+import { decode, encode } from './message.ts'
 import { discv4ExpirationValid } from './packetExpiry.ts'
 
-import { decode, encode } from './message.ts'
-
-import type { Socket as DgramSocket, RemoteInfo } from 'dgram'
 import type { Common } from '@ethereumjs/common'
 import type { Debugger } from 'debug'
+import type { Socket as DgramSocket, RemoteInfo } from 'dgram'
 import type { DPTServerOptions, PeerInfo, ServerEvent } from '../types.ts'
 import type { DPT } from './dpt.ts'
 

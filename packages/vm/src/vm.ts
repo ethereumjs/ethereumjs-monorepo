@@ -1,4 +1,5 @@
 import { createEVM } from '@ethereumjs/evm'
+import { isDebugEnabled } from '@ethereumjs/util'
 import { EventEmitter } from 'eventemitter3'
 
 import { createVM } from './constructors.ts'
@@ -6,7 +7,6 @@ import { paramsVM } from './params.ts'
 
 import type { Common, StateManagerInterface } from '@ethereumjs/common'
 import type { EVMInterface, EVMMockBlockchainInterface } from '@ethereumjs/evm'
-import { isDebugEnabled } from '@ethereumjs/util'
 import type { BigIntLike } from '@ethereumjs/util'
 import type { VMEvent, VMOpts } from './types.ts'
 

@@ -1,8 +1,7 @@
+import { devp2pTestData } from '@ethereumjs/testdata'
 import { assert, describe, it, vi } from 'vitest'
 
 import { DNS, SEEN_DNS_TTL_MS } from '../../src/dns/dns.ts'
-
-import { devp2pTestData } from '@ethereumjs/testdata'
 
 describe('[Devp2p/DNS]: client', () => {
   const mockData = devp2pTestData.dns

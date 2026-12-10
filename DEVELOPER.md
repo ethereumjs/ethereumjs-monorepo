@@ -102,6 +102,7 @@ Published packages require **Node.js 22** or newer. Use **Node.js 26** locally (
 | Command | What it does |
 | ------- | ------------ |
 | `npm run lint:diff` | ESLint on files changed vs. `master` (fast; use while iterating) |
+| `npm run biome` / `biome:fix` | Biome only: format, imports, syntactic rules (~2s) |
 | `npm run lint` / `lint:fix` | Biome + ESLint on every package |
 | `npm run tsc --workspaces` | Typecheck all packages (CI gate) |
 | `npm run spellcheck` | cspell on TS + markdown |
@@ -245,10 +246,12 @@ Structural refactors (registries, strategies, pipelines) land on **`master`**. L
 
 **TypeScript 6 / 7** — `tsc` is TypeScript 7 (`@typescript/native`, the native compiler: a full `npm run tsc --workspaces` takes ~10s). The `typescript` package is the TS 6 API (`@typescript/typescript6`), because typescript-eslint and TypeDoc need a programmatic API that TS 7 does not ship yet. `npx tsc6` runs the TS 6 compiler if you need to compare.
 
-**Lint** — Biome formats and organizes imports (pre-commit, via lint-staged). ESLint does the type-aware rules (pre-push, via `npm run lint:diff`).
+**Lint** — Biome 2 formats, organizes imports and runs the cheap syntactic rules (pre-commit, via lint-staged; about 2s for the whole repo). ESLint does the type-aware rules and the rest of the syntactic ones (pre-push, via `npm run lint:diff`).
 
 - `npm run lint:diff`: ESLint on files changed since the merge-base with `master`, including uncommitted and untracked ones. Seconds, not minutes. Use it while iterating.
-- `npm run lint`: Biome plus ESLint on every package (about 80s). `npm run lint` inside a package lints just that package. `node config/cli/eslint.mjs <paths…>` lints specific files.
+- `npm run lint`: Biome plus ESLint on every package (about 40s, nearly all of it ESLint). `npm run lint` inside a package lints just that package. `node config/cli/eslint.mjs <paths…>` lints specific files.
+- **Biome** ([`biome.json`](./biome.json)) formats JS, TS and JSON only. Markdown, YAML and HTML are left alone. Biome reads every `.gitignore` in the repo, nested ones included. Imports are grouped: packages, then `../` paths, then `./` paths, then all `import type` lines, with a blank line between groups. Barrel files (`**/index.ts`) are not reordered, because the order of `export … from` lines is the public API order and decides module evaluation order. Biome lints `packages/**` with a short rule list: `noImportCycles`, `noDoubleEquals`, `noVar`, `noDebugger`, `noDefaultExport`. ESLint has these rules turned off. To silence one on one line, write `// biome-ignore lint/<group>/<rule>: <reason>`.
+- **Import cycles:** `noImportCycles` ignores `import type` lines. Files that were already in a cycle when the rule was turned on are listed in the last `overrides` entry of `biome.json`. A new cycle anywhere else fails. When you break a cycle, take its files out of that list.
 - One root `eslint.config.mjs`. Package-specific rules are `files: ['packages/<name>/…']` blocks there. Each package has a `tsconfig.lint.json` that covers its own `src`, `test`, `examples` and `bin`. The runner ([config/cli/eslint.mjs](./config/cli/eslint.mjs)) starts one ESLint process per package, because one process for the whole repo runs out of memory.
 - **Debt baseline:** pre-existing violations are listed in [`eslint-suppressions.json`](./eslint-suppressions.json) (ESLint [bulk suppressions](https://eslint.org/docs/latest/use/suppressions)). New violations fail. When you fix one listed there, ESLint reports the suppression as unused. Run `npm run lint:prune` (or `npm run lint:prune -- packages/<name>`) and commit the smaller file. Do not add new suppressions to get green.
 

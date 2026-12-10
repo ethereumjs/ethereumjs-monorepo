@@ -1,17 +1,9 @@
-import type { ChainConfig } from '@ethereumjs/common'
-import type { FlatStateManager } from '@ethereumjs/statemanager'
-import type { ETHEconomyDataManager } from '../economy/economyDataManager.ts'
-import type { EthySandbox } from '../evm/sandbox.ts'
-import type { SnapPivotStore } from '../persist/snapStore.ts'
 import { recordDiagnostic } from '../spine/diagnostics.ts'
-
 import { sanitizeTerminalText } from '../tui/ansi.ts'
+
 import { buildCompactDomainContext } from './compactContext.ts'
 import { composeViewFromRequest, parseComposeAction } from './composeView.ts'
 import { dispatchSlashWidget } from './deterministicEngine.ts'
-import type { LlmTransport } from './fixtureEngine.ts'
-import type { IntentEngine, IntentRequest, IntentResult } from './intentEngine.ts'
-import type { InvestigationJournal } from './investigationJournal.ts'
 import {
   INVESTIGATION_TOOL_NAMES,
   type InvestigationToolName,
@@ -22,8 +14,17 @@ import { MAX_AI_OVERVIEW_CHARS } from './overviewNarrator.ts'
 import { formatEthyStateHeader } from './stateHeader.ts'
 import { synthesizeInteractiveStory } from './storyNarrator.ts'
 import { buildToolCatalog, isLlmToolAllowed, toolIdToSlash } from './toolCatalog.ts'
-import type { TurnRecord } from './turnMemory.ts'
 import { ETHY_USAGE_PLAYBOOK } from './usagePlaybook.ts'
+
+import type { ChainConfig } from '@ethereumjs/common'
+import type { FlatStateManager } from '@ethereumjs/statemanager'
+import type { ETHEconomyDataManager } from '../economy/economyDataManager.ts'
+import type { EthySandbox } from '../evm/sandbox.ts'
+import type { SnapPivotStore } from '../persist/snapStore.ts'
+import type { LlmTransport } from './fixtureEngine.ts'
+import type { IntentEngine, IntentRequest, IntentResult } from './intentEngine.ts'
+import type { InvestigationJournal } from './investigationJournal.ts'
+import type { TurnRecord } from './turnMemory.ts'
 
 function sanitizeLlmDisplayText(text: string): string {
   return sanitizeTerminalText(text)

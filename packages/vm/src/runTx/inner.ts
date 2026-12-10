@@ -34,6 +34,7 @@ import debugDefault from 'debug'
 
 import { Bloom } from '../bloom/index.ts'
 import { emitEVMProfile } from '../emitEVMProfile.ts'
+
 import { resolveTxExecutor } from './txExecutors.ts'
 
 import type { Block } from '@ethereumjs/block'

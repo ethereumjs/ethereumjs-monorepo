@@ -1,6 +1,7 @@
 import { RLP } from '@ethereumjs/rlp'
 import { keccak_256 } from '@noble/hashes/sha3.js'
 import { assert, describe, it } from 'vitest'
+
 import { Address } from '../src/address.ts'
 import {
   EOA_CODE_7702_AUTHORITY_SIGNING_MAGIC,
@@ -13,6 +14,7 @@ import {
 } from '../src/authorization.ts'
 import { bigIntToHex, concatBytes, equalsBytes, hexToBigInt, hexToBytes } from '../src/bytes.ts'
 import { SECP256K1_ORDER } from '../src/constants.ts'
+
 import type {
   EOACode7702AuthorizationListBytesItemUnsigned,
   EOACode7702AuthorizationListItem,

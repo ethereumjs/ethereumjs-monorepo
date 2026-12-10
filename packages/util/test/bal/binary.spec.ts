@@ -1,6 +1,7 @@
 import { RLP } from '@ethereumjs/rlp'
 import { balSimpleRLP } from '@ethereumjs/testdata'
 import { assert, describe, it } from 'vitest'
+
 import {
   compactBinaryToJSON,
   createBlockLevelAccessListFromRLP,

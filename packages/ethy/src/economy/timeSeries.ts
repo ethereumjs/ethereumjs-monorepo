@@ -1,5 +1,6 @@
-import type { BlockEconomyRecord, MacroBaselineSnapshot } from './types.ts'
 import { MACRO_BLOCKS_PER_BUCKET, MACRO_ROLLUP_BUCKETS } from './types.ts'
+
+import type { BlockEconomyRecord, MacroBaselineSnapshot } from './types.ts'
 
 export type MacroRollupBucket = {
   fromBlock: bigint

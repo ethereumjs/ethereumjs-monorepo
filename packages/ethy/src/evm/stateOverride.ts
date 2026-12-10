@@ -1,5 +1,6 @@
-import type { FlatStateManager } from '@ethereumjs/statemanager'
 import { applyStateOverride as applyVMStateOverride } from '@ethereumjs/vm'
+
+import type { FlatStateManager } from '@ethereumjs/statemanager'
 import type { JsonRpcError } from '../rpc/types.ts'
 
 function err(code: number, message: string): { error: JsonRpcError } {

@@ -1,6 +1,5 @@
 import * as fs from 'node:fs'
 import * as path from 'node:path'
-
 import { RLP } from '@ethereumjs/rlp'
 import {
   bigIntToUnpaddedBytes,
@@ -9,6 +8,7 @@ import {
   equalsBytes,
   intToUnpaddedBytes,
 } from '@ethereumjs/util'
+
 import {
   appendChunkFile,
   chunkFilesExist,

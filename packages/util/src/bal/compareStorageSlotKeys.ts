@@ -1,4 +1,5 @@
 import { hexToBytes } from '../bytes.ts'
+
 import type { PrefixedHexString } from '../types.ts'
 
 /**

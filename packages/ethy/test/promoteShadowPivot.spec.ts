@@ -1,10 +1,8 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-
-import { assert, describe, it } from 'vitest'
-
 import { bytesToHex, hexToBytes } from '@ethereumjs/util'
+import { assert, describe, it } from 'vitest'
 
 import { networkGenesisHash } from '../src/net/genesisStatus.ts'
 import { copyBalTailRange } from '../src/persist/balTailArchive.ts'

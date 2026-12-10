@@ -1,6 +1,6 @@
-import { URL } from 'url'
 import { EthereumJSErrorWithoutCode, hexToBytes } from '@ethereumjs/util'
 import { isMultiaddr, multiaddr } from '@multiformats/multiaddr'
+import { URL } from 'url'
 
 import type { Multiaddr } from '@multiformats/multiaddr'
 import type { MultiaddrLike } from '../types.ts'

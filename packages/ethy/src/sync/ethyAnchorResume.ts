@@ -1,8 +1,8 @@
-import type { WorkerPeerSnapshot } from '@ethereumjs/devp2p'
-
 import { seederFromWorkerStatus } from './ethySeederSchedule.ts'
-import type { SyncMode } from './syncSourceSelector.ts'
 import { isFreshEthyPreemptCandidate, pickUsableEthySeeder } from './syncSourceSelector.ts'
+
+import type { WorkerPeerSnapshot } from '@ethereumjs/devp2p'
+import type { SyncMode } from './syncSourceSelector.ts'
 
 export type EthyAnchorPick = {
   peerId: string

@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict'
 
-import type { KZG as microEthKZG } from 'micro-eth-signer/kzg.js'
-
 import { cliForkToLegacyNetwork } from '../forks.ts'
 import { getCommon } from '../legacyCommon.ts'
-import type { BlockchainTestFixtureData, ConsensusTestCase } from '../types.ts'
+
 import { runBlockchainTest } from './legacyBlockchainRunner.ts'
+
+import type { KZG as microEthKZG } from 'micro-eth-signer/kzg.js'
+import type { BlockchainTestFixtureData, ConsensusTestCase } from '../types.ts'
 
 export async function runLegacyBlockchainTest(testCase: ConsensusTestCase, kzg: microEthKZG) {
   const network = cliForkToLegacyNetwork(testCase.fork)

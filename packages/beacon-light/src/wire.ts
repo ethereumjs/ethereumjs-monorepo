@@ -1,6 +1,7 @@
 import { EthereumJSErrorWithoutCode, hexToBytes } from '@ethereumjs/util'
 
 import { emptyLightClientHeader, emptySyncCommittee } from './client.ts'
+
 import type {
   LightClientBootstrap,
   LightClientFinalityUpdate,

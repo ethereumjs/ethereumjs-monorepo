@@ -1,7 +1,5 @@
-import type { Devp2pWorkerClient } from '@ethereumjs/devp2p'
 import { EthyMessageCodes } from '@ethereumjs/devp2p'
 import { RLP } from '@ethereumjs/rlp'
-import type { FlatStateManager } from '@ethereumjs/statemanager'
 import {
   bigIntToUnpaddedBytes,
   bytesToBigInt,
@@ -12,15 +10,12 @@ import {
   intToUnpaddedBytes,
 } from '@ethereumjs/util'
 
-import type { ETHEconomyDataManager } from '../economy/economyDataManager.ts'
 import { activeHardfork, chainConfigForNetwork } from '../net/chainHardfork.ts'
 import { peerIdToBytes } from '../net/pivotHeader.ts'
-import type { SnapPivotStore } from '../persist/snapStore.ts'
 import { computeAccountRangeFraction, syncBucketCursorFields } from '../spine/buckets.ts'
 import { setPhase } from '../spine/createSpine.ts'
 import { recordDiagnostic } from '../spine/diagnostics.ts'
-import type { EthySpine, SnapBucket } from '../spine/types.ts'
-import type { IngestedAccountMeta } from './accountSync.ts'
+
 import { applyBlockBal, extractBlockAccessListHashFromHeaderRlp, pushBalWindow } from './balSync.ts'
 import { headFieldsFromHeaderRlp, parentHashFromHeaderRlp } from './blockBundle.ts'
 import { primaryCustodyBucket } from './custodyActivation.ts'
@@ -34,8 +29,15 @@ import {
   seederCoversBalRange,
 } from './ethySeederSchedule.ts'
 import { verifyProvenAccountChunkJob } from './snapVerifyJob.ts'
-import type { SnapVerifyPool } from './snapVerifyWorker.ts'
 import { incrementKey32, ingestedMetaFromBinarySlab } from './syntheticPeer.ts'
+
+import type { Devp2pWorkerClient } from '@ethereumjs/devp2p'
+import type { FlatStateManager } from '@ethereumjs/statemanager'
+import type { ETHEconomyDataManager } from '../economy/economyDataManager.ts'
+import type { SnapPivotStore } from '../persist/snapStore.ts'
+import type { EthySpine, SnapBucket } from '../spine/types.ts'
+import type { IngestedAccountMeta } from './accountSync.ts'
+import type { SnapVerifyPool } from './snapVerifyWorker.ts'
 
 const MAX_CHUNK_PIPELINE_SINGLE = 1
 const MAX_CHUNK_PIPELINE_MULTI = 2

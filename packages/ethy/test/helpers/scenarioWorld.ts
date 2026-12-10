@@ -1,7 +1,6 @@
 import * as fs from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
-
 import { createBlockHeader } from '@ethereumjs/block'
 import { Common, Sepolia } from '@ethereumjs/common'
 import {
@@ -58,18 +57,20 @@ import { headBlockNumber } from '../../src/rpc/executionContext.ts'
 import { type RpcHandlerContext, dispatchRpcMethod } from '../../src/rpc/methods.ts'
 import { isNodeAtChainHead } from '../../src/spine/chainHead.ts'
 import { createSpine } from '../../src/spine/createSpine.ts'
-import type { EthySpine } from '../../src/spine/types.ts'
 import { compareBytes32 } from '../../src/sync/syntheticPeer.ts'
 import { stripAnsi } from '../../src/tui/ansi.ts'
 import { renderCockpit } from '../../src/tui/cockpit.ts'
 import { renderLiveHeadPlazaUIComponent } from '../../src/tui/components/LiveHeadPlazaUIComponent.ts'
 import { capabilityBarClockLabel } from '../../src/tui/headerClock.ts'
 import { createInitialViewState } from '../../src/tui/prompt.ts'
+
 import {
   type ScenarioSeederContext,
   buildScenarioSeederContext,
   serveScenarioEthyGet,
 } from './scenarioEthyServe.ts'
+
+import type { EthySpine } from '../../src/spine/types.ts'
 
 export type ScenarioPeerPersonality = 'geth-snap' | 'eth-only' | 'ethy-seeder' | 'unverified-tcp'
 

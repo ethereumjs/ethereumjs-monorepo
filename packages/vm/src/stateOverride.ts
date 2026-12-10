@@ -1,4 +1,3 @@
-import type { StateManagerInterface } from '@ethereumjs/common'
 import {
   createAccount,
   createAddressFromString,
@@ -7,6 +6,7 @@ import {
   unpadBytes,
 } from '@ethereumjs/util'
 
+import type { StateManagerInterface } from '@ethereumjs/common'
 import type { Address } from '@ethereumjs/util'
 
 const MAX_UINT64 = (1n << 64n) - 1n

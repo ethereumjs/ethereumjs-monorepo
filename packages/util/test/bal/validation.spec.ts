@@ -26,6 +26,7 @@ import {
   hexToBytes,
   randomBytes,
 } from '../../src/index.ts'
+
 type EstInvalidFixtureBlock = {
   rlp_decoded: {
     blockAccessList: BALJSONBlockAccessList

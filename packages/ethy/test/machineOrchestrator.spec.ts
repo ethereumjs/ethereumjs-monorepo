@@ -13,8 +13,9 @@ import {
   snapDormancyReason,
   stepMachineOrchestrator,
 } from '../src/sync/machineOrchestrator.ts'
-import type { MachineObservation } from '../src/sync/machineOrchestrator.ts'
 import { SOFT_REFRESH_AGE_BLOCKS } from '../src/sync/swarmGenerationPolicy.ts'
+
+import type { MachineObservation } from '../src/sync/machineOrchestrator.ts'
 
 describe('[Ethy/sync]: machine inbound budget invariant', () => {
   it('evaluateMachinePlan() keeps maxInbound <= floor(maxPeers / 2)', () => {

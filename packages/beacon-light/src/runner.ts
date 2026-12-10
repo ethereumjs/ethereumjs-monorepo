@@ -1,8 +1,9 @@
-import type { Common } from '@ethereumjs/common'
 import { EthereumJSErrorWithoutCode, hexToBytes } from '@ethereumjs/util'
 
-import type { BeaconLightClient } from './client.ts'
 import { wallClockSlot } from './clock.ts'
+
+import type { Common } from '@ethereumjs/common'
+import type { BeaconLightClient } from './client.ts'
 import type { BeaconLightStore } from './store.ts'
 import type { BeaconLightTransport } from './transport.ts'
 

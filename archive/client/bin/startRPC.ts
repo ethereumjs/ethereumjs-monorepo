@@ -1,10 +1,10 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs'
 import {
   EthereumJSErrorWithoutCode,
   bytesToUnprefixedHex,
   hexToBytes,
   randomBytes,
 } from '@ethereumjs/util'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs'
 
 import { RPCManager, saveReceiptsMethods } from '../src/rpc/index.ts'
 import * as modules from '../src/rpc/modules/index.ts'

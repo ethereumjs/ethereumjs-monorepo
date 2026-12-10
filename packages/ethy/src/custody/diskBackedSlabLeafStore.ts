@@ -1,4 +1,3 @@
-import type { ExternalLeafStore } from '@ethereumjs/mpt'
 import {
   binaryAccountToRLP,
   bytesToUnprefixedHex,
@@ -6,12 +5,14 @@ import {
   hexToBytes,
 } from '@ethereumjs/util'
 
-import type { SnapPivotStore } from '../persist/snapStore.ts'
 import {
   findAccountByPrefixInJournals,
   nibblePrefixKeyBounds,
   streamSortedSubtreeSlabRows,
 } from './subtreeSlabBuild.ts'
+
+import type { ExternalLeafStore } from '@ethereumjs/mpt'
+import type { SnapPivotStore } from '../persist/snapStore.ts'
 
 const DEFAULT_LEAF_LRU = 16_384
 

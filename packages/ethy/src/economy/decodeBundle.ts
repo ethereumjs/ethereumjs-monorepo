@@ -1,9 +1,7 @@
 import { createBlockHeaderFromBytesArray } from '@ethereumjs/block'
-import type { ChainConfig } from '@ethereumjs/common'
 import { Common } from '@ethereumjs/common'
 import { RLP } from '@ethereumjs/rlp'
 import { TransactionType, createTxFromBlockBodyData } from '@ethereumjs/tx'
-import type { BALJSONBlockAccessList } from '@ethereumjs/util'
 import {
   bytesToBigInt,
   bytesToHex,
@@ -15,6 +13,9 @@ import {
 
 import { EIP1967_IMPLEMENTATION_SLOT, TOPIC } from '../contracts/signatureCatalog.ts'
 import { ethyKeccak256 } from '../crypto/keccak.ts'
+
+import type { ChainConfig } from '@ethereumjs/common'
+import type { BALJSONBlockAccessList } from '@ethereumjs/util'
 import type {
   BlobTxRow,
   BlockContractObservations,

@@ -9,13 +9,15 @@
  * The VM error `message` is never modified. The runner attaches the text as
  * {@link HEADER_DIAGNOSIS_PROP} and prints it from `throwCombinedFailure`.
  */
-import type { Block } from '@ethereumjs/block'
-import type { Common } from '@ethereumjs/common'
+
 import { MerklePatriciaTrie } from '@ethereumjs/mpt'
 import { RLP } from '@ethereumjs/rlp'
 import { BIGINT_0, KECCAK256_RLP, bytesToHex, equalsBytes } from '@ethereumjs/util'
 
 import { Bloom, encodeReceipt } from '../../../src/index.ts'
+
+import type { Block } from '@ethereumjs/block'
+import type { Common } from '@ethereumjs/common'
 import type { AfterTxEvent, PostByzantiumTxReceipt, TxReceipt } from '../../../src/index.ts'
 
 /** Extra property set on the original VM Error (message unchanged). */

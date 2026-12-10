@@ -1,6 +1,5 @@
 import { MerklePatriciaTrie } from '@ethereumjs/mpt'
 import { RLP } from '@ethereumjs/rlp'
-import type { TxOptions, TypedTransaction } from '@ethereumjs/tx'
 import {
   createTx,
   createTxFromBlockBodyData,
@@ -37,6 +36,7 @@ import {
   executionPayloadFromBeaconPayload,
 } from '../index.ts'
 
+import type { TxOptions, TypedTransaction } from '@ethereumjs/tx'
 import type { EthersProvider, WithdrawalBytes } from '@ethereumjs/util'
 import type { BeaconPayloadJSON } from '../from-beacon-payload.ts'
 import type {

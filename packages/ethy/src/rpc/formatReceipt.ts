@@ -1,4 +1,3 @@
-import type { ChainConfig } from '@ethereumjs/common'
 import { Common } from '@ethereumjs/common'
 import { RLP } from '@ethereumjs/rlp'
 import { createTxFromBlockBodyData } from '@ethereumjs/tx'
@@ -10,9 +9,11 @@ import {
   decodeWireReceipt,
 } from '@ethereumjs/util'
 
-import type { StoredRpcBlock } from './blockWindowStore.ts'
 import { decodeRpcHeader } from './formatBlock.ts'
 import { dataHex, quantityHex } from './quantities.ts'
+
+import type { ChainConfig } from '@ethereumjs/common'
+import type { StoredRpcBlock } from './blockWindowStore.ts'
 
 export type RpcLog = {
   address: string

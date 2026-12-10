@@ -1,9 +1,5 @@
-import type { ChainConfig } from '@ethereumjs/common'
-import type { Devp2pWorkerClient } from '@ethereumjs/devp2p'
 import { RLP } from '@ethereumjs/rlp'
-import type { FlatStateManager } from '@ethereumjs/statemanager'
 
-import type { JsonRpcError } from '../rpc/types.ts'
 import {
   ETH_NEW_POOLED,
   ETH_TX,
@@ -12,6 +8,11 @@ import {
   hashFromHex,
 } from './gossip.ts'
 import { decodeRawTxHex, validateRawTransaction } from './validate.ts'
+
+import type { ChainConfig } from '@ethereumjs/common'
+import type { Devp2pWorkerClient } from '@ethereumjs/devp2p'
+import type { FlatStateManager } from '@ethereumjs/statemanager'
+import type { JsonRpcError } from '../rpc/types.ts'
 
 const POOL_CAP = 256
 

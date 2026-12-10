@@ -3,7 +3,6 @@ import { assert, describe, it } from 'vitest'
 import { getEthyClientVersion } from '../src/clientMeta.ts'
 import { P2P_REACHABILITY_HINT } from '../src/notify/p2pLink.ts'
 import { createSpine, deriveCapabilities, setPhase } from '../src/spine/createSpine.ts'
-import type { WidgetSpec } from '../src/spine/types.ts'
 import { diagnosticsTableWidget, peersTableWidget } from '../src/tools/diagnose.ts'
 import { stripAnsi, visibleWidth } from '../src/tui/ansi.ts'
 import { CAPABILITY_FG, capabilityMark } from '../src/tui/capabilityMark.ts'
@@ -27,6 +26,8 @@ import {
   pushViewHistory,
 } from '../src/tui/viewHistory.ts'
 import { layoutTableColumns, renderWidgetLines } from '../src/tui/widgets.ts'
+
+import type { WidgetSpec } from '../src/spine/types.ts'
 
 function assertFrameFits(lines: string[], cols: number, rows: number) {
   assert.equal(lines.length, rows)

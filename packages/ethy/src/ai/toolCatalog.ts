@@ -1,4 +1,5 @@
 import { headInspectUnlocked } from '../spine/headInspect.ts'
+
 import type { EthySpine } from '../spine/types.ts'
 
 export type ToolCatalogEntry = {

@@ -1,4 +1,3 @@
-import * as os from 'os'
 import { RLP } from '@ethereumjs/rlp'
 import {
   EthereumJSErrorWithoutCode,
@@ -9,6 +8,7 @@ import {
 } from '@ethereumjs/util'
 import { secp256k1 } from '@noble/curves/secp256k1.js'
 import debug from 'debug'
+import * as os from 'os'
 
 import type { EthStatusMsg } from './protocol/eth.ts'
 

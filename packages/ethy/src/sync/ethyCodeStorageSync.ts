@@ -4,7 +4,6 @@ import {
   type WorkerPeerSnapshot,
 } from '@ethereumjs/devp2p'
 import { RLP } from '@ethereumjs/rlp'
-import type { FlatStateManager } from '@ethereumjs/statemanager'
 import {
   KECCAK256_NULL,
   KECCAK256_RLP,
@@ -25,9 +24,7 @@ import {
   storageSlotsFromKindSlab,
 } from '../custody/custodyStorageCodec.ts'
 import { peerIdToBytes } from '../net/pivotHeader.ts'
-import type { SnapPivotStore } from '../persist/snapStore.ts'
-import type { EthySpine } from '../spine/types.ts'
-import type { IngestedAccountMeta } from './accountSync.ts'
+
 import {
   ContractSpillFile,
   MAX_IN_MEMORY_CONTRACT_TASKS,
@@ -36,8 +33,13 @@ import {
 } from './contractSpillFile.ts'
 import { primaryCustodyBucket } from './custodyActivation.ts'
 import { verifyProvenStorageKind1Job, verifyProvenStorageKind2Slab } from './snapVerifyJob.ts'
-import type { SnapVerifyPool } from './snapVerifyWorker.ts'
 import { incrementKey32 } from './syntheticPeer.ts'
+
+import type { FlatStateManager } from '@ethereumjs/statemanager'
+import type { SnapPivotStore } from '../persist/snapStore.ts'
+import type { EthySpine } from '../spine/types.ts'
+import type { IngestedAccountMeta } from './accountSync.ts'
+import type { SnapVerifyPool } from './snapVerifyWorker.ts'
 
 const MAX_CODE_BATCH = 64
 const MAX_KIND2_PAIRS = 64

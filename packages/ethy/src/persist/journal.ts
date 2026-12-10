@@ -1,7 +1,8 @@
-import type { Account } from '@ethereumjs/util'
 import { BINARY_ACCOUNT_SIZE, createAccountFromRLP } from '@ethereumjs/util'
 
 import { incrementKey32 } from '../sync/syntheticPeer.ts'
+
+import type { Account } from '@ethereumjs/util'
 
 /** Magic prefix for fixed 136-byte account journal rows (schema 2). */
 export const BINARY_ACCOUNT_JOURNAL_MAGIC = new Uint8Array([0xe3, 0x4a, 0x00, 0x03])

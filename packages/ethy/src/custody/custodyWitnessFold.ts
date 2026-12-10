@@ -1,12 +1,13 @@
-import type { BALInput } from '@ethereumjs/util'
 import { bytesToUnprefixedHex, createBlockLevelAccessListFromRLP } from '@ethereumjs/util'
 
 import { ethyKeccak256 } from '../crypto/keccak.ts'
 import { readBalTailBundle } from '../persist/balTailArchive.ts'
+import { onboardingBalStartBlock } from '../sync/blockCalendar.ts'
+
+import type { BALInput } from '@ethereumjs/util'
 import type { EthySpine } from '../spine/types.ts'
 import type { WitnessFoldContext } from '../staty/witnessFold.ts'
 import type { StatyWriteIndex } from '../staty/writeIndex.ts'
-import { onboardingBalStartBlock } from '../sync/blockCalendar.ts'
 import type { StateRootRing } from '../sync/stateRootRing.ts'
 
 export type WitnessFoldSpineOpts = {

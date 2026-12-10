@@ -15,10 +15,9 @@ import debugDefault from 'debug'
 import { EventEmitter } from 'eventemitter3'
 import * as snappy from 'snappyjs'
 
+import { MAX_ETHY_MESSAGE_BYTES } from '../protocol/ethy/codec.ts'
 import { DISCONNECT_REASON, DisconnectReasonNames } from '../types.ts'
 import { devp2pDebug, formatLogData } from '../util.ts'
-
-import { MAX_ETHY_MESSAGE_BYTES } from '../protocol/ethy/codec.ts'
 
 import { ECIES } from './ecies.ts'
 import {
@@ -30,9 +29,9 @@ import {
 import { SocketByteQueue } from './socketByteQueue.ts'
 import { subprotocolErrorDropsPeer } from './subprotocolError.ts'
 
-import type { Socket } from 'net'
 import type { Common } from '@ethereumjs/common'
 import type { Debugger } from 'debug'
+import type { Socket } from 'net'
 import type { Protocol } from '../protocol/protocol.ts'
 import type { Capabilities, PeerOptions } from '../types.ts'
 

@@ -1,3 +1,4 @@
+import * as net from 'node:net'
 import {
   type ChainConfig,
   Common,
@@ -20,8 +21,6 @@ import {
 } from '@ethereumjs/util'
 import { secp256k1 } from '@noble/curves/secp256k1.js'
 
-import * as net from 'node:net'
-import type { MessagePort } from 'node:worker_threads'
 import { markChainDirectoryPeer } from '../discovery/directoryPeer.ts'
 import { classifyHandshakeReject } from '../discovery/handshakeReject.ts'
 import { DiscoveryMetrics, peerFateLabel } from '../discovery/metrics.ts'
@@ -30,14 +29,11 @@ import { networkProfilesEqual, resolveCapabilities } from '../lab/capabilities.t
 import { emptyWireReply } from '../lab/emptyReply.ts'
 import { privateKeyToEnode } from '../lab/enode.ts'
 import { ethMessageNameToCode, ethStatusFromFields } from '../lab/messages/eth.ts'
-import type { EthStatusFields } from '../lab/messages/eth.ts'
 import { snapMessageNameToCode } from '../lab/messages/snap.ts'
 import { EthMessageCodes } from '../protocol/eth/codes.ts'
 import { MAX_ETHY_MESSAGE_BYTES } from '../protocol/ethy/codec.ts'
 import { EthyMessageCodeNames, EthyMessageCodes } from '../protocol/ethy/codes.ts'
-import type { ETH, ETHY, EthyLocalStatusFields, EthyPeerStatus, SNAP } from '../protocol/index.ts'
 import { SnapMessageCodeNames, type SnapMessageCodes } from '../protocol/snap.ts'
-import type { Peer } from '../rlpx/peer.ts'
 import { RLPx } from '../rlpx/rlpx.ts'
 import { isLoopbackNormalized, isPublicRoutableIp } from '../rlpx/subnet.ts'
 import { tryServeEthGet } from '../serve/ethServer.ts'
@@ -51,9 +47,15 @@ import { ServeGovernor } from '../serve/serveGovernor.ts'
 import { SharedCodeDisk } from '../serve/sharedCodeDisk.ts'
 import { DISCONNECT_REASON, DisconnectReasonNames, type NetworkProfile } from '../types.ts'
 import { pk2id } from '../util.ts'
+
 import { dptDnsOptionsFromCommon, resolveWorkerBootnodes } from './bootNodes.ts'
 import { EthyKnownPeerBook } from './ethyPex.ts'
 import { deferEthyWitnessToMain } from './ethyServePolicy.ts'
+
+import type { MessagePort } from 'node:worker_threads'
+import type { EthStatusFields } from '../lab/messages/eth.ts'
+import type { ETH, ETHY, EthyLocalStatusFields, EthyPeerStatus, SNAP } from '../protocol/index.ts'
+import type { Peer } from '../rlpx/peer.ts'
 import type {
   ThreadedNetworkInitOptions,
   WorkerCommand,

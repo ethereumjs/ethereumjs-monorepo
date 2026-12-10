@@ -1,6 +1,8 @@
-import type { SignalKind } from '../economy/types.ts'
 import { sanitizeTerminalText } from '../tui/ansi.ts'
+
 import { stripThinkingBlocks } from './llmClient.ts'
+
+import type { SignalKind } from '../economy/types.ts'
 
 const SIGNAL_KINDS: SignalKind[] = [
   'delegation_surge',

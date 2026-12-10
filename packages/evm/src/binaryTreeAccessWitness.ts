@@ -1,11 +1,3 @@
-import type {
-  AccessEventFlags,
-  BinaryTreeAccessWitnessInterface,
-  BinaryTreeAccessedState,
-  BinaryTreeAccessedStateWithAddress,
-  BinaryTreeStateManagerInterface,
-  RawBinaryTreeAccessedState,
-} from '@ethereumjs/common'
 import { BinaryTreeAccessedStateType } from '@ethereumjs/common'
 import {
   BIGINT_0,
@@ -26,9 +18,18 @@ import {
 } from '@ethereumjs/util'
 import debugDefault from 'debug'
 
-import type { Address, BinaryTreeExecutionWitness, PrefixedHexString } from '@ethereumjs/util'
 import { ChunkCache } from './chunkCache.ts'
 import { StemCache } from './stemCache.ts'
+
+import type {
+  AccessEventFlags,
+  BinaryTreeAccessWitnessInterface,
+  BinaryTreeAccessedState,
+  BinaryTreeAccessedStateWithAddress,
+  BinaryTreeStateManagerInterface,
+  RawBinaryTreeAccessedState,
+} from '@ethereumjs/common'
+import type { Address, BinaryTreeExecutionWitness, PrefixedHexString } from '@ethereumjs/util'
 
 const debug = debugDefault('evm:binaryTree:aw')
 

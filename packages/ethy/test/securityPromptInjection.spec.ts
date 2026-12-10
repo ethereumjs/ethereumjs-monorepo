@@ -2,7 +2,6 @@ import { FlatStateManager } from '@ethereumjs/statemanager'
 import { assert, describe, it } from 'vitest'
 
 import { DeterministicIntentEngine } from '../src/ai/deterministicEngine.ts'
-import type { LlmTransport } from '../src/ai/fixtureEngine.ts'
 import { renderPromptFacts } from '../src/ai/forensicDossierBuilder.ts'
 import { LocalHttpIntentEngine } from '../src/ai/localHttpEngine.ts'
 import { parseStoryOutput, sanitizeStoryText } from '../src/ai/parseStoryOutput.ts'
@@ -10,6 +9,8 @@ import { buildScoutSystem, buildStorytellerSystem } from '../src/ai/storyNarrato
 import { buildToolCatalog, isLlmToolAllowed } from '../src/ai/toolCatalog.ts'
 import { sanitizeUntrustedOnChainText, wrapUntrustedData } from '../src/ai/untrustedText.ts'
 import { createSpine } from '../src/spine/createSpine.ts'
+
+import type { LlmTransport } from '../src/ai/fixtureEngine.ts'
 
 describe('[Ethy/security]: prompt injection framing & LLM read-only tool gate', () => {
   it('wrapUntrustedData() neutralizes closing-tag spoofing and strips control/bidi chars', () => {
