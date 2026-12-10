@@ -1,11 +1,11 @@
 # WP-22: Real-World NAT Topology, Home-Router Connectivity & Day-0 Mainnet Bootstrap
 
-- **Status:** `DONE` *(Absorbs former optional [`WP-09`](./WP-09-optional-ethy0-rendezvous-and-dns-infra.md) per **D-158**; Coordinator audit **D-183**; Planner blueprint **D-184**; Implementer **D-185**)*
+- **Status:** `DONE` *(Absorbs former optional [`WP-09`](./WP-09-optional-ethy0-rendezvous-and-dns-infra.md) per **D-158**; Coordinator audit **D-183**; Planner blueprint **D-184**; Implementer **D-185**; Coordinator review hardening **D-186**)*
 - **Holistic Domain:** `#7 Real-World Network Topology, NAT & Day-0 Bootstrap` ([`HOLISTIC-MATRIX.md`](../HOLISTIC-MATRIX.md))
 - **Dependencies:** `WP-16c`–`WP-16g` (`DONE`), `WP-17` (`DONE`), `WP-20` (`DONE`), `WP-21` / `WP-21a` / `WP-21b` (`DONE`)
 - **Coordinator:** Gemini 4 Neon
-- **Planner:** Grok 4.7 *(ready for handoff)*
-- **Implementer:** *(unassigned)*
+- **Planner:** Grok 4.7
+- **Implementer:** Composer 2.5
 
 ---
 
@@ -627,3 +627,4 @@ Carrier-grade NAT hairpin beyond the dial-back result, real residential Wi-Fi in
 - Landed in four commits on `is-it-ethy-or-ai`: `@ethereumjs/common` (optional Ethy bootstrap DNS hooks) → `@ethereumjs/devp2p` (Tracks A/B/C/E) → small `devp2p` `exportVerifiedEndpoints` for rendezvous dumps → `@ethereumjs/ethy` (CLI, Machine, rendezvous, sim, loopback). Sibling `ethereumjs/protocols` `ETHY-0-SPEC.md` `v0.4.3` reachability bullet for `ETHY_PEX` (wire unchanged).
 - EIP-1459 root signing uses DevP2P `ecsign` byte order so `parseAndVerifyRoot` round-trips with `buildEip1459Tree`.
 - No deviations from §2 design locks. Gates: `common`/`devp2p`/`ethy` `tsc` and package tests green; spellcheck clean on touched paths.
+- **Coordinator review hardening (`D-186`):** Fixed RFC 6886 NAT-PMP response offsets (`result` u16 at bytes 2–3, IPv4 at bytes 8–11, opcode `128 + op`, mapped port u16 at bytes 10–11, requested external port = internal port, ephemeral test port); hardened UPnP IGD multi-service `WANIPConnection`/`WANPPPConnection` XML selection, strict literal-IP SSRF guard (no `localhost`), SOAP timeout + `Fault` detection, and both IGD `:1`/`:2` search targets; switched `NatManager` `auto` mode to fast-fail `Promise.any` with `AbortController` socket cleanup; fixed `ExternalEndpointTracker` symmetric-NAT IP-only quorum grouping and `>= 1` fresh-vote dwell check; fixed `DPTServer` IPv6 `seq` comparison order and `PONG` UDP port fallback; fixed `enrTreeBuilder` multi-level branch recursion (`>64` records, multiple links, 0 records, non-duplicated zone root); fixed `EthyKnownPeerBook` 2026 Unix-timestamp eviction overflow and preserved probed reachability on repeat `STATUS`; fixed `Devp2pWorkerHost` passive public promotion (moved out of late `peer.events.on('connect')` into `_wirePeer` with `>= 2` threshold), concurrent reachability probes with loopback port-qualified cool-down, genuine `refuseInboundTcp` (skip `rlpx.listen`), Day-0 rendezvous idle rotation, serving `0x09 GET_ETHY_PEERS` in `ethyRendezvousMode` even when `goodCitizen: false`, DPT fork-context rollover, and `await nat.stop()`; strengthened `custody-nat-asymmetry-85-15` (all 64 nodes verified 16/16), `args.ts` integer/URL checks, `ethy-dns-tree.ts` `--key` handling, and 3-node loopback `natTopology.spec.ts` (NAT-first order + `0x0a ETHY_PEERS` wire check + `0x0c STATE_WITNESS` delivery).

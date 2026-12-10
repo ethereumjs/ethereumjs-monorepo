@@ -117,5 +117,11 @@ describe('[Ethy/CLI]: args', () => {
       /public routable/,
     )
     assert.throws(() => parseEthyArgs(['node', 'ethy', '--max-inbound', '0']), /between 1 and 256/)
+    assert.throws(() => parseEthyArgs(['node', 'ethy', '--max-inbound', 'abc']), /integer/)
+    assert.throws(() => parseEthyArgs(['node', 'ethy', '--max-peers', 'nan']), /integer/)
+    assert.throws(
+      () => parseEthyArgs(['node', 'ethy', '--ethy-dns', 'https://bad']),
+      /enrtree:\/\//,
+    )
   })
 })

@@ -472,7 +472,7 @@ Every Work Package delivers a **runnable, observable, and live-testable incremen
                                           ┌─────────────────────────────────────────┐
                                           │ WP-22: Home-Router NAT Topology &       │
                                           │        Day-0 Mainnet Bootstrap          │
-                                          │        (PLANNED, + WP-09)               │
+                                          │        (DONE, + WP-09)                  │
                                           └───────────────────┬─────────────────────┘
                                                               │
                                                               ▼

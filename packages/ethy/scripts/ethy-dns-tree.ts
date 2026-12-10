@@ -81,13 +81,13 @@ function main(): void {
   const { domain, seq, keyHex, inputPath, format } = parseArgs(process.argv)
   const raw = JSON.parse(fs.readFileSync(inputPath, 'utf8')) as unknown
   let records: string[] = []
-  let signingKey: Uint8Array | undefined
+  let signingKey: Uint8Array | undefined =
+    keyHex !== undefined && /^[0-9a-f]{64}$/i.test(keyHex) ? hexToBytes(`0x${keyHex}`) : undefined
 
   if (isEndpointDump(raw)) {
-    if (keyHex === undefined || !/^[0-9a-f]{64}$/i.test(keyHex)) {
+    if (signingKey === undefined) {
       throw new Error('endpoint dump input requires --key <64-hex secp256k1 private key>')
     }
-    signingKey = hexToBytes(`0x${keyHex}`)
     records = raw.map((e) =>
       encodeEnrRecord(
         signingKey!,

@@ -16,10 +16,13 @@ export function reachabilityDiagnoseLine(
 ): string | undefined {
   if (nat === undefined) return undefined
   const ext = nat.externalIp ?? '—'
-  const mapped =
-    nat.mappedTcpPort !== undefined
-      ? ` · ${nat.mode === 'igd' ? 'UPnP' : nat.mode === 'pmp' ? 'NAT-PMP' : 'mapped'} :${nat.mappedTcpPort}`
-      : ''
+  const mapperLabel =
+    nat.source === 'igd' || nat.mode === 'igd'
+      ? 'UPnP'
+      : nat.source === 'pmp' || nat.mode === 'pmp'
+        ? 'NAT-PMP'
+        : 'mapped'
+  const mapped = nat.mappedTcpPort !== undefined ? ` · ${mapperLabel} :${nat.mappedTcpPort}` : ''
   if (nat.reachability === 'public' || nat.mode === 'extip') {
     const slots = maxInboundPeers !== undefined ? ` (${maxInboundPeers} inbound slots)` : ''
     return `Reachability: Public${slots} · ext ${ext}${mapped}`

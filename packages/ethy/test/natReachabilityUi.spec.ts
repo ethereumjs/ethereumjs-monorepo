@@ -23,5 +23,19 @@ describe('[Ethy/WP-22]: NAT reachability UI', () => {
     const reach = widget.preface?.find((e) => e.key === 'Reachability')?.value ?? ''
     assert.include(reach, 'NAT (outbound serving)')
     assert.include(reach, '203.0.113.42')
+
+    // Auto-mode UPnP mapping still surfaces UPnP label via nat.source
+    spine.nat = {
+      mode: 'auto',
+      reachability: 'port_mapped',
+      source: 'igd',
+      externalIp: '203.0.113.55',
+      mappedTcpPort: 30303,
+      inboundAccepted: 0,
+    }
+    const mappedWidget = peersTableWidget(spine)
+    if (mappedWidget.kind !== 'table') throw new Error('expected table widget')
+    const mappedLine = mappedWidget.preface?.find((e) => e.key === 'Reachability')?.value ?? ''
+    assert.include(mappedLine, 'UPnP :30303')
   })
 })

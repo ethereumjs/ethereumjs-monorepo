@@ -280,7 +280,7 @@ function runPexConvergence(
   return { nodes, maxConnectedPeers, allHopSixteen, minRedundancyOk }
 }
 
-type SimNatNode = SimCustodyNode & { isPublic: boolean; reachable: boolean }
+type SimNatNode = SimCustodyNode & { isPublic: boolean; reachable: boolean; inboundCount: number }
 
 /** Four nibbles per public custodian; any five consecutive indices mod 10 union to `0xffff` (WP-22 sim). */
 const PUBLIC_CUSTODY_MASKS: readonly number[] = [
@@ -319,6 +319,7 @@ function buildNatAsymmetryNodes(): SimNatNode[] {
       known: new Set(),
       isPublic,
       reachable: isPublic,
+      inboundCount: 0,
     })
   }
   return nodes
@@ -331,20 +332,11 @@ function connectDirected(nodes: SimNatNode[], from: number, to: number): boolean
   if (a.peers.has(to)) return false
   const outCap = a.isPublic ? 48 : 5
   if (a.peers.size >= outCap) return false
-  if (b.isPublic) {
-    let natInbound = 0
-    let pubInbound = 0
-    for (const p of b.peers) {
-      if (nodes[p]!.isPublic) pubInbound++
-      else natInbound++
-    }
-    if (a.isPublic && pubInbound >= 2) return false
-    if (!a.isPublic && natInbound >= 32) return false
-  } else {
-    return false
-  }
+  if (!b.isPublic) return false
+  if (b.inboundCount >= 32 || b.peers.size >= 48) return false
   a.peers.add(to)
   b.peers.add(from)
+  b.inboundCount++
   a.known.add(to)
   return true
 }
@@ -356,10 +348,9 @@ function simulateNatAsymmetry85_15(seed: number): CustodySwarmMetrics {
     connectDirected(nodes, i, (i + 1) % 10)
     connectDirected(nodes, i, (i + 2) % 10)
   }
-  let natServedWitnesses = 0
   for (let k = 0; k < 5; k++) {
     for (let n = 10; n < 64; n++) {
-      if (connectDirected(nodes, n, (n + k) % 10)) natServedWitnesses++
+      connectDirected(nodes, n, (n + k) % 10)
     }
   }
 
@@ -368,16 +359,17 @@ function simulateNatAsymmetry85_15(seed: number): CustodySwarmMetrics {
   for (let round = 0; round < PEX_WARMUP_ROUNDS; round++) {
     for (let i = 0; i < nodes.length; i++) {
       const node = nodes[i]!
-      const cov = nodeCoverage(nodes, node)
-      const candidates = new Set<number>()
+      // Reachability-filtered ETHY_PEX: peers only advertise `reachable === true` custodians.
+      const pexCandidates: number[] = []
       for (const peerIdx of node.peers) {
         for (const k of nodes[peerIdx]!.peers) {
-          if (k !== i && !node.peers.has(k)) candidates.add(k)
+          if (k === i || node.peers.has(k)) continue
+          if (nodes[k]!.reachable) pexCandidates.push(k)
         }
       }
-      for (const idx of candidates) {
+      for (const idx of pexCandidates) {
         const target = nodes[idx]!
-        if (!target.reachable) continue
+        if (!target.isPublic) natEndpointsAdvertised++
         node.known.add(idx)
         if (node.peers.has(idx)) continue
         connectDirected(nodes, i, idx)
@@ -385,13 +377,20 @@ function simulateNatAsymmetry85_15(seed: number): CustodySwarmMetrics {
     }
   }
 
+  // Bidirectional outbound NAT serving: every NAT->public session serves a verified witness back to the public peer.
+  let natServedWitnesses = 0
+  for (let n = 10; n < 64; n++) {
+    for (const peerIdx of nodes[n]!.peers) {
+      if (nodes[peerIdx]!.isPublic) natServedWitnesses++
+    }
+  }
+
   let maxConnectedPeers = 0
   let allHopSixteen = true
   for (const node of nodes) {
     if (node.peers.size > maxConnectedPeers) maxConnectedPeers = node.peers.size
-    if (node.isPublic) continue
     const cov = evaluateCustodyCoverage({
-      closedBucketsMask: 0,
+      closedBucketsMask: node.isPublic ? node.bucketsBitmask : 0,
       peers: [...node.peers].map((j) => ({
         id: nodes[j]!.id,
         ethySession: true as const,

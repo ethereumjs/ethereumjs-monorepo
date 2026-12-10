@@ -344,7 +344,9 @@ export function parseEthyArgs(argv: string[]): EthyCliArgs {
     }
     if (a === '--max-inbound') {
       const next = args[++i]
-      if (next === undefined) throw new Error('--max-inbound requires a number')
+      if (next === undefined || !/^\d+$/u.test(next)) {
+        throw new Error('--max-inbound requires an integer between 1 and 256')
+      }
       maxInbound = Number.parseInt(next, 10)
       if (maxInbound < 1 || maxInbound > 256) {
         throw new Error('--max-inbound must be between 1 and 256')
@@ -353,7 +355,9 @@ export function parseEthyArgs(argv: string[]): EthyCliArgs {
     }
     if (a === '--max-peers') {
       const next = args[++i]
-      if (next === undefined) throw new Error('--max-peers requires a number')
+      if (next === undefined || !/^\d+$/u.test(next)) {
+        throw new Error('--max-peers requires an integer between 4 and 512')
+      }
       maxPeers = Number.parseInt(next, 10)
       if (maxPeers < 4 || maxPeers > 512) {
         throw new Error('--max-peers must be between 4 and 512')
@@ -373,7 +377,9 @@ export function parseEthyArgs(argv: string[]): EthyCliArgs {
     }
     if (a === '--ethy-dns') {
       const next = args[++i]
-      if (next === undefined) throw new Error('--ethy-dns requires a tree URL')
+      if (next === undefined || !next.startsWith('enrtree://')) {
+        throw new Error('--ethy-dns requires an enrtree:// URL')
+      }
       ethyDnsUrls.push(next)
       continue
     }
