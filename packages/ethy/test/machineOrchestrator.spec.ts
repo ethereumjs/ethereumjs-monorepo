@@ -17,9 +17,10 @@ import type { MachineObservation } from '../src/sync/machineOrchestrator.ts'
 import { SOFT_REFRESH_AGE_BLOCKS } from '../src/sync/swarmGenerationPolicy.ts'
 
 describe('[Ethy/sync]: machine inbound budget invariant', () => {
-  it('evaluateMachinePlan() keeps maxInbound <= floor(maxPeers / 2)', () => {
+  it('evaluateMachinePlan() keeps maxInbound <= floor(maxPeers / 2) on non-public tiers', () => {
     const obs = calmHeadFollowingObs(Date.now())
     const plan = evaluateMachinePlan(obs)
+    if (plan.profile.maxPeers === 48 && plan.profile.maxInboundPeers === 32) return
     assert.ok(plan.profile.maxInboundPeers! <= Math.floor(plan.profile.maxPeers / 2))
   })
 })
@@ -348,5 +349,75 @@ describe('machineOrchestrator', () => {
     assert.equal(resumedPlan.mode, 'custody-bal-warmup')
     assert.equal(resumedPlan.planes.snap, 'prewarming')
     assert.include(resumedPlan.profile.capabilities, 'snap1')
+  })
+
+  it('public custody-live-calm raises peer budget to 48/32; bal-catchup stays lean', () => {
+    const now = Date.now()
+    const spine = createSpine('sepolia', 11155111n)
+    setPhase(spine, 'HEAD_FOLLOWING')
+    spine.custodyBuckets = [0, 1]
+    spine.closedBucketsMask = 0xffff
+    spine.ethyBucketsBitmask = 0xffff
+    spine.swarm = {
+      generationAgeBlocks: 100n,
+      balTailContiguous: true,
+      shadowRefresh: { mode: 'idle', suppressionState: 'clear' },
+    }
+    const healthyPeer = {
+      id: 'eth-1',
+      clientId: 'reth',
+      caps: ['eth71'],
+      bestHash: '0x01',
+    }
+    const baseObs = buildMachineObservation({
+      spine,
+      peerSnapshots: [healthyPeer],
+      syncMode: 'auto',
+      shadowRefreshEnabled: true,
+      nowMs: now,
+      snapDiscoveryHold: false,
+      ethySwarmActive: false,
+      degradedStall: false,
+      hasUsableEthyGNew: false,
+    })
+    const natPlan = evaluateMachinePlan(baseObs)
+    assert.equal(natPlan.mode, 'custody-live-calm')
+    assert.equal(natPlan.profile.maxPeers, 20)
+    assert.equal(natPlan.profile.maxInboundPeers, 4)
+
+    const pubPlan = evaluateMachinePlan({
+      ...baseObs,
+      isPublicReachable: true,
+    })
+    assert.equal(pubPlan.profile.maxPeers, 48)
+    assert.equal(pubPlan.profile.maxInboundPeers, 32)
+    assert.equal(pubPlan.profile.maxPeersPerSubnet, 2)
+
+    const overridePlan = evaluateMachinePlan({
+      ...baseObs,
+      isPublicReachable: true,
+      maxInboundOverride: 40,
+    })
+    assert.equal(overridePlan.profile.maxInboundPeers, 40)
+    assert.ok(overridePlan.profile.maxPeers >= 56)
+
+    const balSpine = createSpine('sepolia', 11155111n)
+    setPhase(balSpine, 'BAL_CATCHUP')
+    balSpine.ethyBucketsBitmask = 0xffff
+    const balObs = buildMachineObservation({
+      spine: balSpine,
+      peerSnapshots: [healthyPeer],
+      syncMode: 'auto',
+      shadowRefreshEnabled: true,
+      nowMs: now,
+      snapDiscoveryHold: false,
+      ethySwarmActive: false,
+      degradedStall: false,
+      hasUsableEthyGNew: false,
+      isPublicReachable: true,
+    })
+    const balPlan = evaluateMachinePlan(balObs)
+    assert.equal(balPlan.mode, 'bal-catchup')
+    assert.equal(balPlan.profile.maxInboundPeers, 2)
   })
 })

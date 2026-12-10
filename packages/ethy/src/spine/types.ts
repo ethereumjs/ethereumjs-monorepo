@@ -1,4 +1,8 @@
-import type { WorkerDiscoverySnapshot, WorkerServingSnapshot } from '@ethereumjs/devp2p'
+import type {
+  WorkerDiscoverySnapshot,
+  WorkerNatSnapshot,
+  WorkerServingSnapshot,
+} from '@ethereumjs/devp2p'
 import type { BALJSONBlockAccessList } from '@ethereumjs/util'
 
 import type { HardwareSnapshot } from '../ai/hardwareCheck.ts'
@@ -284,6 +288,8 @@ export interface EthySpine {
   peers: Map<string, PeerTelemetry>
   /** Latest worker discovery counters (live P2P only). */
   discovery?: WorkerDiscoverySnapshot
+  /** NAT / reachability telemetry mirrored from the worker (WP-22). */
+  nat?: WorkerNatSnapshot
   /** Rolling-window eth serve telemetry from the worker (live P2P only). */
   serving?: WorkerServingSnapshot
   snapBuckets: SnapBucket[]

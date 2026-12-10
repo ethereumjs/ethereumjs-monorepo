@@ -1,6 +1,6 @@
 # WP-22: Real-World NAT Topology, Home-Router Connectivity & Day-0 Mainnet Bootstrap
 
-- **Status:** `PLANNED` *(Absorbs former optional [`WP-09`](./WP-09-optional-ethy0-rendezvous-and-dns-infra.md) per **D-158**; Coordinator audit **D-183**; Planner blueprint **D-184**)*
+- **Status:** `DONE` *(Absorbs former optional [`WP-09`](./WP-09-optional-ethy0-rendezvous-and-dns-infra.md) per **D-158**; Coordinator audit **D-183**; Planner blueprint **D-184**; Implementer **D-185**)*
 - **Holistic Domain:** `#7 Real-World Network Topology, NAT & Day-0 Bootstrap` ([`HOLISTIC-MATRIX.md`](../HOLISTIC-MATRIX.md))
 - **Dependencies:** `WP-16c`–`WP-16g` (`DONE`), `WP-17` (`DONE`), `WP-20` (`DONE`), `WP-21` / `WP-21a` / `WP-21b` (`DONE`)
 - **Coordinator:** Gemini 4 Neon
@@ -624,4 +624,6 @@ Carrier-grade NAT hairpin beyond the dial-back result, real residential Wi-Fi in
 
 ## 3. Implementation Notes & Deviations (Implementer — Composer 2.5)
 
-*(Pending.)*
+- Landed in four commits on `is-it-ethy-or-ai`: `@ethereumjs/common` (optional Ethy bootstrap DNS hooks) → `@ethereumjs/devp2p` (Tracks A/B/C/E) → small `devp2p` `exportVerifiedEndpoints` for rendezvous dumps → `@ethereumjs/ethy` (CLI, Machine, rendezvous, sim, loopback). Sibling `ethereumjs/protocols` `ETHY-0-SPEC.md` `v0.4.3` reachability bullet for `ETHY_PEX` (wire unchanged).
+- EIP-1459 root signing uses DevP2P `ecsign` byte order so `parseAndVerifyRoot` round-trips with `buildEip1459Tree`.
+- No deviations from §2 design locks. Gates: `common`/`devp2p`/`ethy` `tsc` and package tests green; spellcheck clean on touched paths.

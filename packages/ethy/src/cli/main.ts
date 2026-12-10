@@ -20,6 +20,7 @@ import { runEthySession } from '../tui/session.ts'
 import { parseEthyArgs, printEthyUsage } from './args.ts'
 import { resolveNetwork } from './chain.ts'
 import { runHeadlessUntilSignal } from './headlessSoak.ts'
+import { runRendezvous } from './rendezvous.ts'
 
 async function main(): Promise<void> {
   let cli
@@ -33,6 +34,11 @@ async function main(): Promise<void> {
     }
     process.stderr.write(`${msg}\n\n${printEthyUsage()}`)
     process.exit(1)
+  }
+
+  if (cli.rendezvous) {
+    await runRendezvous(cli)
+    return
   }
 
   let network: string
@@ -203,6 +209,10 @@ async function main(): Promise<void> {
       fresh: cli.fresh,
       listenPort: cli.listenPort,
       connectEnodeUrls: cli.connectEnodeUrls.length > 0 ? cli.connectEnodeUrls : undefined,
+      nat: cli.nat,
+      publicNode: cli.publicNode,
+      maxInboundOverride: cli.maxInbound,
+      extraDnsNetworks: cli.ethyDnsUrls.length > 0 ? cli.ethyDnsUrls : undefined,
       syncMode: cli.syncMode,
       custodyCount: cli.custodyCount,
       snapBootstrap: cli.snapBootstrap,

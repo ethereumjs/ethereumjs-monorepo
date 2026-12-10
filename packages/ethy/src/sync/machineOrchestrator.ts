@@ -94,6 +94,35 @@ export type MachineObservation = {
   custodyGapFillCompleted?: boolean
   resumedSnapCustody?: boolean
   subtreeApplyMs?: number
+  isPublicReachable?: boolean
+  maxInboundOverride?: number
+}
+
+export const PUBLIC_CUSTODY_BUDGET = { maxPeers: 48, maxInbound: 32 }
+
+const PUBLIC_CUSTODY_MODES = new Set<MachineOperatingMode>([
+  'custody-bal-warmup',
+  'custody-sync',
+  'custody-live-calm',
+  'full-backfill',
+])
+
+function resolvePeerBudget(
+  mode: MachineOperatingMode,
+  budget: (typeof BUDGETS)[MachineOperatingMode],
+  obs: MachineObservation,
+): { maxPeers: number; maxInbound: number } {
+  let maxPeers = budget.maxPeers
+  let maxInbound = budget.maxInbound
+  if (obs.isPublicReachable === true && PUBLIC_CUSTODY_MODES.has(mode)) {
+    maxPeers = PUBLIC_CUSTODY_BUDGET.maxPeers
+    maxInbound = PUBLIC_CUSTODY_BUDGET.maxInbound
+  }
+  if (obs.maxInboundOverride !== undefined) {
+    maxInbound = obs.maxInboundOverride
+    maxPeers = Math.max(maxPeers, maxInbound + 16)
+  }
+  return { maxPeers, maxInbound }
 }
 
 export type MachinePlan = {
@@ -420,6 +449,8 @@ export function evaluateMachinePlan(obs: MachineObservation): MachinePlan {
   const desiredMask =
     obs.custodyActive === true && includeEthy ? (obs.desiredEthyBucketsMask ?? 0) : undefined
 
+  const peerBudget = resolvePeerBudget(mode, budget, obs)
+
   return {
     mode,
     modeReason: reason,
@@ -435,8 +466,8 @@ export function evaluateMachinePlan(obs: MachineObservation): MachinePlan {
     },
     profile: {
       capabilities,
-      maxPeers: budget.maxPeers,
-      maxInboundPeers: budget.maxInbound,
+      maxPeers: peerBudget.maxPeers,
+      maxInboundPeers: peerBudget.maxInbound,
       discoveryLowWaterMark: Math.max(1, budget.maxPeers - 4),
       minEthyPeers: includeEthy ? budget.minEthy : 0,
       discoveryMode,
@@ -574,6 +605,8 @@ export function buildMachineObservation(opts: {
   ethySwarmActive: boolean
   degradedStall: boolean
   hasUsableEthyGNew: boolean
+  isPublicReachable?: boolean
+  maxInboundOverride?: number
   dwell?: Partial<Record<PlaneId, PlaneDwell>>
   discoveryBurstStartedMs?: number
 }): MachineObservation {
@@ -644,6 +677,8 @@ export function buildMachineObservation(opts: {
             (opts.spine.snapBuckets[b]?.accountsLoaded ?? 0) > 0),
       ),
     subtreeApplyMs: opts.spine.subtreeApplyMs,
+    isPublicReachable: opts.isPublicReachable,
+    maxInboundOverride: opts.maxInboundOverride,
   }
 }
 

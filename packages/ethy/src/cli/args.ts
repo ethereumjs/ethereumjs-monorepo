@@ -1,3 +1,6 @@
+import type { NatConfig } from '@ethereumjs/devp2p'
+import { isPublicRoutableIp } from '@ethereumjs/devp2p'
+
 import { parseOllamaModelArg } from '../persist/userConfig.ts'
 import {
   DEFAULT_SNAP_GAP_FILL,
@@ -63,6 +66,29 @@ export interface EthyCliArgs {
   aiSharePrompts?: boolean
   /** Background shadow pivot refresh (WP-11b); off with `--no-shadow-refresh`. */
   shadowRefreshEnabled: boolean
+  nat: NatConfig
+  /** `--public` — operator asserts inbound reachability (VPS / manual port forward). */
+  publicNode: boolean
+  maxInbound?: number
+  maxPeers?: number
+  rendezvous: boolean
+  exportEnrPath?: string
+  ethyDnsUrls: string[]
+}
+
+function parseNatFlag(value: string): NatConfig {
+  const lower = value.toLowerCase()
+  if (lower === 'auto' || lower === 'none') return { mode: lower }
+  if (lower === 'igd' || lower === 'upnp') return { mode: 'igd' }
+  if (lower === 'pmp' || lower === 'nat-pmp') return { mode: 'pmp' }
+  if (lower.startsWith('extip:')) {
+    const ip = value.slice('extip:'.length)
+    if (!isPublicRoutableIp(ip)) {
+      throw new Error(`--nat extip requires a public routable IPv4/IPv6 address, got ${ip}`)
+    }
+    return { mode: 'extip', ip }
+  }
+  throw new Error(`--nat must be auto|none|igd|pmp|extip:<ip>`)
 }
 
 export function parseEthyArgs(argv: string[]): EthyCliArgs {
@@ -103,6 +129,13 @@ export function parseEthyArgs(argv: string[]): EthyCliArgs {
   let snapBootstrap = false
   let ethyOnly = false
   let custodyExplicit = false
+  let nat: NatConfig = { mode: 'auto' }
+  let publicNode = false
+  let maxInbound: number | undefined
+  let maxPeers: number | undefined
+  let rendezvous = false
+  let exportEnrPath: string | undefined
+  const ethyDnsUrls: string[] = []
 
   for (let i = 0; i < args.length; i++) {
     const a = args[i]
@@ -299,6 +332,51 @@ export function parseEthyArgs(argv: string[]): EthyCliArgs {
       recordFixturePath = next
       continue
     }
+    if (a === '--nat') {
+      const next = args[++i]
+      if (next === undefined) throw new Error('--nat requires a mode')
+      nat = parseNatFlag(next)
+      continue
+    }
+    if (a === '--public') {
+      publicNode = true
+      continue
+    }
+    if (a === '--max-inbound') {
+      const next = args[++i]
+      if (next === undefined) throw new Error('--max-inbound requires a number')
+      maxInbound = Number.parseInt(next, 10)
+      if (maxInbound < 1 || maxInbound > 256) {
+        throw new Error('--max-inbound must be between 1 and 256')
+      }
+      continue
+    }
+    if (a === '--max-peers') {
+      const next = args[++i]
+      if (next === undefined) throw new Error('--max-peers requires a number')
+      maxPeers = Number.parseInt(next, 10)
+      if (maxPeers < 4 || maxPeers > 512) {
+        throw new Error('--max-peers must be between 4 and 512')
+      }
+      continue
+    }
+    if (a === '--rendezvous') {
+      rendezvous = true
+      headless = true
+      continue
+    }
+    if (a === '--export-enr') {
+      const next = args[++i]
+      if (next === undefined) throw new Error('--export-enr requires a path')
+      exportEnrPath = next
+      continue
+    }
+    if (a === '--ethy-dns') {
+      const next = args[++i]
+      if (next === undefined) throw new Error('--ethy-dns requires a tree URL')
+      ethyDnsUrls.push(next)
+      continue
+    }
     if (a === '--help' || a === '-h') {
       throw new Error('HELP')
     }
@@ -320,6 +398,9 @@ export function parseEthyArgs(argv: string[]): EthyCliArgs {
   validateSnapPolicyFlags(ethyOnly, snapBootstrap)
   if (fullCustody && custodyExplicit) {
     throw new Error('--full cannot be combined with --custody')
+  }
+  if (rendezvous && (demo || aiSetup)) {
+    throw new Error('--rendezvous cannot be combined with --demo or --ai-setup')
   }
   const snapPolicy = parseEthySnapPolicy({
     ethyOnly,
@@ -365,6 +446,13 @@ export function parseEthyArgs(argv: string[]): EthyCliArgs {
     snapBootstrap,
     ethyOnly,
     snapPolicy,
+    nat,
+    publicNode,
+    maxInbound,
+    maxPeers,
+    rendezvous,
+    exportEnrPath,
+    ethyDnsUrls,
   }
 }
 
@@ -374,6 +462,8 @@ export function printEthyUsage(): string {
 Usage:
   ethy [network] [--demo] [--headless] [--fresh] [--sync-mode auto|ethy|snap]
         [--custody 1..16] [--full] [--ethy-only] [--snap-bootstrap]
+        [--nat auto|none|igd|pmp|extip:<ip>] [--public] [--max-inbound N] [--max-peers N]
+        [--rendezvous] [--export-enr PATH] [--ethy-dns URL]
         [--no-rpc] [--rpc] [--rpc-host HOST] [--rpc-port N]
         [--datadir PATH] [--port N] [--connect enode://...]
         [--no-ai] [--ai default|off|local] [--ollama [model]]
@@ -386,5 +476,8 @@ Networks: sepolia (default), mainnet, hoodi, holesky
 Sync (WP-20): default custody uses ETHY/0 first; optional per-bucket snap/1 gap-fill
 after a grace window (v0.1 on). --ethy-only / --sync-mode ethy forbid snap/1.
 --snap-bootstrap / --sync-mode snap skip the grace window for gap-fill.
+
+NAT (WP-22): --nat auto tries NAT-PMP/UPnP after bind (1.5s cap). --public marks a VPS
+or manually forwarded node. --rendezvous runs a stateless ETHY/0 discovery seed (<30 MB RSS).
 `
 }

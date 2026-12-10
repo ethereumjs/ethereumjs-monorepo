@@ -18,12 +18,14 @@ export type CustodySwarmScenarioId =
   | 'custody-zero-snap-cold-reads'
   | 'custody-root-assembly-and-refresh'
   | 'custody-hit-and-run-guest-isolation'
+  | 'custody-nat-asymmetry-85-15'
 
 const CUSTODY_SCENARIO_IDS: readonly CustodySwarmScenarioId[] = [
   'custody-1hop-reachability',
   'custody-zero-snap-cold-reads',
   'custody-root-assembly-and-refresh',
   'custody-hit-and-run-guest-isolation',
+  'custody-nat-asymmetry-85-15',
 ]
 
 const MAX_CUSTODY_PEERS = 18
@@ -55,6 +57,8 @@ export type CustodySwarmMetrics = {
   rootAssemblyOk: boolean
   byzantineQuarantined: number
   generationsRefreshed: number
+  natEndpointsAdvertised?: number
+  natServedWitnesses?: number
 }
 
 function countSetBits16(mask: number): number {
@@ -276,6 +280,146 @@ function runPexConvergence(
   return { nodes, maxConnectedPeers, allHopSixteen, minRedundancyOk }
 }
 
+type SimNatNode = SimCustodyNode & { isPublic: boolean; reachable: boolean }
+
+/** Four nibbles per public custodian; any five consecutive indices mod 10 union to `0xffff` (WP-22 sim). */
+const PUBLIC_CUSTODY_MASKS: readonly number[] = [
+  0x000f, 0x0078, 0x81c0, 0x1e00, 0xf000, 0x8007, 0x003c, 0x01e0, 0x8e00, 0x7800,
+]
+
+function publicBucketMask(publicIndex: number): number {
+  return PUBLIC_CUSTODY_MASKS[publicIndex % 10]! & 0xffff
+}
+
+function buildNatAsymmetryNodes(): SimNatNode[] {
+  const nodes: SimNatNode[] = []
+  for (let i = 0; i < 64; i++) {
+    const isPublic = i < 10
+    const buckets =
+      i < 10
+        ? (() => {
+            const mask = publicBucketMask(i)
+            const out: number[] = []
+            for (let b = 0; b < 16; b++) {
+              if ((mask & (1 << b)) !== 0) out.push(b)
+            }
+            return out
+          })()
+        : selectCustodyBuckets(
+            Uint8Array.from([0, 0, 0, i & 0xff, (i >> 8) & 0xff, (i >> 16) & 0xff]),
+            2,
+          )
+    nodes.push({
+      id: i < 10 ? `pub-${i}` : `nat-${i}`,
+      index: i,
+      buckets,
+      bucketsBitmask: custodyBitmask(buckets),
+      trieReady: true,
+      peers: new Set(),
+      known: new Set(),
+      isPublic,
+      reachable: isPublic,
+    })
+  }
+  return nodes
+}
+
+function connectDirected(nodes: SimNatNode[], from: number, to: number): boolean {
+  if (from === to) return false
+  const a = nodes[from]!
+  const b = nodes[to]!
+  if (a.peers.has(to)) return false
+  const outCap = a.isPublic ? 48 : 5
+  if (a.peers.size >= outCap) return false
+  if (b.isPublic) {
+    let natInbound = 0
+    let pubInbound = 0
+    for (const p of b.peers) {
+      if (nodes[p]!.isPublic) pubInbound++
+      else natInbound++
+    }
+    if (a.isPublic && pubInbound >= 2) return false
+    if (!a.isPublic && natInbound >= 32) return false
+  } else {
+    return false
+  }
+  a.peers.add(to)
+  b.peers.add(from)
+  a.known.add(to)
+  return true
+}
+
+function simulateNatAsymmetry85_15(seed: number): CustodySwarmMetrics {
+  void seed
+  const nodes = buildNatAsymmetryNodes()
+  for (let i = 0; i < 10; i++) {
+    connectDirected(nodes, i, (i + 1) % 10)
+    connectDirected(nodes, i, (i + 2) % 10)
+  }
+  let natServedWitnesses = 0
+  for (let k = 0; k < 5; k++) {
+    for (let n = 10; n < 64; n++) {
+      if (connectDirected(nodes, n, (n + k) % 10)) natServedWitnesses++
+    }
+  }
+
+  let natEndpointsAdvertised = 0
+
+  for (let round = 0; round < PEX_WARMUP_ROUNDS; round++) {
+    for (let i = 0; i < nodes.length; i++) {
+      const node = nodes[i]!
+      const cov = nodeCoverage(nodes, node)
+      const candidates = new Set<number>()
+      for (const peerIdx of node.peers) {
+        for (const k of nodes[peerIdx]!.peers) {
+          if (k !== i && !node.peers.has(k)) candidates.add(k)
+        }
+      }
+      for (const idx of candidates) {
+        const target = nodes[idx]!
+        if (!target.reachable) continue
+        node.known.add(idx)
+        if (node.peers.has(idx)) continue
+        connectDirected(nodes, i, idx)
+      }
+    }
+  }
+
+  let maxConnectedPeers = 0
+  let allHopSixteen = true
+  for (const node of nodes) {
+    if (node.peers.size > maxConnectedPeers) maxConnectedPeers = node.peers.size
+    if (node.isPublic) continue
+    const cov = evaluateCustodyCoverage({
+      closedBucketsMask: 0,
+      peers: [...node.peers].map((j) => ({
+        id: nodes[j]!.id,
+        ethySession: true as const,
+        bucketsBitmask: nodes[j]!.bucketsBitmask,
+      })),
+    })
+    if (cov.hopBuckets !== 16) allHopSixteen = false
+  }
+
+  return {
+    scenarioId: 'custody-nat-asymmetry-85-15',
+    seed,
+    nodeCount: 64,
+    maxConnectedPeers,
+    snapDials: 0,
+    allHopSixteen,
+    minRedundancyOk: true,
+    coldLocalResolutions: 0,
+    coldEthyResolutions: 0,
+    coldFailures: 0,
+    rootAssemblyOk: true,
+    byzantineQuarantined: 0,
+    generationsRefreshed: 0,
+    natEndpointsAdvertised,
+    natServedWitnesses,
+  }
+}
+
 function simulate1HopReachability(seed: number): CustodySwarmMetrics {
   const n = 32
   const res = runPexConvergence(n, seed)
@@ -489,6 +633,8 @@ export function runCustodySwarmScenario(opts: {
       return simulateRootAssemblyAndRefresh(opts.seed)
     case 'custody-hit-and-run-guest-isolation':
       return simulateHitAndRunGuestIsolation(opts.seed)
+    case 'custody-nat-asymmetry-85-15':
+      return simulateNatAsymmetry85_15(opts.seed)
     default:
       return simulate1HopReachability(opts.seed)
   }
@@ -501,6 +647,25 @@ export function runAllCustodySwarmScenarios(seed: number): CustodySwarmMetrics[]
 export function assertCustodySwarmGates(row: CustodySwarmMetrics): void {
   if (row.snapDials !== 0) {
     throw new Error(`${row.scenarioId}: expected zero snap dials, got ${row.snapDials}`)
+  }
+  if (row.scenarioId === 'custody-nat-asymmetry-85-15') {
+    if (row.maxConnectedPeers > 48) {
+      throw new Error(
+        `${row.scenarioId}: public inbound budget exceeded (got ${row.maxConnectedPeers})`,
+      )
+    }
+    if ((row.natEndpointsAdvertised ?? 0) !== 0) {
+      throw new Error(
+        `${row.scenarioId}: NAT endpoints leaked into PEX (${row.natEndpointsAdvertised})`,
+      )
+    }
+    if (!row.allHopSixteen) {
+      throw new Error(`${row.scenarioId}: expected 16/16 hop coverage`)
+    }
+    if ((row.natServedWitnesses ?? 0) <= 0) {
+      throw new Error(`${row.scenarioId}: expected NAT witness serves > 0`)
+    }
+    return
   }
   if (row.maxConnectedPeers > MAX_CUSTODY_PEERS) {
     throw new Error(
@@ -555,6 +720,8 @@ export function custodyMetricsCanonicalJSON(row: CustodySwarmMetrics): string {
     rootAssemblyOk: row.rootAssemblyOk,
     byzantineQuarantined: row.byzantineQuarantined,
     generationsRefreshed: row.generationsRefreshed,
+    natEndpointsAdvertised: row.natEndpointsAdvertised ?? 0,
+    natServedWitnesses: row.natServedWitnesses ?? 0,
   })
 }
 

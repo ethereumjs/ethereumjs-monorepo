@@ -1,4 +1,5 @@
 import { economyCockpitPairs } from '../economy/cockpitPairs.ts'
+import { reachabilityCockpitTag } from '../net/reachabilityFormat.ts'
 import {
   computeAccountRangeFraction,
   computeSnapProgressPct,
@@ -788,10 +789,11 @@ function p2pMetricsPairs(spine: EthySpine): TwoColumnPair[] {
   const breakdown = showSnap
     ? `${spine.peers.size}c (${ethy} ethy · ${ethHead} eth · ${snapN} snap)`
     : `${spine.peers.size}c (${ethy} ethy · ${ethHead} eth)`
+  const reachTag = reachabilityCockpitTag(spine.nat)
   return [
     { label: 'Role', value: p2pRoleRow(spine, c, ethy, snapN) },
     { label: 'Custody', value: p2pCustodyRow(spine, c) },
-    { label: 'Peers', value: `${rttText} · ${breakdown}` },
+    { label: 'Peers', value: `${reachTag}${rttText} · ${breakdown}` },
     { label: 'Served', value: servedMetric(spine, c) },
   ]
 }

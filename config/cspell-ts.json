@@ -44,8 +44,10 @@
       "filename": "**/packages/ethy/**",
       "ignoreWords": [
         "Dencun",
+        "extip",
+        "mixtral",
         "rollups",
-        "mixtral"
+        "upnp"
       ]
     }
   ],

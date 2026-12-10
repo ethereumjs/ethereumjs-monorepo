@@ -4,11 +4,11 @@ import * as path from 'node:path'
 import {
   type Devp2pWorkerClient,
   EthyMessageCodes,
+  type NatConfig,
   type WorkerChainId,
   type WorkerPeerSnapshot,
   type WorkerTelemetrySnapshot,
   createThreadedNetwork,
-  genPrivateKey,
   networkProfilesEqual,
   pk2id,
   resolveThreadedNetworkModuleUrl,
@@ -70,6 +70,7 @@ import { copyBalTailRange, truncateBalTailFrom } from '../persist/balTailArchive
 import type { BalTailBatchEntry } from '../persist/balTailArchive.ts'
 import type { DirtyOverlayStore } from '../persist/dirtyOverlayStore.ts'
 import { resolveEthyDataDir } from '../persist/ethyDataRoot.ts'
+import { readOrCreateNodeKey } from '../persist/nodeKey.ts'
 import {
   PEER_BOOK_STARTUP_DIALS,
   clientFamilyFromClientId,
@@ -231,6 +232,7 @@ import {
   syncEthyPivotServeDir,
 } from './ethyAdvertise.ts'
 import { p2pHandshakeStatusFields } from './genesisStatus.ts'
+import { isPublicReachable } from './natReachability.ts'
 import {
   EthMessageCodes,
   encodeGetBlockAccessListsPayload,
@@ -333,6 +335,15 @@ export type StartPeerCoordinatorOptions = {
   onboardingBalWindowBlocks?: bigint
   /** Test seam: override custody stale-reset block gap (default 20,000). */
   custodyStaleGapBlocks?: bigint
+  nat?: NatConfig
+  publicNode?: boolean
+  maxInboundOverride?: number
+  extraDnsNetworks?: string[]
+  refuseInboundTcp?: boolean
+  ethyRendezvousMode?: boolean
+  ethyKnownPeerCap?: number
+  ethyServeChunks?: boolean
+  maxGuestEthyPeers?: number
 }
 
 export type PeerCoordinatorHandle = {
@@ -681,36 +692,11 @@ export async function startPeerCoordinator(
 
   const chain = chainConfigForNetwork(network)
   const hardfork = activeHardfork(chain)
-  const readPersistedNodeKey = (): Uint8Array | undefined => {
-    const keyPath = path.join(dataDir, 'node-key.txt')
-    try {
-      if (!fs.existsSync(keyPath)) return undefined
-      const raw = fs.readFileSync(keyPath, 'utf8').trim().replace(/^0x/i, '')
-      if (/^[0-9a-f]{64}$/i.test(raw)) {
-        return hexToBytes(`0x${raw}`)
-      }
-    } catch {
-      return undefined
-    }
-    return undefined
-  }
-
-  const privateKey = (() => {
-    const fromFile = readPersistedNodeKey()
-    if (fromFile !== undefined) return fromFile
-    if (opts.inProcess === true || snapStore === undefined || !snapStore.enabled) {
-      return genPrivateKey()
-    }
-    const keyPath = path.join(dataDir, 'node-key.txt')
-    try {
-      const generated = genPrivateKey()
-      fs.mkdirSync(dataDir, { recursive: true })
-      fs.writeFileSync(keyPath, `${bytesToUnprefixedHex(generated)}\n`, { mode: 0o600 })
-      return generated
-    } catch {
-      return genPrivateKey()
-    }
-  })()
+  const privateKey = readOrCreateNodeKey(dataDir, {
+    persist: opts.inProcess !== true && snapStore !== undefined && snapStore.enabled,
+  })
+  const publicNodeFlag = opts.publicNode === true
+  const maxInboundOverride = opts.maxInboundOverride
 
   const localNodeId = pk2id(secp256k1.getPublicKey(privateKey, false))
   const localPeerIdHex = bytesToUnprefixedHex(localNodeId)
@@ -2617,6 +2603,13 @@ export async function startPeerCoordinator(
           .filter((id): id is string => id !== undefined),
         nodeStorePath: discoveryNodeStorePath(dataDir, network),
         ethyPivotDir: snapStore?.activePivotAccountsDir(),
+        nat: opts.nat ?? { mode: 'auto' },
+        extraDnsNetworks: opts.extraDnsNetworks,
+        ethyKnownPeerCap: opts.ethyKnownPeerCap,
+        ethyRendezvousMode: opts.ethyRendezvousMode,
+        ethyServeChunks: opts.ethyServeChunks,
+        refuseInboundTcp: opts.refuseInboundTcp,
+        maxGuestEthyPeers: opts.maxGuestEthyPeers,
       },
       workerModuleUrl,
     ))
@@ -3348,6 +3341,11 @@ export async function startPeerCoordinator(
         ethySwarmActive: ethySwarm?.isActive() === true,
         degradedStall: balCatchUpProgressStalled || balCatchUpStallWarned,
         hasUsableEthyGNew: hasGNew,
+        isPublicReachable: isPublicReachable({
+          publicNode: publicNodeFlag,
+          nat: snap.nat,
+        }),
+        maxInboundOverride,
       }),
     )
     machineState = nextState
@@ -3576,6 +3574,7 @@ export async function startPeerCoordinator(
       peerBook?.noteTelemetryPeer(p, Date.now(), { localSnapAdvertised })
     }
     spine.discovery = snap.discovery
+    spine.nat = snap.nat
     const prevServingLatest = spine.serving?.latestBlock
     spine.serving = snap.serving
     if (
