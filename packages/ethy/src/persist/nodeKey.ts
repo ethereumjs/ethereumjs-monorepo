@@ -26,7 +26,10 @@ export function readOrCreateNodeKey(
       try {
         const generated = genPrivateKey()
         fs.mkdirSync(dataDir, { recursive: true })
-        writeFileAtomicDurable(keyPath, `${bytesToUnprefixedHex(generated)}\n`, { mode: 0o600 })
+        writeFileAtomicDurable(keyPath, `${bytesToUnprefixedHex(generated)}\n`, {
+          mode: 0o600,
+          fsyncDir: true,
+        })
         return generated
       } catch {
         return genPrivateKey()

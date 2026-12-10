@@ -42,7 +42,7 @@ export class SharedCodeStore {
     const rel = `${hex.slice(0, 2)}/${hex.slice(2)}`
     const target = path.join(this._codeDir, rel)
     fs.mkdirSync(path.dirname(target), { recursive: true })
-    writeFileAtomicDurable(target, code)
+    writeFileAtomicDurable(target, code, { fsync: false })
     this._cachePut(hex, new Uint8Array(code))
   }
 

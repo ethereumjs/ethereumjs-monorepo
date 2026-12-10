@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { type ResourceLimits, Worker } from 'node:worker_threads'
 
-import { moduleUrlFromCjsFilenameOrEsmMeta } from '../net/workerModuleUrl.ts'
+import { resolveCurrentModuleUrl } from '../net/workerModuleUrl.ts'
 
 import {
   type AccountRangeVerifyResult,
@@ -136,12 +136,9 @@ export type SnapVerifyPoolOpts = {
   createWorker?: (entry: string, execArgv: string[], resourceLimits?: ResourceLimits) => Worker
 }
 
-const snapVerifyWorkerEsmUrl: string = import.meta.url
-
 /** Module URL for resolving {@link SnapVerifyPool} worker entry (this file's directory). */
-export const SNAP_VERIFY_POOL_MODULE_URL: string = moduleUrlFromCjsFilenameOrEsmMeta(
+export const SNAP_VERIFY_POOL_MODULE_URL: string = resolveCurrentModuleUrl(
   typeof __filename !== 'undefined' ? __filename : undefined,
-  snapVerifyWorkerEsmUrl,
 )
 
 type WorkerSlot = {

@@ -39,7 +39,7 @@ import { runEthySession } from '../tui/session.ts'
 import { parseEthyArgs, printEthyUsage } from './args.ts'
 import { runHeadlessUntilSignal } from './headlessSoak.ts'
 import { runRendezvous } from './rendezvous.ts'
-import { installShutdownSignals, runGracefulShutdown } from './shutdown.ts'
+import { createGracefulShutdown, installShutdownSignals } from './shutdown.ts'
 
 async function main(): Promise<void> {
   let cli
@@ -162,7 +162,7 @@ async function main(): Promise<void> {
     }).stop
   }
 
-  if (!cli.demo && node.snapStore?.enabled) {
+  if (!cli.demo && node.snapStore?.enabled === true) {
     const networkDir = node.snapStore.dataRoot()
     for (let b = 0; b < 16; b++) {
       const health = verifyBucketDiskIntegrity(networkDir, node.snapStore, b)
@@ -458,21 +458,23 @@ async function main(): Promise<void> {
     node.runtimeTelemetry?.start()
   }
 
+  const runShutdown = createGracefulShutdown(() => ({
+    stopRpc: () => rpcHandle?.stop() ?? Promise.resolve(),
+    stopHealth: () => opsHandle?.stop() ?? Promise.resolve(),
+    stopAi: () => node.aiRuntime?.stop() ?? Promise.resolve(),
+    stopCoordinator: () => coordinatorStop?.(),
+    stopConsensus: () => consensusStop?.(),
+    flushDirty: () => node.dirtyOverlay?.flushJournal(),
+    flushSubtree: () => coordinatorFlushSubtree?.() ?? Promise.resolve(),
+    stopFlightRecorder: () => node.flightRecorder?.stop(),
+    stopDiskWatchdog: diskWatchdogStop,
+    stopTelemetry: () => node.runtimeTelemetry?.stop(),
+    releaseLock: () => dataDirLock?.release(),
+  }))
+
   const shutdownAndWait = async (): Promise<void> => {
     shuttingDown = true
-    await runGracefulShutdown({
-      stopRpc: () => rpcHandle?.stop() ?? Promise.resolve(),
-      stopHealth: () => opsHandle?.stop() ?? Promise.resolve(),
-      stopAi: () => node.aiRuntime?.stop() ?? Promise.resolve(),
-      stopCoordinator: () => coordinatorStop?.(),
-      stopConsensus: () => consensusStop?.(),
-      flushDirty: () => node.dirtyOverlay?.flushJournal(),
-      flushSubtree: () => coordinatorFlushSubtree?.() ?? Promise.resolve(),
-      stopFlightRecorder: () => node.flightRecorder?.stop(),
-      stopDiskWatchdog: diskWatchdogStop,
-      stopTelemetry: () => node.runtimeTelemetry?.stop(),
-      releaseLock: () => dataDirLock?.release(),
-    })
+    await runShutdown()
   }
 
   if (cli.headless) {
@@ -481,21 +483,25 @@ async function main(): Promise<void> {
     } else {
       await coordinatorReady
     }
-    installShutdownSignals(
+    const uninstallSignals = installShutdownSignals(
       () => shutdownAndWait(),
       () => dataDirLock?.release(),
     )
-    await runHeadlessUntilSignal({
-      network,
-      node,
-      p2pStarted: cli.demo || coordinatorStop !== undefined,
-      p2pError,
-      onShutdown: () => shutdownAndWait(),
-    })
+    try {
+      await runHeadlessUntilSignal({
+        network,
+        node,
+        p2pStarted: cli.demo || coordinatorStop !== undefined,
+        p2pError,
+        onShutdown: () => shutdownAndWait(),
+      })
+    } finally {
+      uninstallSignals()
+    }
     return
   }
 
-  installShutdownSignals(
+  const uninstallSignals = installShutdownSignals(
     () => shutdownAndWait(),
     () => dataDirLock?.release(),
   )
@@ -506,6 +512,7 @@ async function main(): Promise<void> {
       sessionNoSave: aiResolution.sessionOnly,
     })
   } finally {
+    uninstallSignals()
     await shutdownAndWait()
   }
   process.exit(0)

@@ -1,6 +1,6 @@
 # WP-25: Data Lifecycle, Crash Recovery, Disk Guardrails & Cross-Platform Ops
 
-- **Status:** `DONE` *(Coordinator audit **D-197**; planner **D-198**; implementer **D-199**)*
+- **Status:** `DONE` *(Coordinator audit **D-197**; planner **D-198**; implementer **D-199**; Coordinator review **D-200**)*
 - **Holistic Domain:** `#10 Data Lifecycle, Packaging, Portability & Ops` ([`HOLISTIC-MATRIX.md`](../HOLISTIC-MATRIX.md))
 - **Dependencies:** `WP-18` (`DONE`), `WP-19` (`DONE`), `WP-23` (`DONE`), `WP-23a` (`DONE`), `WP-24` (`DONE`)
 - **Coordinator:** Gemini 4 Neon

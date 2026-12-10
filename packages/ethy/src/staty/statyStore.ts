@@ -101,7 +101,7 @@ export class EthyStatyStore {
       Buffer.from(body),
     ])
     const out = path.join(dir, `${shardIndex}-${partIndex}.rlp`)
-    writeFileAtomicDurable(out, file)
+    writeFileAtomicDurable(out, file, { fsync: false })
   }
 
   writeWitness(accountHash: Uint8Array, anchorBlock: bigint, group: StatyMultiProofGroup): void {
@@ -116,7 +116,7 @@ export class EthyStatyStore {
       group.proofNodes,
     ] as unknown as Uint8Array[])
     const out = path.join(dir, `${hex}.rlp`)
-    writeFileAtomicDurable(out, Buffer.concat([WITNESS_MAGIC, Buffer.from(body)]))
+    writeFileAtomicDurable(out, Buffer.concat([WITNESS_MAGIC, Buffer.from(body)]), { fsync: false })
   }
 
   readManifest(epochNumber: bigint): StatyEpochManifestOnDisk | undefined {

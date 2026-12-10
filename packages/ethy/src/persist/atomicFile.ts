@@ -1,6 +1,7 @@
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 
+const UTF8_ENCODER = new TextEncoder()
 let writeSeq = 0
 
 function sleepMs(ms: number): void {
@@ -48,7 +49,7 @@ function fsyncParentDir(filePath: string): void {
 export function writeFileAtomicDurable(
   filePath: string,
   data: string | Uint8Array,
-  opts?: { mode?: number; fsync?: boolean },
+  opts?: { mode?: number; fsync?: boolean; fsyncDir?: boolean },
 ): void {
   const mode = opts?.mode ?? 0o666
   const doFsync = opts?.fsync !== false
@@ -58,13 +59,13 @@ export function writeFileAtomicDurable(
   let fd: number | undefined
   try {
     fd = fs.openSync(tmp, 'wx', mode)
-    const buf = typeof data === 'string' ? Buffer.from(data, 'utf8') : Buffer.from(data)
-    fs.writeFileSync(fd, buf)
+    const bytes = typeof data === 'string' ? UTF8_ENCODER.encode(data) : data
+    fs.writeFileSync(fd, bytes)
     if (doFsync) fs.fsyncSync(fd)
     fs.closeSync(fd)
     fd = undefined
     renameWithRetry(tmp, filePath)
-    fsyncParentDir(filePath)
+    if (doFsync && opts?.fsyncDir === true) fsyncParentDir(filePath)
   } catch (err) {
     if (fd !== undefined) {
       try {
@@ -82,22 +83,23 @@ export function writeFileAtomicDurable(
   }
 }
 
-export function writeJsonAtomicDurable(
+export function writeJSONAtomicDurable(
   filePath: string,
   value: unknown,
-  opts?: { mode?: number },
+  opts?: { mode?: number; fsync?: boolean; fsyncDir?: boolean },
 ): void {
   writeFileAtomicDurable(filePath, `${JSON.stringify(value, null, 2)}\n`, opts)
 }
 
-function isUnderRoot(resolved: string, dataDir: string): boolean {
-  const root = path.resolve(dataDir)
-  const rel = path.relative(root, resolved)
+function isUnderRoot(resolved: string, rootDir: string): boolean {
+  const rel = path.relative(rootDir, resolved)
   return rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel)
 }
 
 function walkForTemp(
-  root: string,
+  rootDir: string,
+  currentDir: string,
+  inModelsDir: boolean,
   maxAgeMs: number,
   now: number,
   modelParts: boolean,
@@ -105,29 +107,30 @@ function walkForTemp(
 ): void {
   let entries: fs.Dirent[]
   try {
-    entries = fs.readdirSync(root, { withFileTypes: true })
+    entries = fs.readdirSync(currentDir, { withFileTypes: true })
   } catch {
     return
   }
   for (const ent of entries) {
-    const full = path.join(root, ent.name)
+    const full = path.join(currentDir, ent.name)
     let resolved = full
     try {
       if (ent.isSymbolicLink()) {
         resolved = fs.realpathSync(full)
-        if (!isUnderRoot(resolved, root)) continue
+        if (!isUnderRoot(resolved, rootDir)) continue
       }
     } catch {
       continue
     }
     if (ent.isDirectory()) {
-      if (ent.name === 'bin') continue
-      walkForTemp(resolved, maxAgeMs, now, modelParts, reclaimed)
+      if (currentDir === rootDir && ent.name === 'bin') continue
+      const nextInModels = inModelsDir || (currentDir === rootDir && ent.name === 'models')
+      walkForTemp(rootDir, resolved, nextInModels, maxAgeMs, now, modelParts, reclaimed)
       continue
     }
     if (!ent.isFile()) continue
     const name = ent.name
-    const isTmp = name.endsWith('.tmp') || (modelParts && name.endsWith('.part'))
+    const isTmp = name.endsWith('.tmp') || (modelParts && inModelsDir && name.endsWith('.part'))
     if (!isTmp) continue
     let stat: fs.Stats
     try {
@@ -153,6 +156,7 @@ export function sweepStaleTempFiles(
   const reclaimed = { bytes: 0 }
   const now = Date.now()
   if (!fs.existsSync(dataDir)) return 0
-  walkForTemp(path.resolve(dataDir), opts.maxAgeMs, now, opts.modelParts, reclaimed)
+  const rootDir = path.resolve(dataDir)
+  walkForTemp(rootDir, rootDir, false, opts.maxAgeMs, now, opts.modelParts, reclaimed)
   return reclaimed.bytes
 }

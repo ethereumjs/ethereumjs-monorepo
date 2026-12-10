@@ -220,9 +220,12 @@ export function parseEthyArgs(argv: string[]): EthyCliArgs {
     if (a === '--health-port') {
       const next = args[++i]
       if (next === undefined) throw EthereumJSErrorWithoutCode(`${a} requires a port`)
+      if (!/^\d+$/u.test(next)) {
+        throw EthereumJSErrorWithoutCode(`${a} must be an integer port 0..65535`)
+      }
       healthPort = Number.parseInt(next, 10)
       healthPortExplicit = true
-      if (healthPort < 0 || healthPort > 65535) {
+      if (!Number.isInteger(healthPort) || healthPort < 0 || healthPort > 65535) {
         throw EthereumJSErrorWithoutCode(`${a} out of range`)
       }
       continue

@@ -2,7 +2,7 @@ import * as fs from 'node:fs'
 import * as path from 'node:path'
 import { findPresetChainConfig } from '@ethereumjs/common'
 
-import { writeJsonAtomicDurable } from './atomicFile.ts'
+import { writeJSONAtomicDurable } from './atomicFile.ts'
 import { resolveEthyDataDir } from './ethyDataRoot.ts'
 
 import type { EthyCliArgs } from '../cli/args.ts'
@@ -169,7 +169,7 @@ export function mergeUserConfig(
     ai: patch.ai ?? existing?.ai,
     custodyCount: patch.custodyCount ?? existing?.custodyCount,
   }
-  writeJsonAtomicDurable(file, payload)
+  writeJSONAtomicDurable(file, payload)
   return { written: true }
 }
 

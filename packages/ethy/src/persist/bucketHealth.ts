@@ -1,5 +1,6 @@
 import * as fs from 'node:fs'
 import * as path from 'node:path'
+import { equalsBytes } from '@ethereumjs/util'
 
 import { BucketSegmentEngine } from '../custody/bucketSegmentEngine.ts'
 import {
@@ -38,7 +39,7 @@ function verifyTrieShards(networkDir: string, bucket: number): BucketHealth {
       if (st.size < DUAL_HEADER_BYTES) {
         return { ok: false, reason: `trie segment header too short: ${name}` }
       }
-      const head = Buffer.alloc(DUAL_HEADER_BYTES)
+      const head = new Uint8Array(DUAL_HEADER_BYTES)
       const fd = fs.openSync(filePath, 'r')
       try {
         if (fs.readSync(fd, head, 0, DUAL_HEADER_BYTES, 0) < DUAL_HEADER_BYTES) {
@@ -47,7 +48,7 @@ function verifyTrieShards(networkDir: string, bucket: number): BucketHealth {
       } finally {
         fs.closeSync(fd)
       }
-      if (pickValidHeader(new Uint8Array(head)) === undefined) {
+      if (pickValidHeader(head) === undefined) {
         return { ok: false, reason: `trie segment dual-header CRC invalid: ${name}` }
       }
       continue
@@ -56,7 +57,7 @@ function verifyTrieShards(networkDir: string, bucket: number): BucketHealth {
       if (st.size < INDEX_HEADER_BYTES) {
         return { ok: false, reason: `trie index too short: ${name}` }
       }
-      const head = Buffer.alloc(INDEX_HEADER_BYTES)
+      const head = new Uint8Array(INDEX_HEADER_BYTES)
       const fd = fs.openSync(filePath, 'r')
       try {
         if (fs.readSync(fd, head, 0, INDEX_HEADER_BYTES, 0) < INDEX_HEADER_BYTES) {
@@ -65,7 +66,7 @@ function verifyTrieShards(networkDir: string, bucket: number): BucketHealth {
       } finally {
         fs.closeSync(fd)
       }
-      if (!head.subarray(0, 4).equals(Buffer.from(SEGMENT_FILE_MAGIC))) {
+      if (!equalsBytes(head.subarray(0, 4), SEGMENT_FILE_MAGIC)) {
         return { ok: false, reason: `trie index magic invalid: ${name}` }
       }
       const payload = st.size - INDEX_HEADER_BYTES
@@ -75,14 +76,6 @@ function verifyTrieShards(networkDir: string, bucket: number): BucketHealth {
     }
   }
   return { ok: true }
-}
-
-function magicMatches(head: Uint8Array): boolean {
-  if (head.length < BINARY_ACCOUNT_JOURNAL_MAGIC.length) return false
-  for (let i = 0; i < BINARY_ACCOUNT_JOURNAL_MAGIC.length; i++) {
-    if (head[i] !== BINARY_ACCOUNT_JOURNAL_MAGIC[i]) return false
-  }
-  return true
 }
 
 function verifyAccountJournalFile(filePath: string): BucketHealth {
@@ -97,7 +90,7 @@ function verifyAccountJournalFile(filePath: string): BucketHealth {
   if (st.size < magicLen) {
     return { ok: false, reason: 'account journal shorter than magic header' }
   }
-  const head = Buffer.alloc(magicLen)
+  const head = new Uint8Array(magicLen)
   const fd = fs.openSync(filePath, 'r')
   try {
     if (fs.readSync(fd, head, 0, magicLen, 0) < magicLen) {
@@ -106,7 +99,7 @@ function verifyAccountJournalFile(filePath: string): BucketHealth {
   } finally {
     fs.closeSync(fd)
   }
-  if (!magicMatches(new Uint8Array(head))) {
+  if (!equalsBytes(head, BINARY_ACCOUNT_JOURNAL_MAGIC)) {
     return { ok: false, reason: 'account journal magic corrupt' }
   }
   const payload = st.size - magicLen

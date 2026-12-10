@@ -2,10 +2,10 @@ import * as fs from 'node:fs'
 import * as path from 'node:path'
 
 import { recordDiagnostic } from '../spine/diagnostics.ts'
-import { BAL_SEGMENT_BLOCKS, segmentStart } from '../sync/balRetentionPolicy.ts'
+import { BAL_SEGMENT_BLOCKS } from '../sync/balRetentionPolicy.ts'
 
-import { sweepStaleTempFiles, writeFileAtomicDurable } from './atomicFile.ts'
-import { balTailDir, readBalTailManifest } from './balTailArchive.ts'
+import { sweepStaleTempFiles } from './atomicFile.ts'
+import { balTailDir, readBalTailManifest, writeBalTailManifest } from './balTailArchive.ts'
 import { networkPersistDir } from './peerBook.ts'
 
 import type { NoticeBoard } from '../notify/board.ts'
@@ -89,10 +89,6 @@ export function pruneReclaimableDiskSpace(
     maxAgeMs: opts.maxTempAgeMs,
     modelParts: opts.modelDownloadActive !== true,
   })
-  reclaimed += sweepStaleTempFiles(networkDir, {
-    maxAgeMs: opts.maxTempAgeMs,
-    modelParts: opts.modelDownloadActive !== true,
-  })
 
   const logsDir = path.join(dataDir, 'logs')
   if (fs.existsSync(logsDir)) {
@@ -122,6 +118,7 @@ export function pruneReclaimableDiskSpace(
       const latest = opts.latestBalBlock
       const floor = latest >= 256n ? latest - 256n : 0n
       let minSeg: bigint | undefined
+      let deletedAny = false
       for (const name of fs.readdirSync(tailDir)) {
         const m = /^seg-(\d+)\.bin$/u.exec(name)
         if (m === null) continue
@@ -132,6 +129,7 @@ export function pruneReclaimableDiskSpace(
             const st = fs.statSync(p)
             fs.unlinkSync(p)
             reclaimed += st.size
+            deletedAny = true
           } catch {
             // ignore
           }
@@ -139,11 +137,11 @@ export function pruneReclaimableDiskSpace(
           minSeg = start
         }
       }
-      if (manifest !== undefined && minSeg !== undefined) {
-        const earliest = minSeg
-        const buf = fs.readFileSync(path.join(tailDir, 'manifest.bin'))
-        writeFileAtomicDurable(path.join(tailDir, 'manifest.bin'), buf)
-        void earliest
+      if (deletedAny && manifest !== undefined) {
+        const newEarliest =
+          minSeg !== undefined && minSeg > manifest.earliest ? minSeg : manifest.earliest
+        const clampedEarliest = newEarliest > manifest.latest ? manifest.latest : newEarliest
+        writeBalTailManifest(pivotDir, clampedEarliest, manifest.latest, { fsync: true })
       }
     }
   }
@@ -220,20 +218,19 @@ export function startDiskWatchdog(opts: {
   let prevState: DiskPressureState = 'ok'
 
   const checkNow = (): DiskPressure => {
-    const freeBytes = freeBytesFromStat(statfsFn(statPath))
+    let freeBytes = freeBytesFromStat(statfsFn(statPath))
     let reclaimedBytes = 0
     let state = classifyFree(freeBytes, minBytes, prevState)
 
-    if (state === 'warn' || (state !== 'paused' && freeBytes < minBytes)) {
+    if (state !== 'ok') {
       reclaimedBytes = pruneReclaimableDiskSpace(opts.dataDir, opts.network, {
         maxTempAgeMs: TEMP_AGE_MS,
         modelDownloadActive: opts.spine.managedAi?.phase === 'downloading',
-        stillBelowWarn: state !== 'ok',
+        stillBelowWarn: true,
         latestBalBlock: opts.spine.lastVerifiedBlockNumber,
       })
-      const after = freeBytesFromStat(statfsFn(statPath))
-      state = classifyFree(after, minBytes, prevState)
-      if (freeBytes < minBytes && after < minBytes) state = 'paused'
+      freeBytes = freeBytesFromStat(statfsFn(statPath))
+      state = classifyFree(freeBytes, minBytes, prevState)
     }
 
     const now = nowFn()
@@ -260,6 +257,7 @@ export function startDiskWatchdog(opts: {
         },
         now,
       )
+      recordDiagnostic(opts.spine, { subsystem: 'disk', severity: 'error', message: 'disk paused' })
     } else {
       opts.notices?.clear('disk-paused', now)
     }

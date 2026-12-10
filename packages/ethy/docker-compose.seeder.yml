@@ -13,7 +13,7 @@ services:
         '--metrics',
         '--min-disk-gb',
         '2',
-        '--data-dir',
+        '--datadir',
         '/data',
       ]
     volumes:
@@ -26,7 +26,7 @@ services:
   rendezvous:
     image: ethy:local
     user: node
-    command: ['--rendezvous', '--health-port', '8546', '--data-dir', '/rendezvous', 'sepolia']
+    command: ['--rendezvous', '--health-port', '8546', '--datadir', '/rendezvous', 'sepolia']
     volumes:
       - rendezvous-data:/rendezvous
     ports:

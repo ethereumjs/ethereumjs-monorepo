@@ -3,7 +3,7 @@ import * as path from 'node:path'
 
 import { getEthyClientVersion } from '../clientMeta.ts'
 
-import { writeJsonAtomicDurable } from './atomicFile.ts'
+import { writeJSONAtomicDurable } from './atomicFile.ts'
 import { networkPersistDir } from './peerBook.ts'
 
 export const ETHY_DATA_FORMAT_VERSION = 3
@@ -56,7 +56,7 @@ export type EnsureDataDirResult = {
 }
 
 function writeAtomicJSON(filePath: string, value: unknown): void {
-  writeJsonAtomicDurable(filePath, value)
+  writeJSONAtomicDurable(filePath, value)
 }
 
 function readMeta(filePath: string): Record<string, unknown> | undefined {

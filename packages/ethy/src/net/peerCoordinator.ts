@@ -4387,16 +4387,14 @@ export async function startPeerCoordinator(
   }
 
   const flushSubtreeWrites = async (): Promise<void> => {
+    try {
+      await snapStore?.drainPendingFlushes()
+    } catch {
+      // best-effort during shutdown
+    }
     const dir = snapStore?.dataRoot()
     if (dir === undefined) return
-    for (const bucket of custodyAssign.buckets) {
-      try {
-        const engine = await BucketSegmentEngine.open(dir, bucket)
-        await engine.flushBackground()
-      } catch {
-        // best-effort during shutdown
-      }
-    }
+    await BucketSegmentEngine.flushOpenBuckets(dir, custodyAssign.buckets)
   }
 
   return {
@@ -4410,6 +4408,7 @@ export async function startPeerCoordinator(
       headFollower?.stop()
       devProducer?.stop()
       txPool.stop()
+      snapStore?.flushBufferedWrites()
       snapStore?.flushBuckets(spine.snapBuckets)
       peerBook?.flush()
       if (linkTimer !== undefined) clearInterval(linkTimer)

@@ -2,6 +2,7 @@ import * as fs from 'node:fs'
 import * as path from 'node:path'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
+import { EthereumJSErrorWithoutCode } from '@ethereumjs/util'
 
 import { diskWritesPaused } from '../persist/diskWatchdog.ts'
 import { resolveEthyDataDir } from '../persist/ethyDataRoot.ts'
@@ -96,7 +97,7 @@ function assertDiskSpace(
     })()
   if (free === undefined) return
   if (free < expectedBytes + DISK_BUFFER_BYTES) {
-    throw new Error(
+    throw EthereumJSErrorWithoutCode(
       `Insufficient disk space for model download (need ~${formatGiB(expectedBytes + DISK_BUFFER_BYTES)}, free ~${formatGiB(free)})`,
     )
   }
@@ -150,7 +151,9 @@ export async function ensureManagedModel(
   const throwIfAborted = () => {
     if (opts.signal?.aborted === true) throw new ModelDownloadAbortedError()
     if (opts.spine !== undefined && diskWritesPaused(opts.spine)) {
-      throw new Error('Model download paused: free disk below --min-disk-gb threshold')
+      throw EthereumJSErrorWithoutCode(
+        'Model download paused: free disk below --min-disk-gb threshold',
+      )
     }
   }
 
@@ -212,7 +215,7 @@ export async function ensureManagedModel(
       }
       if (!res.ok && res.status !== 206) {
         if (fs.existsSync(part)) fs.unlinkSync(part)
-        throw new Error(`Model download HTTP ${res.status}`)
+        throw EthereumJSErrorWithoutCode(`Model download HTTP ${res.status}`)
       }
 
       const contentRange = res.headers.get('content-range')
@@ -274,13 +277,13 @@ export async function ensureManagedModel(
   const size = fs.statSync(part).size
   if (!ggufMagicAt(readFileHead(part, 4)) || size < minBytes) {
     fs.unlinkSync(part)
-    throw new Error('Downloaded file is not a valid GGUF archive')
+    throw EthereumJSErrorWithoutCode('Downloaded file is not a valid GGUF archive')
   }
   if (sha !== undefined) {
     const actual = await sha256FileHexAsync(part)
     if (actual !== sha.toLowerCase()) {
       fs.unlinkSync(part)
-      throw new Error('SHA-256 mismatch for downloaded model')
+      throw EthereumJSErrorWithoutCode('SHA-256 mismatch for downloaded model')
     }
   }
   fs.renameSync(part, final)

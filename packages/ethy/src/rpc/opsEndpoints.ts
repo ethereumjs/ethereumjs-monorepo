@@ -55,7 +55,7 @@ export function tryHandleOpsRequest(
     res.end('metrics disabled\n')
     return true
   }
-  const body = renderPrometheus(ops.spine, { startedAtMs: ops.startedAtMs })
+  const body = renderPrometheus(ops.spine, { startedAtMs: ops.startedAtMs, demo: ops.demo })
   res.writeHead(200, {
     'Content-Type': 'text/plain; version=0.0.4; charset=utf-8',
   })
@@ -118,7 +118,7 @@ export function healthSnapshot(
     status = 'ok'
   }
 
-  let httpStatus: 200 | 503 = status === 'starting' || disk === 'paused' ? 503 : 200
+  const httpStatus: 200 | 503 = status === 'starting' || disk === 'paused' ? 503 : 200
 
   return {
     httpStatus,
@@ -140,11 +140,14 @@ export function healthSnapshot(
   }
 }
 
-export function renderPrometheus(spine: EthySpine, opts: { startedAtMs: number }): string {
+export function renderPrometheus(
+  spine: EthySpine,
+  opts: { startedAtMs: number; demo?: boolean },
+): string {
   const snap = healthSnapshot(spine, {
     mode: 'headless',
     startedAtMs: opts.startedAtMs,
-    demo: false,
+    demo: opts.demo === true,
   })
   const up = snap.httpStatus === 200 ? 1 : 0
   const head = spine.headBlockNumber ?? 0n

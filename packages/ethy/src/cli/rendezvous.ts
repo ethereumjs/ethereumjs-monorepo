@@ -1,7 +1,7 @@
 import * as os from 'node:os'
 import * as path from 'node:path'
 import { createThreadedNetwork, pk2id } from '@ethereumjs/devp2p'
-import { bytesToUnprefixedHex } from '@ethereumjs/util'
+import { EthereumJSErrorWithoutCode, bytesToUnprefixedHex } from '@ethereumjs/util'
 import { secp256k1 } from '@noble/curves/secp256k1.js'
 
 import { HardforkTracker, chainConfigForNetwork } from '../net/chainHardfork.ts'
@@ -17,10 +17,11 @@ import { startDiskWatchdog } from '../persist/diskWatchdog.ts'
 import { resolveEthyDataDir } from '../persist/ethyDataRoot.ts'
 import { readOrCreateNodeKey } from '../persist/nodeKey.ts'
 import { type OpsServerHandle, createOpsServer } from '../rpc/opsServer.ts'
+import { isLoopbackBindHost } from '../rpc/security.ts'
 import { createSpine } from '../spine/createSpine.ts'
 
 import { resolveNetwork } from './chain.ts'
-import { runGracefulShutdown } from './shutdown.ts'
+import { createGracefulShutdown, installShutdownSignals } from './shutdown.ts'
 
 import type { Devp2pWorkerClient } from '@ethereumjs/devp2p'
 import type { EthyCliArgs } from './args.ts'
@@ -73,6 +74,11 @@ export async function runRendezvous(cli: EthyCliArgs): Promise<void> {
 
   let opsHandle: OpsServerHandle | undefined
   if (cli.healthPort !== undefined) {
+    if (!isLoopbackBindHost(cli.rpcHost) && !cli.rpcAllowRemote) {
+      throw EthereumJSErrorWithoutCode(
+        'non-loopback --rpc-host requires --rpc-allow-remote for --health-port',
+      )
+    }
     opsHandle = await createOpsServer({
       host: cli.rpcHost,
       port: cli.healthPort,
@@ -123,7 +129,6 @@ export async function runRendezvous(cli: EthyCliArgs): Promise<void> {
   }
 
   let lastPexServed = 0
-  let stopping = false
   const statusTimerRef: { current?: ReturnType<typeof setInterval> } = {}
 
   const unsubscribe = hardforkTracker.onChange((_prev, next) => {
@@ -137,26 +142,21 @@ export async function runRendezvous(cli: EthyCliArgs): Promise<void> {
   }, 12_000)
   forkTimer.unref?.()
 
-  const shutdown = () => {
-    if (stopping) return
-    stopping = true
-    void runGracefulShutdown({
-      stopHealth: () => opsHandle?.stop() ?? Promise.resolve(),
-      stopCoordinator: () => client.stop(),
-      stopConsensus: () => {
-        clearInterval(forkTimer)
-        unsubscribe()
-        if (statusTimerRef.current !== undefined) clearInterval(statusTimerRef.current)
-      },
-      stopDiskWatchdog: diskWatchdogStop,
-      releaseLock: () => dataDirLock?.release(),
-    })
-  }
-  process.once('SIGINT', shutdown)
-  process.once('SIGTERM', shutdown)
-  if (process.platform === 'win32') {
-    process.once('SIGBREAK', shutdown)
-  }
+  const runShutdown = createGracefulShutdown(() => ({
+    stopHealth: () => opsHandle?.stop() ?? Promise.resolve(),
+    stopCoordinator: () => client.stop(),
+    stopConsensus: () => {
+      clearInterval(forkTimer)
+      unsubscribe()
+      if (statusTimerRef.current !== undefined) clearInterval(statusTimerRef.current)
+    },
+    stopDiskWatchdog: diskWatchdogStop,
+    releaseLock: () => dataDirLock?.release(),
+  }))
+  const uninstallSignals = installShutdownSignals(
+    () => runShutdown(),
+    () => dataDirLock?.release(),
+  )
 
   client.events.on('telemetry', (snap) => {
     lastPexServed = snap.serving.totalRequestsServed
@@ -185,4 +185,6 @@ export async function runRendezvous(cli: EthyCliArgs): Promise<void> {
   await new Promise<void>((resolve) => {
     client.events.once('stopped', () => resolve())
   })
+  uninstallSignals()
+  await runShutdown()
 }

@@ -31,7 +31,7 @@ import { pruneFloor } from '../sync/balRetentionPolicy.ts'
 import { incrementKey32 } from '../sync/syntheticPeer.ts'
 import { noteDiskReadMs } from '../telemetry/runtimeTelemetry.ts'
 
-import { writeFileAtomicDurable, writeJsonAtomicDurable } from './atomicFile.ts'
+import { writeJSONAtomicDurable } from './atomicFile.ts'
 import {
   type BalTailBatchEntry,
   appendBalTailBatch,
@@ -148,8 +148,8 @@ export type SnapStoreOpenOpts = {
   enabled: boolean
 }
 
-function writeAtomicDoc(filePath: string, value: unknown): void {
-  writeJsonAtomicDurable(filePath, value)
+function writeAtomicDoc(filePath: string, value: unknown, opts?: { fsync?: boolean }): void {
+  writeJSONAtomicDurable(filePath, value, { fsync: opts?.fsync === true })
 }
 
 function readStoredDoc<T>(filePath: string): T {
@@ -576,7 +576,7 @@ export class SnapPivotStore {
     if (idx >= 0) buckets[idx] = reset
     else buckets.push(reset)
     buckets.sort((a, b) => a.index - b.index)
-    writeAtomicDoc(bucketsPath, { buckets })
+    writeAtomicDoc(bucketsPath, { buckets }, { fsync: true })
 
     const active = this.readActive()
     if (active !== undefined) {
@@ -587,12 +587,16 @@ export class SnapPivotStore {
       const source = { ...(active.custodyBucketSource ?? {}) }
       delete source[nibble]
       const mask = (active.ethyBucketsBitmask ?? 0) & ~(1 << bucketIndex)
-      writeAtomicDoc(path.join(this.networkDir, 'active.json'), {
-        ...active,
-        custodyPlanes: planes,
-        custodyBucketSource: source,
-        ethyBucketsBitmask: mask,
-      } satisfies ActiveMeta)
+      writeAtomicDoc(
+        path.join(this.networkDir, 'active.json'),
+        {
+          ...active,
+          custodyPlanes: planes,
+          custodyBucketSource: source,
+          ethyBucketsBitmask: mask,
+        } satisfies ActiveMeta,
+        { fsync: true },
+      )
     }
     BucketSegmentEngine.invalidateBucketCache(this.networkDir, bucketIndex)
   }
@@ -2791,7 +2795,31 @@ export class SnapPivotStore {
     const filePath = path.join(dir, 'buckets.json')
     const payload = `${JSON.stringify({ buckets: serializeBuckets(buckets) }, null, 2)}\n`
     const run = async () => {
-      writeFileAtomicDurable(filePath, payload)
+      await fs.promises.mkdir(dir, { recursive: true })
+      const tmp = `${filePath}.${process.pid}.${Date.now()}.${Math.random().toString(16).slice(2)}.tmp`
+      let fh: fs.promises.FileHandle | undefined
+      try {
+        fh = await fs.promises.open(tmp, 'wx')
+        await fh.writeFile(payload, 'utf8')
+        await fh.close()
+        fh = undefined
+        await fs.promises.rename(tmp, filePath)
+      } catch (err) {
+        if (fh !== undefined) {
+          try {
+            await fh.close()
+          } catch {
+            // ignore
+          }
+        }
+        try {
+          if (fs.existsSync(tmp)) await fs.promises.unlink(tmp)
+        } catch {
+          // ignore
+        }
+        const code = (err as NodeJS.ErrnoException).code
+        if (code !== 'ENOENT') throw err
+      }
     }
     this.bucketsFlushInFlight = (this.bucketsFlushInFlight ?? Promise.resolve()).then(run)
     return this.bucketsFlushInFlight

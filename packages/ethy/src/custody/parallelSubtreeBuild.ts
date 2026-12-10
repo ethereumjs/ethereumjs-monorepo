@@ -12,8 +12,8 @@ import {
 import { bytesToUnprefixedHex, hexToBytes } from '@ethereumjs/util'
 
 import { ethyKeccak256 } from '../crypto/keccak.ts'
-import { moduleUrlFromCjsFilenameOrEsmMeta } from '../net/workerModuleUrl.ts'
-import { writeJsonAtomicDurable } from '../persist/atomicFile.ts'
+import { resolveCurrentModuleUrl } from '../net/workerModuleUrl.ts'
+import { writeJSONAtomicDurable } from '../persist/atomicFile.ts'
 import {
   BINARY_ACCOUNT_JOURNAL_MAGIC,
   BINARY_ACCOUNT_JOURNAL_RECORD_SIZE,
@@ -34,11 +34,8 @@ const CHECKPOINT_FLUSH_EVERY = 8
 /** Below this row count across journals, run the sharded bulk builder in-process to avoid worker startup cost. */
 const WORKER_ROW_THRESHOLD = 4096
 
-const parallelSubtreeBuildEsmUrl: string = import.meta.url
-
-const PARALLEL_BUILD_MODULE_URL: string = moduleUrlFromCjsFilenameOrEsmMeta(
+const PARALLEL_BUILD_MODULE_URL: string = resolveCurrentModuleUrl(
   typeof __filename !== 'undefined' ? __filename : undefined,
-  parallelSubtreeBuildEsmUrl,
 )
 
 function resolveBuildWorkerEntry(fromModuleUrl: string): string {
@@ -181,7 +178,7 @@ function saveCheckpoint(
     shards[String(s)] = serializeSummary(summary)
   }
   const body: BuildCheckpointFile = { journalSig, shards }
-  writeJsonAtomicDurable(cpPath, body)
+  writeJSONAtomicDurable(cpPath, body)
 }
 
 function removeCheckpoint(shardsDir: string): void {

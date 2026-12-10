@@ -17,45 +17,61 @@ async function runStep(step: void | Promise<void> | undefined): Promise<void> {
   await step
 }
 
-let shutdownPromise: Promise<void> | undefined
-
-export function runGracefulShutdown(
+export async function runGracefulShutdown(
   deps: GracefulShutdownDeps,
   opts?: { timeoutMs?: number },
 ): Promise<void> {
-  if (shutdownPromise !== undefined) return shutdownPromise
   const timeoutMs = opts?.timeoutMs ?? 5_000
-
-  shutdownPromise = (async () => {
-    const work = (async () => {
-      await Promise.allSettled([
-        runStep(deps.stopRpc?.()),
-        runStep(deps.stopHealth?.()),
-        runStep(deps.stopAi?.()),
-      ])
-      await runStep(deps.stopCoordinator?.())
-      deps.stopConsensus?.()
-      await runStep(deps.flushDirty?.())
-      await runStep(deps.flushSubtree?.())
-      deps.stopFlightRecorder?.()
-      deps.stopDiskWatchdog?.()
-      deps.stopTelemetry?.()
-    })()
-
-    const timer = new Promise<void>((resolve) => {
-      const t = setTimeout(resolve, timeoutMs)
-      t.unref?.()
-    })
-    await Promise.race([work, timer])
-    deps.releaseLock?.()
+  const work = (async () => {
+    await Promise.allSettled([
+      runStep(deps.stopRpc?.()),
+      runStep(deps.stopHealth?.()),
+      runStep(deps.stopAi?.()),
+    ])
+    await runStep(deps.stopCoordinator?.())
+    deps.stopConsensus?.()
+    await runStep(deps.flushDirty?.())
+    await runStep(deps.flushSubtree?.())
+    deps.stopFlightRecorder?.()
+    deps.stopDiskWatchdog?.()
+    deps.stopTelemetry?.()
   })()
 
-  return shutdownPromise
+  let timerHandle: NodeJS.Timeout | undefined
+  const timer = new Promise<void>((resolve) => {
+    timerHandle = setTimeout(resolve, timeoutMs)
+    timerHandle.unref?.()
+  })
+  try {
+    await Promise.race([work, timer])
+  } finally {
+    if (timerHandle !== undefined) clearTimeout(timerHandle)
+    deps.releaseLock?.()
+  }
 }
 
-export function installShutdownSignals(run: () => Promise<void>, releaseLock?: () => void): void {
+/**
+ * Create an idempotent per-process shutdown runner so repeated triggers (TUI exit + signal)
+ * share one in-flight graceful shutdown without latching across independent runs.
+ */
+export function createGracefulShutdown(
+  getDeps: () => GracefulShutdownDeps,
+  opts?: { timeoutMs?: number },
+): () => Promise<void> {
+  let inflight: Promise<void> | undefined
+  return () => {
+    if (inflight !== undefined) return inflight
+    inflight = runGracefulShutdown(getDeps(), opts)
+    return inflight
+  }
+}
+
+export function installShutdownSignals(
+  run: () => Promise<void>,
+  releaseLock?: () => void,
+): () => void {
   let armed = false
-  const handler = (signal: string) => {
+  const handler = (_signal: string) => {
     if (!armed) {
       armed = true
       void run()
@@ -64,9 +80,19 @@ export function installShutdownSignals(run: () => Promise<void>, releaseLock?: (
     releaseLock?.()
     process.exit(130)
   }
-  process.once('SIGINT', () => handler('SIGINT'))
-  process.once('SIGTERM', () => handler('SIGTERM'))
+  const onSigint = () => handler('SIGINT')
+  const onSigterm = () => handler('SIGTERM')
+  const onSigbreak = () => handler('SIGBREAK')
+  process.on('SIGINT', onSigint)
+  process.on('SIGTERM', onSigterm)
   if (process.platform === 'win32') {
-    process.once('SIGBREAK', () => handler('SIGBREAK'))
+    process.on('SIGBREAK', onSigbreak)
+  }
+  return () => {
+    process.off('SIGINT', onSigint)
+    process.off('SIGTERM', onSigterm)
+    if (process.platform === 'win32') {
+      process.off('SIGBREAK', onSigbreak)
+    }
   }
 }
