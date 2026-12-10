@@ -1,5 +1,5 @@
 import * as net from 'node:net'
-import { type ChainConfig, Common, Hardfork, findPresetChainConfig } from '@ethereumjs/common'
+import { type ChainConfig, Common, type Hardfork, findPresetChainConfig } from '@ethereumjs/common'
 import { type Input, RLP } from '@ethereumjs/rlp'
 import {
   bigIntToUnpaddedBytes,

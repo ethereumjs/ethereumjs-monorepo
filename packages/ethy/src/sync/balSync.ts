@@ -63,8 +63,10 @@ import { accountHashFromAddress, isAccountHashSynced } from './syncedAccountHash
 
 import type { ChainConfig } from '@ethereumjs/common'
 import type { Devp2pWorkerClient } from '@ethereumjs/devp2p'
+import type { SubtreeCustodyRegistry } from '../custody/subtreeCustodyRegistry.ts'
 import type { ETHEconomyDataManager } from '../economy/economyDataManager.ts'
 import type { BalTailBatchEntry } from '../persist/balTailArchive.ts'
+import type { RpcBundleNote } from '../rpc/types.ts'
 import type { EthySpine, SnapBucket } from '../spine/types.ts'
 import type { StatyWriteIndex } from '../staty/writeIndex.ts'
 import type { SnapAccountSynchronizer } from './accountSync.ts'
@@ -312,7 +314,7 @@ export type HeadFollowerOpts = {
   /** WP-23a: empty eth/71 BAL at block #1 during genesis-bal bootstrap. */
   onGenesisBalEmpty?: (peerId: string, blockNumber: bigint) => 'continue' | 'exhausted'
   economy?: ETHEconomyDataManager
-  onRpcBundle?: (note: import('../rpc/types.ts').RpcBundleNote) => void
+  onRpcBundle?: (note: RpcBundleNote) => void
   reorgUndoLog?: ReorgUndoLog
   statyWriteIndex?: StatyWriteIndex
   reorgTruncationHooks?: ReorgTruncationHooks
@@ -1670,7 +1672,7 @@ export type CommitVerifiedLocalBlockOpts = {
   appendHealBal?: HeadFollowerOpts['appendHealBal']
   appendHealBundle?: HeadFollowerOpts['appendHealBundle']
   syncBuckets?: SnapBucket[]
-  subtreeRegistry?: import('../custody/subtreeCustodyRegistry.ts').SubtreeCustodyRegistry
+  subtreeRegistry?: SubtreeCustodyRegistry
   onVerifiedHeader?: HeadFollowerOpts['onVerifiedHeader']
 }
 

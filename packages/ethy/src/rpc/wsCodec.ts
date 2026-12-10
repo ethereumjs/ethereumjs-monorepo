@@ -229,7 +229,6 @@ export function pushWsBytes(
       continue
     }
 
-    const dataOpcode = opcode === 0 ? state.fragOpcode : opcode
     if (opcode === 0 && state.fragOpcode === undefined) {
       takeEvent({ kind: 'protocolError', closeCode: 1002 })
       continue

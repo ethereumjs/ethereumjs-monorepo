@@ -30,7 +30,7 @@ function mockSocketFactory(location: string) {
         typeof args[args.length - 1] === 'function' ? (args.pop() as () => void) : undefined
       const reply = 'HTTP/1.1 200 OK\r\n' + `LOCATION: ${location}\r\n` + '\r\n'
       setImmediate(() => {
-        this.emit('message', Buffer.from(reply), {
+        this.emit('message', new TextEncoder().encode(reply), {
           address: '127.0.0.1',
           port: 1900,
           family: 'IPv4',
@@ -88,7 +88,7 @@ describe('[Devp2p/NAT]: IgdMapper', () => {
         createSocket: mockSocketFactory(location),
       })
       const res = await mapper.start(new AbortController().signal)
-      assert.ok(res !== undefined)
+      assert.isDefined(res)
       assert.equal(res!.externalIp, '203.0.113.77')
       assert.equal(res!.mappedTcpPort, 30303)
       assert.equal(res!.mappedUdpPort, 30303)

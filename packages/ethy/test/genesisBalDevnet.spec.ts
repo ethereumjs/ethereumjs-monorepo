@@ -143,7 +143,7 @@ describe('[Ethy/WP-23a]: genesis-bal devnet loopback', () => {
         { common },
       ).sign(priv)
       const out1 = await handleA.submitRawTransaction(bytesToHex(tx1.serialize()))
-      assert.ok(!('error' in out1), `tx1 rejected: ${JSON.stringify(out1)}`)
+      assert.isFalse('error' in out1, `tx1 rejected: ${JSON.stringify(out1)}`)
 
       const tx2 = createFeeMarket1559Tx(
         {
@@ -156,7 +156,7 @@ describe('[Ethy/WP-23a]: genesis-bal devnet loopback', () => {
         { common },
       ).sign(priv)
       const out2 = await handleA.submitRawTransaction(bytesToHex(tx2.serialize()))
-      assert.ok(!('error' in out2), `tx2 rejected: ${JSON.stringify(out2)}`)
+      assert.isFalse('error' in out2, `tx2 rejected: ${JSON.stringify(out2)}`)
 
       assert.isDefined(handleA.sealDevBlock)
       for (let i = 0; i < 5; i++) {
@@ -249,7 +249,8 @@ describe('[Ethy/WP-23a]: genesis-bal devnet loopback', () => {
         blockWindow: blockWindowB,
       })
       const callOut = await sandboxB.runEthCall({ to: contractAddr.toString() })
-      assert.ok('result' in callOut, `eth_call failed: ${JSON.stringify(callOut)}`)
+      assert.isTrue('result' in callOut, `eth_call failed: ${JSON.stringify(callOut)}`)
+      if (!('result' in callOut)) return
       assert.strictEqual(BigInt(callOut.result as string), 0x42n)
 
       // ── Node C: --genesis --custody 2 --connect B (ETHY/0 partial custody joiner) ─

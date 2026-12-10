@@ -1,5 +1,6 @@
 import * as dgram from 'node:dgram'
 import * as http from 'node:http'
+import { EthereumJSErrorWithoutCode } from '@ethereumjs/util'
 
 import { isPublicRoutableIp } from '../rlpx/subnet.ts'
 
@@ -163,7 +164,7 @@ function readHttpBodyLimited(res: http.IncomingMessage, maxBytes: number): Promi
 async function defaultHttpFetch(url: string, hostAllow: string): Promise<string> {
   const allowed = hostAllowedForSsrf(url)
   if (allowed === undefined || allowed !== hostAllow) {
-    throw new Error('IGD LOCATION rejected by SSRF guard')
+    throw EthereumJSErrorWithoutCode('IGD LOCATION rejected by SSRF guard')
   }
   return new Promise((resolve, reject) => {
     const req = http.get(url, (res) => {
@@ -346,13 +347,14 @@ export class IgdMapper implements NatMapper {
     timeoutMs = 1500,
   ): Promise<{ statusCode: number; body: string }> {
     const host = hostAllowedForSsrf(controlUrl)
-    if (host === undefined) throw new Error('bad control URL')
+    if (host === undefined) throw EthereumJSErrorWithoutCode('bad control URL')
     const soap =
       `<?xml version="1.0"?>` +
       `<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/" s:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/">` +
       `<s:Body><u:${action} xmlns:u="${this._serviceType}">` +
       bodyInner +
       `</u:${action}></s:Body></s:Envelope>`
+    const soapBytes = new TextEncoder().encode(soap)
     return new Promise((resolve, reject) => {
       const u = new URL(controlUrl)
       const req = http.request(
@@ -364,7 +366,7 @@ export class IgdMapper implements NatMapper {
           headers: {
             'Content-Type': 'text/xml; charset="utf-8"',
             SOAPAction: `"${this._serviceType}#${action}"`,
-            'Content-Length': Buffer.byteLength(soap),
+            'Content-Length': soapBytes.byteLength,
           },
         },
         (res) => {

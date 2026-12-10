@@ -87,7 +87,7 @@ describe('[Devp2p/Worker]: custom chain init', () => {
     common.setForkHashes(genesisHeader.hash())
     for (const hf of params.hardforks) {
       const row = common.hardforks().find((r) => r.name === hf.name)
-      if (row?.forkHash) {
+      if (row?.forkHash !== undefined && row.forkHash !== null && row.forkHash.length > 0) {
         hf.forkHash = row.forkHash
       }
     }
@@ -123,7 +123,7 @@ describe('[Devp2p/Worker]: custom chain init', () => {
       const snap = await waiter.attach(client)
       assert.strictEqual(snap.discovery?.advertisedFork?.hardfork, Hardfork.Amsterdam)
       assert.strictEqual(snap.discovery?.advertisedFork?.hash, expectedForkHash)
-      assert.ok((params.bootstrapNodes?.length ?? 0) > 0)
+      assert.isAbove(params.bootstrapNodes?.length ?? 0, 0)
     } finally {
       client.stop()
     }

@@ -188,12 +188,12 @@ export async function startJsonRpcServer(
     collectWindowLogs,
   })
 
-  let wsSendToClient: ((clientId: string, obj: unknown) => void) | undefined
+  const wsSendRef: { send?: (clientId: string, obj: unknown) => void } = {}
   const subscriptionHub = createRpcSubscriptionHub({
     chain: opts.chain,
     hardfork: opts.hardfork,
     notify: (clientId, subscriptionId, result) => {
-      wsSendToClient?.(clientId, {
+      wsSendRef.send?.(clientId, {
         jsonrpc: '2.0',
         method: 'eth_subscription',
         params: { subscription: subscriptionId, result },
@@ -440,7 +440,7 @@ export async function startJsonRpcServer(
     },
     onSubscriptionsChange: refreshSubsFilterTelemetry,
   })
-  wsSendToClient = wsLayer.sendToClient
+  wsSendRef.send = wsLayer.sendToClient
 
   opts.spine.onPhaseChange = (phase) => {
     subscriptionHub.onPhase(phase)

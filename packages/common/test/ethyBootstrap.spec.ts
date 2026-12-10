@@ -32,6 +32,6 @@ describe('[Common]: Ethy bootstrap hooks', () => {
     assert.strictEqual(c.ethyBootstrapNodes().length, 1)
     assert.strictEqual(c.ethyBootstrapNodes()[0]!.ip, '203.0.113.10')
     assert.strictEqual(c.ethyDnsNetworks().length, 1)
-    assert.ok(c.ethyDnsNetworks()[0]!.startsWith('enrtree://'))
+    assert.isTrue(c.ethyDnsNetworks()[0]!.startsWith('enrtree://'))
   })
 })

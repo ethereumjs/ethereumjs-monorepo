@@ -1,6 +1,7 @@
 import { EthyMessageCodes } from '@ethereumjs/devp2p'
 import { RLP } from '@ethereumjs/rlp'
 import {
+  type BALJSONBlockAccessList,
   bigIntToUnpaddedBytes,
   bytesToBigInt,
   bytesToInt,
@@ -35,6 +36,7 @@ import {
 import { verifyProvenAccountChunkJob } from './snapVerifyJob.ts'
 import { incrementKey32, ingestedMetaFromBinarySlab } from './syntheticPeer.ts'
 
+import type { ChainConfig } from '@ethereumjs/common'
 import type { Devp2pWorkerClient } from '@ethereumjs/devp2p'
 import type { FlatStateManager } from '@ethereumjs/statemanager'
 import type { ETHEconomyDataManager } from '../economy/economyDataManager.ts'
@@ -93,7 +95,7 @@ export type EthySwarmSyncOpts = {
   /** Live EL hardfork name (WP-23a); defaults to spine.activeHardfork. */
   hardforkSource?: () => string
   /** Optional ChainConfig for custom/dev networks (WP-23a). */
-  chain?: import('@ethereumjs/common').ChainConfig
+  chain?: ChainConfig
 }
 
 type ManifestEntry = {
@@ -1253,7 +1255,7 @@ export class EthySwarmSynchronizer {
     const verifiedRows: Array<{
       block: (typeof blocks)[number]
       fields: ReturnType<typeof headFieldsFromHeaderRlp>
-      balJson?: import('@ethereumjs/util').BALJSONBlockAccessList
+      balJson?: BALJSONBlockAccessList
     }> = []
 
     let expectedNumber = flight.startBlock
@@ -1332,7 +1334,7 @@ export class EthySwarmSynchronizer {
         return
       }
       if (block.balRlp.length > 0) {
-        let balJson: import('@ethereumjs/util').BALJSONBlockAccessList | undefined
+        let balJson: BALJSONBlockAccessList | undefined
         try {
           const bal = createBlockLevelAccessListFromRLP(block.balRlp)
           if (expectedBalHash !== null && !equalsBytes(bal.hash(), expectedBalHash)) {

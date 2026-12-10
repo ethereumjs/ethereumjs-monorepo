@@ -13,7 +13,7 @@ import { keccak_256 } from '@noble/hashes/sha3.js'
 import { assert, describe, it } from 'vitest'
 
 import { activeHardfork, chainConfigForNetwork } from '../src/net/chainHardfork.ts'
-import { ETH_NEW_POOLED, ETH_TX } from '../src/txpool/gossip.ts'
+import { ETH_TX } from '../src/txpool/gossip.ts'
 import { createEthyTxPool } from '../src/txpool/pool.ts'
 
 describe('[Ethy/txpool]: WP-08b broadcast', () => {

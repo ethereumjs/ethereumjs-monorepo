@@ -1,6 +1,7 @@
 import { validateBeaconEndpoint } from '@ethereumjs/beacon-light'
 import { findPresetChainConfig } from '@ethereumjs/common'
 import { isPublicRoutableIp } from '@ethereumjs/devp2p'
+import { EthereumJSErrorWithoutCode } from '@ethereumjs/util'
 
 import { parseOllamaModelArg } from '../persist/userConfig.ts'
 import {
@@ -97,11 +98,13 @@ function parseNatFlag(value: string): NatConfig {
   if (lower.startsWith('extip:')) {
     const ip = value.slice('extip:'.length)
     if (!isPublicRoutableIp(ip)) {
-      throw new Error(`--nat extip requires a public routable IPv4/IPv6 address, got ${ip}`)
+      throw EthereumJSErrorWithoutCode(
+        `--nat extip requires a public routable IPv4/IPv6 address, got ${ip}`,
+      )
     }
     return { mode: 'extip', ip }
   }
-  throw new Error(`--nat must be auto|none|igd|pmp|extip:<ip>`)
+  throw EthereumJSErrorWithoutCode(`--nat must be auto|none|igd|pmp|extip:<ip>`)
 }
 
 export function parseEthyArgs(argv: string[]): EthyCliArgs {
@@ -163,22 +166,25 @@ export function parseEthyArgs(argv: string[]): EthyCliArgs {
     const a = args[i]
     if (a === '--datadir' || a === '--data-dir') {
       const next = args[++i]
-      if (next === undefined) throw new Error(`${a} requires a path`)
+      if (next === undefined) throw EthereumJSErrorWithoutCode(`${a} requires a path`)
       dataDir = next
       continue
     }
     if (a === '--port') {
       const next = args[++i]
-      if (next === undefined) throw new Error('--port requires a number')
+      if (next === undefined) throw EthereumJSErrorWithoutCode('--port requires a number')
       listenPort = Number.parseInt(next, 10)
-      if (listenPort < 1 || listenPort > 65535) throw new Error('--port out of range')
+      if (listenPort < 1 || listenPort > 65535)
+        throw EthereumJSErrorWithoutCode('--port out of range')
       continue
     }
     if (a === '--connect') {
       const next = args[++i]
-      if (next === undefined) throw new Error(`${a} requires an enode URL`)
+      if (next === undefined) throw EthereumJSErrorWithoutCode(`${a} requires an enode URL`)
       if (!next.startsWith('enode://')) {
-        throw new Error(`${a} requires enode://<id>@host:port (RLPx needs the node id)`)
+        throw EthereumJSErrorWithoutCode(
+          `${a} requires enode://<id>@host:port (RLPx needs the node id)`,
+        )
       }
       connectEnodeUrls.push(next)
       continue
@@ -202,19 +208,21 @@ export function parseEthyArgs(argv: string[]): EthyCliArgs {
     }
     if (a === '--rpc-host') {
       const next = args[++i]
-      if (next === undefined) throw new Error('--rpc-host requires a host')
+      if (next === undefined) throw EthereumJSErrorWithoutCode('--rpc-host requires a host')
       rpcHost = next
       continue
     }
     if (a === '--rpc-hosts') {
       const next = args[++i]
-      if (next === undefined) throw new Error('--rpc-hosts requires a CSV list or *')
+      if (next === undefined)
+        throw EthereumJSErrorWithoutCode('--rpc-hosts requires a CSV list or *')
       rpcHosts = next
       continue
     }
     if (a === '--rpc-cors-domain') {
       const next = args[++i]
-      if (next === undefined) throw new Error('--rpc-cors-domain requires a CSV list or *')
+      if (next === undefined)
+        throw EthereumJSErrorWithoutCode('--rpc-cors-domain requires a CSV list or *')
       rpcCorsDomain = next
       continue
     }
@@ -228,9 +236,10 @@ export function parseEthyArgs(argv: string[]): EthyCliArgs {
     }
     if (a === '--rpc-port') {
       const next = args[++i]
-      if (next === undefined) throw new Error('--rpc-port requires a number')
+      if (next === undefined) throw EthereumJSErrorWithoutCode('--rpc-port requires a number')
       rpcPort = Number.parseInt(next, 10)
-      if (rpcPort < 0 || rpcPort > 65535) throw new Error('--rpc-port out of range')
+      if (rpcPort < 0 || rpcPort > 65535)
+        throw EthereumJSErrorWithoutCode('--rpc-port out of range')
       rpcPortExplicit = true
       rpcForced = true
       continue
@@ -246,7 +255,7 @@ export function parseEthyArgs(argv: string[]): EthyCliArgs {
     if (a === '--sync-mode') {
       const next = args[++i]
       if (next !== 'auto' && next !== 'ethy' && next !== 'snap' && next !== 'genesis-bal') {
-        throw new Error('--sync-mode must be auto, ethy, snap, or genesis-bal')
+        throw EthereumJSErrorWithoutCode('--sync-mode must be auto, ethy, snap, or genesis-bal')
       }
       syncMode = next
       continue
@@ -254,7 +263,7 @@ export function parseEthyArgs(argv: string[]): EthyCliArgs {
     if (a === '--genesis') {
       const next = args[++i]
       if (next === undefined || next.trim().length === 0) {
-        throw new Error('--genesis requires a file path')
+        throw EthereumJSErrorWithoutCode('--genesis requires a file path')
       }
       genesisPath = next.trim()
       continue
@@ -262,7 +271,7 @@ export function parseEthyArgs(argv: string[]): EthyCliArgs {
     if (a === '--bootnodes') {
       const next = args[++i]
       if (next === undefined || next.trim().length === 0) {
-        throw new Error('--bootnodes requires enode:// URL(s)')
+        throw EthereumJSErrorWithoutCode('--bootnodes requires enode:// URL(s)')
       }
       bootnodeUrls.push(next)
       continue
@@ -270,7 +279,7 @@ export function parseEthyArgs(argv: string[]): EthyCliArgs {
     if (a === '--network-name') {
       const next = args[++i]
       if (next === undefined || next.trim().length === 0) {
-        throw new Error('--network-name requires a slug')
+        throw EthereumJSErrorWithoutCode('--network-name requires a slug')
       }
       networkName = next.trim()
       continue
@@ -281,23 +290,26 @@ export function parseEthyArgs(argv: string[]): EthyCliArgs {
     }
     if (a === '--dev-block-time') {
       const next = args[++i]
-      if (next === undefined) throw new Error('--dev-block-time requires seconds')
+      if (next === undefined) throw EthereumJSErrorWithoutCode('--dev-block-time requires seconds')
       const n = Number.parseInt(next, 10)
-      if (Number.isNaN(n) || n < 0) throw new Error('--dev-block-time must be an integer >= 0')
+      if (Number.isNaN(n) || n < 0)
+        throw EthereumJSErrorWithoutCode('--dev-block-time must be an integer >= 0')
       devBlockTimeSec = n
       continue
     }
     if (a === '--custody') {
       const next = args[++i]
-      if (next === undefined) throw new Error('--custody requires a number 1..16')
-      if (fullCustody) throw new Error('--custody cannot be combined with --full')
+      if (next === undefined) throw EthereumJSErrorWithoutCode('--custody requires a number 1..16')
+      if (fullCustody) throw EthereumJSErrorWithoutCode('--custody cannot be combined with --full')
       if (!/^\d+$/.test(next)) {
-        throw new Error('--custody must be an integer between 1 and 16 (0 is not allowed)')
+        throw EthereumJSErrorWithoutCode(
+          '--custody must be an integer between 1 and 16 (0 is not allowed)',
+        )
       }
       custodyCount = Number.parseInt(next, 10)
       custodyExplicit = true
       if (Number.isNaN(custodyCount) || custodyCount < 1 || custodyCount > 16) {
-        throw new Error('--custody must be between 1 and 16 (0 is not allowed)')
+        throw EthereumJSErrorWithoutCode('--custody must be between 1 and 16 (0 is not allowed)')
       }
       continue
     }
@@ -316,13 +328,13 @@ export function parseEthyArgs(argv: string[]): EthyCliArgs {
     }
     if (a === '--llm-url') {
       const next = args[++i]
-      if (next === undefined) throw new Error('--llm-url requires a base URL')
+      if (next === undefined) throw EthereumJSErrorWithoutCode('--llm-url requires a base URL')
       llmUrl = next
       continue
     }
     if (a === '--llm-model') {
       const next = args[++i]
-      if (next === undefined) throw new Error('--llm-model requires a model id')
+      if (next === undefined) throw EthereumJSErrorWithoutCode('--llm-model requires a model id')
       llmModel = next
       continue
     }
@@ -333,7 +345,7 @@ export function parseEthyArgs(argv: string[]): EthyCliArgs {
     if (a === '--ai-memory') {
       const next = args[++i]
       if (next !== 'ephemeral' && next !== 'off') {
-        throw new Error('--ai-memory must be ephemeral or off')
+        throw EthereumJSErrorWithoutCode('--ai-memory must be ephemeral or off')
       }
       aiMemory = next
       aiMemoryExplicit = true
@@ -355,7 +367,7 @@ export function parseEthyArgs(argv: string[]): EthyCliArgs {
     if (a === '--ai') {
       const next = args[++i]
       if (next !== 'default' && next !== 'off' && next !== 'local') {
-        throw new Error('--ai must be default, off, or local')
+        throw EthereumJSErrorWithoutCode('--ai must be default, off, or local')
       }
       aiMode = next
       continue
@@ -390,13 +402,13 @@ export function parseEthyArgs(argv: string[]): EthyCliArgs {
     }
     if (a === '--record-fixture') {
       const next = args[++i]
-      if (next === undefined) throw new Error('--record-fixture requires a path')
+      if (next === undefined) throw EthereumJSErrorWithoutCode('--record-fixture requires a path')
       recordFixturePath = next
       continue
     }
     if (a === '--nat') {
       const next = args[++i]
-      if (next === undefined) throw new Error('--nat requires a mode')
+      if (next === undefined) throw EthereumJSErrorWithoutCode('--nat requires a mode')
       nat = parseNatFlag(next)
       continue
     }
@@ -407,22 +419,22 @@ export function parseEthyArgs(argv: string[]): EthyCliArgs {
     if (a === '--max-inbound') {
       const next = args[++i]
       if (next === undefined || !/^\d+$/u.test(next)) {
-        throw new Error('--max-inbound requires an integer between 1 and 256')
+        throw EthereumJSErrorWithoutCode('--max-inbound requires an integer between 1 and 256')
       }
       maxInbound = Number.parseInt(next, 10)
       if (maxInbound < 1 || maxInbound > 256) {
-        throw new Error('--max-inbound must be between 1 and 256')
+        throw EthereumJSErrorWithoutCode('--max-inbound must be between 1 and 256')
       }
       continue
     }
     if (a === '--max-peers') {
       const next = args[++i]
       if (next === undefined || !/^\d+$/u.test(next)) {
-        throw new Error('--max-peers requires an integer between 4 and 512')
+        throw EthereumJSErrorWithoutCode('--max-peers requires an integer between 4 and 512')
       }
       maxPeers = Number.parseInt(next, 10)
       if (maxPeers < 4 || maxPeers > 512) {
-        throw new Error('--max-peers must be between 4 and 512')
+        throw EthereumJSErrorWithoutCode('--max-peers must be between 4 and 512')
       }
       continue
     }
@@ -433,14 +445,14 @@ export function parseEthyArgs(argv: string[]): EthyCliArgs {
     }
     if (a === '--export-enr') {
       const next = args[++i]
-      if (next === undefined) throw new Error('--export-enr requires a path')
+      if (next === undefined) throw EthereumJSErrorWithoutCode('--export-enr requires a path')
       exportEnrPath = next
       continue
     }
     if (a === '--ethy-dns') {
       const next = args[++i]
       if (next === undefined || !next.startsWith('enrtree://')) {
-        throw new Error('--ethy-dns requires an enrtree:// URL')
+        throw EthereumJSErrorWithoutCode('--ethy-dns requires an enrtree:// URL')
       }
       ethyDnsUrls.push(next)
       continue
@@ -448,7 +460,9 @@ export function parseEthyArgs(argv: string[]): EthyCliArgs {
     if (a === '--cl-checkpoint') {
       const next = args[++i]
       if (next === undefined || !/^0x[0-9a-fA-F]{64}$/.test(next)) {
-        throw new Error('--cl-checkpoint requires 0x followed by 64 hex characters')
+        throw EthereumJSErrorWithoutCode(
+          '--cl-checkpoint requires 0x followed by 64 hex characters',
+        )
       }
       clCheckpoint = next
       continue
@@ -456,7 +470,7 @@ export function parseEthyArgs(argv: string[]): EthyCliArgs {
     if (a === '--beacon-url' || a === '--cl-url') {
       const next = args[++i]
       if (next === undefined || next.trim().length === 0) {
-        throw new Error('--beacon-url requires a URL')
+        throw EthereumJSErrorWithoutCode('--beacon-url requires a URL')
       }
       for (const part of next.split(',')) {
         const trimmed = part.trim()
@@ -464,18 +478,20 @@ export function parseEthyArgs(argv: string[]): EthyCliArgs {
         beaconUrls.push(validateBeaconEndpoint(trimmed))
       }
       if (beaconUrls.length === 0) {
-        throw new Error('--beacon-url requires a URL')
+        throw EthereumJSErrorWithoutCode('--beacon-url requires a URL')
       }
       continue
     }
     if (a === '--help' || a === '-h') {
-      throw new Error('HELP')
+      throw EthereumJSErrorWithoutCode('HELP')
     }
     if (a.startsWith('-')) {
-      throw new Error(`Unknown flag: ${a}`)
+      throw EthereumJSErrorWithoutCode(`Unknown flag: ${a}`)
     }
     if (findPresetChainConfig(a) === undefined) {
-      throw new Error(`Unknown network "${a}" (not a preset; use --genesis for custom chains)`)
+      throw EthereumJSErrorWithoutCode(
+        `Unknown network "${a}" (not a preset; use --genesis for custom chains)`,
+      )
     }
     network = a
     networkExplicit = true
@@ -491,32 +507,42 @@ export function parseEthyArgs(argv: string[]): EthyCliArgs {
     ethyOnly = true
   }
   if (genesisPath !== undefined && networkExplicit) {
-    throw new Error('Cannot combine --genesis with a preset network positional argument')
+    throw EthereumJSErrorWithoutCode(
+      'Cannot combine --genesis with a preset network positional argument',
+    )
   }
   if (dev && networkExplicit) {
-    throw new Error('Cannot combine --dev with a preset network positional argument')
+    throw EthereumJSErrorWithoutCode(
+      'Cannot combine --dev with a preset network positional argument',
+    )
   }
   if (networkName !== undefined && genesisPath === undefined && !dev) {
-    throw new Error('--network-name requires --genesis or --dev')
+    throw EthereumJSErrorWithoutCode('--network-name requires --genesis or --dev')
   }
   if (devBlockTimeSec !== 4 && !dev) {
-    throw new Error('--dev-block-time requires --dev')
+    throw EthereumJSErrorWithoutCode('--dev-block-time requires --dev')
   }
   if (dev && (snapBootstrap || syncMode === 'snap')) {
-    throw new Error('--dev cannot be combined with --snap-bootstrap or --sync-mode snap')
+    throw EthereumJSErrorWithoutCode(
+      '--dev cannot be combined with --snap-bootstrap or --sync-mode snap',
+    )
   }
   if (syncMode === 'genesis-bal' && snapBootstrap) {
-    throw new Error('--sync-mode genesis-bal cannot be combined with --snap-bootstrap')
+    throw EthereumJSErrorWithoutCode(
+      '--sync-mode genesis-bal cannot be combined with --snap-bootstrap',
+    )
   }
   if (custodyExplicit && dev && custodyCount < 16) {
-    throw new Error('--dev requires full custody (16); omit --custody or use --full')
+    throw EthereumJSErrorWithoutCode(
+      '--dev requires full custody (16); omit --custody or use --full',
+    )
   }
   validateSnapPolicyFlags(ethyOnly, snapBootstrap)
   if (fullCustody && custodyExplicit) {
-    throw new Error('--full cannot be combined with --custody')
+    throw EthereumJSErrorWithoutCode('--full cannot be combined with --custody')
   }
   if (rendezvous && (demo || aiSetup)) {
-    throw new Error('--rendezvous cannot be combined with --demo or --ai-setup')
+    throw EthereumJSErrorWithoutCode('--rendezvous cannot be combined with --demo or --ai-setup')
   }
   const snapPolicy = parseEthySnapPolicy({
     ethyOnly,

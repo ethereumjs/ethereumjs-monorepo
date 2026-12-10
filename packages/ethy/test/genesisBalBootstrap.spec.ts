@@ -3,6 +3,7 @@ import * as os from 'node:os'
 import * as path from 'node:path'
 import { Common, type GenesisState } from '@ethereumjs/common'
 import { createFlatStateManager } from '@ethereumjs/statemanager'
+import { hexToBytes } from '@ethereumjs/util'
 import { assert, describe, it } from 'vitest'
 
 import { ethyKeccak256, initEthyKeccak } from '../src/crypto/keccak.ts'
@@ -69,7 +70,7 @@ describe('[Ethy/WP-23a]: genesis → BAL bootstrap', () => {
     const result = await materializeGenesisPivot({
       alloc: resolved.genesisAlloc,
       expectedStateRoot: resolved.genesisStateRoot,
-      genesisHash: Uint8Array.from(Buffer.from(hash, 'hex')),
+      genesisHash: hexToBytes(`0x${hash}`),
       stateManager: sm,
       snapStore: store,
       registry,

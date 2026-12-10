@@ -1,5 +1,6 @@
 import * as fs from 'node:fs'
 import * as path from 'node:path'
+import { findPresetChainConfig } from '@ethereumjs/common'
 
 import { resolveEthyDataDir } from './ethyDataRoot.ts'
 
@@ -49,8 +50,6 @@ export type EffectiveAiResolution = {
   /** Session-only override; do not write unless `persistOnBoot`. */
   sessionOnly: boolean
 }
-
-import { findPresetChainConfig } from '@ethereumjs/common'
 
 export function userConfigFilePath(dataDir?: string): string {
   return path.join(resolveEthyDataDir(dataDir), 'config.json')

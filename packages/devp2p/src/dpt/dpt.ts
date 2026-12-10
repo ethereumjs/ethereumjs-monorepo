@@ -20,6 +20,7 @@ import { Server as DPTServer } from './server.ts'
 
 import type { Common } from '@ethereumjs/common'
 import type { Debugger } from 'debug'
+import type { DiscoveryMetrics } from '../discovery/metrics.ts'
 import type {
   DPTEvent,
   DPTOptions,
@@ -28,6 +29,7 @@ import type {
   ForkContextUpdate,
   PeerInfo,
 } from '../types.ts'
+import type { ExternalEndpointSnapshot } from './externalEndpoint.ts'
 import type { NodeStore } from './nodeStore.ts'
 
 const DEBUG_BASE_NAME = 'dpt'
@@ -97,7 +99,7 @@ export class DPT {
   protected _discoveryMode: DiscoveryMode = 'active'
   protected _peerBatchQueue: PeerInfo[] = []
   protected _inFlightPings = 0
-  protected _discoveryMetrics: import('../discovery/metrics.ts').DiscoveryMetrics | undefined
+  protected _discoveryMetrics: DiscoveryMetrics | undefined
   protected _common: Common | undefined
 
   private DEBUG: boolean
@@ -652,7 +654,7 @@ export class DPT {
     this._server.setNatPin(ip, udpPort)
   }
 
-  externalEndpointSnapshot(): import('./externalEndpoint.ts').ExternalEndpointSnapshot {
+  externalEndpointSnapshot(): ExternalEndpointSnapshot {
     return this._server.externalEndpointTracker().snapshot()
   }
 

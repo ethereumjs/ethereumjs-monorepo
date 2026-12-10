@@ -7,6 +7,7 @@ import { bytesToHex, intToUnpaddedBytes } from '@ethereumjs/util'
 import { secp256k1 } from '@noble/curves/secp256k1.js'
 import { assert, describe, it } from 'vitest'
 
+import { activeHardfork } from '../src/net/chainHardfork.ts'
 import { encodeBlockHeadersReply, startPeerCoordinator } from '../src/net/peerCoordinator.ts'
 import { peerIdToBytes } from '../src/net/pivotHeader.ts'
 import { createSpine } from '../src/spine/createSpine.ts'
@@ -16,8 +17,6 @@ const MAINNET_STATUS_JSON = {
   bestHash: '0xd4e56740f876aef8c010b86a40d5f56745a118d0906a34e69aec8c0db1cb8fa3',
   genesisHash: '0xd4e56740f876aef8c010b86a40d5f56745a118d0906a34e69aec8c0db1cb8fa3',
 } as const
-
-import { activeHardfork } from '../src/net/chainHardfork.ts'
 
 function nodeIdFromPrivateKey(privateKey: Uint8Array): Uint8Array {
   return pk2id(secp256k1.getPublicKey(privateKey, false))

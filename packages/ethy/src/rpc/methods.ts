@@ -16,7 +16,11 @@ import { ethyKeccak256 } from '../crypto/keccak.ts'
 import { hardforkForHeaderRlp } from '../net/chainHardfork.ts'
 import { isNodeAtChainHead, localVerifiedBlock, resolveChainHeadClock } from '../spine/chainHead.ts'
 
-import { RPC_BLOCK_WINDOW, type StoredRpcBlock } from './blockWindowStore.ts'
+import {
+  RPC_BLOCK_WINDOW,
+  type RpcBlockWindowStore,
+  type StoredRpcBlock,
+} from './blockWindowStore.ts'
 import { custodyStatusPayload } from './custodyStatus.ts'
 import { headBlockNumber } from './executionContext.ts'
 import {
@@ -45,7 +49,6 @@ import type { SubtreeCustodyRegistry } from '../custody/subtreeCustodyRegistry.t
 import type { ETHEconomyDataManager } from '../economy/economyDataManager.ts'
 import type { EthySandbox } from '../evm/sandbox.ts'
 import type { EthySpine } from '../spine/types.ts'
-import type { RpcBlockWindowStore } from './blockWindowStore.ts'
 import type { RpcFilterHub } from './filters.ts'
 import type { JsonRpcError } from './types.ts'
 

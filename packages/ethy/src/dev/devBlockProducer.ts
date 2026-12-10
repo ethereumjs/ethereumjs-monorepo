@@ -1,5 +1,5 @@
 import { createTxFromRLP } from '@ethereumjs/tx'
-import { equalsBytes } from '@ethereumjs/util'
+import { EthereumJSErrorWithoutCode, equalsBytes } from '@ethereumjs/util'
 import { buildBlock } from '@ethereumjs/vm'
 
 import { ethyKeccak256 } from '../crypto/keccak.ts'
@@ -82,7 +82,7 @@ export function createDevBlockProducer(opts: {
       }
       const { block, blockLevelAccessList } = await builder.build()
       if (blockLevelAccessList === undefined) {
-        throw new Error('dev seal: missing block access list under EIP-7928')
+        throw EthereumJSErrorWithoutCode('dev seal: missing block access list under EIP-7928')
       }
       const balRlp = blockLevelAccessList.serialize()
       const headerBal = block.header.blockAccessListHash
@@ -90,7 +90,7 @@ export function createDevBlockProducer(opts: {
         headerBal === undefined ||
         !equalsBytes(headerBal, blockLevelAccessList.hash(ethyKeccak256))
       ) {
-        throw new Error('dev seal: header blockAccessListHash mismatch')
+        throw EthereumJSErrorWithoutCode('dev seal: header blockAccessListHash mismatch')
       }
       const receiptsEth69Rlp = receiptsEth69RlpFromReceipts(
         block.transactions,

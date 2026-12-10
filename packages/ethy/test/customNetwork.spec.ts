@@ -215,7 +215,7 @@ describe('[Ethy/WP-23a]: custom network CLI, custody, wait & persistence', () =>
     const resolved = await resolveGenesisFile({
       filePath: 'future-amsterdam.json',
       networkName: 'future-amsterdam',
-      readFile: () => Buffer.from(JSON.stringify(customData), 'utf8'),
+      readFile: () => new TextEncoder().encode(JSON.stringify(customData)),
     })
     const chain = resolved.chain
 

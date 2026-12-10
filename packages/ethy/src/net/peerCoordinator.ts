@@ -1,4 +1,3 @@
-import * as fs from 'node:fs'
 import * as path from 'node:path'
 import { Common } from '@ethereumjs/common'
 import {
@@ -17,6 +16,7 @@ import {
 import { RLP } from '@ethereumjs/rlp'
 import {
   type BALJSONBlockAccessList,
+  EthereumJSErrorWithoutCode,
   bytesToUnprefixedHex,
   equalsBytes,
   hexToBytes,
@@ -69,11 +69,7 @@ import {
 import { copyBalTailRange, truncateBalTailFrom } from '../persist/balTailArchive.ts'
 import { resolveEthyDataDir } from '../persist/ethyDataRoot.ts'
 import { readOrCreateNodeKey } from '../persist/nodeKey.ts'
-import {
-  PEER_BOOK_STARTUP_DIALS,
-  clientFamilyFromClientId,
-  discoveryNodeStorePath,
-} from '../persist/peerBook.ts'
+import { clientFamilyFromClientId, discoveryNodeStorePath } from '../persist/peerBook.ts'
 import { snapBucketsUnfinished } from '../persist/snapStore.ts'
 import { enqueueProtocol } from '../runtime/lanes.ts'
 import { ResourceBudgetWatchdog } from '../runtime/resourceBudget.ts'
@@ -163,10 +159,8 @@ import {
 } from '../sync/reorgCoordinator.ts'
 import { notePivotBridgingProgress, shouldReleaseSnapBridge } from '../sync/resumeCoordinator.ts'
 import {
-  type SnapResumeDecision,
   decideSnapResume,
   ethyBalTailAvailable,
-  savedPivotExceedsResumeGap,
   shouldDeferLivePivotRequest,
   shouldEnsureSnapSync,
   shouldRefreshStaleSnapPivot,
@@ -240,7 +234,7 @@ import {
 } from './ethyAdvertise.ts'
 import { genesisStatusFieldsFor, p2pHandshakeStatusFields } from './genesisStatus.ts'
 import { isPublicReachable } from './natReachability.ts'
-import { amsterdamActivateAtForChain } from './networkConfig.ts'
+import { type ResolvedEthyNetwork, amsterdamActivateAtForChain } from './networkConfig.ts'
 import {
   EthMessageCodes,
   encodeGetBlockAccessListsPayload,
@@ -267,7 +261,9 @@ import type { DirtyOverlayStore } from '../persist/dirtyOverlayStore.ts'
 import type { PeerBookStore } from '../persist/peerBook.ts'
 import type { SnapPivotStore } from '../persist/snapStore.ts'
 import type { JsonRpcError, RpcBundleNote } from '../rpc/types.ts'
-import type { EthySpine, PeerTelemetry } from '../spine/types.ts'
+import type { EthySpine, PeerTelemetry, SnapBucket } from '../spine/types.ts'
+import type { EthySeederDescriptor } from '../sync/ethySeederSchedule.ts'
+import type { NetworkHeadResumeAction } from '../sync/startupStateMachine.ts'
 
 const PIVOT_IN_FLIGHT_TIMEOUT_MS = 15_000
 const SHADOW_MINT_HEADER_TIMEOUT_MS = 20_000
@@ -351,7 +347,7 @@ export type StartPeerCoordinatorOptions = {
   /** Monotonic EL hardfork tracker from createEthyNode (WP-23). */
   hardforkTracker?: HardforkTracker
   /** WP-23a custom or dev network resolution (overrides preset chain lookup). */
-  resolvedNetwork?: import('./networkConfig.ts').ResolvedEthyNetwork
+  resolvedNetwork?: ResolvedEthyNetwork
   /** Test seam: override custody ETHY-first grace window before SNAP gap-fill arms (default 30s). */
   custodyEthyGraceMs?: number
   /** Test seam: override rolling BAL onboarding window in blocks (default 4,096). */
@@ -390,7 +386,7 @@ function workerChainId(network: string): WorkerChainId {
   if (key === 'mainnet' || key === 'sepolia' || key === 'hoodi' || key === 'holesky') {
     return key
   }
-  throw new Error(`Unsupported worker chain: ${network}`)
+  throw EthereumJSErrorWithoutCode(`Unsupported worker chain: ${network}`)
 }
 
 function mapPeer(
@@ -479,11 +475,11 @@ function buildUsableEthyDescriptors(
   bestPeerHead: bigint,
   syncMode: SyncMode,
   explicitConnect: boolean,
-): import('../sync/ethySeederSchedule.ts').EthySeederDescriptor[] {
+): EthySeederDescriptor[] {
   const rows = ethySeederRows(peers)
   const modeForPick: SyncMode = explicitConnect ? 'ethy' : syncMode
   const usable = pickAllUsableEthySeeders(rows, bestPeerHead, modeForPick)
-  const out: import('../sync/ethySeederSchedule.ts').EthySeederDescriptor[] = []
+  const out: EthySeederDescriptor[] = []
   for (const row of usable) {
     const peer = peers.find((p) => p.id === row.peerId)
     if (peer?.ethyStatus === undefined) continue
@@ -530,14 +526,13 @@ export async function startPeerCoordinator(
   let headFollower: BalChainStreamer | undefined
   const genesisBalEmptyTracker = createGenesisBalEmptyTracker()
   let handoffCatchup = false
-  let pendingResumeDecision: SnapResumeDecision | undefined
   let pendingResumeHead: bigint | undefined
   let lastBalProgressAt = Date.now()
   let baseSyncCompletePosted = false
   let markingBaseSyncComplete = false
   let headFlipSummaryPosted = false
 
-  const populateHeadFlipSummary = (head: bigint) => {
+  const populateHeadFlipSummary = (_head: bigint) => {
     if (headFlipSummaryPosted) return
     headFlipSummaryPosted = true
     spine.headFlipSummary = livePlazaWidget(spine)
@@ -705,7 +700,6 @@ export async function startPeerCoordinator(
     macroExportTimers.add(timer)
   }
 
-  let custodyResolver: CustodyStateResolver | undefined
   let custodyCodeSync: EthyCodeStorageSynchronizer | undefined
   let firstEthStatusAtMs = 0
   let ethySwarm: EthySwarmSynchronizer | undefined
@@ -828,7 +822,7 @@ export async function startPeerCoordinator(
     | { peerId: string; targetBlock: bigint; ethVersion: number; startedAt: number }
     | undefined
   let shadowEthySwarm: EthySwarmSynchronizer | undefined
-  let shadowEthyBuckets: import('../spine/types.ts').SnapBucket[] = []
+  let shadowEthyBuckets: SnapBucket[] = []
   const shadowEthyBucketsDone = new Set<number>()
   let shadowLowDiskWarned = false
 
@@ -969,10 +963,7 @@ export async function startPeerCoordinator(
     }
   }
 
-  const startShadowEthySwarm = (
-    clientRef: Devp2pWorkerClient,
-    seeder: import('../sync/ethySeederSchedule.ts').EthySeederDescriptor,
-  ) => {
+  const startShadowEthySwarm = (clientRef: Devp2pWorkerClient, seeder: EthySeederDescriptor) => {
     if (shadowPivotSession === undefined) return
     shadowEthySwarm?.stop()
     const pivotBlock = shadowPivotSession.targetPivotBlock
@@ -1503,7 +1494,7 @@ export async function startPeerCoordinator(
     }
   }
 
-  let client: Devp2pWorkerClient
+  let client: Devp2pWorkerClient = undefined as unknown as Devp2pWorkerClient
   const pivotBundleTimeoutMs = opts.pivotBundleTimeoutMs ?? PIVOT_BUNDLE_TIMEOUT_MS
   let lastTelemetryPeers: WorkerPeerSnapshot[] = []
   const pooledFlushPeerIds = new Set<string>()
@@ -1746,10 +1737,7 @@ export async function startPeerCoordinator(
   const anchorEthyStaleResume = (
     headBlock: bigint,
     peers: WorkerPeerSnapshot[],
-    action: Extract<
-      import('../sync/startupStateMachine.ts').NetworkHeadResumeAction,
-      { action: 'anchor-ethy' }
-    >,
+    action: Extract<NetworkHeadResumeAction, { action: 'anchor-ethy' }>,
   ): void => {
     const gap = headBlock - action.savedPivot
     snapStore?.discardPivots()
@@ -1873,7 +1861,6 @@ export async function startPeerCoordinator(
       diskHydrated = true
       return
     }
-    pendingResumeDecision = decision
     pendingResumeHead = headBlock
     startResumeHydrate()
   }
@@ -2633,8 +2620,6 @@ export async function startPeerCoordinator(
     message: `ETH STATUS out: hardfork ${hardfork} genesis ${status.genesisHash} fork ${advertisedForkHash(chain, hardfork)}`,
   })
 
-  let txPool: ReturnType<typeof createEthyTxPool> | undefined
-
   client =
     opts.client ??
     (await createThreadedNetwork(
@@ -2773,7 +2758,6 @@ export async function startPeerCoordinator(
     }
   }
 
-  let hardforkClockTimer: ReturnType<typeof setInterval> | undefined
   const unsubscribeHardfork = hardforkTracker.onChange((prev, next) => {
     const wokeFromAmsterdamWait =
       spine.amsterdamWait !== undefined && eip7928ActiveAtHardfork(chain, next.hardfork)
@@ -2806,7 +2790,7 @@ export async function startPeerCoordinator(
       }
     }
   })
-  hardforkClockTimer = setInterval(() => {
+  const hardforkClockTimer = setInterval(() => {
     hardforkTracker.evaluate({ nowSec: BigInt(Math.floor(Date.now() / 1000)) })
   }, 12_000)
   hardforkClockTimer.unref?.()
@@ -2820,7 +2804,7 @@ export async function startPeerCoordinator(
   }
 
   const custodyCustodianIds = new Set<string>()
-  custodyResolver = new CustodyStateResolver({
+  const custodyResolver = new CustodyStateResolver({
     getClient: () => client,
     getPeers: () => lastTelemetryPeers,
     spine,
@@ -2868,7 +2852,7 @@ export async function startPeerCoordinator(
     Object.assign(opts.custodyMissDelegate, createCustodyResolverHooks(custodyResolver))
   }
 
-  txPool = createEthyTxPool({
+  const txPool = createEthyTxPool({
     stateManager,
     chain,
     hardfork: () => hardforkTracker.currentHardfork(),
@@ -2894,7 +2878,7 @@ export async function startPeerCoordinator(
     })
     const alloc = resolvedNet.genesisAlloc
     if (alloc === undefined) {
-      throw new Error('dev mode requires genesis alloc')
+      throw EthereumJSErrorWithoutCode('dev mode requires genesis alloc')
     }
     const vmStateManager = await createDevSealingStateManager(devCommon, alloc)
     const vm = await createVM({
@@ -2908,7 +2892,7 @@ export async function startPeerCoordinator(
       blockTimeSec: opts.devBlockTimeSec ?? 4,
       getParentBlock: async () => {
         if (devParentHeaderRlp.length === 0) {
-          throw new Error('dev: missing parent header (expected genesis pivot #0)')
+          throw EthereumJSErrorWithoutCode('dev: missing parent header (expected genesis pivot #0)')
         }
         return blockFromHeaderRlp(devParentHeaderRlp, devCommon)
       },
@@ -2923,7 +2907,7 @@ export async function startPeerCoordinator(
         const hf = hardforkTracker.currentHardfork()
         const headerFields = headFieldsFromHeaderRlp(sealed.headerRlp, chain, hf)
         if (headerFields === null) {
-          throw new Error('dev: could not parse sealed header')
+          throw EthereumJSErrorWithoutCode('dev: could not parse sealed header')
         }
         const bundle: InFlightBlockBundle = {
           peerId: localPeerIdHex,
@@ -2955,7 +2939,7 @@ export async function startPeerCoordinator(
           },
         })
         if (!committed.ok) {
-          throw new Error(committed.reason ?? 'dev block commit rejected')
+          throw EthereumJSErrorWithoutCode(committed.reason ?? 'dev block commit rejected')
         }
         devParentHeaderRlp = sealed.headerRlp
         refreshEthyWorkerAdvertisement(client, spine, subtreeRegistry)
@@ -3412,13 +3396,6 @@ export async function startPeerCoordinator(
       { skipServableBundle: true, firstAnchor: true },
     )
     startEthySwarmSync([peer])
-  }
-
-  const requestEthyPivotHeader = () => {
-    if (ethySeederPeerId === undefined || ethyAnchorBlock === undefined) return
-    const peer = lastTelemetryPeers.find((p) => p.id === ethySeederPeerId)
-    if (peer === undefined) return
-    requestPivotHeaderAt(peer, ethyAnchorBlock, { ethyAnchor: true })
   }
 
   const explicitConnectPeers = (opts.connectEnodeUrls ?? []).map((url) => {
@@ -4416,11 +4393,11 @@ export async function startPeerCoordinator(
       codeSync?.stop()
       headFollower?.stop()
       devProducer?.stop()
-      txPool?.stop()
+      txPool.stop()
       snapStore?.flushBuckets(spine.snapBuckets)
       peerBook?.flush()
       if (linkTimer !== undefined) clearInterval(linkTimer)
-      if (hardforkClockTimer !== undefined) clearInterval(hardforkClockTimer)
+      clearInterval(hardforkClockTimer)
       unsubscribeHardfork()
       clearInterval(vipTimer)
       clearPendingSubtreePullTimers()

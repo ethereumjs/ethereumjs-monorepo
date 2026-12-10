@@ -8,7 +8,7 @@ import {
   defaultLightClientPath,
   validateBeaconEndpoint,
 } from '@ethereumjs/beacon-light'
-import { Common } from '@ethereumjs/common'
+import { type ChainConfig, Common } from '@ethereumjs/common'
 import { bytesToHex, equalsBytes } from '@ethereumjs/util'
 
 import { chainConfigForNetwork } from '../net/chainHardfork.ts'
@@ -23,7 +23,7 @@ import type { EthySpine } from '../spine/types.ts'
 export type ConsensusTrackerOpts = {
   spine: EthySpine
   network: string
-  chain?: import('@ethereumjs/common').ChainConfig
+  chain?: ChainConfig
   dataDir?: string
   notices?: NoticeBoard
   fetchImpl?: typeof fetch

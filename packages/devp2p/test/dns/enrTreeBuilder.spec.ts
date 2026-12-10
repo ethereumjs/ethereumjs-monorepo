@@ -60,7 +60,7 @@ describe('[Devp2p/DNS]: ENR tree builder', () => {
       links: ['enrtree://AAAA@one.test', 'enrtree://BBBB@two.test'],
     })
     for (const value of Object.values(built.txtRecords)) {
-      assert.ok(value.length <= 255, `TXT length ${value.length} exceeded 255`)
+      assert.isTrue(value.length <= 255, `TXT length ${value.length} exceeded 255`)
     }
     const resolveTxt = async (hostname: string): Promise<string[][]> => {
       for (const [sub, value] of Object.entries(built.txtRecords)) {

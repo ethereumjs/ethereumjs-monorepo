@@ -12,7 +12,7 @@ import {
 } from '@ethereumjs/common'
 import { parseEnodeUrl } from '@ethereumjs/devp2p'
 import { genesisMPTStateRoot } from '@ethereumjs/mpt'
-import { bytesToHex } from '@ethereumjs/util'
+import { EthereumJSErrorWithoutCode, bytesToHex } from '@ethereumjs/util'
 
 import { activeHardfork } from './chainHardfork.ts'
 
@@ -57,7 +57,7 @@ export function slugFromGenesis(
     .replace(/^-+|-+$/gu, '')
     .slice(0, 32)
   if (sanitized.length === 0) {
-    throw new Error('Invalid network slug after sanitization')
+    throw EthereumJSErrorWithoutCode('Invalid network slug after sanitization')
   }
   return sanitized
 }
@@ -86,7 +86,7 @@ export function amsterdamActivateAtForChain(chain: ChainConfig): bigint | undefi
 function forkHashesOntoChain(chain: ChainConfig, common: Common): void {
   for (const hf of chain.hardforks) {
     const row = common.hardforks().find((r) => r.name === hf.name)
-    if (row?.forkHash) {
+    if (row?.forkHash !== undefined && row.forkHash !== null && row.forkHash.length > 0) {
       hf.forkHash = row.forkHash
     }
   }
@@ -95,7 +95,7 @@ function forkHashesOntoChain(chain: ChainConfig, common: Common): void {
 export function resolvePresetNetwork(name: string): ResolvedEthyNetwork {
   const chain = findPresetChainConfig(name)
   if (chain === undefined) {
-    throw new Error(`Unsupported network for P2P: ${name}`)
+    throw EthereumJSErrorWithoutCode(`Unsupported network for P2P: ${name}`)
   }
   const slug = name.trim().toLowerCase()
   const chainId = BigInt(chain.chainId)
@@ -130,13 +130,13 @@ export async function resolveGenesisFile(opts: {
   const readFile = opts.readFile ?? ((p: string) => readFileSync(p))
   const bytes = readFile(opts.filePath)
   if (bytes.byteLength > MAX_GENESIS_FILE_BYTES) {
-    throw new Error(`Genesis file ${opts.filePath} exceeds 32 MiB limit`)
+    throw EthereumJSErrorWithoutCode(`Genesis file ${opts.filePath} exceeds 32 MiB limit`)
   }
   let parsed: unknown
   try {
     parsed = JSON.parse(new TextDecoder().decode(bytes))
   } catch {
-    throw new Error(`Failed to parse genesis JSON at ${opts.filePath}`)
+    throw EthereumJSErrorWithoutCode(`Failed to parse genesis JSON at ${opts.filePath}`)
   }
   const geth = parsed as Parameters<typeof parseGethGenesis>[0]
   const chain = parseGethGenesis(geth, opts.networkName) as ChainConfig

@@ -153,7 +153,7 @@ export class BeaconLightTransport {
       signal: AbortSignal.timeout(this.timeoutMs),
     })
     if (!res.ok) {
-      throw new Error(`HTTP ${res.status} from ${base}`)
+      throw EthereumJSErrorWithoutCode(`HTTP ${res.status} from ${base}`)
     }
     const consensusVersion = res.headers.get('Eth-Consensus-Version') ?? undefined
     const body = await readResponseBytesWithLimit(res, this.maxResponseBytes)

@@ -24,7 +24,7 @@ async function waitUntil(
     if (await cond()) return true
     await new Promise((resolve) => setTimeout(resolve, stepMs))
   }
-  return await cond()
+  return cond()
 }
 
 describe('[Ethy/Net]: NAT topology loopback', () => {

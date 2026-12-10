@@ -208,7 +208,7 @@ export function rpcMicroscopeWidget(spine: EthySpine): WidgetSpec {
   const endpoint = rpc?.url ?? '(not listening)'
   const readiness = isRpcReady(spine) ? 'ready' : rpc?.listening === true ? 'warming' : 'off'
   const closedN = (() => {
-    let mask = spine.closedBucketsMask ?? 0
+    const mask = spine.closedBucketsMask ?? 0
     let n = 0
     for (let i = 0; i < 16; i++) if ((mask & (1 << i)) !== 0) n++
     return n

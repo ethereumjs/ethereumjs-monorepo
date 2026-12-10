@@ -7,6 +7,7 @@ import type { BALJSONBlockAccessList } from '@ethereumjs/util'
 import type { HardwareSnapshot } from '../ai/hardwareCheck.ts'
 import type { DiscoveredLocalModel } from '../ai/localProviders.ts'
 import type { EconomySnapshot } from '../economy/types.ts'
+import type { CustodyReason } from '../net/networkConfig.ts'
 import type { EthyAiMode } from '../persist/userConfig.ts'
 import type { DiskResumeKind } from '../sync/startupStateMachine.ts'
 
@@ -202,7 +203,7 @@ export interface EthySpine {
   /** Effective `--custody` / config dial (1..16). */
   custodyDialCount?: number
   /** Why custody count was chosen (WP-23a). */
-  custodyReason?: import('../net/networkConfig.ts').CustodyReason
+  custodyReason?: CustodyReason
   /** Pre-Amsterdam wait state (WP-23a). */
   amsterdamWait?: { hardfork: string; activateAt?: bigint }
   /** Assigned custody buckets for this node (WP-16d). */

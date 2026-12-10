@@ -1,4 +1,4 @@
-import { createBlockLevelAccessListFromRLP } from '@ethereumjs/util'
+import { EthereumJSErrorWithoutCode, createBlockLevelAccessListFromRLP } from '@ethereumjs/util'
 
 import { createAiRuntimeController } from '../ai/aiRuntime.ts'
 import { startConsensusTracker } from '../cl/consensusTracker.ts'
@@ -59,7 +59,9 @@ async function main(): Promise<void> {
         sourceOverride: cli.dev ? 'dev' : 'genesis',
       })
       if (cli.dev && !resolved.amsterdamAtGenesis) {
-        throw new Error('--dev requires an Amsterdam-at-genesis chain (EIP-7928 active at block 0)')
+        throw EthereumJSErrorWithoutCode(
+          '--dev requires an Amsterdam-at-genesis chain (EIP-7928 active at block 0)',
+        )
       }
     } else if (cli.dev) {
       resolved = await resolveDevNetwork(cli.networkName)
@@ -184,7 +186,7 @@ async function main(): Promise<void> {
   const chain = resolved.chain
   if (cli.rpcEnabled) {
     if (!isLoopbackBindHost(cli.rpcHost) && !cli.rpcAllowRemote) {
-      throw new Error(
+      throw EthereumJSErrorWithoutCode(
         'non-loopback --rpc-host requires --rpc-allow-remote (JSON-RPC has no authentication; use a reverse proxy)',
       )
     }

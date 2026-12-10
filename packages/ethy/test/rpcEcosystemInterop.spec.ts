@@ -14,6 +14,7 @@ import {
   accountToBinaryAccount,
   bigIntToUnpaddedBytes,
   bytesToHex,
+  concatBytes,
   createAccount,
   createAddressFromString,
   hexToBytes,
@@ -127,10 +128,22 @@ function encodeClientControlFrame(
   return out
 }
 
-function decodeAllServerFrames(chunks: Buffer[]): Array<{ opcode: number; payload: Uint8Array }> {
-  const raw = Buffer.concat(chunks)
-  const headerEnd = raw.indexOf('\r\n\r\n')
+function findHeaderEnd(raw: Uint8Array): number {
+  for (let i = 0; i + 3 < raw.length; i++) {
+    if (raw[i] === 13 && raw[i + 1] === 10 && raw[i + 2] === 13 && raw[i + 3] === 10) {
+      return i
+    }
+  }
+  return -1
+}
+
+function decodeAllServerFrames(
+  chunks: Uint8Array[],
+): Array<{ opcode: number; payload: Uint8Array }> {
+  const raw = concatBytes(...chunks)
+  const headerEnd = findHeaderEnd(raw)
   const body = headerEnd >= 0 ? raw.subarray(headerEnd + 4) : raw
+  const bodyView = new DataView(body.buffer, body.byteOffset, body.byteLength)
   const frames: Array<{ opcode: number; payload: Uint8Array }> = []
   let off = 0
   while (off + 2 <= body.length) {
@@ -148,7 +161,7 @@ function decodeAllServerFrames(chunks: Buffer[]): Array<{ opcode: number; payloa
     } else if (len === 127) {
       if (off + 10 > body.length) break
       hdr = 10
-      len = body.readUInt32BE(off + 6)
+      len = bodyView.getUint32(off + 6, false)
     }
     const start = off + hdr
     const end = start + len
@@ -710,7 +723,8 @@ describe('rpcEcosystemInterop (WP-24 Track E)', () => {
     assert.isArray(changes.result)
     assert.equal((changes.result as unknown[]).length, 1)
     const expired = hub.getChanges(filterId, Date.now() + 6 * 60_000)
-    assert.ok('error' in expired)
+    assert.isTrue('error' in expired)
+    if (!('error' in expired)) return
     assert.equal(expired.error.code, -32000)
   })
 
@@ -721,7 +735,7 @@ describe('rpcEcosystemInterop (WP-24 Track E)', () => {
     for (let i = 0n; i < 260n; i++) noteMinimalBlock(window, chain, hardfork, i)
     assert.equal(window.earliest(), 4n)
     const span = window.latest()! - window.earliest()! + 1n
-    assert.ok(span <= BigInt(RPC_BLOCK_WINDOW))
+    assert.isTrue(span <= BigInt(RPC_BLOCK_WINDOW))
     const big = new RpcBlockWindowStore(chain, hardfork)
     const hugeBody = new Uint8Array(2 * 1024 * 1024)
     const common = new Common({ chain, hardfork: liveHardfork(hardfork) })
@@ -734,7 +748,7 @@ describe('rpcEcosystemInterop (WP-24 Track E)', () => {
         receiptsEth69Rlp: RLP.encode([] as never),
       })
     }
-    assert.ok(big.latest()! - big.earliest()! + 1n >= 16n)
+    assert.isTrue(big.latest()! - big.earliest()! + 1n >= 16n)
     let bytes = 0
     for (let n = big.earliest()!; n <= big.latest()!; n++) {
       bytes += big.getByNumber(n)!.payloadBytes
@@ -798,9 +812,9 @@ describe('rpcEcosystemInterop (WP-24 Track E)', () => {
           `GET / HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nOrigin: https://evil.example\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n`,
         )
       })
-      const buf: Buffer[] = []
-      s.on('data', (d) => buf.push(Buffer.from(d)))
-      s.on('close', () => resolve(Buffer.concat(buf).toString('utf8')))
+      const buf: Uint8Array[] = []
+      s.on('data', (d) => buf.push(new Uint8Array(d)))
+      s.on('close', () => resolve(new TextDecoder().decode(concatBytes(...buf))))
       s.on('error', reject)
     })
     assert.include(originRes, '403 Forbidden')
@@ -812,9 +826,9 @@ describe('rpcEcosystemInterop (WP-24 Track E)', () => {
           `GET / HTTP/1.1\r\nHost: evil.example\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n`,
         )
       })
-      const buf: Buffer[] = []
-      s.on('data', (d) => buf.push(Buffer.from(d)))
-      s.on('close', () => resolve(Buffer.concat(buf).toString('utf8')))
+      const buf: Uint8Array[] = []
+      s.on('data', (d) => buf.push(new Uint8Array(d)))
+      s.on('close', () => resolve(new TextDecoder().decode(concatBytes(...buf))))
       s.on('error', reject)
     })
     assert.include(hostRes, '403 Forbidden')
@@ -834,7 +848,7 @@ describe('rpcEcosystemInterop (WP-24 Track E)', () => {
           `GET / HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: ${key}\r\n\r\n`,
         )
       })
-      const chunks: Buffer[] = []
+      const chunks: Uint8Array[] = []
       let upgraded = false
       let gotPong = false
       let subId = ''
@@ -854,8 +868,8 @@ describe('rpcEcosystemInterop (WP-24 Track E)', () => {
       }
 
       socket.on('data', (d) => {
-        chunks.push(Buffer.from(d))
-        const rawText = Buffer.concat(chunks).toString('utf8')
+        chunks.push(new Uint8Array(d))
+        const rawText = new TextDecoder().decode(concatBytes(...chunks))
         if (!upgraded && rawText.includes('\r\n\r\n')) {
           assert.include(rawText, '101')
           assert.include(rawText, accept)

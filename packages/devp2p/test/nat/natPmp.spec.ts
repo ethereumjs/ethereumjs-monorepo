@@ -78,7 +78,7 @@ describe('[Devp2p/NAT]: NatPmpMapper', () => {
       send,
     })
     const res = await mapper.start(new AbortController().signal)
-    assert.ok(res !== undefined)
+    assert.isDefined(res)
     assert.equal(res!.externalIp, '203.0.113.55')
     assert.equal(res!.mappedTcpPort, 40001)
     assert.equal(res!.mappedUdpPort, 40001)
@@ -161,7 +161,7 @@ describe('[Devp2p/NAT]: NatPmpMapper', () => {
         internalUdpPort: 30303,
       })
       const res = await mapper.start(new AbortController().signal)
-      assert.ok(res !== undefined)
+      assert.isDefined(res)
       assert.equal(res!.externalIp, '203.0.113.60')
       assert.equal(res!.mappedTcpPort, 30303)
       assert.equal(res!.mappedUdpPort, 30303)

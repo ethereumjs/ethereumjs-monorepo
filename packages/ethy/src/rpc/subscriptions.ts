@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto'
+import { bytesToHex } from '@ethereumjs/util'
 
 import { formatRpcBlock } from './formatBlock.ts'
 import {
@@ -113,7 +114,7 @@ export function createRpcSubscriptionHub(opts: CreateSubscriptionHubOpts): RpcSu
       } else if (name !== 'newHeads' && name !== 'newPendingTransactions' && name !== 'syncing') {
         return { error: { code: -32602, message: `Unknown subscription ${name}` } }
       }
-      const id = `0x${Buffer.from(randomFn(16)).toString('hex')}`
+      const id = bytesToHex(randomFn(16))
       subs.set(id, { clientId, name, logSpec })
       return { id }
     },

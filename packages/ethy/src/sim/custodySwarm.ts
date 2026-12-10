@@ -1,3 +1,5 @@
+import { EthereumJSErrorWithoutCode } from '@ethereumjs/util'
+
 import { ethyKeccak256 } from '../crypto/keccak.ts'
 import {
   custodyBitmask,
@@ -111,7 +113,9 @@ function buildCustody2Nodes(n: number, seed: number): SimCustodyNode[] {
     }
     if (nodes.length === n) return nodes
   }
-  throw new Error(`failed to build balanced ${n}-node custody swarm for seed=${seed}`)
+  throw EthereumJSErrorWithoutCode(
+    `failed to build balanced ${n}-node custody swarm for seed=${seed}`,
+  )
 }
 
 function connectSymmetric(nodes: SimCustodyNode[], a: number, b: number): boolean {
@@ -646,29 +650,31 @@ export function runAllCustodySwarmScenarios(seed: number): CustodySwarmMetrics[]
 
 export function assertCustodySwarmGates(row: CustodySwarmMetrics): void {
   if (row.snapDials !== 0) {
-    throw new Error(`${row.scenarioId}: expected zero snap dials, got ${row.snapDials}`)
+    throw EthereumJSErrorWithoutCode(
+      `${row.scenarioId}: expected zero snap dials, got ${row.snapDials}`,
+    )
   }
   if (row.scenarioId === 'custody-nat-asymmetry-85-15') {
     if (row.maxConnectedPeers > 48) {
-      throw new Error(
+      throw EthereumJSErrorWithoutCode(
         `${row.scenarioId}: public inbound budget exceeded (got ${row.maxConnectedPeers})`,
       )
     }
     if ((row.natEndpointsAdvertised ?? 0) !== 0) {
-      throw new Error(
+      throw EthereumJSErrorWithoutCode(
         `${row.scenarioId}: NAT endpoints leaked into PEX (${row.natEndpointsAdvertised})`,
       )
     }
     if (!row.allHopSixteen) {
-      throw new Error(`${row.scenarioId}: expected 16/16 hop coverage`)
+      throw EthereumJSErrorWithoutCode(`${row.scenarioId}: expected 16/16 hop coverage`)
     }
     if ((row.natServedWitnesses ?? 0) <= 0) {
-      throw new Error(`${row.scenarioId}: expected NAT witness serves > 0`)
+      throw EthereumJSErrorWithoutCode(`${row.scenarioId}: expected NAT witness serves > 0`)
     }
     return
   }
   if (row.maxConnectedPeers > MAX_CUSTODY_PEERS) {
-    throw new Error(
+    throw EthereumJSErrorWithoutCode(
       `${row.scenarioId}: exceeded maxPeers ${MAX_CUSTODY_PEERS} (got ${row.maxConnectedPeers})`,
     )
   }
@@ -677,7 +683,7 @@ export function assertCustodySwarmGates(row: CustodySwarmMetrics): void {
     row.scenarioId === 'custody-hit-and-run-guest-isolation'
   ) {
     if (!row.allHopSixteen || !row.minRedundancyOk) {
-      throw new Error(`${row.scenarioId}: 1-hop 16/16 with 2× redundancy required`)
+      throw EthereumJSErrorWithoutCode(`${row.scenarioId}: 1-hop 16/16 with 2× redundancy required`)
     }
   }
   if (row.scenarioId === 'custody-zero-snap-cold-reads') {
@@ -687,7 +693,7 @@ export function assertCustodySwarmGates(row: CustodySwarmMetrics): void {
       total !== 32 * COLD_QUERIES_PER_NODE ||
       row.coldEthyResolutions === 0
     ) {
-      throw new Error(
+      throw EthereumJSErrorWithoutCode(
         `${row.scenarioId}: expected 100% zero-snap cold resolution (failures=${row.coldFailures}, ethy=${row.coldEthyResolutions}, local=${row.coldLocalResolutions})`,
       )
     }
@@ -698,7 +704,7 @@ export function assertCustodySwarmGates(row: CustodySwarmMetrics): void {
       row.byzantineQuarantined < 2 ||
       row.generationsRefreshed !== MACRO_GENERATIONS
     ) {
-      throw new Error(
+      throw EthereumJSErrorWithoutCode(
         `${row.scenarioId}: root assembly must quarantine >=2 Byzantine peers across ${MACRO_GENERATIONS} macro generations (ok=${row.rootAssemblyOk}, quarantined=${row.byzantineQuarantined}, gens=${row.generationsRefreshed})`,
       )
     }

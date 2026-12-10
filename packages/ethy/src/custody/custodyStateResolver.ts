@@ -1175,7 +1175,7 @@ export class CustodyStateResolver {
     }
 
     const first = this.pickCustodianForBucket(bucket, 'accounts', { preferTrie: true })
-    let group = await tryPeer(first)
+    const group = await tryPeer(first)
     if (group !== undefined) return group
     const second = this.rotator.nextPeer(first?.id ?? '', bucket, 'accounts', {
       preferTrie: true,

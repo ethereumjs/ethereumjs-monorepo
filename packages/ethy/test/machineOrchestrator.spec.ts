@@ -22,7 +22,7 @@ describe('[Ethy/sync]: machine inbound budget invariant', () => {
     const obs = calmHeadFollowingObs(Date.now())
     const plan = evaluateMachinePlan(obs)
     if (plan.profile.maxPeers === 48 && plan.profile.maxInboundPeers === 32) return
-    assert.ok(plan.profile.maxInboundPeers! <= Math.floor(plan.profile.maxPeers / 2))
+    assert.isTrue(plan.profile.maxInboundPeers! <= Math.floor(plan.profile.maxPeers / 2))
   })
 })
 
@@ -400,7 +400,7 @@ describe('machineOrchestrator', () => {
       maxInboundOverride: 40,
     })
     assert.equal(overridePlan.profile.maxInboundPeers, 40)
-    assert.ok(overridePlan.profile.maxPeers >= 56)
+    assert.isAtLeast(overridePlan.profile.maxPeers, 56)
 
     const balSpine = createSpine('sepolia', 11155111n)
     setPhase(balSpine, 'BAL_CATCHUP')

@@ -22,8 +22,8 @@ describe('[Ethy/WP-23a]: dev block producer', () => {
       customCrypto: { keccak256: ethyKeccak256 },
     })
     const alloc = resolved.genesisAlloc
-    assert.ok(alloc !== undefined)
-    const vmSm = await createDevSealingStateManager(common, alloc)
+    assert.isDefined(alloc)
+    const vmSm = await createDevSealingStateManager(common, alloc!)
     const vm = await createVM({
       common,
       stateManager: vmSm,
@@ -55,8 +55,8 @@ describe('[Ethy/WP-23a]: dev block producer', () => {
           resolved.chain,
           resolved.hardfork,
         )
-        assert.ok(balHash !== null)
-        assert.ok(equalsBytes(hashBlockAccessListRLP(sealed.balRlp, ethyKeccak256), balHash))
+        assert.isNotNull(balHash)
+        assert.isTrue(equalsBytes(hashBlockAccessListRLP(sealed.balRlp, ethyKeccak256), balHash!))
       },
     })
     await producer.sealOnce()
