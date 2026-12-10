@@ -479,7 +479,7 @@ Every Work Package delivers a **runnable, observable, and live-testable incremen
                                           ┌─────────────────────────────────────────┐
                                           │ WP-23: Live Hardfork Rollover, CL Weak  │
                                           │        Subjectivity & Schema Versioning │
-                                          │        (SKETCH)                         │
+                                          │        (READY_FOR_PLANNING)             │
                                           └───────────────────┬─────────────────────┘
                                                               │
                                                               ▼
