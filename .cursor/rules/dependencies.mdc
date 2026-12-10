@@ -48,7 +48,7 @@ Add a row when a new habit sticks. Do not paste package inventories here.
 | CI gate | `npm audit --omit=dev --audit-level=high` (runtime tree). |
 | Install cooldown | Root `.npmrc`: `min-release-age=3` for third parties in **this** repo. `@ethereumjs/*` is excluded so same-day publish smokes work. Downstream installs do not inherit it. |
 | GitHub Actions | Pin the commit SHA. Bump by changing that SHA. |
-| `legacy-peer-deps` | On while typescript-eslint cannot peer TypeScript 7 (see `.npmrc`). Drop the flag and the extra explicit peers when that peer range allows it. |
+| TypeScript 6 / 7 | `typescript` is the npm alias `@typescript/typescript6` (TS 6 API for typescript-eslint and TypeDoc). `@typescript/native` is TS 7 and owns the `tsc` binary. Do not point tooling at TS 7 until it ships a programmatic API (7.1+) and typescript-eslint supports it. |
 
 ## Do not
 
