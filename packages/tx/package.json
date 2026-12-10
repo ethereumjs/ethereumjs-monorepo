@@ -63,6 +63,7 @@
     "test:browser": "npx vitest run --config=./vitest.config.browser.mts",
     "test:node": "npm run test:node:api && npm run test:node:tx",
     "test:node:api": "npx vitest run -c ../../config/vitest.config.mts --exclude='./test/transactionRunner.spec.ts'",
+    "test:node:uncovered": "npx vitest run -c ../../config/vitest.config.mts ./test/t9n.spec.ts && npm run test:node:tx",
     "test:node:tx": "npm run test:node:tx:new && npm run test:node:tx:old && npm run test:node:tx:ancient",
     "test:node:tx:new": "FORKS='Prague Cancun Shanghai Paris' npx vitest run -c ../../config/vitest.config.mts ./test/transactionRunner.spec.ts",
     "test:node:tx:old": "FORKS='London+3860 London Berlin Istanbul Byzantium' npx vitest run -c ../../config/vitest.config.mts ./test/transactionRunner.spec.ts",
