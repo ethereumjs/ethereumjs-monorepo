@@ -108,7 +108,7 @@ describe('[BeaconLight]: transport and wire', () => {
     })
     const parsed = await transport.fetchBootstrap('0x' + '11'.repeat(32))
     assert.equal(parsed.header.beacon.slot, bootstrap.header.beacon.slot)
-    assert.ok(calls >= 2)
+    assert.isTrue(calls >= 2)
 
     // Streaming overflow without Content-Length cancels stream mid-read and rotates
     let cancelled = false
@@ -143,7 +143,7 @@ describe('[BeaconLight]: transport and wire', () => {
     const parsedStream = await streamTransport.fetchBootstrap('0x' + '11'.repeat(32))
     assert.equal(parsedStream.header.beacon.slot, bootstrap.header.beacon.slot)
     assert.equal(cancelled, true)
-    assert.ok(streamCalls >= 2)
+    assert.isTrue(streamCalls >= 2)
   })
 
   it('rotates endpoints on HTTP errors', async () => {
@@ -166,8 +166,8 @@ describe('[BeaconLight]: transport and wire', () => {
     })
     const parsed = await transport.fetchBootstrap('0x' + '11'.repeat(32))
     assert.equal(parsed.header.beacon.slot, bootstrap.header.beacon.slot)
-    assert.ok(calls >= 2)
-    assert.ok(transport.activeEndpoint?.includes('chainsafe') || calls >= 2)
+    assert.isTrue(calls >= 2)
+    assert.isTrue(transport.activeEndpoint?.includes('chainsafe') === true || calls >= 2)
   })
 
   it('round-trips bootstrap JSON through wire parser', () => {
@@ -207,7 +207,7 @@ describe('[BeaconLight]: transport and wire', () => {
     }
     const parsed = parseLightClientHeaderJson(capellaJson)
     assert.equal(parsed.beacon.slot, bootstrap.header.beacon.slot)
-    assert.ok(parsed.execution !== undefined)
+    assert.isDefined(parsed.execution)
 
     const amsterdamJson = {
       ...capellaJson,
@@ -215,7 +215,7 @@ describe('[BeaconLight]: transport and wire', () => {
       execution_block_hash: bytesToHex(bootstrap.header.execution!.blockHash),
     }
     const amsterdam = parseLightClientHeaderJson(amsterdamJson)
-    assert.ok(amsterdam.executionBlockHash !== undefined)
+    assert.isDefined(amsterdam.executionBlockHash)
 
     // Standard Beacon API top-level array of { version, data } envelopes with sync_committee_signature
     const updatesJson = [

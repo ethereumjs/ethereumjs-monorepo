@@ -1,3 +1,5 @@
+import { EthereumJSErrorWithoutCode } from '@ethereumjs/util'
+
 import { parseClientSnapshot, serializeClientSnapshot } from './stateSnapshot.ts'
 
 import type { BeaconLightClientSnapshot } from './stateSnapshot.ts'
@@ -10,7 +12,7 @@ import type { BeaconLightClientSnapshot } from './stateSnapshot.ts'
 function nodeBuiltins() {
   const proc = globalThis.process
   if (typeof proc?.getBuiltinModule !== 'function') {
-    throw new Error(
+    throw EthereumJSErrorWithoutCode(
       'BeaconLightStore requires Node.js >= 22.3 (process.getBuiltinModule); it is not available in browsers',
     )
   }
