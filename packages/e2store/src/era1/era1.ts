@@ -69,7 +69,7 @@ export const formatEra1 = async (
   const startingNumber = BigInt(epoch * 8192)
 
   // startingNumber | index | index | index ... | count
-  const blockIndex = await createBlockIndex(blocks, startingNumber)
+  const blockIndex = await createBlockIndex(blocks, startingNumber, accumulatorEntry.length)
 
   // version | block-tuple* | other-entries | Accumulator | BLockIndex
   const era1 = concatBytes(version, ...blocks, accumulatorEntry, blockIndex)

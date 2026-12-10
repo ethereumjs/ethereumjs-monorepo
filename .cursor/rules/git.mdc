@@ -47,7 +47,7 @@ Working-tree **inspection** (`git status`, `git diff`, `git log`) is always fine
 
 # Pull request labels
 
-Use **exact** GitHub label names (including spaces after colons, e.g. `package: vm`). When opening or materially updating a PR, set labels via `gh pr edit`. **Do not** add unrelated labels (`prio:`, `eval:`, `effort:`, `good first issue`, `breaking`, `hardfork:`, `target:`, `dependencies`, `javascript`, `AI Usage`, …) unless a human explicitly asks.
+Use **exact, existing** GitHub label names (including spaces after colons, e.g. `package: vm`); check `gh label list` when unsure and never create new labels. Apply matching labels when opening or materially updating a PR (`gh pr edit` or the PR label tool), and during phase 1 triage of incoming PRs ([`external-pr`](../skills/external-pr/SKILL.md)). **Do not** add unrelated labels (`prio:`, `eval:`, `effort:`, `good first issue`, `breaking`, `hardfork:`, `target:`, `dependencies`, `javascript`, `AI Usage`, …) unless a human explicitly asks.
 
 ## Package labels (`package: …`)
 

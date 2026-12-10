@@ -10,12 +10,16 @@ import {
 
 describe('consensus forks', () => {
   it('lists runnable forks from fixtures.json for the pinned release', () => {
-    expect(pinnedTestsReleaseTag()).toBe('tests@v21.0.1')
+    expect(pinnedTestsReleaseTag()).toBe('tests@v21.0.3')
     const forks = loadAllEstForks()
-    expect(forks).toHaveLength(24)
+    expect(forks).toHaveLength(28)
     expect(forks).toContain('TangerineWhistle')
     expect(forks).toContain('ParisToShanghaiAtTime15k')
+    expect(forks).toContain('BPO1')
+    expect(forks).toContain('BPO2')
     expect(forks).toContain('BPO2ToAmsterdamAtTime15k')
+    expect(forks).toContain('AmsterdamBPOIncrease')
+    expect(forks).not.toContain('BPO2ToBPO3AtTime15k')
     expect(forks).not.toContain('BerlinToLondonAt5')
     expect(forks).not.toContain('EIP150')
   })
