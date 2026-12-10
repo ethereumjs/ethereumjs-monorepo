@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Run TypeDoc with TypeScript 6 (see config/typedoc/typescript-hook.mjs).
+# Run TypeDoc from the monorepo root install. `typescript` resolves to the TS 6
+# API (`@typescript/typescript6`), which TypeDoc needs; `tsc` is TS 7.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-REGISTER="$ROOT/config/typedoc/register.mjs"
 TYPEDOC="$ROOT/node_modules/typedoc/bin/typedoc"
 
 if [[ ! -f "$TYPEDOC" ]]; then
@@ -11,5 +11,4 @@ if [[ ! -f "$TYPEDOC" ]]; then
   exit 1
 fi
 
-export NODE_OPTIONS="${NODE_OPTIONS:+$NODE_OPTIONS }--import $REGISTER"
 exec node "$TYPEDOC" "$@"

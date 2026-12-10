@@ -205,8 +205,8 @@ The `EthereumJS` GitHub organization and its repositories are managed by members
 
 Copyright (C) 2016 Alex Beregszaszi
 
-[actions-badge]: https://github.com/ethereumjs/ethereumjs-monorepo/actions/workflows/static-build.yml/badge.svg
-[actions-link]: https://github.com/ethereumjs/ethereumjs-monorepo/actions
+[actions-badge]: https://github.com/ethereumjs/ethereumjs-monorepo/actions/workflows/build.yml/badge.svg?branch=master
+[actions-link]: https://github.com/ethereumjs/ethereumjs-monorepo/actions/workflows/build.yml
 [coverage-badge]: https://codecov.io/gh/ethereumjs/ethereumjs-monorepo/branch/master/graph/badge.svg?flag=wallet
 [coverage-link]: https://codecov.io/gh/ethereumjs/ethereumjs-monorepo/tree/master/packages/wallet
 [discord-badge]: https://img.shields.io/static/v1?logo=discord&label=discord&message=Join&color=blue

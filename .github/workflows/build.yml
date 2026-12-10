@@ -136,28 +136,34 @@ jobs:
   binarytree:
     needs: [build, detect]
     if: needs.detect.outputs.binarytree == 'true'
-    uses: ./.github/workflows/binarytree-build.yml
+    uses: ./.github/workflows/package-tests.yml
     secrets: inherit
     with:
       dep-cache-key: ${{ needs.build.outputs.dep-cache-key }}
+      job: binarytree
+      packages: binarytree
       run-coverage: ${{ needs.detect.outputs.binarytree_coverage == 'true' }}
 
   block:
     needs: [build, detect]
     if: needs.detect.outputs.block == 'true'
-    uses: ./.github/workflows/block-build.yml
+    uses: ./.github/workflows/package-tests.yml
     secrets: inherit
     with:
       dep-cache-key: ${{ needs.build.outputs.dep-cache-key }}
+      job: block
+      packages: block
       run-coverage: ${{ needs.detect.outputs.block_coverage == 'true' }}
 
   blockchain:
     needs: [build, detect]
     if: needs.detect.outputs.blockchain == 'true'
-    uses: ./.github/workflows/blockchain-build.yml
+    uses: ./.github/workflows/package-tests.yml
     secrets: inherit
     with:
       dep-cache-key: ${{ needs.build.outputs.dep-cache-key }}
+      job: blockchain
+      packages: blockchain
       run-coverage: ${{ needs.detect.outputs.blockchain_coverage == 'true' }}
 
   browser:
@@ -176,37 +182,45 @@ jobs:
   common:
     needs: [build, detect]
     if: needs.detect.outputs.common == 'true'
-    uses: ./.github/workflows/common-build.yml
+    uses: ./.github/workflows/package-tests.yml
     secrets: inherit
     with:
       dep-cache-key: ${{ needs.build.outputs.dep-cache-key }}
+      job: common
+      packages: common
       run-coverage: ${{ needs.detect.outputs.common_coverage == 'true' }}
 
   devp2p:
     needs: [build, detect]
     if: needs.detect.outputs.devp2p == 'true'
-    uses: ./.github/workflows/devp2p-build.yml
+    uses: ./.github/workflows/package-tests.yml
     secrets: inherit
     with:
       dep-cache-key: ${{ needs.build.outputs.dep-cache-key }}
+      job: devp2p
+      packages: devp2p
       run-coverage: ${{ needs.detect.outputs.devp2p_coverage == 'true' }}
 
   evm:
     needs: [build, detect]
     if: needs.detect.outputs.evm == 'true'
-    uses: ./.github/workflows/evm-build.yml
+    uses: ./.github/workflows/package-tests.yml
     secrets: inherit
     with:
       dep-cache-key: ${{ needs.build.outputs.dep-cache-key }}
+      job: evm
+      packages: evm
       run-coverage: ${{ needs.detect.outputs.evm_coverage == 'true' }}
 
   ethy:
     needs: [build, detect]
     if: needs.detect.outputs.ethy == 'true'
-    uses: ./.github/workflows/ethy-build.yml
+    uses: ./.github/workflows/package-tests.yml
     secrets: inherit
     with:
       dep-cache-key: ${{ needs.build.outputs.dep-cache-key }}
+      job: ethy
+      packages: ethy
       run-coverage: ${{ needs.detect.outputs.ethy_coverage == 'true' }}
 
   # Always invoke examples.yml so the required `examples / test-examples` status
@@ -222,46 +236,60 @@ jobs:
   mpt:
     needs: [build, detect]
     if: needs.detect.outputs.mpt == 'true'
-    uses: ./.github/workflows/mpt-build.yml
+    uses: ./.github/workflows/package-tests.yml
     secrets: inherit
     with:
       dep-cache-key: ${{ needs.build.outputs.dep-cache-key }}
+      job: mpt
+      packages: mpt
       run-coverage: ${{ needs.detect.outputs.mpt_coverage == 'true' }}
 
   static:
     needs: [build, detect]
     if: needs.detect.outputs.static == 'true'
-    uses: ./.github/workflows/rlp-ethash-genesis-wallet-build.yml
+    uses: ./.github/workflows/package-tests.yml
     secrets: inherit
     with:
       dep-cache-key: ${{ needs.build.outputs.dep-cache-key }}
+      job: static
+      # ethash and wallet suites run nightly (other-nightly.yml).
+      packages: rlp genesis beacon-light
       run-coverage: ${{ needs.detect.outputs.static_coverage == 'true' }}
 
   statemanager:
     needs: [build, detect]
     if: needs.detect.outputs.statemanager == 'true'
-    uses: ./.github/workflows/statemanager-build.yml
+    uses: ./.github/workflows/package-tests.yml
     secrets: inherit
     with:
       dep-cache-key: ${{ needs.build.outputs.dep-cache-key }}
+      job: statemanager
+      packages: statemanager
       run-coverage: ${{ needs.detect.outputs.statemanager_coverage == 'true' }}
 
   tx:
     needs: [build, detect]
     if: needs.detect.outputs.tx == 'true'
-    uses: ./.github/workflows/tx-build.yml
+    uses: ./.github/workflows/package-tests.yml
     secrets: inherit
     with:
       dep-cache-key: ${{ needs.build.outputs.dep-cache-key }}
+      job: tx
+      packages: tx
+      legacy-tests-slice: transaction
+      # coverage excludes transactionRunner / t9n; always run those via test:node
+      test-node-before-coverage: true
       run-coverage: ${{ needs.detect.outputs.tx_coverage == 'true' }}
 
   util:
     needs: [build, detect]
     if: needs.detect.outputs.util == 'true'
-    uses: ./.github/workflows/util-build.yml
+    uses: ./.github/workflows/package-tests.yml
     secrets: inherit
     with:
       dep-cache-key: ${{ needs.build.outputs.dep-cache-key }}
+      job: util
+      packages: util
       run-coverage: ${{ needs.detect.outputs.util_coverage == 'true' }}
 
   vm-pr:
