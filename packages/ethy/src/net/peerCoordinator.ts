@@ -25,6 +25,7 @@ import {
 } from '@ethereumjs/util'
 import { secp256k1 } from '@noble/curves/secp256k1.js'
 
+import { parseEnodeUrl } from '@ethereumjs/devp2p'
 import { DEFAULT_CUSTODY_COUNT } from '../cli/args.ts'
 import { getEthyClientVersion } from '../clientMeta.ts'
 import { ethyKeccak256 } from '../crypto/keccak.ts'
@@ -215,6 +216,7 @@ import {
   shouldLockSnapAfterGrace,
 } from '../sync/syncSourceSelector.ts'
 import { livePlazaWidget } from '../tools/livePlaza.ts'
+import { sanitizeTerminalText } from '../tui/ansi.ts'
 import { createEthyTxPool } from '../txpool/pool.ts'
 import { activeHardfork, advertisedForkHash, chainConfigForNetwork } from './chainHardfork.ts'
 import {
@@ -229,7 +231,6 @@ import {
   syncEthyPivotServeDir,
 } from './ethyAdvertise.ts'
 import { p2pHandshakeStatusFields } from './genesisStatus.ts'
-import { parseEnodeUrl } from './parseEnode.ts'
 import {
   EthMessageCodes,
   encodeGetBlockAccessListsPayload,
@@ -376,7 +377,7 @@ function mapPeer(
   }
   return {
     id: snapshot.id,
-    clientName: snapshot.clientId || 'unknown',
+    clientName: sanitizeTerminalText(snapshot.clientId || 'unknown').slice(0, 128) || 'unknown',
     caps: [...snapshot.caps],
     snapSession: snapshot.snapSession === true,
     ethySession: snapshot.ethySession === true,
@@ -2202,6 +2203,9 @@ export async function startPeerCoordinator(
       stage: 'bal' as const,
       startedAt: bundleFetch.startedAt,
     }
+    const bundleNumber = bundleFetch.number
+    const bundlePeerId = bundleFetch.peerId
+    bundleFetch = undefined
     void finalizeBlockBundle({
       spine,
       stateManager,
@@ -2212,13 +2216,22 @@ export async function startPeerCoordinator(
       ...bundleBalHooks,
       economy: opts.economy,
       onRpcBundle: opts.onRpcBundle,
+    }).then((result) => {
+      if (!result.ok) {
+        recordDiagnostic(spine, {
+          subsystem: 'devp2p',
+          severity: 'warn',
+          message: `Pivot bundle rejected: ${result.reason ?? 'unknown'}`,
+          peerId: bundlePeerId,
+        })
+        return
+      }
+      recordDiagnostic(spine, {
+        subsystem: 'devp2p',
+        severity: 'info',
+        message: `Servable pivot bundle registered at #${bundleNumber.toString()}`,
+      })
     })
-    recordDiagnostic(spine, {
-      subsystem: 'devp2p',
-      severity: 'info',
-      message: `Servable pivot bundle registered at #${bundleFetch.number.toString()}`,
-    })
-    bundleFetch = undefined
   }
 
   const commitPivotAnchor = (
@@ -2412,7 +2425,7 @@ export async function startPeerCoordinator(
     if (handleHealEthMessage(msg)) return true
     if (bundleFetch === undefined || msg.peerId !== bundleFetch.peerId) return false
     if (msg.code === EthMessageCodes.BLOCK_BODIES && bundleFetch.stage === 'bodies') {
-      const bodyRlp = parseFirstBodyFromBlockBodiesPayload(msg.payload)
+      const bodyRlp = parseFirstBodyFromBlockBodiesPayload(bundleFetch.ethVersion, msg.payload)
       if (bodyRlp === null) {
         bundleFetch = undefined
         recordDiagnostic(spine, {
@@ -2592,6 +2605,16 @@ export async function startPeerCoordinator(
         endpoint: { address: '0.0.0.0', udpPort: 0, tcpPort: opts.listenPort ?? 0 },
         throttleDiscovery: true,
         minEthyPeers: 4,
+        maxPeersPerSubnet: 2,
+        subnetExemptPeerIds: (opts.connectEnodeUrls ?? [])
+          .map((url) => {
+            try {
+              return bytesToUnprefixedHex(parseEnodeUrl(url).id)
+            } catch {
+              return undefined
+            }
+          })
+          .filter((id): id is string => id !== undefined),
         nodeStorePath: discoveryNodeStorePath(dataDir, network),
         ethyPivotDir: snapStore?.activePivotAccountsDir(),
       },

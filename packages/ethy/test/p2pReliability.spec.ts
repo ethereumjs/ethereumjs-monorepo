@@ -472,6 +472,7 @@ describe('[Ethy/Persist]: VIP peer backoff', () => {
       book.putRow(
         sampleRow({
           id: nmIds[i]!,
+          address: `203.${i}.0.10`,
           clientFamily: 'Nethermind',
           lastSnapSuccessAt: now - i,
           snapResponsesOk: 10 - i,

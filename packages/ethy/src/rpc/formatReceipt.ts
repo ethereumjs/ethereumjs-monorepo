@@ -7,6 +7,7 @@ import {
   bytesToUnprefixedHex,
   createAddressFromString,
   createContractAddress,
+  decodeWireReceipt,
 } from '@ethereumjs/util'
 
 import type { StoredRpcBlock } from './blockWindowStore.ts'
@@ -45,24 +46,12 @@ export type RpcReceipt = {
 function receiptFields(
   receipt: unknown,
 ): { status: bigint; cumulativeGas: bigint; logsRaw: unknown } | undefined {
-  try {
-    let payload = receipt
-    if (payload instanceof Uint8Array && payload.length > 0 && payload[0]! <= 0x7f) {
-      payload = RLP.decode(payload.subarray(1)) as unknown
-    }
-    if (!Array.isArray(payload) || payload.length < 3) return undefined
-    // eth/69 (EIP-7642): [txType, postStateOrStatus, cumulativeGas, logs]
-    // eth/68: [postStateOrStatus, cumulativeGas, logsBloom(256B), logs] or [postStateOrStatus, cumulativeGas, logs]
-    const isEth69 =
-      payload.length === 4 && payload[2] instanceof Uint8Array && payload[2].length !== 256
-    const statusBytes = isEth69 ? payload[1] : payload[0]
-    const cumGasBytes = isEth69 ? payload[2] : payload[1]
-    const logsRaw = payload[payload.length - 1]
-    const status = statusBytes instanceof Uint8Array ? bytesToBigInt(statusBytes) : 1n
-    const cumulativeGas = cumGasBytes instanceof Uint8Array ? bytesToBigInt(cumGasBytes) : 0n
-    return { status, cumulativeGas, logsRaw }
-  } catch {
-    return undefined
+  const decoded = decodeWireReceipt(receipt)
+  if (decoded === undefined) return undefined
+  return {
+    status: bytesToBigInt(decoded.postStateOrStatus),
+    cumulativeGas: bytesToBigInt(decoded.cumulativeGasUsed),
+    logsRaw: decoded.logs,
   }
 }
 

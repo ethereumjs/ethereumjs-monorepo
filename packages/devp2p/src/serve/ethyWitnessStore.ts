@@ -179,6 +179,8 @@ export class EthyWitnessStore {
         proofNodes,
       }
       this._witnesses.set(hex, [rec])
+      this._witnessCacheBytes += this.estimateRecordBytes(rec)
+      this.trimWitnessCache()
       return [rec]
     } catch {
       return []

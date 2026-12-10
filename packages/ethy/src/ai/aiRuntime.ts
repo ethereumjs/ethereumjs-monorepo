@@ -68,6 +68,7 @@ export function createAiRuntimeController(opts: {
   initial: EthyAiConfig
   recordFixturePath?: string
   sessionNoSave: boolean
+  allowUnverifiedDownload?: boolean
 }): AiRuntimeController {
   let current = { ...opts.initial }
   let epoch = 0
@@ -109,6 +110,7 @@ export function createAiRuntimeController(opts: {
       dataDir: opts.dataDir,
       spine: opts.node.spine,
       signal: downloadAbort.signal,
+      allowUnverifiedDownload: opts.allowUnverifiedDownload,
       getEpoch: () => epoch,
       onPhase: (update) => {
         if (epoch !== myEpoch) return

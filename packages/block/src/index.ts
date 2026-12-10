@@ -11,3 +11,4 @@ export {
 } from './helpers.ts'
 export * from './params.ts'
 export * from './types.ts'
+export * from './verifyBundle.ts'

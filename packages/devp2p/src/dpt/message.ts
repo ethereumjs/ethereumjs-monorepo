@@ -7,10 +7,9 @@ import {
   concatBytes,
   intToBytes,
 } from '@ethereumjs/util'
-import { secp256k1 } from '@noble/curves/secp256k1.js'
-import { keccak_256 } from '@noble/hashes/sha3.js'
 import debugDefault from 'debug'
 
+import { extractDevp2pCrypto } from '../crypto.ts'
 import { assertEq, ipToBytes, ipToString, isV4Format, isV6Format, unstrictDecode } from '../util.ts'
 
 import type { Common } from '@ethereumjs/common'
@@ -211,26 +210,17 @@ export function encode<T>(typename: string, data: T, privateKey: Uint8Array, com
   const encodedMsg = messages[typename].encode(data)
   const typedata = concatBytes(Uint8Array.from([type]), RLP.encode(encodedMsg))
 
-  const sighash = (common?.customCrypto.keccak256 ?? keccak_256)(typedata)
-  // Generate signature with recovery byte
-  // noble/curves returns: recovery[1] + r[32] + s[32]
-  // DPT format expects: r[32] + s[32] + recovery[1]
-  const sig =
-    common?.customCrypto.ecsign?.(sighash, privateKey) ??
-    (() => {
-      const sigBytes = secp256k1.sign(sighash, privateKey, { format: 'recovered', prehash: false })
-      const recovery = sigBytes[0]
-      const r = sigBytes.subarray(1, 33)
-      const s = sigBytes.subarray(33, 65)
-      return concatBytes(r, s, new Uint8Array([recovery]))
-    })()
+  const { keccak256, ecsign } = extractDevp2pCrypto(common)
+  const sighash = keccak256(typedata)
+  const sig = ecsign(sighash, privateKey)
   const hashdata = concatBytes(sig, typedata)
-  const hash = (common?.customCrypto.keccak256 ?? keccak_256)(hashdata)
+  const hash = keccak256(hashdata)
   return concatBytes(hash, hashdata)
 }
 
 export function decode(bytes: Uint8Array, common?: Common) {
-  const hash = (common?.customCrypto.keccak256 ?? keccak_256)(bytes.subarray(32))
+  const { keccak256, ecdsaRecover } = extractDevp2pCrypto(common)
+  const hash = keccak256(bytes.subarray(32))
   assertEq(bytes.subarray(0, 32), hash, 'Hash verification failed', debug)
 
   const typedata = bytes.subarray(97)
@@ -239,16 +229,9 @@ export function decode(bytes: Uint8Array, common?: Common) {
   if (typename === undefined) throw EthereumJSErrorWithoutCode(`Invalid type: ${type}`)
   const data = messages[typename].decode(unstrictDecode(typedata.subarray(1)))
 
-  const sighash = (common?.customCrypto.keccak256 ?? keccak_256)(typedata)
+  const sighash = keccak256(typedata)
   const signature = bytes.subarray(32, 96)
   const recoverId = bytes[96]
-  const publicKey = (
-    common?.customCrypto.ecdsaRecover ??
-    ((sig: Uint8Array, recId: number, hash: Uint8Array) => {
-      const signature = secp256k1.Signature.fromBytes(sig)
-      const point = signature.addRecoveryBit(recId).recoverPublicKey(hash)
-      return point.toBytes(false)
-    })
-  )(signature, recoverId, sighash)
+  const publicKey = ecdsaRecover(signature, recoverId, sighash)
   return { typename, data, publicKey }
 }

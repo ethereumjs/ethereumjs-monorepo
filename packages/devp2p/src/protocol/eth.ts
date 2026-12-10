@@ -36,11 +36,16 @@ import type { SendMethod } from '../types.ts'
 export { EthMessageCodeNames, EthMessageCodes } from './eth/codes.ts'
 export {
   buildGetBlockHeadersFromJSON,
+  type DecodedEthResponse,
   encodeGetBlockHeaders,
   ethUsesRequestId,
   getBlockHeadersQueryFromJSON,
   isMessageCodeAllowed,
   requestIdFromPayload,
+  tryDecodeEthBlockAccessLists,
+  tryDecodeEthBlockBodies,
+  tryDecodeEthBlockHeaders,
+  tryDecodeEthReceipts,
 } from './eth/codec.ts'
 
 export interface EthStatusMsg extends Array<Uint8Array | Uint8Array[]> {}
@@ -73,19 +78,26 @@ export class ETH extends Protocol {
     super(peer, send, ProtocolType.ETH, version, EthMsgCodes)
 
     // Set forkHash and nextForkBlock
-    if (this._version >= 64) {
-      const c = this._peer.common
-      this._hardfork = c.hardfork() ?? this._hardfork
-      // Set latestBlock minimally to start block of fork to have some more
-      // accurate basis if no latestBlock is provided along status send
-      this._latestBlock = c.hardforkBlock(this._hardfork) ?? BIGINT_0
-      this._forkHash = c.forkHash(this._hardfork)
-      // Next fork block number or 0 if none available
-      this._nextForkBlock = c.nextHardforkBlockOrTimestamp(this._hardfork) ?? BIGINT_0
-    }
+    this.refreshForkId()
 
     // Skip DEBUG calls unless 'ethjs' included in environmental DEBUG variables
     this.DEBUG = globalThis.process?.env?.DEBUG?.includes('ethjs') ?? false
+  }
+
+  /** Recompute local EIP-2124 forkHash / nextFork from the peer's isolated {@link Common}. */
+  refreshForkId(): void {
+    if (this._version < 64) return
+    const c = this._peer.common
+    this._hardfork = c.hardfork() ?? this._hardfork
+    // Set latestBlock minimally to start block of fork to have some more
+    // accurate basis if no latestBlock is provided along status send
+    const forkStart = c.hardforkBlock(this._hardfork) ?? BIGINT_0
+    if (forkStart > this._latestBlock) {
+      this._latestBlock = forkStart
+    }
+    this._forkHash = c.forkHash(this._hardfork)
+    // Next fork block number or 0 if none available
+    this._nextForkBlock = c.nextHardforkBlockOrTimestamp(this._hardfork) ?? BIGINT_0
   }
 
   static eth62 = { name: 'eth', version: 62, length: 8, constructor: ETH }
@@ -122,15 +134,12 @@ export class ETH extends Protocol {
           'STATUS',
         )
         this._peerStatus = payload as EthStatusMsg
-        const peerStatusMsg = `${
-          this._peerStatus !== undefined ? this._getStatusString(this._peerStatus) : ''
-        }`
         if (this.DEBUG) {
-          const debugMsg = this.DEBUG
-            ? `Received ${this.getMsgPrefix(code)} message from ${
-                this._peer['_socket'].remoteAddress
-              }:${this._peer['_socket'].remotePort}`
-            : undefined
+          const peerStatusMsg =
+            this._peerStatus !== undefined ? this._getStatusString(this._peerStatus) : ''
+          const debugMsg = `Received ${this.getMsgPrefix(code)} message from ${
+            this._peer['_socket'].remoteAddress
+          }:${this._peer['_socket'].remotePort}`
           this.debug(this.getMsgPrefix(code), `${debugMsg}: ${peerStatusMsg}`)
         }
         this._handleStatus()
@@ -235,24 +244,39 @@ export class ETH extends Protocol {
     assertSameNetworkId(this._status[1] as Uint8Array, this._peerStatus[1] as Uint8Array)
 
     if (ethUsesBlockRangeStatus(this._version)) {
-      assertSameGenesis(this._status[2] as Uint8Array, this._peerStatus[2] as Uint8Array)
-      assertEq(
-        this._peerStatus[3].length,
-        2,
-        'Incorrect forkId msg format',
-        this.debug.bind(this),
-        'STATUS',
-      )
-      this._validateForkId(this._peerStatus[3] as Uint8Array[])
+      if (
+        !Array.isArray(this._peerStatus) ||
+        this._peerStatus.length < 7 ||
+        !(this._peerStatus[2] instanceof Uint8Array) ||
+        !(this._peerStatus[4] instanceof Uint8Array) ||
+        !(this._peerStatus[5] instanceof Uint8Array) ||
+        !(this._peerStatus[6] instanceof Uint8Array)
+      ) {
+        throw EthereumJSErrorWithoutCode('Incorrect eth/69+ STATUS msg format')
+      }
+      assertSameGenesis(this._status[2] as Uint8Array, this._peerStatus[2])
+      const peerForkId = this._peerStatus[3]
+      if (
+        !Array.isArray(peerForkId) ||
+        peerForkId.length !== 2 ||
+        !(peerForkId[0] instanceof Uint8Array) ||
+        !(peerForkId[1] instanceof Uint8Array)
+      ) {
+        if (this.DEBUG) {
+          this.debug('STATUS', 'Incorrect forkId msg format')
+        }
+        throw EthereumJSErrorWithoutCode('Incorrect forkId msg format')
+      }
+      this._validateForkId(peerForkId)
       this.events.emit('status', {
         chainId: this._peerStatus[1],
         td: new Uint8Array(),
-        bestHash: this._peerStatus[6] as Uint8Array,
-        genesisHash: this._peerStatus[2] as Uint8Array,
-        forkId: this._peerStatus[3],
-        earliestBlock: this._peerStatus[4] as Uint8Array,
-        latestBlock: this._peerStatus[5] as Uint8Array,
-        latestBlockHash: this._peerStatus[6] as Uint8Array,
+        bestHash: this._peerStatus[6],
+        genesisHash: this._peerStatus[2],
+        forkId: peerForkId,
+        earliestBlock: this._peerStatus[4],
+        latestBlock: this._peerStatus[5],
+        latestBlockHash: this._peerStatus[6],
       })
     } else {
       assertSameGenesis(this._status[4] as Uint8Array, this._peerStatus[4] as Uint8Array)
@@ -271,15 +295,20 @@ export class ETH extends Protocol {
       }
 
       if (this._version >= 64) {
-        assertEq(
-          this._peerStatus[5].length,
-          2,
-          'Incorrect forkId msg format',
-          this.debug.bind(this),
-          'STATUS',
-        )
-        this._validateForkId(this._peerStatus[5] as Uint8Array[])
-        status.forkId = this._peerStatus[5]
+        const peerForkId = this._peerStatus[5]
+        if (
+          !Array.isArray(peerForkId) ||
+          peerForkId.length !== 2 ||
+          !(peerForkId[0] instanceof Uint8Array) ||
+          !(peerForkId[1] instanceof Uint8Array)
+        ) {
+          if (this.DEBUG) {
+            this.debug('STATUS', 'Incorrect forkId msg format')
+          }
+          throw EthereumJSErrorWithoutCode('Incorrect forkId msg format')
+        }
+        this._validateForkId(peerForkId)
+        status.forkId = peerForkId
       }
 
       this.events.emit('status', status)
@@ -324,32 +353,50 @@ export class ETH extends Protocol {
   }
 
   _getStatusString(status: EthStatusMsg) {
-    const v = bytesToInt(status[0] as Uint8Array)
-    const nid = bytesToInt(status[1] as Uint8Array)
+    if (
+      !Array.isArray(status) ||
+      !(status[0] instanceof Uint8Array) ||
+      !(status[1] instanceof Uint8Array)
+    ) {
+      return '[malformed STATUS]'
+    }
+    const v = bytesToInt(status[0])
+    const nid = bytesToInt(status[1])
     if (ethUsesBlockRangeStatus(v)) {
-      let sStr = `[V:${v}, NID:${nid}, GenH:${formatLogId(
-        bytesToHex(status[2] as Uint8Array),
-        this._verbose,
-      )}`
-      if (status[3] !== undefined) {
-        sStr += `, ForkHash: ${bytesToHex(status[3][0] as Uint8Array)}`
+      const gen =
+        status[2] instanceof Uint8Array ? formatLogId(bytesToHex(status[2]), this._verbose) : '-'
+      let sStr = `[V:${v}, NID:${nid}, GenH:${gen}`
+      if (Array.isArray(status[3]) && status[3][0] instanceof Uint8Array) {
+        sStr += `, ForkHash: ${bytesToHex(status[3][0])}`
       }
-      sStr += `, Earliest:${bytesToBigInt(status[4] as Uint8Array).toString()}`
-      sStr += `, Latest:${bytesToBigInt(status[5] as Uint8Array).toString()}`
-      sStr += `, LatestH:${formatLogId(bytesToHex(status[6] as Uint8Array), this._verbose)}]`
+      const earliest = status[4] instanceof Uint8Array ? bytesToBigInt(status[4]).toString() : '-'
+      const latest = status[5] instanceof Uint8Array ? bytesToBigInt(status[5]).toString() : '-'
+      const latestH =
+        status[6] instanceof Uint8Array ? formatLogId(bytesToHex(status[6]), this._verbose) : '-'
+      sStr += `, Earliest:${earliest}, Latest:${latest}, LatestH:${latestH}]`
       return sStr
     }
-    let sStr = `[V:${v}, NID:${nid}, TD:${status[2].length === 0 ? 0 : bytesToBigInt(status[2] as Uint8Array).toString()}`
-    sStr += `, BestH:${formatLogId(
-      bytesToHex(status[3] as Uint8Array),
-      this._verbose,
-    )}, GenH:${formatLogId(bytesToHex(status[4] as Uint8Array), this._verbose)}`
+    const td =
+      status[2] instanceof Uint8Array
+        ? status[2].length === 0
+          ? 0
+          : bytesToBigInt(status[2]).toString()
+        : '-'
+    const bestH =
+      status[3] instanceof Uint8Array ? formatLogId(bytesToHex(status[3]), this._verbose) : '-'
+    const genH =
+      status[4] instanceof Uint8Array ? formatLogId(bytesToHex(status[4]), this._verbose) : '-'
+    let sStr = `[V:${v}, NID:${nid}, TD:${td}, BestH:${bestH}, GenH:${genH}`
     if (v >= 64) {
       sStr += `, ForkHash: ${
-        status[5] !== undefined ? bytesToHex(status[5][0] as Uint8Array) : '-'
+        Array.isArray(status[5]) && status[5][0] instanceof Uint8Array
+          ? bytesToHex(status[5][0])
+          : '-'
       }`
       sStr += `, ForkNext: ${
-        (status[5][1] as Uint8Array).length > 0 ? bytesToHex(status[5][1] as Uint8Array) : '-'
+        Array.isArray(status[5]) && status[5][1] instanceof Uint8Array && status[5][1].length > 0
+          ? bytesToHex(status[5][1])
+          : '-'
       }`
     }
     sStr += `]`

@@ -9,16 +9,17 @@ import {
   utf8ToBytes,
 } from '@ethereumjs/util'
 import { secp256k1 } from '@noble/curves/secp256k1.js'
-import { keccak_256 } from '@noble/hashes/sha3.js'
 import debugDefault from 'debug'
 import { EventEmitter } from 'eventemitter3'
 import { LRUCache } from 'lru-cache'
 
+import { cloneCommon, extractDevp2pCrypto } from '../crypto.ts'
 import { isChainDirectoryPeer } from '../discovery/directoryPeer.ts'
 import { DISCONNECT_REASON, DisconnectReasonNames } from '../types.ts'
 import { devp2pDebug, formatLogId, pk2id } from '../util.ts'
 
 import { Peer } from './peer.ts'
+import { subnetKeyForIp } from './subnet.ts'
 
 import type { Common } from '@ethereumjs/common'
 import type { Debugger } from 'debug'
@@ -29,6 +30,8 @@ import { ETHY } from '../protocol/ethy.ts'
 import type {
   Capabilities,
   DiscoveryMode,
+  ForkContextSnapshot,
+  ForkContextUpdate,
   NetworkProfile,
   PeerInfo,
   RLPxEvent,
@@ -141,6 +144,8 @@ export class RLPx {
   protected _discoveryMetrics: import('../discovery/metrics.ts').DiscoveryMetrics | undefined
 
   private DEBUG: boolean
+  protected _maxPeersPerSubnet: number | undefined
+  protected _subnetExemptPeerIds: Set<string>
 
   constructor(privateKey: Uint8Array, options: RLPxOptions) {
     this.events = new EventEmitter<RLPxEvent>()
@@ -161,6 +166,10 @@ export class RLPx {
     this._discoveryLowWaterMark = lowWater
     this._minEthyPeers = options.minEthyPeers ?? 0
     this._maxGuestEthyPeers = options.maxGuestEthyPeers ?? 6
+    this._maxPeersPerSubnet = options.maxPeersPerSubnet
+    this._subnetExemptPeerIds = new Set(
+      (options.subnetExemptPeerIds ?? []).map((id) => id.toLowerCase()),
+    )
 
     this.clientId =
       options.clientId ?? utf8ToBytes(`ethereumjs-devp2p/${os.platform()}-${os.arch()}/nodejs`)
@@ -168,7 +177,7 @@ export class RLPx {
     this._remoteClientIdFilter = options.remoteClientIdFilter
     this._capabilities = options.capabilities
     this._wireCapabilityNames = capabilityWireNames(options.capabilities)
-    this._common = options.common
+    this._common = cloneCommon(options.common)
     this._listenPort = options.listenPort ?? null
 
     // DPT
@@ -205,9 +214,42 @@ export class RLPx {
     const refillIntervalSubdivided = Math.floor(REFILL_INTERVAL / 10)
     this._refillIntervalId = setInterval(() => this._refillConnections(), refillIntervalSubdivided)
 
-    this._keccakFunction = options.common?.customCrypto.keccak256 ?? keccak_256
+    this._keccakFunction = extractDevp2pCrypto(this._common).keccak256
 
     this.DEBUG = globalThis.process?.env?.DEBUG?.includes('ethjs') ?? false
+  }
+
+  /** Active fork identity on RLPx's isolated {@link Common} copy. */
+  getForkContext(): ForkContextSnapshot {
+    return {
+      hardfork: this._common.hardfork(),
+      forkHash: this._common.forkHash(),
+      nextFork: this._common.nextHardforkBlockOrTimestamp(),
+    }
+  }
+
+  /**
+   * Advance RLPx's isolated {@link Common} copy (and any attached {@link DPT} / active
+   * `ETH` subprotocols) across a hardfork transition without mutating the caller's Common.
+   */
+  updateForkContext(update: ForkContextUpdate): ForkContextSnapshot {
+    if (update.hardfork !== undefined) {
+      this._common.setHardfork(update.hardfork)
+    } else if (update.blockNumber !== undefined || update.timestamp !== undefined) {
+      this._common.setHardforkBy({
+        blockNumber: update.blockNumber,
+        timestamp: update.timestamp,
+      })
+    }
+    this._dpt?.updateForkContext(update)
+    for (const peer of this.getPeers()) {
+      for (const proto of peer.getProtocols()) {
+        if ('refreshForkId' in proto && typeof proto.refreshForkId === 'function') {
+          proto.refreshForkId()
+        }
+      }
+    }
+    return this.getForkContext()
   }
 
   listen(...args: any[]) {
@@ -256,6 +298,10 @@ export class RLPx {
     // Using deprecated bytesToUnprefixedHex for performance: used as Map keys for peer lookups.
     const peerKey = bytesToUnprefixedHex(peer.id)
     if (this._wrongChainBan.has(peerKey) || this._crawlerBan.has(peerKey)) {
+      return
+    }
+    if (this._shouldDeferOutboundForSubnet(peer, peerKey)) {
+      this._deferDiscoveredPeer(peer, peerKey)
       return
     }
     this._dialedPeerInfo.set(peerKey, peer)
@@ -404,6 +450,10 @@ export class RLPx {
     if (holdUntil !== undefined) {
       if (holdUntil > Date.now()) return
       this._peerDialHoldUntil.delete(key)
+    }
+    if (this._shouldDeferOutboundForSubnet(peer, key)) {
+      this._deferDiscoveredPeer(peer, key)
+      return
     }
 
     const priority = isPriorityDiscoveredPeer(peer)
@@ -630,6 +680,44 @@ export class RLPx {
     return n
   }
 
+  _peerRemoteIp(peer: Peer): string | undefined {
+    return normalizeRemoteIp(peer['_socket']?.remoteAddress)
+  }
+
+  _countSubnetPeers(subnetKey: string): number {
+    let n = 0
+    for (const item of this._peers.values()) {
+      if (!(item instanceof Peer)) continue
+      const ip = this._peerRemoteIp(item)
+      if (ip === undefined) continue
+      const key = subnetKeyForIp(ip)
+      if (key === subnetKey) n++
+    }
+    for (const [peerKey, _socket] of this._pendingDials) {
+      const info = this._dialedPeerInfo.get(peerKey)
+      const ip = normalizeRemoteIp(info?.address)
+      if (ip === undefined) continue
+      const key = subnetKeyForIp(ip)
+      if (key === subnetKey) n++
+    }
+    return n
+  }
+
+  _subnetAtCapacity(ip: string | undefined): boolean {
+    if (this._maxPeersPerSubnet === undefined || ip === undefined) return false
+    if (isLoopbackIp(ip)) return false
+    const subnetKey = subnetKeyForIp(ip)
+    if (subnetKey === undefined) return false
+    return this._countSubnetPeers(subnetKey) >= this._maxPeersPerSubnet
+  }
+
+  _shouldDeferOutboundForSubnet(peer: PeerInfo, peerKey: string): boolean {
+    if (this._maxPeersPerSubnet === undefined) return false
+    if (this._subnetExemptPeerIds.has(peerKey.toLowerCase())) return false
+    const ip = normalizeRemoteIp(peer.address)
+    return this._subnetAtCapacity(ip)
+  }
+
   _onConnect(socket: net.Socket, peerId: Uint8Array | null) {
     if (this.DEBUG) {
       this._debug(`connected to ${socket.remoteAddress}:${socket.remotePort}, handshake waiting..`)
@@ -648,6 +736,10 @@ export class RLPx {
         socket.destroy()
         return
       }
+    }
+    if (inbound && !isLoopback && this._subnetAtCapacity(remoteIp)) {
+      socket.destroy()
+      return
     }
 
     const peer: Peer = new Peer({
@@ -879,6 +971,9 @@ export class RLPx {
     }
     if (profile.maxGuestEthyPeers !== undefined) {
       this._maxGuestEthyPeers = profile.maxGuestEthyPeers
+    }
+    if (profile.maxPeersPerSubnet !== undefined) {
+      this._maxPeersPerSubnet = profile.maxPeersPerSubnet
     }
     this._profileDiscoveryMode = profile.discoveryMode
     this._preferEthyDiscovery = profile.preferEthyDiscovery === true

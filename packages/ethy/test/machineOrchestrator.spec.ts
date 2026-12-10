@@ -16,6 +16,14 @@ import {
 import type { MachineObservation } from '../src/sync/machineOrchestrator.ts'
 import { SOFT_REFRESH_AGE_BLOCKS } from '../src/sync/swarmGenerationPolicy.ts'
 
+describe('[Ethy/sync]: machine inbound budget invariant', () => {
+  it('evaluateMachinePlan() keeps maxInbound <= floor(maxPeers / 2)', () => {
+    const obs = calmHeadFollowingObs(Date.now())
+    const plan = evaluateMachinePlan(obs)
+    assert.ok(plan.profile.maxInboundPeers! <= Math.floor(plan.profile.maxPeers / 2))
+  })
+})
+
 function calmHeadFollowingObs(nowMs: number): MachineObservation {
   const spine = createSpine('sepolia', 11155111n)
   setPhase(spine, 'HEAD_FOLLOWING')

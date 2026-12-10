@@ -1,4 +1,5 @@
 const INITIAL_CAPACITY = 1024
+const MAX_CAPACITY = 1 << 28
 
 function parseHexNibble(code: number): number {
   if (code >= 48 && code <= 57) return code - 48
@@ -33,8 +34,17 @@ export class CompactHash128Set {
   private count = 0
 
   constructor(initialCapacity = INITIAL_CAPACITY) {
+    if (
+      !Number.isFinite(initialCapacity) ||
+      initialCapacity < 0 ||
+      initialCapacity > MAX_CAPACITY
+    ) {
+      throw new RangeError(
+        `initialCapacity must be a finite number in [0, ${MAX_CAPACITY}], got ${initialCapacity}`,
+      )
+    }
     let cap = 16
-    while (cap < initialCapacity) cap <<= 1
+    while (cap < initialCapacity) cap *= 2
     this.capacity = cap
     this.table = new Uint32Array(cap * 4)
   }

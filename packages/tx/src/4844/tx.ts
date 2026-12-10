@@ -373,6 +373,14 @@ export class Blob4844Tx implements TransactionInterface<typeof TransactionType.B
   getUpfrontCost(baseFee: bigint = BIGINT_0): bigint {
     return EIP1559.getUpfrontCost(this, baseFee)
   }
+
+  /**
+   * Maximum blob fee the sender commits to pay (`numBlobs * blobGasPerBlob * maxFeePerBlobGas`).
+   */
+  getBlobFeeCost(): bigint {
+    return BigInt(this.numBlobs()) * this.common.param('blobGasPerBlob') * this.maxFeePerBlobGas
+  }
+
   /**
    * Blob4844Tx cannot create contracts
    */

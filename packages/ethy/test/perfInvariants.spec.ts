@@ -20,6 +20,7 @@ import {
 import { keccak_256 } from '@noble/hashes/sha3.js'
 import { assert, describe, it } from 'vitest'
 
+import { NegativeLookupBloom } from '@ethereumjs/statemanager'
 import { networkGenesisHash } from '../src/net/genesisStatus.ts'
 import { DirtyOverlayStore } from '../src/persist/dirtyOverlayStore.ts'
 import { buildCustodyFlatStateHooks } from '../src/persist/flatStateCustodyHooks.ts'
@@ -27,7 +28,6 @@ import {
   BINARY_ACCOUNT_JOURNAL_MAGIC,
   BINARY_ACCOUNT_JOURNAL_RECORD_SIZE,
 } from '../src/persist/journal.ts'
-import { NegativeLookupBloom } from '../src/persist/negativeLookupBloom.ts'
 import { SnapPivotStore } from '../src/persist/snapStore.ts'
 import { createSpine } from '../src/spine/createSpine.ts'
 import { foldWitnessToHead } from '../src/staty/witnessFold.ts'

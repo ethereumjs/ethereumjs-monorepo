@@ -4,7 +4,7 @@ import { KECCAK256_RLP, bytesToHex, compareBytes } from '@ethereumjs/util'
 import { keccak_256 } from '@noble/hashes/sha3.js'
 import { assert, describe, it } from 'vitest'
 
-import { computeSortedTrieRoot } from '../src/sync/fastTrieRoot.ts'
+import { computeSortedTrieRoot } from '@ethereumjs/mpt'
 
 function seededBytes(seed: number, len: number): Uint8Array {
   const out = new Uint8Array(len)

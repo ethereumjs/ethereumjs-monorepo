@@ -2,24 +2,31 @@ import * as crypto from 'crypto'
 import { RLP } from '@ethereumjs/rlp'
 import {
   EthereumJSErrorWithoutCode,
+  bytesToHex,
   bytesToInt,
   concatBytes,
   hexToBytes,
   intToBytes,
 } from '@ethereumjs/util'
 import { secp256k1 } from '@noble/curves/secp256k1.js'
-import { keccak_256 } from '@noble/hashes/sha3.js'
 import { randomBytes } from '@noble/hashes/utils.js'
 import debugDefault from 'debug'
 
+import { type Devp2pCrypto, extractDevp2pCrypto } from '../crypto.ts'
 import { assertEq, genPrivateKey, id2pk, pk2id, unstrictDecode, xor, zfill } from '../util.ts'
 
 import { MAC } from './mac.ts'
 
-import type { Common, CustomCrypto } from '@ethereumjs/common'
+import type { Common } from '@ethereumjs/common'
 type Decipher = crypto.Decipher
 
 const debug = debugDefault('devp2p:rlpx:peer')
+const ECIES_MIN_CIPHER_BYTES = 113
+
+function macTagsEqual(expected: Uint8Array, actual: Uint8Array): boolean {
+  if (expected.length !== actual.length) return false
+  return crypto.timingSafeEqual(expected, actual)
+}
 
 function ecdhX(publicKey: Uint8Array, privateKey: Uint8Array) {
   // return (publicKey * privateKey).x
@@ -72,14 +79,9 @@ export class ECIES {
   protected _ephemeralSharedSecret: Uint8Array | null = null
   protected _bodySize: number | null = null
 
-  protected _keccakFunction: (msg: Uint8Array) => Uint8Array
-  protected _ecdsaSign: Required<CustomCrypto>['ecsign']
-  protected _ecdsaRecover: (
-    sig: Uint8Array,
-    recId: number,
-    hash: Uint8Array,
-    compressed?: boolean,
-  ) => Uint8Array
+  protected _keccakFunction: Devp2pCrypto['keccak256']
+  protected _ecdsaSign: Devp2pCrypto['ecsign']
+  protected _ecdsaRecover: Devp2pCrypto['ecdsaRecover']
 
   constructor(privateKey: Uint8Array, id: Uint8Array, remoteId: Uint8Array, common?: Common) {
     this._privateKey = privateKey
@@ -90,27 +92,10 @@ export class ECIES {
     this._ephemeralPrivateKey = genPrivateKey()
     this._ephemeralPublicKey = secp256k1.getPublicKey(this._ephemeralPrivateKey, false)
 
-    this._keccakFunction = common?.customCrypto.keccak256 ?? keccak_256
-    this._ecdsaSign =
-      common?.customCrypto.ecsign ??
-      ((msg: Uint8Array, pk: Uint8Array) => {
-        // noble/curves returns: recovery[1] + r[32] + s[32]
-        // ECIES expects: r[32] + s[32] + recovery[1]
-        const sigBytes = secp256k1.sign(msg, pk, { format: 'recovered', prehash: false })
-        const recovery = sigBytes[0]
-        const r = sigBytes.subarray(1, 33)
-        const s = sigBytes.subarray(33, 65)
-        return concatBytes(r, s, new Uint8Array([recovery]))
-      })
-
-    this._ecdsaRecover =
-      common?.customCrypto.ecdsaRecover ??
-      ((sig: Uint8Array, recId: number, hash: Uint8Array) => {
-        // sig is: r[32] + s[32] (64 bytes compact), recId is separate
-        const signature = secp256k1.Signature.fromBytes(sig)
-        const point = signature.addRecoveryBit(recId).recoverPublicKey(hash)
-        return point.toBytes(false)
-      })
+    const devp2pCrypto = extractDevp2pCrypto(common)
+    this._keccakFunction = devp2pCrypto.keccak256
+    this._ecdsaSign = devp2pCrypto.ecsign
+    this._ecdsaRecover = devp2pCrypto.ecdsaRecover
   }
 
   _encryptMessage(
@@ -143,6 +128,9 @@ export class ECIES {
   }
 
   _decryptMessage(data: Uint8Array, sharedMacData: Uint8Array | null = null): Uint8Array {
+    if (data.length < ECIES_MIN_CIPHER_BYTES) {
+      throw EthereumJSErrorWithoutCode('invalid ecies ciphertext: too short')
+    }
     assertEq(
       data.subarray(0, 1),
       hexToBytes('0x04'),
@@ -168,7 +156,11 @@ export class ECIES {
       .createHmac('sha256', mKey)
       .update(concatBytes(dataIV, sharedMacData))
       .digest()
-    assertEq(_tag, tag, 'should have valid tag', debug)
+    if (!macTagsEqual(_tag, tag)) {
+      const fullMsg = `should have valid tag: ${bytesToHex(_tag)} / ${bytesToHex(tag)}`
+      debug(`[ERROR] ${fullMsg}`)
+      throw EthereumJSErrorWithoutCode(fullMsg)
+    }
 
     // decrypt data
     const IV = dataIV.subarray(0, 16)
@@ -263,7 +255,19 @@ export class ECIES {
       remotePublicKey = id2pk(decrypted.subarray(97, 161))
       nonce = decrypted.subarray(161, 193)
     } else {
-      const decoded = unstrictDecode(decrypted) as Uint8Array[]
+      const decoded = unstrictDecode(decrypted)
+      if (
+        !Array.isArray(decoded) ||
+        decoded.length < 3 ||
+        !(decoded[0] instanceof Uint8Array) ||
+        decoded[0].length !== 65 ||
+        !(decoded[1] instanceof Uint8Array) ||
+        decoded[1].length !== 64 ||
+        !(decoded[2] instanceof Uint8Array) ||
+        decoded[2].length !== 32
+      ) {
+        throw EthereumJSErrorWithoutCode('invalid EIP-8 auth RLP shape')
+      }
 
       signature = decoded[0].subarray(0, 64)
       recoveryId = decoded[0][64]
@@ -346,7 +350,17 @@ export class ECIES {
       remoteEphemeralPublicKey = id2pk(decrypted.subarray(0, 64))
       remoteNonce = decrypted.subarray(64, 96)
     } else {
-      const decoded = unstrictDecode(decrypted) as Uint8Array[]
+      const decoded = unstrictDecode(decrypted)
+      if (
+        !Array.isArray(decoded) ||
+        decoded.length < 2 ||
+        !(decoded[0] instanceof Uint8Array) ||
+        decoded[0].length !== 64 ||
+        !(decoded[1] instanceof Uint8Array) ||
+        decoded[1].length !== 32
+      ) {
+        throw EthereumJSErrorWithoutCode('invalid EIP-8 ack RLP shape')
+      }
 
       remoteEphemeralPublicKey = id2pk(decoded[0])
       remoteNonce = decoded[1]
@@ -392,7 +406,9 @@ export class ECIES {
     if (!this._ingressMac) return
     this._ingressMac.updateHeader(header)
     const _mac = Uint8Array.from(this._ingressMac.digest())
-    assertEq(_mac, mac, 'Invalid MAC', debug)
+    if (!macTagsEqual(_mac, mac)) {
+      throw EthereumJSErrorWithoutCode('Invalid MAC')
+    }
 
     if (!this._ingressAes) return
     header = Uint8Array.from(this._ingressAes.update(header))
@@ -420,7 +436,9 @@ export class ECIES {
     if (!this._ingressMac) return
     this._ingressMac.updateBody(body)
     const _mac = Uint8Array.from(this._ingressMac.digest())
-    assertEq(_mac, mac, 'Invalid MAC', debug)
+    if (!macTagsEqual(_mac, mac)) {
+      throw EthereumJSErrorWithoutCode('Invalid MAC')
+    }
 
     const size = this._bodySize
     this._bodySize = null

@@ -10,6 +10,7 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/)
 
 ### `@ethereumjs/devp2p`
 
+- Add IPv4 and IPv6 `enode://` parsing/formatting, public IP checks, and non-throwing ETH/SNAP response decoders.
 - Worker `setDiscoveryPaused`, `RLPx.setSyncDiscoveryHold`, and `discoveryPaused` on discovery telemetry.
 - RLPx `MAC` reuses one `aes-256-ecb` cipher per connection instead of allocating a cipher on every header/body frame.
 - Inbound `BLOCK_RANGE_UPDATE` on eth/69+ updates `peerStatusHead()`; worker emits telemetry on `blockRangeUpdate`.

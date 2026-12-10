@@ -20,6 +20,7 @@ import {
 } from '@ethereumjs/util'
 import { secp256k1 } from '@noble/curves/secp256k1.js'
 
+import * as net from 'node:net'
 import type { MessagePort } from 'node:worker_threads'
 import { markChainDirectoryPeer } from '../discovery/directoryPeer.ts'
 import { classifyHandshakeReject } from '../discovery/handshakeReject.ts'
@@ -45,6 +46,7 @@ import {
 import { SnapMessageCodeNames, SnapMessageCodes } from '../protocol/snap.ts'
 import { Peer } from '../rlpx/peer.ts'
 import { RLPx } from '../rlpx/rlpx.ts'
+import { isLoopbackNormalized, isPublicRoutableIp } from '../rlpx/subnet.ts'
 import { tryServeEthGet } from '../serve/ethServer.ts'
 import { EthyChunkStore } from '../serve/ethyChunkStore.ts'
 import { type EthyWitnessServeThrottle, tryServeEthyGet } from '../serve/ethyServer.ts'
@@ -127,17 +129,25 @@ const ETH_CODE_NAMES: Record<number, string> = Object.fromEntries(
 )
 
 function commonFromInit(options: ThreadedNetworkInitOptions): Common {
-  const chains: Record<string, ChainConfig> = {
-    mainnet: Mainnet,
-    sepolia: Sepolia,
-    hoodi: Hoodi,
-    holesky: Holesky,
+  let chain: ChainConfig
+  if (typeof options.chain === 'string') {
+    const chains: Record<string, ChainConfig> = {
+      mainnet: Mainnet,
+      sepolia: Sepolia,
+      hoodi: Hoodi,
+      holesky: Holesky,
+    }
+    const resolved = chains[options.chain]
+    if (!resolved) {
+      throw new Error(`Unsupported worker chain: ${options.chain}`)
+    }
+    chain = resolved
+  } else {
+    chain = options.chain
   }
-  const chain = chains[options.chain]
-  if (!chain) {
-    throw new Error(`Unsupported worker chain: ${options.chain}`)
-  }
-  const hardfork = (options.hardfork ?? 'london') as Hardfork
+  const defaultHardfork =
+    typeof options.chain === 'string' ? 'london' : (chain.defaultHardfork ?? 'london')
+  const hardfork = (options.hardfork ?? defaultHardfork) as Hardfork
   return new Common({ chain, hardfork })
 }
 
@@ -173,6 +183,7 @@ export class Devp2pWorkerHost {
   private _ethyLocal: WorkerEthyLocalStatus = {}
   private _ethyPexSent = new Set<string>()
   private _ethyPexReqId = 1n
+  private _ethyPexOutstanding = new Map<string, Set<string>>()
   private _ethyWitnessStore = new EthyWitnessStore()
   private _ethySubtreeBook = new EthySubtreeRootBook()
   private readonly _ethySubtreeGossipDedupe = new Set<string>()
@@ -406,6 +417,27 @@ export class Devp2pWorkerHost {
           }
           break
         }
+        case 'updateForkContext': {
+          const update = {
+            ...(cmd.update.blockNumber !== undefined
+              ? { blockNumber: BigInt(cmd.update.blockNumber) }
+              : {}),
+            ...(cmd.update.timestamp !== undefined
+              ? { timestamp: BigInt(cmd.update.timestamp) }
+              : {}),
+            ...(cmd.update.hardfork !== undefined ? { hardfork: cmd.update.hardfork } : {}),
+          }
+          const ctx = this._rlpx?.updateForkContext(update) ?? this._dpt?.updateForkContext(update)
+          if (ctx !== undefined) {
+            this._discoveryMetrics.setAdvertisedFork(
+              ctx.hardfork,
+              ctx.forkHash,
+              ctx.nextFork === null ? '0' : ctx.nextFork.toString(),
+            )
+            this._emitTelemetry()
+          }
+          break
+        }
       }
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err)
@@ -481,6 +513,8 @@ export class Devp2pWorkerHost {
       discoveryMetrics: this._discoveryMetrics,
       // Geth's RLPx read deadline is 30s. A 10s pong timer drops a peer that is busy serving snap.
       pingTimeout: 30_000,
+      maxPeersPerSubnet: opts.maxPeersPerSubnet,
+      subnetExemptPeerIds: opts.subnetExemptPeerIds,
     })
     const initialProfile: NetworkProfile = {
       capabilities: this._rlpx.getWireCapabilityNames(),
@@ -552,6 +586,7 @@ export class Devp2pWorkerHost {
       if (peerId !== undefined) {
         this._ethyWitnessThrottles.delete(peerId)
         this._ethyPexSent.delete(peerId)
+        this._ethyPexOutstanding.delete(peerId)
         this._ethyDemotedPeers.delete(peerId)
         wasVerified = this._statusVerifiedPeers.delete(peerId)
       }
@@ -725,7 +760,7 @@ export class Devp2pWorkerHost {
       })
       ethy.events.on('message', (code: number, payload: unknown) => {
         if (code === EthyMessageCodes.ETHY_PEERS) {
-          this._consumeEthyPeers(payload)
+          this._consumeEthyPeers(payload, peer)
         }
         if (code === EthyMessageCodes.SUBTREE_ROOTS) {
           this._ingestSubtreeRootsMessage(payload)
@@ -788,7 +823,7 @@ export class Devp2pWorkerHost {
       }
       if (protocolName === 'ETHY' && msgCode === EthyMessageCodes.ETHY_PEERS) {
         try {
-          this._consumeEthyPeers(RLP.decode(payload))
+          this._consumeEthyPeers(RLP.decode(payload), peer)
         } catch {
           /* ignore malformed PEX */
         }
@@ -1088,12 +1123,28 @@ export class Devp2pWorkerHost {
       const ethy = this._findEthy(peerId)
       if (ethy === undefined) continue
       const reqId = this._ethyPexReqId++
-      const req: Input[] = [
-        bigIntToUnpaddedBytes(reqId),
-        bigIntToUnpaddedBytes(16n),
-        intToUnpaddedBytes(desired),
-      ]
+      const reqIdField = bigIntToUnpaddedBytes(reqId)
+      const req: Input[] = [reqIdField, bigIntToUnpaddedBytes(16n), intToUnpaddedBytes(desired)]
+      this._trackEthyPexRequest(peerId, reqIdField)
       ethy.sendMessage(EthyMessageCodes.GET_ETHY_PEERS, req)
+    }
+  }
+
+  private _pexReqKey(reqField: Uint8Array): string {
+    return bytesToUnprefixedHex(reqField)
+  }
+
+  private _trackEthyPexRequest(peerId: Uint8Array, reqField: Uint8Array): void {
+    const key = bytesToUnprefixedHex(peerId)
+    let set = this._ethyPexOutstanding.get(key)
+    if (set === undefined) {
+      set = new Set()
+      this._ethyPexOutstanding.set(key, set)
+    }
+    set.add(this._pexReqKey(reqField))
+    if (set.size > 64) {
+      const drop = set.values().next().value
+      if (drop !== undefined) set.delete(drop)
     }
   }
 
@@ -1113,30 +1164,53 @@ export class Devp2pWorkerHost {
       if (ethy !== undefined) {
         const desired = this._networkProfile?.desiredEthyBucketsMask ?? 0
         const reqId = this._ethyPexReqId++
-        const req: Input[] = [bigIntToUnpaddedBytes(reqId), bigIntToUnpaddedBytes(16n)]
+        const reqIdField = bigIntToUnpaddedBytes(reqId)
+        const req: Input[] = [reqIdField, bigIntToUnpaddedBytes(16n)]
         if (desired !== 0) {
           req.push(intToUnpaddedBytes(desired))
         }
+        this._trackEthyPexRequest(peerId, reqIdField)
         ethy.sendMessage(EthyMessageCodes.GET_ETHY_PEERS, req)
       }
     }
   }
 
-  private _consumeEthyPeers(payload: unknown): void {
+  private _consumeEthyPeers(payload: unknown, sender: Peer): void {
     if (!Array.isArray(payload) || payload.length < 2) return
+    const reqField = payload[0]
+    if (!(reqField instanceof Uint8Array)) return
+    const senderId = sender.getId()
+    if (senderId === null) return
+    const senderKey = bytesToUnprefixedHex(senderId)
+    const outstanding = this._ethyPexOutstanding.get(senderKey)
+    const reqKey = this._pexReqKey(reqField)
+    if (outstanding === undefined || !outstanding.has(reqKey)) return
+    outstanding.delete(reqKey)
     const peers = payload[1]
     if (!Array.isArray(peers) || this._localNodeId === null || this._rlpx === null) return
+    const senderEp = sender.endpointTcp()
+    const allowPrivateTargets = senderEp !== undefined && isLoopbackNormalized(senderEp.address)
+    let processed = 0
     for (const row of peers) {
+      if (processed >= 32) break
       if (!Array.isArray(row) || row.length < 4) continue
       const peerId = row[0]
       const addressBytes = row[1]
-      if (!(peerId instanceof Uint8Array) || !(addressBytes instanceof Uint8Array)) continue
+      const tcpPortField = row[2]
+      const udpPortField = row[3]
+      if (!(peerId instanceof Uint8Array) || peerId.length !== 64) continue
+      if (!(addressBytes instanceof Uint8Array) || !(tcpPortField instanceof Uint8Array)) continue
+      if (!(udpPortField instanceof Uint8Array)) continue
+      if (tcpPortField.length > 4 || udpPortField.length > 4) continue
       const address = new TextDecoder().decode(addressBytes)
-      const tcpPort = bytesToInt(row[2] as Uint8Array)
-      const udpPort = bytesToInt(row[3] as Uint8Array)
-      if (tcpPort < 1) continue
+      if (net.isIP(address) === 0) continue
+      if (!allowPrivateTargets && !isPublicRoutableIp(address)) continue
+      const tcpPort = bytesToInt(tcpPortField)
+      const udpPort = bytesToInt(udpPortField)
+      if (tcpPort < 1 || tcpPort > 65_535 || udpPort < 0 || udpPort > 65_535) continue
       if (bytesToUnprefixedHex(peerId) === bytesToUnprefixedHex(this._localNodeId)) continue
       this._ethyKnown.noteDialFromPex(peerId, address, tcpPort, udpPort)
+      processed++
       void this._rlpx.connect({ id: peerId, address, tcpPort, udpPort }).catch(() => {})
     }
   }
@@ -1258,6 +1332,16 @@ export class Devp2pWorkerHost {
   private _sendEthy(peerId: Uint8Array, code: number, payload: Uint8Array): void {
     const ethy = this._findEthy(peerId)
     if (!ethy) throw new Error('No ETHY session for peer')
+    if (code === EthyMessageCodes.GET_ETHY_PEERS) {
+      try {
+        const decoded = RLP.decode(payload)
+        if (Array.isArray(decoded) && decoded[0] instanceof Uint8Array) {
+          this._trackEthyPexRequest(peerId, decoded[0])
+        }
+      } catch {
+        /* ignore malformed outbound PEX request */
+      }
+    }
     ethy.sendMessage(code as EthyMessageCodes, RLP.decode(payload))
   }
 

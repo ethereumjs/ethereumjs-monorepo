@@ -1,7 +1,10 @@
-import type { FlatStateManager } from '@ethereumjs/statemanager'
 import {
-  type Account,
-  Address,
+  type BalUndoFrame,
+  type FlatStateManager,
+  captureBalUndo,
+  revertBalUndo,
+} from '@ethereumjs/statemanager'
+import {
   type BALInput,
   bytesToUnprefixedHex,
   createBlockLevelAccessListFromRLP,
@@ -19,28 +22,15 @@ import { FINALITY_SAFETY_DEPTH_BLOCKS } from './blockCalendar.ts'
 
 const MAX_UNDO_FRAMES = Number(FINALITY_SAFETY_DEPTH_BLOCKS)
 
-export type ReorgAccountUndo = {
-  address: Address
-  prev: Account | undefined
-}
-
-export type ReorgStorageUndo = {
-  address: Address
-  slot: Uint8Array
-  prev: Uint8Array
-}
-
 export type ReorgIndexDelta = {
   accounts: Map<string, StatyAccountIndex | undefined>
   slots: Map<string, number | undefined>
 }
 
-export type ReorgUndoFrame = {
+export type ReorgUndoFrame = BalUndoFrame & {
   blockNumber: number
   blockHash: Uint8Array
   parentHash: Uint8Array
-  accounts: ReorgAccountUndo[]
-  storage: ReorgStorageUndo[]
   indexDelta: ReorgIndexDelta
 }
 
@@ -58,26 +48,16 @@ export async function capturePreBlockUndo(
   keccak256: (data: Uint8Array) => Uint8Array = ethyKeccak256,
 ): Promise<ReorgUndoFrame> {
   const compact = decodeBALToBinary(bal)
-  const accounts: ReorgAccountUndo[] = []
-  const storage: ReorgStorageUndo[] = []
   const accHashes: string[] = []
   const slotKeys: string[] = []
   const seenAcc = new Set<string>()
   const seenSlot = new Set<string>()
 
   for (const row of compact) {
-    const addr = new Address(row.address)
     const accHashHex = bytesToUnprefixedHex(keccak256(row.address))
     if (!seenAcc.has(accHashHex)) {
       seenAcc.add(accHashHex)
       accHashes.push(accHashHex)
-      let prev: Account | undefined
-      try {
-        prev = await stateManager.getAccount(addr)
-      } catch {
-        prev = undefined
-      }
-      accounts.push({ address: addr, prev })
     }
     for (const [slotRaw] of row.storageChanges) {
       const slot32 = setLengthLeft(slotRaw, 32)
@@ -86,22 +66,15 @@ export async function capturePreBlockUndo(
       if (seenSlot.has(sk)) continue
       seenSlot.add(sk)
       slotKeys.push(sk)
-      let prevVal: Uint8Array = new Uint8Array(0)
-      try {
-        prevVal = await stateManager.getStorage(addr, slot32)
-      } catch {
-        prevVal = new Uint8Array(0)
-      }
-      storage.push({ address: addr, slot: slot32, prev: prevVal })
     }
   }
 
+  const stateUndo = await captureBalUndo(bal, stateManager, keccak256)
   return {
     blockNumber,
     blockHash: new Uint8Array(blockHash),
     parentHash: new Uint8Array(parentHash),
-    accounts,
-    storage,
+    ...stateUndo,
     indexDelta: writeIndex.snapshotKeys(accHashes, slotKeys),
   }
 }
@@ -152,23 +125,7 @@ export class ReorgUndoLog {
     }
 
     for (const frame of toRevert) {
-      // Restore accounts first so putStorage on restored accounts succeeds cleanly.
-      for (const acc of frame.accounts) {
-        if (acc.prev !== undefined) {
-          await stateManager.putAccount(acc.address, acc.prev)
-        }
-      }
-      for (const st of frame.storage) {
-        const exists = await stateManager.getAccount(st.address).catch(() => undefined)
-        if (exists !== undefined) {
-          await stateManager.putStorage(st.address, st.slot, st.prev)
-        }
-      }
-      for (const acc of frame.accounts) {
-        if (acc.prev === undefined) {
-          await stateManager.deleteAccount(acc.address)
-        }
-      }
+      await revertBalUndo(frame, stateManager)
       writeIndex.restoreKeys(frame.indexDelta)
     }
 

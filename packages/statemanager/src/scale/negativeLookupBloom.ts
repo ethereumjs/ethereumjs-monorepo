@@ -1,12 +1,15 @@
 /**
- * Fixed-size Bloom filter for negative-only membership hints (WP-19).
- * `mightContain === false` is definitive; `true` requires an on-disk confirm.
+ * Fixed-size Bloom filter for negative-only membership hints.
+ * `mightContain === false` is definitive; `true` requires a backing lookup to confirm.
  */
 export class NegativeLookupBloom {
   private readonly words: Uint32Array
   private readonly totalBits: number
 
   constructor(bitCount = 33_554_432) {
+    if (!Number.isFinite(bitCount) || bitCount < 1) {
+      throw new RangeError(`bitCount must be a positive finite number, got ${bitCount}`)
+    }
     const wordCount = Math.ceil(bitCount / 32)
     this.words = new Uint32Array(wordCount)
     this.totalBits = wordCount * 32

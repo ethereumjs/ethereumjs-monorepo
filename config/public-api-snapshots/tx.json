@@ -36,6 +36,7 @@
     "createTxFromRLP",
     "createTxFromRPC",
     "getCalldataFloorGas",
+    "getEffectiveChainId",
     "getEip2780FloorBaseGas",
     "getEip2780RecipientRegularGas",
     "getEip7702IntrinsicAuthGas",
@@ -53,6 +54,7 @@
     "isLegacyTx",
     "isLegacyTxData",
     "normalizeTxParams",
-    "paramsTx"
+    "paramsTx",
+    "validateTxAdmission"
   ]
 }

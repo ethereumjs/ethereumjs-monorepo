@@ -20,6 +20,8 @@ We build Ethy using three specialized agent roles:
 
 ## 2. Document Map
 
+- [THREAT-MODEL.md](./THREAT-MODEL.md) — trust boundaries, supply-chain policy, JSON-RPC guidance (WP-21)
+
 | File | Purpose |
 | --- | --- |
 | [`ARCHITECTURE.md`](./ARCHITECTURE.md) | Vision, 4-Layer `EthySpine` design, 4-Zone Zero-Log TUI, `<ethy_state>` LLM protocol, Amsterdam `snap/1` + `eth/71` BAL sync, EthereumJS codebase integration map, and CI harness. |

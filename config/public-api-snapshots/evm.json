@@ -25,14 +25,21 @@
     "decodeEIP7708TransferLog",
     "decodeEIP8024PairImmediate",
     "decodeEIP8024SingleImmediate",
+    "decodeRevertReason",
     "encodeEIP8024PairImmediate",
     "encodeEIP8024SingleImmediate",
+    "extractBytecodeSelectors",
     "generateBinaryExecutionWitness",
     "getActivePrecompiles",
     "getOpcodesForHF",
+    "hasEip1967ProxySlots",
     "isEIP8024PairImmediateValid",
     "isEIP8024SingleImmediateValid",
+    "opcodeImmediateByteCount",
     "paramsEVM",
-    "txExceedsAvailableBlockGas8037"
+    "parseEip1167Proxy",
+    "parseEip7702Delegation",
+    "txExceedsAvailableBlockGas8037",
+    "walkBytecode"
   ]
 }

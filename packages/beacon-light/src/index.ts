@@ -11,7 +11,11 @@ export { parseClientSnapshot, serializeClientSnapshot } from './stateSnapshot.ts
 export { LightClientRunner } from './runner.ts'
 export type { LightClientPollResult, LightClientRunnerOpts } from './runner.ts'
 export { BeaconLightStore, defaultLightClientPath } from './store.ts'
-export { BeaconLightTransport } from './transport.ts'
+export {
+  BeaconLightTransport,
+  MAX_BEACON_RESPONSE_BYTES,
+  validateBeaconEndpoint,
+} from './transport.ts'
 export type { BeaconLightTransportOpts, FetchImpl } from './transport.ts'
 export {
   parseLightClientBootstrapJson,

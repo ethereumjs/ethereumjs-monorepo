@@ -1,6 +1,8 @@
 import { execFileSync, spawn } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import * as fs from 'node:fs'
 
+import { validateDownloadUrl } from './downloadUrl.ts'
 import type { ModelDownloadProgress } from './modelStore.ts'
 
 let cachedCurlAvailable: boolean | undefined
@@ -22,6 +24,8 @@ export type CurlDownloadOpts = {
   url: string
   partPath: string
   expectedBytes: number
+  expectedSha256?: string
+  allowHttpLoopback?: boolean
   resume?: boolean
   /** Optional curl `--limit-rate` value (e.g. `'8M'`). */
   rateLimit?: string
@@ -40,6 +44,17 @@ function fileSizeSafe(p: string): number {
   } catch {
     return 0
   }
+}
+
+export async function sha256FileHexAsync(filePath: string): Promise<string> {
+  const hash = createHash('sha256')
+  await new Promise<void>((resolve, reject) => {
+    const stream = fs.createReadStream(filePath)
+    stream.on('data', (chunk) => hash.update(chunk))
+    stream.on('error', reject)
+    stream.on('end', () => resolve())
+  })
+  return hash.digest('hex')
 }
 
 function runCurlOnce(
@@ -129,15 +144,33 @@ function runCurlOnce(
  */
 export async function downloadWithCurl(opts: CurlDownloadOpts): Promise<void> {
   const curlBin = opts.curlBin ?? 'curl'
+  const parsedUrl = validateDownloadUrl(opts.url, {
+    allowHttpLoopback: opts.allowHttpLoopback === true,
+  })
+  const maxFileSize =
+    opts.expectedBytes > 0
+      ? String(
+          Math.ceil(
+            Math.max(opts.expectedBytes + opts.expectedBytes / 10, opts.expectedBytes + 1_048_576),
+          ),
+        )
+      : undefined
   const buildArgs = (allowResume: boolean): string[] => {
     const args = ['-f', '-s', '-S', '-L', '--retry', '2', '--connect-timeout', '15']
+    if (parsedUrl.protocol === 'https:') {
+      // cspell:ignore redir
+      args.push('--proto-default', 'https', '--proto-redir', 'https')
+    }
+    if (maxFileSize !== undefined) {
+      args.push('--max-filesize', maxFileSize)
+    }
     if (allowResume && fileSizeSafe(opts.partPath) > 0) {
       args.push('-C', '-')
     }
     if (opts.rateLimit !== undefined && opts.rateLimit.length > 0) {
       args.push('--limit-rate', opts.rateLimit)
     }
-    args.push('-o', opts.partPath, opts.url)
+    args.push('-o', opts.partPath, '--', opts.url)
     return args
   }
 
@@ -154,5 +187,16 @@ export async function downloadWithCurl(opts: CurlDownloadOpts): Promise<void> {
   }
   if (code !== 0) {
     throw new Error(`curl download failed (exit ${code})`)
+  }
+  if (opts.expectedSha256 !== undefined) {
+    const actual = await sha256FileHexAsync(opts.partPath)
+    if (actual !== opts.expectedSha256.toLowerCase()) {
+      try {
+        fs.unlinkSync(opts.partPath)
+      } catch {
+        // ignore
+      }
+      throw new Error(`download SHA-256 mismatch (expected ${opts.expectedSha256}, got ${actual})`)
+    }
   }
 }

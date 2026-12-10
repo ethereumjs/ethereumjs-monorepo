@@ -8,6 +8,12 @@ import { createEthySandbox } from '../evm/sandbox.ts'
 import type { EthySpine } from '../spine/types.ts'
 import { RpcBlockWindowStore } from './blockWindowStore.ts'
 import { type RpcHandlerContext, dispatchRpcMethod, initRpcTelemetry } from './methods.ts'
+import {
+  type RpcSecurityConfig,
+  applyRpcRequestPreflight,
+  describeRpcSecurityPosture,
+  rpcCorsResponseHeaders,
+} from './security.ts'
 import type { JsonRpcResponse, RpcBundleNote } from './types.ts'
 
 const BODY_MAX_BYTES = 1_048_576
@@ -30,9 +36,22 @@ export type StartJsonRpcOpts = {
   host?: string
   port?: number
   portExplicit?: boolean
+  rpcSecurity?: RpcSecurityConfig
   economy?: ETHEconomyDataManager
   blockWindow?: RpcBlockWindowStore
   submitRawTransaction?: RpcHandlerContext['submitRawTransaction']
+}
+
+function telemetryMethodKey(method: string, unknownMethod: boolean): string {
+  if (
+    unknownMethod ||
+    method === '__proto__' ||
+    method === 'constructor' ||
+    method === 'prototype'
+  ) {
+    return '<unknown>'
+  }
+  return method
 }
 
 function recordCall(
@@ -40,6 +59,7 @@ function recordCall(
   method: string,
   status: 'ok' | 'err',
   durationMs: number,
+  unknownMethod = false,
 ): void {
   const rpc = spine.rpc
   if (rpc === undefined) return
@@ -47,11 +67,12 @@ function recordCall(
   if (status === 'err') rpc.totalErrors += 1
   rpc.lastMethod = method
   rpc.lastRequestAt = Date.now()
-  const row = rpc.methodStats[method] ?? { calls: 0, errors: 0, lastLatencyMs: 0 }
+  const statKey = telemetryMethodKey(method, unknownMethod)
+  const row = rpc.methodStats[statKey] ?? { calls: 0, errors: 0, lastLatencyMs: 0 }
   row.calls += 1
   if (status === 'err') row.errors += 1
   row.lastLatencyMs = durationMs
-  rpc.methodStats[method] = row
+  rpc.methodStats[statKey] = row
   rpc.recentCalls.unshift({ timestamp: Date.now(), method, status, durationMs })
   if (rpc.recentCalls.length > 32) rpc.recentCalls.length = 32
 }
@@ -69,7 +90,14 @@ async function handleOne(ctx: RpcHandlerContext, rawBody: unknown): Promise<Json
   const started = performance.now()
   const out = await dispatchRpcMethod(ctx, body.method, params)
   const durationMs = Math.round(performance.now() - started)
-  recordCall(ctx.spine, body.method, out.error !== undefined ? 'err' : 'ok', durationMs)
+  const unknownMethod = out.error?.code === -32601
+  recordCall(
+    ctx.spine,
+    body.method,
+    out.error !== undefined ? 'err' : 'ok',
+    durationMs,
+    unknownMethod,
+  )
   if (out.error !== undefined) {
     return { jsonrpc: '2.0', id, error: out.error }
   }
@@ -120,28 +148,27 @@ export async function startJsonRpcServer(
     submitRawTransaction: opts.submitRawTransaction,
   }
 
+  const securityCfg: RpcSecurityConfig = opts.rpcSecurity ?? {
+    boundHost: host,
+    allowedHosts: ['localhost', '127.0.0.1', '[::1]', '::1'],
+    hostCheckDisabled: false,
+    corsDomains: [],
+    corsWildcard: false,
+  }
+  rpc.security = describeRpcSecurityPosture(securityCfg)
+
   const server = http.createServer(async (req, res) => {
     try {
-      res.setHeader('Access-Control-Allow-Origin', '*')
-      res.setHeader('Access-Control-Allow-Headers', 'content-type')
-      res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS')
-      if (req.method === 'OPTIONS') {
-        res.writeHead(204)
-        res.end()
-        return
-      }
-      if (req.method !== 'POST') {
-        res.writeHead(405, { 'Content-Type': 'application/json' })
-        res.end(JSON.stringify({ error: { code: -32600, message: 'POST required' } }))
-        return
-      }
+      const preflight = applyRpcRequestPreflight(req, res, securityCfg)
+      if (preflight === 'handled') return
+      const corsHeaders = rpcCorsResponseHeaders(req, securityCfg)
       const chunks: Buffer[] = []
       let size = 0
       for await (const chunk of req) {
         const buf = chunk as Buffer
         size += buf.length
         if (size > BODY_MAX_BYTES) {
-          res.writeHead(413, { 'Content-Type': 'application/json' })
+          res.writeHead(413, { 'Content-Type': 'application/json', ...corsHeaders })
           res.end(
             JSON.stringify({
               jsonrpc: '2.0',
@@ -158,7 +185,7 @@ export async function startJsonRpcServer(
       try {
         parsed = JSON.parse(raw)
       } catch {
-        res.writeHead(200, { 'Content-Type': 'application/json' })
+        res.writeHead(200, { 'Content-Type': 'application/json', ...corsHeaders })
         res.end(
           JSON.stringify({
             jsonrpc: '2.0',
@@ -170,7 +197,7 @@ export async function startJsonRpcServer(
       }
       if (Array.isArray(parsed)) {
         if (parsed.length === 0) {
-          res.writeHead(200, { 'Content-Type': 'application/json' })
+          res.writeHead(200, { 'Content-Type': 'application/json', ...corsHeaders })
           res.end(
             JSON.stringify({
               jsonrpc: '2.0',
@@ -181,7 +208,7 @@ export async function startJsonRpcServer(
           return
         }
         if (parsed.length > BATCH_MAX) {
-          res.writeHead(200, { 'Content-Type': 'application/json' })
+          res.writeHead(200, { 'Content-Type': 'application/json', ...corsHeaders })
           res.end(
             JSON.stringify({
               jsonrpc: '2.0',
@@ -205,13 +232,13 @@ export async function startJsonRpcServer(
           Array.from({ length: Math.min(BATCH_READ_CONCURRENCY, parsed.length) }, () => runRow()),
         )
         const body = JSON.stringify(batch)
-        res.writeHead(200, { 'Content-Type': 'application/json' })
+        res.writeHead(200, { 'Content-Type': 'application/json', ...corsHeaders })
         res.end(body)
         return
       }
       const single = await handleOne(ctx, parsed)
       const body = JSON.stringify(single)
-      res.writeHead(200, { 'Content-Type': 'application/json' })
+      res.writeHead(200, { 'Content-Type': 'application/json', ...corsHeaders })
       res.end(body)
     } catch {
       if (!res.headersSent) {
@@ -228,6 +255,9 @@ export async function startJsonRpcServer(
       }
     }
   })
+  server.headersTimeout = 10_000
+  server.requestTimeout = 30_000
+  server.keepAliveTimeout = 5_000
 
   let boundPort: number | undefined
   const tryPorts: number[] =

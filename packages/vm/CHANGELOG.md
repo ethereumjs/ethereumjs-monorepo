@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/)
 (modification: no type change headlines) and this project adheres to
 [Semantic Versioning](http://semver.org/spec/v2.0.0.html).
 
+## Unreleased
+
+### `@ethereumjs/vm`
+
+- Add bounded JSON-RPC state overrides, binary-search gas estimation, and EIP-2930 access-list generation helpers.
+- Fix Bloom handling for sliced custom hash output and the bitwise-OR loop bound.
+
 ## 10.1.3 - 2026-08-21
 
 ### Release round overview

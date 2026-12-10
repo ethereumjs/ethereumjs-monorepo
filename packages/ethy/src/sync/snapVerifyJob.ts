@@ -1,3 +1,4 @@
+import { tryDecodeSnapByteCodes, tryDecodeSnapStorageRanges } from '@ethereumjs/devp2p'
 import { type HashKeysFunction, verifyMerkleRangeProof } from '@ethereumjs/mpt'
 
 import { RLP } from '@ethereumjs/rlp'
@@ -11,7 +12,7 @@ import {
 } from '@ethereumjs/util'
 import { ethyKeccak256, initEthyKeccak } from '../crypto/keccak.ts'
 
-import { computeSortedTrieRoot } from './fastTrieRoot.ts'
+import { computeSortedTrieRoot } from '@ethereumjs/mpt'
 import {
   accountRangeRowsFromRaw,
   compareBytes32,
@@ -241,13 +242,52 @@ export async function verifyProvenStorageKind1Job(
   }
   const count = slab.length / STORAGE_KIND1_SLAB_STRIDE
   if (count === 0) {
+    if (equalsBytes(opts.storageRoot, KECCAK256_RLP) && !opts.hasRightHint) {
+      return {
+        ok: true,
+        hasRight: false,
+        count: 0,
+        lastKey: new Uint8Array(32),
+        slab: new Uint8Array(0),
+        rangeOrigin: new Uint8Array(opts.originSlotHash),
+      }
+    }
+    if (opts.proofNodes.length > 0) {
+      try {
+        const proved = await verifyMerkleRangeProof(
+          opts.storageRoot,
+          opts.originSlotHash,
+          null,
+          [],
+          [],
+          opts.proofNodes,
+          useKeyHashingFunction,
+        )
+        if (!proved) {
+          return {
+            ok: false,
+            hasRight: false,
+            count: 0,
+            reason: 'empty storage slab exclusion proof failed',
+          }
+        }
+        return {
+          ok: true,
+          hasRight: false,
+          count: 0,
+          lastKey: new Uint8Array(32),
+          slab: new Uint8Array(0),
+          rangeOrigin: new Uint8Array(opts.originSlotHash),
+        }
+      } catch (err: unknown) {
+        return { ok: false, hasRight: false, count: 0, reason: errorText(err) }
+      }
+    }
     return {
-      ok: true,
-      hasRight: opts.hasRightHint,
+      ok: false,
+      hasRight: false,
       count: 0,
-      lastKey: new Uint8Array(32),
-      slab: new Uint8Array(0),
-      rangeOrigin: new Uint8Array(opts.originSlotHash),
+      reason: 'empty storage slab without empty-trie proof',
     }
   }
   const keys: Uint8Array[] = []
@@ -407,7 +447,29 @@ async function verifyAccountSlotList(
   useKeyHashingFunction: HashKeysFunction,
 ): Promise<{ ok: true; hasRight: boolean } | { ok: false; reason: string }> {
   if (keys.length === 0) {
-    return { ok: true, hasRight: false }
+    if (equalsBytes(storageRoot, KECCAK256_RLP)) {
+      return { ok: true, hasRight: false }
+    }
+    if (proof !== null && proof.length > 0) {
+      try {
+        const proved = await verifyMerkleRangeProof(
+          storageRoot,
+          origin,
+          null,
+          [],
+          [],
+          proof,
+          useKeyHashingFunction,
+        )
+        if (!proved) {
+          return { ok: false, reason: 'empty SNAP storage exclusion proof failed' }
+        }
+        return { ok: true, hasRight: false }
+      } catch (err: unknown) {
+        return { ok: false, reason: errorText(err) }
+      }
+    }
+    return { ok: false, reason: 'empty SNAP storage without empty-trie proof' }
   }
   try {
     let hasRight: boolean
@@ -453,30 +515,17 @@ export async function verifyStorageRangeJob(
     (opts.storageRoot !== undefined
       ? [{ accountHash: new Uint8Array(32), storageRoot: opts.storageRoot }]
       : [])
-  let decoded: unknown[]
-  try {
-    decoded = RLP.decode(opts.replyPayload) as unknown[]
-  } catch {
+  const decoded = tryDecodeSnapStorageRanges(opts.replyPayload)
+  if (decoded === undefined) {
     return { ok: false, hasRight: false, reason: 'storage RLP decode failed' }
   }
-  const ranges = decoded[1] as unknown
-  const proofRaw = decoded[2]
+  const ranges = decoded.slots
+  const proof = decoded.proof
   if (!Array.isArray(ranges)) {
     return { ok: false, hasRight: false, reason: 'storage ranges not array' }
   }
-  let proof: Uint8Array[] | null = null
-  if (Array.isArray(proofRaw)) {
-    try {
-      proof = proofRaw.map((n) => {
-        if (!(n instanceof Uint8Array)) throw new Error('proof node not bytes')
-        return n
-      })
-    } catch (err: unknown) {
-      return { ok: false, hasRight: false, reason: errorText(err) }
-    }
-  }
   if (ranges.length === 0) {
-    if (proof !== null && proof.length > 0 && accounts.length > 0) {
+    if (proof.length > 0 && accounts.length > 0) {
       try {
         await verifyMerkleRangeProof(
           accounts[0]!.storageRoot,
@@ -609,16 +658,11 @@ export async function verifyByteCodesJob(
   useKeyHashingFunction: HashKeysFunction = ethyKeccak256,
 ): Promise<ByteCodesVerifyResult> {
   await initEthyKeccak()
-  let decoded: unknown[]
-  try {
-    decoded = RLP.decode(opts.replyPayload) as unknown[]
-  } catch {
+  const decoded = tryDecodeSnapByteCodes(opts.replyPayload)
+  if (decoded === undefined) {
     return { ok: false, reason: 'bytecodes RLP decode failed' }
   }
-  const codesRaw = decoded[1]
-  if (!Array.isArray(codesRaw)) {
-    return { ok: false, reason: 'bytecodes payload not array' }
-  }
+  const codesRaw = decoded.codes
   const expectedByHex = new Map<string, number>()
   for (let i = 0; i < opts.expectedHashes.length; i++) {
     const h = opts.expectedHashes[i]!

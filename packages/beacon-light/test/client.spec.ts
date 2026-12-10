@@ -21,6 +21,32 @@ import {
 } from './fixtures/syntheticCommittee.ts'
 
 describe('[BeaconLight]: BeaconLightClient lifecycle', () => {
+  it('applyUpdate throws before bootstrap', () => {
+    const client = createBeaconLightClient({ common: testCommon })
+    const bootstrap = buildBootstrap(100)
+    const { committee, secretKeys } = buildTestSyncCommittee()
+    const attested = bootstrap.header
+    const aggregate = signAttestedHeader(
+      attested,
+      attested.beacon.slot + 1,
+      Array.from({ length: 342 }, (_, i) => i),
+      secretKeys,
+    )
+    assert.throws(
+      () =>
+        client.applyUpdate({
+          attestedHeader: attested,
+          nextSyncCommittee: committee,
+          nextSyncCommitteeBranch: [],
+          finalizedHeader: emptyLightClientHeader(),
+          finalityBranch: [],
+          syncAggregate: aggregate,
+          signatureSlot: attested.beacon.slot + 1,
+        }),
+      /not bootstrapped/,
+    )
+  })
+
   it('bootstrap through period update, finality, and optimistic paths', () => {
     const bootstrap = buildBootstrap(8192)
     const { committee, secretKeys } = buildTestSyncCommittee()
@@ -192,6 +218,54 @@ describe('[BeaconLight]: BeaconLightClient lifecycle', () => {
         syncAggregate: weakAggregate,
         signatureSlot: goodHeader.beacon.slot + 1,
       }),
+    )
+  }, 60_000)
+
+  it('rejects signatureSlot in future sync committee periods without a valid next committee', () => {
+    const bootstrap = buildBootstrap(8192)
+    const { secretKeys } = buildTestSyncCommittee()
+    const client = createBeaconLightClient({ common: testCommon })
+    client.bootstrap(bootstrap)
+
+    // Store is period 1 (slot 8192) with empty nextSyncCommittee; signatureSlot in period 2 or period 3 must fail
+    const period2Attested = buildBootstrap(16_384).header
+    const period2Sig = signAttestedHeader(
+      period2Attested,
+      16_385,
+      Array.from({ length: 342 }, (_, i) => i),
+      secretKeys,
+    )
+    assert.throws(
+      () =>
+        client.applyOptimisticUpdate(
+          {
+            attestedHeader: period2Attested,
+            syncAggregate: period2Sig,
+            signatureSlot: 16_385,
+          },
+          { currentSlot: 20_000 },
+        ),
+      /signature sync committee period out of range/,
+    )
+
+    const period3Attested = buildBootstrap(24_576).header
+    const period3Sig = signAttestedHeader(
+      period3Attested,
+      24_577,
+      Array.from({ length: 342 }, (_, i) => i),
+      secretKeys,
+    )
+    assert.throws(
+      () =>
+        client.applyOptimisticUpdate(
+          {
+            attestedHeader: period3Attested,
+            syncAggregate: period3Sig,
+            signatureSlot: 24_577,
+          },
+          { currentSlot: 30_000 },
+        ),
+      /signature sync committee period out of range/,
     )
   }, 60_000)
 })

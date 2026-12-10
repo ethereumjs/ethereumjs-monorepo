@@ -9,6 +9,7 @@
     "ETH_BLS_DST",
     "EXECUTION_PAYLOAD_GINDEX",
     "LightClientRunner",
+    "MAX_BEACON_RESPONSE_BYTES",
     "ZERO_HASHES",
     "amsterdamActivationEpoch",
     "capellaActivationEpoch",
@@ -37,6 +38,7 @@
     "proofLayoutAtEpoch",
     "serializeClientSnapshot",
     "stateRootForMerkleLeaf",
+    "validateBeaconEndpoint",
     "verifySyncCommitteeSignature"
   ]
 }

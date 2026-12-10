@@ -1,3 +1,5 @@
+import { readResponseBytesWithLimit } from '@ethereumjs/util'
+
 import type { LocalLlmProviderKind } from '../persist/userConfig.ts'
 import { LlmWireError } from './llmWireError.ts'
 import type { ModelTier } from './modelTier.ts'
@@ -15,7 +17,8 @@ const STORY_TIMEOUT_MS = 45_000
 const STORY_TIMEOUT_RICH_MS = 65_000
 const HEALTH_TIMEOUT_MS = 1_500
 
-const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '::1'])
+const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '::1', '[::1]'])
+const LLM_JSON_MAX_BYTES = 2 * 1024 * 1024
 
 export function defaultResponseMode(kind: LlmCompletionKind): LlmResponseMode {
   return kind === 'story' ? 'text' : 'json'
@@ -131,6 +134,9 @@ export function assertLlmBaseUrl(baseUrl: string, allowRemote: boolean): URL {
   if (url.protocol !== 'http:' && url.protocol !== 'https:') {
     throw new Error('--llm-url must be http or https')
   }
+  if (url.username.length > 0 || url.password.length > 0) {
+    throw new Error('LLM URL must not embed credentials')
+  }
   if (!allowRemote && !LOOPBACK_HOSTS.has(url.hostname)) {
     throw new Error(
       `Refusing non-loopback LLM host ${url.hostname}. Pass --llm-allow-remote to override.`,
@@ -164,7 +170,7 @@ async function fetchWithTimeout(
   const onAbort = () => controller.abort()
   signal?.addEventListener('abort', onAbort)
   try {
-    return await fetch(input, { ...init, signal: controller.signal })
+    return await fetch(input, { ...init, signal: controller.signal, redirect: 'error' })
   } finally {
     clearTimeout(timer)
     signal?.removeEventListener('abort', onAbort)
@@ -274,9 +280,9 @@ async function postOllamaChat(
       durationMs: Date.now() - started,
     })
   }
-  const json = (await res.json()) as { message?: OpenAiLikeMessage }
+  const parsed = (await readJSONWithByteCap(res)) as { message?: OpenAiLikeMessage }
   try {
-    return pickAssistantText(json.message)
+    return pickAssistantText(parsed.message)
   } catch (e: unknown) {
     if (e instanceof LlmWireError) {
       throw new LlmWireError(e.errorKind, e.message, {
@@ -284,6 +290,18 @@ async function postOllamaChat(
       })
     }
     throw e
+  }
+}
+
+async function readJSONWithByteCap(res: Response): Promise<unknown> {
+  try {
+    const bytes = await readResponseBytesWithLimit(res, LLM_JSON_MAX_BYTES)
+    return JSON.parse(new TextDecoder().decode(bytes)) as unknown
+  } catch (error) {
+    if (error instanceof Error && error.message.includes('response body exceeds')) {
+      throw new LlmWireError('http_error', 'LLM response exceeded size cap')
+    }
+    throw error
   }
 }
 
@@ -336,11 +354,11 @@ export async function postChatCompletion(
       durationMs: Date.now() - started,
     })
   }
-  const json = (await res.json()) as {
+  const parsed = (await readJSONWithByteCap(res)) as {
     choices?: Array<{ message?: OpenAiLikeMessage }>
   }
   try {
-    return pickAssistantText(json.choices?.[0]?.message)
+    return pickAssistantText(parsed.choices?.[0]?.message)
   } catch (e: unknown) {
     if (
       e instanceof LlmWireError &&

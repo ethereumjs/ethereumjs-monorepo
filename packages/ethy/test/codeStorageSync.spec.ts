@@ -636,7 +636,7 @@ describe('[Ethy/Sync]: code and storage snap helpers', () => {
     const slotKey = new Uint8Array(32).fill(0x42)
     const slotVal = new Uint8Array([0x09])
     const slotValRlp = RLP.encode(slotVal)
-    const { computeSortedTrieRoot } = await import('../src/sync/fastTrieRoot.ts')
+    const { computeSortedTrieRoot } = await import('@ethereumjs/mpt')
     const sharedRoot = computeSortedTrieRoot([slotKey], [slotValRlp], keccak_256)
 
     const acctA = new Uint8Array(32).fill(0x81)

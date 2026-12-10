@@ -41,7 +41,7 @@ const WRITE_TOOLS: Omit<ToolCatalogEntry, 'permission'>[] = [
 
 export function buildToolCatalog(
   spine: EthySpine,
-  mode: 'pulse' | 'interactive',
+  mode: 'pulse' | 'interactive' | 'llm',
 ): ToolCatalogEntry[] {
   const headLocked = !headInspectUnlocked(spine)
   const out: ToolCatalogEntry[] = []
@@ -51,6 +51,7 @@ export function buildToolCatalog(
   }
   if (!headLocked) {
     for (const t of HEAD_TOOLS) {
+      if (mode === 'llm' && t.id === 'send') continue
       out.push({ ...t, permission: 'read' })
     }
   }
@@ -70,5 +71,11 @@ export function toolIdToSlash(id: string): string | undefined {
 
 export function isToolAllowed(spine: EthySpine, toolId: string): boolean {
   const catalog = buildToolCatalog(spine, 'interactive')
+  return catalog.some((t) => t.id === toolId.toLowerCase())
+}
+
+/** Strict read-only tool gate for LLM-originated tool selections (excludes write tools and /send). */
+export function isLlmToolAllowed(spine: EthySpine, toolId: string): boolean {
+  const catalog = buildToolCatalog(spine, 'llm')
   return catalog.some((t) => t.id === toolId.toLowerCase())
 }

@@ -223,6 +223,14 @@ export function rpcMicroscopeWidget(spine: EthySpine): WidgetSpec {
     preface: [
       { key: 'Endpoint', value: endpoint },
       { key: 'Readiness', value: readiness },
+      ...(rpc?.security !== undefined
+        ? [
+            {
+              key: 'Security',
+              value: `bind=${rpc.security.bind} hosts=${rpc.security.hosts} cors=${rpc.security.cors}`,
+            },
+          ]
+        : []),
       {
         key: 'Total requests',
         value: rpc !== undefined ? String(rpc.totalRequests) : '0',

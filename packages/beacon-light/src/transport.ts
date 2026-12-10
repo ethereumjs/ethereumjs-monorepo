@@ -1,5 +1,9 @@
 import type { Common } from '@ethereumjs/common'
-import { EthereumJSErrorWithoutCode, bytesToHex } from '@ethereumjs/util'
+import {
+  EthereumJSErrorWithoutCode,
+  bytesToHex,
+  readResponseBytesWithLimit,
+} from '@ethereumjs/util'
 import { sha256 as nobleSha256 } from '@noble/hashes/sha2.js'
 
 import { hashTreeRootBeaconBlockHeader } from './ssz.ts'
@@ -21,6 +25,8 @@ import type {
 
 export type FetchImpl = (input: string | URL, init?: RequestInit) => Promise<Response>
 
+export const MAX_BEACON_RESPONSE_BYTES = 2 * 1024 * 1024
+
 export type BeaconLightTransportOpts = {
   common: Common
   /** Tried before `defaultEndpoints`. */
@@ -28,6 +34,36 @@ export type BeaconLightTransportOpts = {
   fetchImpl?: FetchImpl
   timeoutMs?: number
   sha256?: Sha256Fn
+  maxResponseBytes?: number
+  /** Allow non-TLS `http:` overrides outside loopback (default false). */
+  allowInsecureHttp?: boolean
+}
+
+function isLoopbackHost(hostname: string): boolean {
+  const h = hostname.toLowerCase()
+  return h === 'localhost' || h === '127.0.0.1' || h === '[::1]' || h === '::1'
+}
+
+/** Validate beacon REST base URL before use. */
+export function validateBeaconEndpoint(url: string, allowInsecureHttp: boolean = false): string {
+  let parsed: URL
+  try {
+    parsed = new URL(url)
+  } catch {
+    throw EthereumJSErrorWithoutCode(`invalid beacon endpoint URL: ${url}`)
+  }
+  if (parsed.protocol === 'https:') {
+    return normalizeBase(parsed.toString())
+  }
+  if (parsed.protocol === 'http:') {
+    if (isLoopbackHost(parsed.hostname) || allowInsecureHttp) {
+      return normalizeBase(parsed.toString())
+    }
+    throw EthereumJSErrorWithoutCode(
+      `insecure http beacon endpoint requires loopback or allowInsecureHttp: ${url}`,
+    )
+  }
+  throw EthereumJSErrorWithoutCode(`unsupported beacon endpoint scheme: ${parsed.protocol}`)
 }
 
 function normalizeBase(url: string): string {
@@ -40,6 +76,7 @@ export class BeaconLightTransport {
   private readonly fetchImpl: FetchImpl
   private readonly timeoutMs: number
   private readonly sha256: Sha256Fn
+  private readonly maxResponseBytes: number
   private lastGoodEndpoint?: string
 
   constructor(opts: BeaconLightTransportOpts) {
@@ -48,17 +85,17 @@ export class BeaconLightTransport {
       throw EthereumJSErrorWithoutCode('beaconLightClient config not available for this chain')
     }
     this.common = opts.common
-    const defaults = cfg.defaultEndpoints.map(normalizeBase)
-    this.endpoints =
+    const defaults = cfg.defaultEndpoints.map((e) => validateBeaconEndpoint(e, true))
+    const override =
       opts.overrideEndpoint !== undefined
-        ? [
-            normalizeBase(opts.overrideEndpoint),
-            ...defaults.filter((e) => e !== normalizeBase(opts.overrideEndpoint!)),
-          ]
-        : defaults
+        ? validateBeaconEndpoint(opts.overrideEndpoint, opts.allowInsecureHttp === true)
+        : undefined
+    this.endpoints =
+      override !== undefined ? [override, ...defaults.filter((e) => e !== override)] : defaults
     this.fetchImpl = opts.fetchImpl ?? globalThis.fetch.bind(globalThis)
     this.timeoutMs = opts.timeoutMs ?? 12_000
     this.sha256 = opts.sha256 ?? nobleSha256
+    this.maxResponseBytes = opts.maxResponseBytes ?? MAX_BEACON_RESPONSE_BYTES
   }
 
   get activeEndpoint(): string | undefined {
@@ -81,7 +118,8 @@ export class BeaconLightTransport {
           lastError = new Error(`HTTP ${res.status} from ${base}`)
           continue
         }
-        const json = await res.json()
+        const body = await readResponseBytesWithLimit(res, this.maxResponseBytes)
+        const json = JSON.parse(new TextDecoder().decode(body))
         this.lastGoodEndpoint = base
         return json
       } catch (e) {

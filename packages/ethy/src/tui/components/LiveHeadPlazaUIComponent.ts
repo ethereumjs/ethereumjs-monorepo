@@ -1,7 +1,7 @@
 import { formatGwei, shortAddress, trendArrow } from '../../economy/format.ts'
 import type { BlockMomentKind, EconomySnapshot, TopContractRow } from '../../economy/types.ts'
 import type { EthySpine } from '../../spine/types.ts'
-import { BOLD, DIM, FG, RESET, visibleWidth } from '../ansi.ts'
+import { BOLD, DIM, FG, RESET, sanitizeTerminalText, visibleWidth } from '../ansi.ts'
 import { COCKPIT_COLUMN_GAP } from '../cockpit.ts'
 import { fixedField, fixedLine } from '../layout.ts'
 import { innerRowWidth } from '../roundedBox.ts'
@@ -202,7 +202,10 @@ function renderHorizon(
   }
   const ruler = `${DIM}${'───┴' + '─'.repeat(Math.max(0, skyW - 4)) + (skyW >= 4 ? '┴' : '')}${RESET}`
   const blockN = econ.latestBlockNumber ?? '—'
-  const graffiti = econ.latestProposerGraffiti
+  const graffiti =
+    econ.latestProposerGraffiti !== undefined
+      ? sanitizeTerminalText(econ.latestProposerGraffiti)
+      : undefined
   const blockLine =
     graffiti !== undefined && graffiti.length > 0
       ? `${BOLD}Block #${blockN}${RESET} · "${graffiti}"`
@@ -362,7 +365,7 @@ function buildRightColumn(econ: EconomySnapshot, colW: number, budget: number): 
   for (const m of moments) {
     if (used >= budget) break
     const color = BADGE_COLOR[m.kind] ?? RESET
-    const [line1, line2] = wrapHeadline(m.headline, textW)
+    const [line1, line2] = wrapHeadline(sanitizeTerminalText(m.headline), textW)
     const prefix = `${DIM}${formatLocalTime(m.timestampSec)}${RESET} ${color}${BOLD}${m.badge}${RESET} `
     const padPrefix = ' '.repeat(timeW + badgeW + 2)
     out.push(fixedLine(`${prefix}${line1}`, colW))

@@ -1,7 +1,6 @@
-import { createBlockHeaderFromBytesArray } from '@ethereumjs/block'
-import { type ChainConfig, Common } from '@ethereumjs/common'
+import { peekBlockHeaderRlp } from '@ethereumjs/block'
+import type { ChainConfig } from '@ethereumjs/common'
 import type { Devp2pWorkerClient } from '@ethereumjs/devp2p'
-import { RLP } from '@ethereumjs/rlp'
 import { type FlatStateManager, consumeBALBatch } from '@ethereumjs/statemanager'
 import {
   type Address,
@@ -17,6 +16,7 @@ import type { BalTailBatchEntry } from '../persist/balTailArchive.ts'
 import { compareBytes32 } from '../spine/buckets.ts'
 import { raiseBestPeerHead } from '../spine/chainHead.ts'
 import { setPhase } from '../spine/createSpine.ts'
+import { recordDiagnostic } from '../spine/diagnostics.ts'
 import type { EthySpine, SnapBucket } from '../spine/types.ts'
 import type { StatyWriteIndex } from '../staty/writeIndex.ts'
 import { noteBalApplyMs } from '../telemetry/runtimeTelemetry.ts'
@@ -34,6 +34,7 @@ import {
   restBalCatchUpPeer,
   shouldUseBalBatch,
   startBalBatch,
+  verifyMaterializedBalBatchBlocks,
 } from './balBatch.ts'
 import {
   MAX_FLIGHTS_PER_PEER,
@@ -159,18 +160,10 @@ export function extractBlockAccessListHashFromHeaderRlp(
   chain: ChainConfig,
   hardfork: string,
 ): Uint8Array | null {
-  const common = new Common({ chain, hardfork })
-  try {
-    const raw = RLP.decode(headerRlp)
-    const header = createBlockHeaderFromBytesArray(raw as never, {
-      common,
-      skipConsensusFormatValidation: true,
-    })
-    const balHash = header.blockAccessListHash
-    return balHash !== undefined && balHash.length > 0 ? balHash : null
-  } catch {
-    return null
-  }
+  void chain
+  void hardfork
+  const balHash = peekBlockHeaderRlp(headerRlp)?.blockAccessListHash
+  return balHash !== undefined && balHash.length > 0 ? balHash : null
 }
 
 export async function applyBlockBal(
@@ -182,15 +175,10 @@ export async function applyBlockBal(
   syncBuckets?: SnapBucket[],
   opts?: { includeBalJson?: boolean },
 ): Promise<{ ok: boolean; applied: boolean; balJson?: BALJSONBlockAccessList; reason?: string }> {
-  const common = new Common({ chain, hardfork })
-  const raw = headerRlp instanceof Uint8Array ? RLP.decode(headerRlp) : headerRlp
-  let header
-  try {
-    header = createBlockHeaderFromBytesArray(raw as never, {
-      common,
-      skipConsensusFormatValidation: true,
-    })
-  } catch {
+  void chain
+  void hardfork
+  const header = peekBlockHeaderRlp(headerRlp)
+  if (header === undefined) {
     return { ok: true, applied: false, reason: 'header parse skipped' }
   }
   const balHash = header.blockAccessListHash
@@ -198,7 +186,7 @@ export async function applyBlockBal(
     return { ok: true, applied: false }
   }
   if (balRlp === undefined || balRlp.length === 0) {
-    return { ok: true, applied: false, reason: 'missing BAL (fallback)' }
+    return { ok: false, applied: false, reason: 'missing BAL for non-empty header hash' }
   }
   if (!equalsBytes(hashBlockAccessListRLP(balRlp, ethyKeccak256), balHash)) {
     return { ok: false, applied: false, reason: 'BAL hash mismatch' }
@@ -842,6 +830,14 @@ export class BalChainStreamer {
     blocks: VerifiedBalBatchBlock[],
   ): Promise<void> {
     const { spine } = this.opts
+    const roots = await verifyMaterializedBalBatchBlocks(
+      blocks,
+      this.opts.chain,
+      this.opts.hardfork,
+    )
+    if (!roots.ok) {
+      throw new Error(roots.reason ?? 'batch bundle root verification failed')
+    }
     const snapStreaming = spine.phase === 'SNAP_SYNCING'
     const persistHeal = true
     const batchBalRlp = blocks
@@ -911,7 +907,7 @@ export class BalChainStreamer {
         row.bodyRlp !== undefined &&
         row.receiptsEth69Rlp !== undefined
       ) {
-        await finalizeBlockBundle({
+        const finalized = await finalizeBlockBundle({
           spine,
           stateManager: this.opts.stateManager,
           chain: this.opts.chain,
@@ -928,6 +924,9 @@ export class BalChainStreamer {
           preDecodedBalJson: row.balJson,
           onRpcBundle: this.opts.onRpcBundle,
         })
+        if (!finalized.ok) {
+          throw new Error(finalized.reason ?? 'bundle finalize rejected')
+        }
       } else {
         const note = {
           blockNumber: row.header.number,
@@ -1120,7 +1119,7 @@ export class BalChainStreamer {
         this.opts.statyWriteIndex,
       )
     }
-    await finalizeBlockBundle({
+    const finalized = await finalizeBlockBundle({
       spine,
       stateManager: this.opts.stateManager,
       chain: this.opts.chain,
@@ -1136,6 +1135,16 @@ export class BalChainStreamer {
       economy: this.opts.economy,
       onRpcBundle: this.opts.onRpcBundle,
     })
+    if (!finalized.ok) {
+      seq.inFlight = undefined
+      recordDiagnostic(spine, {
+        subsystem: 'bal',
+        severity: 'warn',
+        message: `Block bundle #${bundle.blockNumber.toString()} rejected: ${finalized.reason ?? 'finalize failed'}`,
+        peerId: bundle.peerId,
+      })
+      return
+    }
     if (liveUndoFrame !== undefined) {
       this.opts.reorgUndoLog?.recordFrame(liveUndoFrame)
     }

@@ -2,7 +2,11 @@ import { Common, Hoodi } from '@ethereumjs/common'
 import { bytesToHex } from '@ethereumjs/util'
 import { assert, describe, it } from 'vitest'
 
-import { BeaconLightTransport } from '../src/transport.ts'
+import {
+  BeaconLightTransport,
+  MAX_BEACON_RESPONSE_BYTES,
+  validateBeaconEndpoint,
+} from '../src/transport.ts'
 import {
   parseLightClientBootstrapJson,
   parseLightClientHeaderJson,
@@ -52,6 +56,96 @@ function bootstrapEnvelope(bootstrap: ReturnType<typeof buildBootstrap>) {
 }
 
 describe('[BeaconLight]: transport and wire', () => {
+  it('validateBeaconEndpoint() rejects insecure remote http and unsupported schemes', () => {
+    assert.throws(
+      () => validateBeaconEndpoint('http://evil.example'),
+      /insecure http beacon endpoint/,
+    )
+    assert.throws(() => validateBeaconEndpoint('ftp://evil.example'), /unsupported beacon endpoint/)
+    assert.equal(validateBeaconEndpoint('http://custom.lan:5052', true), 'http://custom.lan:5052')
+    assert.equal(validateBeaconEndpoint('http://127.0.0.1:5052'), 'http://127.0.0.1:5052')
+    assert.equal(
+      validateBeaconEndpoint('https://lodestar-mainnet.chainsafe.io'),
+      'https://lodestar-mainnet.chainsafe.io',
+    )
+  })
+
+  it('constructor rejects non-loopback http override', () => {
+    const common = new Common({ chain: Hoodi })
+    assert.throws(
+      () =>
+        new BeaconLightTransport({
+          common,
+          overrideEndpoint: 'http://evil.example',
+        }),
+      /insecure http beacon endpoint/,
+    )
+  })
+
+  it('rotates endpoints when response body exceeds max bytes (header or chunked stream)', async () => {
+    const common = new Common({ chain: Hoodi })
+    const bootstrap = buildBootstrap(8192)
+    const body = bootstrapEnvelope(bootstrap)
+    let calls = 0
+    const fetchImpl = async (url: string | URL) => {
+      calls++
+      const u = String(url)
+      if (u.includes('huge.example')) {
+        return new Response('{}', {
+          status: 200,
+          headers: {
+            'Content-Type': 'application/json',
+            'Content-Length': String(MAX_BEACON_RESPONSE_BYTES + 1),
+          },
+        })
+      }
+      return new Response(JSON.stringify(body), { status: 200 })
+    }
+    const transport = new BeaconLightTransport({
+      common,
+      overrideEndpoint: 'https://huge.example',
+      fetchImpl: fetchImpl as typeof fetch,
+    })
+    const parsed = await transport.fetchBootstrap('0x' + '11'.repeat(32))
+    assert.equal(parsed.header.beacon.slot, bootstrap.header.beacon.slot)
+    assert.ok(calls >= 2)
+
+    // Streaming overflow without Content-Length cancels stream mid-read and rotates
+    let cancelled = false
+    let streamCalls = 0
+    const streamFetch = async (url: string | URL) => {
+      streamCalls++
+      if (String(url).includes('stream-bomb.example')) {
+        let sent = 0
+        const stream = new ReadableStream<Uint8Array>({
+          pull(controller) {
+            if (sent < 50) {
+              sent++
+              controller.enqueue(new Uint8Array(4096).fill(0x61))
+            } else {
+              controller.close()
+            }
+          },
+          cancel() {
+            cancelled = true
+          },
+        })
+        return new Response(stream, { status: 200 })
+      }
+      return new Response(JSON.stringify(body), { status: 200 })
+    }
+    const streamTransport = new BeaconLightTransport({
+      common,
+      overrideEndpoint: 'https://stream-bomb.example',
+      maxResponseBytes: 64 * 1024,
+      fetchImpl: streamFetch as typeof fetch,
+    })
+    const parsedStream = await streamTransport.fetchBootstrap('0x' + '11'.repeat(32))
+    assert.equal(parsedStream.header.beacon.slot, bootstrap.header.beacon.slot)
+    assert.equal(cancelled, true)
+    assert.ok(streamCalls >= 2)
+  })
+
   it('rotates endpoints on HTTP errors', async () => {
     const common = new Common({ chain: Hoodi })
     const bootstrap = buildBootstrap(8192)
@@ -144,5 +238,16 @@ describe('[BeaconLight]: transport and wire', () => {
     const updates = parseLightClientUpdatesJson(updatesJson)
     assert.equal(updates.length, 1)
     assert.equal(updates[0]!.signatureSlot, bootstrap.header.beacon.slot + 1)
+  })
+
+  it('rejects negative execution base_fee_per_gas and malformed execution branch siblings', () => {
+    const bootstrap = buildBootstrap(4000)
+    const badFee = bootstrapEnvelope(bootstrap)
+    badFee.data.header.execution.base_fee_per_gas = '-1'
+    assert.throws(() => parseLightClientBootstrapJson(badFee), /base_fee|negative|integer/i)
+
+    const badBranch = bootstrapEnvelope(bootstrap)
+    badBranch.data.current_sync_committee_branch = ['0x0102']
+    assert.throws(() => parseLightClientBootstrapJson(badBranch), /32|branch/i)
   })
 })

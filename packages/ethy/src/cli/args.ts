@@ -25,6 +25,10 @@ export interface EthyCliArgs {
   rpcHost: string
   rpcPort?: number
   rpcPortExplicit: boolean
+  rpcHosts?: string
+  rpcCorsDomain?: string
+  rpcAllowRemote: boolean
+  aiAllowUnverifiedDownload: boolean
   syncMode: EthySyncMode
   /** Custody dial 1..16 (default 2). WP-16d. */
   custodyCount: number
@@ -75,6 +79,10 @@ export function parseEthyArgs(argv: string[]): EthyCliArgs {
   let rpcPort: number | undefined
   let rpcPortExplicit = false
   let rpcForced = false
+  let rpcHosts: string | undefined
+  let rpcCorsDomain: string | undefined
+  let rpcAllowRemote = false
+  let aiAllowUnverifiedDownload = false
   const connectEnodeUrls: string[] = []
   let llmUrl: string | undefined
   let llmModel: string | undefined
@@ -137,6 +145,26 @@ export function parseEthyArgs(argv: string[]): EthyCliArgs {
       const next = args[++i]
       if (next === undefined) throw new Error('--rpc-host requires a host')
       rpcHost = next
+      continue
+    }
+    if (a === '--rpc-hosts') {
+      const next = args[++i]
+      if (next === undefined) throw new Error('--rpc-hosts requires a CSV list or *')
+      rpcHosts = next
+      continue
+    }
+    if (a === '--rpc-cors-domain') {
+      const next = args[++i]
+      if (next === undefined) throw new Error('--rpc-cors-domain requires a CSV list or *')
+      rpcCorsDomain = next
+      continue
+    }
+    if (a === '--rpc-allow-remote') {
+      rpcAllowRemote = true
+      continue
+    }
+    if (a === '--ai-allow-unverified-download') {
+      aiAllowUnverifiedDownload = true
       continue
     }
     if (a === '--rpc-port') {
@@ -311,6 +339,10 @@ export function parseEthyArgs(argv: string[]): EthyCliArgs {
     rpcHost,
     rpcPort,
     rpcPortExplicit,
+    rpcHosts,
+    rpcCorsDomain,
+    rpcAllowRemote,
+    aiAllowUnverifiedDownload,
     syncMode,
     connectEnodeUrls,
     llmUrl,

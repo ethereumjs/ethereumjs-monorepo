@@ -1,5 +1,6 @@
 import { RLP } from '@ethereumjs/rlp'
 import { KECCAK256_RLP, compareBytes } from '@ethereumjs/util'
+import { keccak_256 } from '@noble/hashes/sha3.js'
 
 const EMPTY_BYTES = new Uint8Array(0)
 
@@ -8,10 +9,6 @@ function nibbleAt(key: Uint8Array, pos: number): number {
   return (pos & 1) === 0 ? b >> 4 : b & 0x0f
 }
 
-/**
- * Yellow Paper Appendix C hex-prefix (compact) encoding of nibbles `key[startNib .. endNib)`.
- * Zero intermediate nibble-array allocation.
- */
 function encodeCompactPath(
   key: Uint8Array,
   startNib: number,
@@ -52,8 +49,6 @@ function buildSubtreeNode(
     return [encodeCompactPath(keys[lo]!, depth, totalNibbles, true), values[lo]!]
   }
 
-  // Because `keys` is strictly sorted in [lo, hi), the longest common nibble prefix
-  // across the entire range equals the common prefix of `keys[lo]` and `keys[hi - 1]`.
   const firstKey = keys[lo]!
   const lastKey = keys[hi - 1]!
   let branchDepth = depth
@@ -101,16 +96,14 @@ function buildSubtreeNode(
 }
 
 /**
- * Synchronously compute the Ethereum Merkle Patricia Trie root hash for a complete,
- * strictly-ascending set of equal-length keys and non-empty values.
+ * Synchronous MPT root for a complete sorted key set (no `MapDB`, no `async`).
  *
- * Semantically identical to `new MerklePatriciaTrie({ useKeyHashingFunction }).putSortedLeaves()`
- * for all-elements SNAP/1 storage proofs (`proof === null`), with zero `MapDB` or Promise overhead.
+ * Semantically matches `MerklePatriciaTrie.putSortedLeaves` + `root()` for full tries.
  */
 export function computeSortedTrieRoot(
   keys: readonly Uint8Array[],
   values: readonly Uint8Array[],
-  hashFn: (msg: Uint8Array) => Uint8Array,
+  hashFn: (msg: Uint8Array) => Uint8Array = keccak_256,
 ): Uint8Array {
   if (keys.length !== values.length) {
     throw new Error('invalid keys length or values length')
@@ -132,7 +125,6 @@ export function computeSortedTrieRoot(
   }
 
   const totalNibbles = keyLen * 2
-  // Single-leaf fast path (~18% of Sepolia storage tries have exactly 1 slot).
   if (keys.length === 1) {
     const leaf = [encodeCompactPath(keys[0]!, 0, totalNibbles, true), values[0]!]
     return hashFn(RLP.encode(leaf))

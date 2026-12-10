@@ -19,8 +19,19 @@ function parseHex(data: unknown, label: string): Uint8Array {
 }
 
 function parseUint(data: unknown, label: string): number {
-  if (typeof data === 'number' && Number.isInteger(data)) return data
-  if (typeof data === 'string' && /^\d+$/.test(data)) return Number(data)
+  if (typeof data === 'number' && Number.isInteger(data)) {
+    if (data < 0 || data > Number.MAX_SAFE_INTEGER) {
+      throw EthereumJSErrorWithoutCode(`${label} must be a safe uint`)
+    }
+    return data
+  }
+  if (typeof data === 'string' && /^\d+$/.test(data)) {
+    const n = Number(data)
+    if (!Number.isSafeInteger(n)) {
+      throw EthereumJSErrorWithoutCode(`${label} must be a safe uint`)
+    }
+    return n
+  }
   throw EthereumJSErrorWithoutCode(`${label} must be a uint`)
 }
 
@@ -28,7 +39,13 @@ function parseBranch(data: unknown): Uint8Array[] {
   if (!Array.isArray(data)) {
     throw EthereumJSErrorWithoutCode('Merkle branch must be an array')
   }
-  return data.map((entry, i) => parseHex(entry, `branch[${i}]`))
+  return data.map((entry, i) => {
+    const sibling = parseHex(entry, `branch[${i}]`)
+    if (sibling.length !== 32) {
+      throw EthereumJSErrorWithoutCode(`branch[${i}] must be 32 bytes`)
+    }
+    return sibling
+  })
 }
 
 function parseSyncCommittee(data: unknown): SyncCommittee {
@@ -100,7 +117,13 @@ function parseExecutionPayload(data: unknown) {
     gasUsed: parseUint(e.gas_used ?? e.gasUsed, 'gas_used'),
     timestamp: parseUint(e.timestamp, 'timestamp'),
     extraData: parseHex(e.extra_data ?? e.extraData, 'extra_data'),
-    baseFeePerGas: BigInt(String(e.base_fee_per_gas ?? e.baseFeePerGas ?? 0)),
+    baseFeePerGas: (() => {
+      const fee = BigInt(String(e.base_fee_per_gas ?? e.baseFeePerGas ?? 0))
+      if (fee < 0n) {
+        throw EthereumJSErrorWithoutCode('base_fee_per_gas must be non-negative')
+      }
+      return fee
+    })(),
     blockHash: parseHex(e.block_hash ?? e.blockHash, 'block_hash'),
     transactionsRoot: parseHex(e.transactions_root ?? e.transactionsRoot, 'transactions_root'),
     withdrawalsRoot: parseHex(e.withdrawals_root ?? e.withdrawalsRoot, 'withdrawals_root'),

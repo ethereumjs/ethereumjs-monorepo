@@ -3,7 +3,7 @@ import { EventEmitter } from 'eventemitter3'
 import { bytesToUnprefixedHex } from '@ethereumjs/util'
 
 import type { MessagePort, Worker } from 'node:worker_threads'
-import type { PeerInfo } from '../types.ts'
+import type { ForkContextUpdate, PeerInfo } from '../types.ts'
 import type {
   ThreadedNetworkInitOptions,
   WorkerCommand,
@@ -330,6 +330,18 @@ export class Devp2pWorkerClient {
   /** Apply atomic network profile (capabilities, peer budgets, discovery mode). */
   setNetworkProfile(profile: import('../types.ts').NetworkProfile): void {
     this._send({ type: 'setNetworkProfile', profile })
+  }
+
+  /** Advance the worker's isolated Common copy across a live hardfork transition. */
+  updateForkContext(update: ForkContextUpdate): void {
+    this._send({
+      type: 'updateForkContext',
+      update: {
+        ...(update.blockNumber !== undefined ? { blockNumber: update.blockNumber.toString() } : {}),
+        ...(update.timestamp !== undefined ? { timestamp: update.timestamp.toString() } : {}),
+        ...(update.hardfork !== undefined ? { hardfork: update.hardfork } : {}),
+      },
+    })
   }
 
   /** When true, outbound ETH STATUS and BLOCK_RANGE_UPDATE use the rolling store window. */

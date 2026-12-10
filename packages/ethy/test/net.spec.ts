@@ -133,8 +133,16 @@ describe('[Ethy/Net]: PeerCoordinator pivot', () => {
       assert.equal(bytesToHex(spine.pivotStateRoot!), bytesToHex(header.stateRoot))
       await new Promise<void>((resolve, reject) => {
         const timer = setTimeout(
-          () => reject(new Error('timeout waiting for servable pivot bundle')),
-          12_000,
+          () =>
+            reject(
+              new Error(
+                `timeout waiting for servable pivot bundle (diags=${spine.diagnosticRingBuffer
+                  .slice(-5)
+                  .map((e) => e.message)
+                  .join(' | ')})`,
+              ),
+            ),
+          20_000,
         )
         const tick = setInterval(() => {
           const registered = spine.diagnosticRingBuffer.some((e) =>

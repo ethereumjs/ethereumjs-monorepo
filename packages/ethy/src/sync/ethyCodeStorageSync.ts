@@ -239,7 +239,12 @@ export class EthyCodeStorageSynchronizer {
 
   handleEthyResponse(peerId: string, code: number, payload: Uint8Array): void {
     if (code !== EthyMessageCodes.PROVEN_STORAGE_OR_CODE) return
-    const decoded = RLP.decode(payload) as unknown[]
+    let decoded: unknown[]
+    try {
+      decoded = RLP.decode(payload) as unknown[]
+    } catch {
+      return
+    }
     const reqBytes = decoded[0]
     if (!(reqBytes instanceof Uint8Array)) return
     let reqId: bigint
@@ -331,8 +336,18 @@ export class EthyCodeStorageSynchronizer {
     const queue = this.storageQueueByBucket.get(bucketHint)
     const entries = parseProvenStorageKind2Entries(decoded)
     const verifiedKeys = new Set<string>()
+    const expectedByAccount = new Map<string, Uint8Array>()
+    if (inflightTasks !== undefined) {
+      for (const task of inflightTasks) {
+        expectedByAccount.set(bytesToUnprefixedHex(task.accountHash), task.storageRoot)
+      }
+    }
     for (const entry of entries) {
       const acctKey = bytesToUnprefixedHex(entry.accountHash)
+      const expectedRoot = expectedByAccount.get(acctKey)
+      if (expectedRoot === undefined || !equalsBytes(entry.storageRoot, expectedRoot)) {
+        continue
+      }
       if (entry.slotsSlab64B.length === 0) continue
       let verified: { ok: boolean }
       try {
@@ -411,18 +426,24 @@ export class EthyCodeStorageSynchronizer {
     if (!(storageRoot instanceof Uint8Array) || !equalsBytes(storageRoot, task.storageRoot)) {
       return
     }
-    const origin = decoded[5]
-    const last = decoded[6]
-    const hasRight = ethyWireKind(decoded[7]) !== 0
+    const wireOrigin = decoded[5]
     const slab = (decoded[8] as Uint8Array) ?? new Uint8Array(0)
     const proofs = (decoded[9] as Uint8Array[]) ?? []
-    if (!(origin instanceof Uint8Array)) return
+    if (!(wireOrigin instanceof Uint8Array)) return
+    const origin =
+      kind1Row !== undefined
+        ? kind1Row.originSlotHash
+        : inflightTask !== undefined
+          ? inflightTask.originSlotHash
+          : wireOrigin instanceof Uint8Array
+            ? wireOrigin
+            : new Uint8Array(32)
     const verifyArgs = {
       storageRoot: task.storageRoot,
       originSlotHash: origin,
       slotsSlab64B: slab,
       proofNodes: proofs,
-      hasRightHint: hasRight,
+      hasRightHint: false,
     }
     let verified: Awaited<ReturnType<typeof verifyProvenStorageKind1Job>>
     try {
@@ -472,20 +493,22 @@ export class EthyCodeStorageSynchronizer {
         this.spine.storageSlotsSynced,
       )
     }
-    if (last instanceof Uint8Array && last.length === 32) {
+    const lastKey = verified.lastKey
+    const hasRight = verified.hasRight
+    if (lastKey !== undefined && lastKey.length === 32) {
       this.snapStore?.appendProvenStorageChunk({
         accountHash: task.accountHash,
         storageRoot: task.storageRoot,
         chunkBlockNumber,
         originSlotHash: origin,
-        lastSlotHash: last,
+        lastSlotHash: lastKey,
         hasRight: hasRight ? 1 : 0,
         slotsSlab64B: slab,
         proofNodes: proofs,
       })
     }
-    if (hasRight && last instanceof Uint8Array) {
-      const nextOrigin = incrementKey32(last)
+    if (hasRight && lastKey !== undefined) {
+      const nextOrigin = incrementKey32(lastKey)
       let row = this.storageKind1ByBucket.get(bucketHint)
       if (row === undefined) {
         row = new Map()

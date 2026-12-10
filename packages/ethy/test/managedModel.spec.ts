@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import * as fs from 'node:fs'
 import * as http from 'node:http'
 import * as os from 'node:os'
@@ -68,6 +69,10 @@ async function startDownloadServer(
   }
 }
 
+function sha256Hex(buf: Uint8Array): string {
+  return createHash('sha256').update(buf).digest('hex')
+}
+
 describe('modelStore ensureManagedModel', () => {
   const tmpDirs: string[] = []
   afterEach(() => {
@@ -84,6 +89,7 @@ describe('modelStore ensureManagedModel', () => {
       downloadUrl: '',
       expectedBytes: body.length,
       minValidBytes: 1024,
+      sha256: sha256Hex(body),
     }
     const srv = await startDownloadServer(body)
     process.env.ETHY_DEFAULT_MODEL_URL = srv.url
@@ -91,6 +97,7 @@ describe('modelStore ensureManagedModel', () => {
     const final = await ensureManagedModel(spec, {
       dataDir,
       minValidBytes: 1024,
+      sha256: sha256Hex(body),
       freeDiskBytes: body.length + 1_000_000_000,
       onProgress: (p) => progress.push(p.pct),
     })
@@ -107,6 +114,7 @@ describe('modelStore ensureManagedModel', () => {
       ...DEFAULT_MANAGED_MODEL_SPEC,
       expectedBytes: body.length,
       minValidBytes: 1024,
+      sha256: sha256Hex(body),
     }
     const partPath = path.join(modelsDir(dataDir), `${spec.filename}.part`)
     fs.mkdirSync(path.dirname(partPath), { recursive: true })
@@ -117,6 +125,7 @@ describe('modelStore ensureManagedModel', () => {
     const final = await ensureManagedModel(spec, {
       dataDir,
       minValidBytes: 1024,
+      sha256: sha256Hex(body),
       freeDiskBytes: body.length + 1_000_000_000,
     })
     await srv.close()
@@ -138,6 +147,7 @@ describe('modelStore ensureManagedModel', () => {
       ensureManagedModel(spec, {
         dataDir,
         minValidBytes: 1024,
+        allowUnverifiedDownload: true,
         freeDiskBytes: 1_000_000_000,
       }),
     ).rejects.toThrow(/GGUF/)
@@ -147,6 +157,7 @@ describe('modelStore ensureManagedModel', () => {
       ensureManagedModel(spec, {
         dataDir,
         minValidBytes: 1024,
+        allowUnverifiedDownload: true,
         freeDiskBytes: 100,
       }),
     ).rejects.toThrow(/disk space/)
@@ -168,6 +179,7 @@ describe('modelStore ensureManagedModel', () => {
       dataDir,
       signal: ac.signal,
       minValidBytes: 1024,
+      allowUnverifiedDownload: true,
       freeDiskBytes: body.length + 1_000_000_000,
     })
     ac.abort()
@@ -304,6 +316,8 @@ describe('llama-server auto-install', () => {
       dataDir,
       platform: 'darwin',
       arch: 'arm64',
+      allowUnverifiedDownload: true,
+      fetchImpl: fetch,
       onProgress: (p) => progressTicks.push(p.pct),
     })
     await srv.close()
