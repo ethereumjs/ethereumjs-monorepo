@@ -27,6 +27,7 @@ export class ExternalEndpointTracker {
   private _address?: string
   private _udpPort?: number
   private _confirmedAtMs = 0
+  private _lastObserveNowMs = -1
   private readonly _votesBySubnet = new Map<string, StoredVote>()
   private _natHint: ExternalNatHint = 'unknown'
 
@@ -53,6 +54,7 @@ export class ExternalEndpointTracker {
     const subnet = subnetKeyForIp(vote.remoteIp)
     if (subnet === undefined) return false
 
+    this._lastObserveNowMs = vote.nowMs
     this._pruneExpired(vote.nowMs)
     this._votesBySubnet.set(subnet, {
       address: vote.observedAddress,
@@ -63,9 +65,17 @@ export class ExternalEndpointTracker {
     return this._maybePromote(vote.nowMs)
   }
 
-  snapshot(): ExternalEndpointSnapshot {
-    this._pruneExpired(Date.now())
-    const confirming = this._countDistinctMatchingSubnets(this._address, this._udpPort)
+  snapshot(nowMs?: number): ExternalEndpointSnapshot {
+    if (!this._pinned) {
+      const effectiveNow =
+        nowMs ??
+        (this._lastObserveNowMs >= 0 && Math.abs(Date.now() - this._lastObserveNowMs) > 3_600_000
+          ? this._lastObserveNowMs
+          : Date.now())
+      this._pruneExpired(effectiveNow)
+      this._updateNatHint()
+    }
+    const confirming = this._countDistinctMatchingSubnets(this._address)
     return {
       address: this._address,
       udpPort: this._udpPort,
@@ -84,54 +94,81 @@ export class ExternalEndpointTracker {
   private _updateNatHint(): void {
     const ports = new Set<number>()
     for (const row of this._votesBySubnet.values()) {
-      ports.add(row.udpPort)
+      if (row.udpPort > 0) ports.add(row.udpPort)
     }
-    if (ports.size <= 1) {
-      this._natHint = ports.size === 0 ? 'unknown' : 'cone_or_open'
+    if (ports.size === 0) {
+      this._natHint = 'unknown'
+    } else if (ports.size === 1) {
+      this._natHint = 'cone_or_open'
     } else {
       this._natHint = 'symmetric'
     }
   }
 
-  private _countDistinctMatchingSubnets(address?: string, udpPort?: number): number {
+  private _countDistinctMatchingSubnets(address?: string): number {
     if (address === undefined) return 0
     let n = 0
     for (const row of this._votesBySubnet.values()) {
-      if (row.address === address && (udpPort === undefined || row.udpPort === udpPort)) n++
+      if (row.address === address) n++
     }
     return n
   }
 
-  private _maybePromote(nowMs: number): boolean {
-    const groups = new Map<string, { address: string; udpPort: number; subnets: number }>()
+  private _selectUdpPortForAddress(address: string): number | undefined {
+    const counts = new Map<number, { count: number; latestMs: number }>()
     for (const row of this._votesBySubnet.values()) {
-      const key = `${row.address}|${row.udpPort}`
-      const ent = groups.get(key)
-      if (ent === undefined)
-        groups.set(key, { address: row.address, udpPort: row.udpPort, subnets: 1 })
-      else ent.subnets++
+      if (row.address !== address || row.udpPort <= 0) continue
+      const prev = counts.get(row.udpPort)
+      if (prev === undefined) {
+        counts.set(row.udpPort, { count: 1, latestMs: row.atMs })
+      } else {
+        prev.count++
+        if (row.atMs > prev.latestMs) prev.latestMs = row.atMs
+      }
     }
-    let best: { address: string; udpPort: number; subnets: number } | undefined
-    for (const g of groups.values()) {
-      if (g.subnets < this._quorum) continue
-      if (best === undefined || g.subnets > best.subnets) best = g
+    let bestPort: number | undefined
+    let bestCount = 0
+    let bestMs = -1
+    for (const [port, info] of counts) {
+      if (info.count > bestCount || (info.count === bestCount && info.latestMs > bestMs)) {
+        bestPort = port
+        bestCount = info.count
+        bestMs = info.latestMs
+      }
     }
-    if (best === undefined) return false
+    return bestPort
+  }
 
-    if (
-      this._address !== undefined &&
-      (this._address !== best.address || this._udpPort !== best.udpPort)
-    ) {
+  private _maybePromote(nowMs: number): boolean {
+    const byAddress = new Map<string, number>()
+    for (const row of this._votesBySubnet.values()) {
+      byAddress.set(row.address, (byAddress.get(row.address) ?? 0) + 1)
+    }
+    let bestAddr: string | undefined
+    let bestSubnets = 0
+    for (const [addr, subnets] of byAddress) {
+      if (subnets < this._quorum) continue
+      if (subnets > bestSubnets) {
+        bestAddr = addr
+        bestSubnets = subnets
+      }
+    }
+    if (bestAddr === undefined) return false
+
+    const nextUdpPort = this._selectUdpPortForAddress(bestAddr)
+    const addressChanged = this._address !== bestAddr
+    const portChanged = this._natHint !== 'symmetric' && this._udpPort !== nextUdpPort
+
+    if (this._address !== undefined && addressChanged) {
       const dwellOk = nowMs - this._confirmedAtMs >= this._minDwellMs
-      const oldStillVoted =
-        this._countDistinctMatchingSubnets(this._address, this._udpPort) >= this._quorum
-      if (!dwellOk && oldStillVoted) return false
+      const oldHasFreshVote = this._countDistinctMatchingSubnets(this._address) >= 1
+      if (!dwellOk && oldHasFreshVote) return false
     }
 
-    if (this._address === best.address && this._udpPort === best.udpPort) return false
-    this._address = best.address
-    this._udpPort = best.udpPort
-    this._confirmedAtMs = nowMs
+    if (!addressChanged && !portChanged) return false
+    this._address = bestAddr
+    if (nextUdpPort !== undefined) this._udpPort = nextUdpPort
+    if (addressChanged) this._confirmedAtMs = nowMs
     return true
   }
 }

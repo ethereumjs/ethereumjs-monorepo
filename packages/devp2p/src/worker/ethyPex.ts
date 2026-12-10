@@ -132,7 +132,8 @@ function bucketRepresentatives(rows: EthyKnownPeerRow[]): Map<number, EthyKnownP
 
 function pickEvictionVictim(rows: EthyKnownPeerRow[], protectedIds: Set<string>): number {
   let bestIdx = -1
-  let bestScore = Number.POSITIVE_INFINITY
+  let bestRank = Number.POSITIVE_INFINITY
+  let bestSeen = Number.POSITIVE_INFINITY
   const rank = (r: EthyReachability): number => {
     if (r === 'outbound_only') return 0
     if (r === 'unverified') return 1
@@ -142,9 +143,10 @@ function pickEvictionVictim(rows: EthyKnownPeerRow[], protectedIds: Set<string>)
     const row = rows[i]!
     const idHex = bytesToUnprefixedHex(row.peerId)
     if (protectedIds.has(idHex)) continue
-    const score = rank(row.reachability) * 1_000_000_000 + row.lastSeenSec
-    if (score < bestScore) {
-      bestScore = score
+    const r = rank(row.reachability)
+    if (r < bestRank || (r === bestRank && row.lastSeenSec < bestSeen)) {
+      bestRank = r
+      bestSeen = row.lastSeenSec
       bestIdx = i
     }
   }
@@ -169,7 +171,17 @@ export class EthyKnownPeerBook {
   ): void {
     const now = Math.floor(Date.now() / 1000)
     const idHex = bytesToUnprefixedHex(peerId)
-    const existing = this._rows.findIndex((r) => bytesToUnprefixedHex(r.peerId) === idHex)
+    const existingIdx = this._rows.findIndex((r) => bytesToUnprefixedHex(r.peerId) === idHex)
+    const prev = existingIdx >= 0 ? this._rows[existingIdx]! : undefined
+    // Preserve an existing probe outcome for the same endpoint instead of demoting back to `unverified`.
+    const effectiveReachability: EthyReachability =
+      reachability === 'unverified' &&
+      prev !== undefined &&
+      prev.address === address &&
+      prev.tcpPort === tcpPort &&
+      prev.reachability !== 'unverified'
+        ? prev.reachability
+        : reachability
     const row: EthyKnownPeerRow = {
       peerId,
       address,
@@ -181,11 +193,14 @@ export class EthyKnownPeerBook {
       codeBucketsBitmask: status.codeBucketsBitmask,
       trieBucketsBitmask: status.trieBucketsBitmask,
       lastSeenSec: now,
-      reachability,
-      lastProbeMs: existing >= 0 ? this._rows[existing]!.lastProbeMs : undefined,
+      reachability: effectiveReachability,
+      lastProbeMs:
+        prev !== undefined && prev.address === address && prev.tcpPort === tcpPort
+          ? prev.lastProbeMs
+          : undefined,
     }
-    if (existing >= 0) {
-      this._rows[existing] = row
+    if (existingIdx >= 0) {
+      this._rows[existingIdx] = row
       this._prune()
       return
     }
@@ -214,6 +229,11 @@ export class EthyKnownPeerBook {
 
   list(): EthyKnownPeerRow[] {
     return [...this._rows]
+  }
+
+  get(peerId: Uint8Array): EthyKnownPeerRow | undefined {
+    const idHex = bytesToUnprefixedHex(peerId)
+    return this._rows.find((r) => bytesToUnprefixedHex(r.peerId) === idHex)
   }
 
   noteDialFromPex(peerId: Uint8Array, address: string, tcpPort: number, udpPort: number): void {
@@ -246,7 +266,8 @@ export class EthyKnownPeerBook {
       for (const row of reps.values()) {
         protectedIds.add(bytesToUnprefixedHex(row.peerId))
       }
-      const victim = pickEvictionVictim(this._rows, protectedIds)
+      let victim = pickEvictionVictim(this._rows, protectedIds)
+      if (victim < 0) victim = pickEvictionVictim(this._rows, new Set())
       if (victim < 0) break
       this._rows.splice(victim, 1)
     }

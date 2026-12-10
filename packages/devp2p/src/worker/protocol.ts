@@ -80,6 +80,7 @@ export interface ThreadedNetworkInitOptions {
 export type WorkerNatSnapshot = {
   mode: 'auto' | 'none' | 'igd' | 'pmp' | 'extip'
   reachability: NatReachability
+  source?: 'pmp' | 'igd' | 'extip'
   externalIp?: string
   observedUdpPort?: number
   mappedTcpPort?: number
@@ -198,6 +199,7 @@ export type WorkerCommand =
   | { type: 'exportVerifiedEndpoints'; requestId: number }
 
 export type WorkerVerifiedEndpoint = {
+  peerId?: string
   address: string
   tcpPort: number
   udpPort: number

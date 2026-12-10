@@ -81,6 +81,7 @@ export class Server {
     }
 
     this._common = options.common
+    this._advertisedForkHash = options.common?.forkHash()
     this._discoveryMetrics = options.discoveryMetrics
     this._ethyDiscoveryTag = options.ethyDiscoveryTag === true
 
@@ -113,19 +114,23 @@ export class Server {
     next: { address: string; udpPort: number; tcpPort: number },
     opts?: { ipv6Endpoint?: { address: string; udpPort?: number; tcpPort?: number } },
   ): void {
-    if (opts?.ipv6Endpoint !== undefined) {
-      this._ipv6Endpoint = opts.ipv6Endpoint
-    }
     const forkHash = this._common?.forkHash()
+    const prevV6 = this._ipv6Endpoint
+    const nextV6 = opts?.ipv6Endpoint
+    const v6Changed =
+      nextV6 !== undefined &&
+      (prevV6?.address !== nextV6.address ||
+        (prevV6?.udpPort ?? this._endpoint.udpPort ?? 0) !== (nextV6.udpPort ?? next.udpPort) ||
+        (prevV6?.tcpPort ?? this._endpoint.tcpPort ?? 0) !== (nextV6.tcpPort ?? next.tcpPort))
     const changed =
       this._endpoint.address !== next.address ||
       (this._endpoint.udpPort ?? 0) !== next.udpPort ||
       (this._endpoint.tcpPort ?? 0) !== next.tcpPort ||
       this._advertisedForkHash !== forkHash ||
-      (opts?.ipv6Endpoint !== undefined &&
-        (this._ipv6Endpoint?.address !== opts.ipv6Endpoint.address ||
-          (this._ipv6Endpoint?.udpPort ?? 0) !== (opts.ipv6Endpoint.udpPort ?? next.udpPort) ||
-          (this._ipv6Endpoint?.tcpPort ?? 0) !== (opts.ipv6Endpoint.tcpPort ?? next.tcpPort)))
+      v6Changed
+    if (nextV6 !== undefined) {
+      this._ipv6Endpoint = nextV6
+    }
     this._endpoint = {
       ...this._endpoint,
       address: next.address,
@@ -398,7 +403,7 @@ export class Server {
             const changed = this._externalTracker.observe({
               remoteIp: rinfo.address,
               observedAddress: to.address,
-              observedUdpPort: to.udpPort ?? rinfo.port,
+              observedUdpPort: to.udpPort ?? 0,
               nowMs: Date.now(),
             })
             if (changed) this._noteAdvertisedEndpointChange()

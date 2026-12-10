@@ -113,5 +113,13 @@ describe('[Devp2p/DPT]: discv4 ENR', () => {
     expect(fields.address).toBe('203.0.113.8')
     expect(fields.ipv6).toBe('2001:db8::1')
     expect(fields.tcp6Port).toBe(30304)
+    expect(fields.udp6Port).toBe(30304)
+
+    // IPv6-only pair map falls back to ip6 for `address`
+    const ipv6OnlyMap = enrPairsFromKvs(pairs as Uint8Array[])
+    delete ipv6OnlyMap.ip
+    const ipv6Only = peerFieldsFromEnrPairs(ipv6OnlyMap)
+    expect(ipv6Only.address).toBe('2001:db8::1')
+    expect(ipv6Only.ipv6).toBe('2001:db8::1')
   })
 })

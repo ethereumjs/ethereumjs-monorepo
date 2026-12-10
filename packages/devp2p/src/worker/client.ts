@@ -96,6 +96,7 @@ export class Devp2pWorkerClient {
         this.events.emit('error', new Error(event.message))
         break
       case 'stopped':
+        this._rejectVerifiedEndpointsWaiters('worker stopped')
         this.events.emit('stopped')
         break
     }
@@ -121,6 +122,7 @@ export class Devp2pWorkerClient {
   stop(): void {
     if (this._stopped) return
     this._stopped = true
+    this._rejectVerifiedEndpointsWaiters('worker stopped')
     try {
       this._send({ type: 'stop' })
     } catch {
@@ -441,6 +443,14 @@ export class Devp2pWorkerClient {
     if (waiter === undefined) return
     this._verifiedEndpointsWaiters.delete(requestId)
     waiter.resolve(endpoints)
+  }
+
+  private _rejectVerifiedEndpointsWaiters(reason: string): void {
+    const err = new Error(reason)
+    for (const waiter of this._verifiedEndpointsWaiters.values()) {
+      waiter.reject(err)
+    }
+    this._verifiedEndpointsWaiters.clear()
   }
 
   /** @internal Test helper */

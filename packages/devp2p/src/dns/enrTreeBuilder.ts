@@ -11,13 +11,14 @@ import { ENR } from './enr.ts'
 const BRANCH_LIMIT = 255
 const HASH_PREFIX = `${ENR.BRANCH_PREFIX}`
 
-function hashSubdomain(entry: string): string {
-  const { keccak256 } = extractDevp2pCrypto()
+function hashSubdomain(entry: string, common?: Common): string {
+  const { keccak256 } = extractDevp2pCrypto(common)
   const hash = keccak256(utf8ToBytes(entry))
   return base32.encode(hash.subarray(0, 16)).replace(/=/g, '').toUpperCase()
 }
 
 function splitBranch(children: string[]): string[] {
+  if (children.length === 0) return [HASH_PREFIX]
   const out: string[] = []
   let current = HASH_PREFIX
   for (const child of children) {
@@ -31,6 +32,30 @@ function splitBranch(children: string[]): string[] {
   }
   if (current.length > HASH_PREFIX.length) out.push(current)
   return out
+}
+
+/**
+ * Recursively pack leaf hashes into `<= 255`-char `enrtree-branch:` nodes until a single root hash remains.
+ * Works for 0, 1, or thousands of leaves without orphaning intermediate branches.
+ */
+function buildBranchTree(
+  leafHashes: string[],
+  txtRecords: Record<string, string>,
+  common?: Common,
+): string {
+  let level = splitBranch(leafHashes).map((branch) => {
+    const hash = hashSubdomain(branch, common)
+    txtRecords[hash] = branch
+    return hash
+  })
+  while (level.length > 1) {
+    level = splitBranch(level).map((branch) => {
+      const hash = hashSubdomain(branch, common)
+      txtRecords[hash] = branch
+      return hash
+    })
+  }
+  return level[0]!
 }
 
 function signRoot(rootRecord: string, privateKey: Uint8Array, common?: Common): string {
@@ -83,42 +108,20 @@ export function buildEip1459Tree(opts: BuildEip1459TreeOpts): {
   const txtRecords: Record<string, string> = {}
 
   const recordHashes = opts.records.map((enr) => {
-    txtRecords[hashSubdomain(enr)] = enr
-    return hashSubdomain(enr)
+    const h = hashSubdomain(enr, opts.common)
+    txtRecords[h] = enr
+    return h
   })
 
   const linkHashes = (opts.links ?? []).map((url) => {
-    txtRecords[hashSubdomain(url)] = url
-    return hashSubdomain(url)
+    const h = hashSubdomain(url, opts.common)
+    txtRecords[h] = url
+    return h
   })
-  if (linkHashes.length === 0) {
-    const emptyBranch = `${HASH_PREFIX}`
-    const hash = hashSubdomain(emptyBranch)
-    txtRecords[hash] = emptyBranch
-    linkHashes.push(hash)
-  }
 
-  const entryBranches = splitBranch(recordHashes)
-  const entryRootHashes: string[] = []
-  for (const branch of entryBranches) {
-    const hash = hashSubdomain(branch)
-    txtRecords[hash] = branch
-    entryRootHashes.push(hash)
-  }
-  const eRoot =
-    entryRootHashes.length === 1
-      ? entryRootHashes[0]!
-      : (() => {
-          const parent = splitBranch(entryRootHashes)
-          const root = hashSubdomain(parent[0]!)
-          for (const p of parent) {
-            const h = hashSubdomain(p)
-            txtRecords[h] = p
-          }
-          return root
-        })()
+  const eRoot = buildBranchTree(recordHashes, txtRecords, opts.common)
+  const lRoot = buildBranchTree(linkHashes, txtRecords, opts.common)
 
-  const lRoot = linkHashes[0]!
   const prefix = `${ENR.ROOT_PREFIX}v1 e=${eRoot} l=${lRoot} seq=${opts.seq}`
   const rootRecord = signRoot(prefix, opts.privateKey, opts.common)
   txtRecords[opts.domain] = rootRecord
@@ -131,7 +134,8 @@ export function buildEip1459Tree(opts: BuildEip1459TreeOpts): {
 export function formatEnrTreeZone(domain: string, txtRecords: Record<string, string>): string {
   const lines: string[] = []
   for (const [sub, value] of Object.entries(txtRecords)) {
-    lines.push(`${sub}.${domain}. IN TXT "${value.replace(/"/g, '\\"')}"`)
+    const fqdn = sub === domain ? `${domain}.` : `${sub}.${domain}.`
+    lines.push(`${fqdn} IN TXT "${value.replace(/"/g, '\\"')}"`)
   }
   return `${lines.join('\n')}\n`
 }

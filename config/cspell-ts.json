@@ -14,11 +14,10 @@
         "prichain",
         "zfill",
         "extip",
-        "msearch",
         "upnp",
         "ssdp",
         "WANIP",
-        "cooldown"
+        "WANPPP"
       ]
     },
     {

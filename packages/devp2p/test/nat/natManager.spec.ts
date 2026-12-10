@@ -4,8 +4,30 @@ import { NatManager } from '../../src/nat/natManager.ts'
 import type { NatMapper, NatMappingResult } from '../../src/nat/types.ts'
 
 class HangingMapper implements NatMapper {
-  async start(_signal: AbortSignal): Promise<NatMappingResult | undefined> {
-    await new Promise(() => {})
+  aborted = false
+  async start(signal: AbortSignal): Promise<NatMappingResult | undefined> {
+    await new Promise<void>((resolve) => {
+      if (signal.aborted) {
+        this.aborted = true
+        resolve()
+        return
+      }
+      signal.addEventListener(
+        'abort',
+        () => {
+          this.aborted = true
+          resolve()
+        },
+        { once: true },
+      )
+    })
+    return undefined
+  }
+  async stop(): Promise<void> {}
+}
+
+class FailingMapper implements NatMapper {
+  async start(): Promise<NatMappingResult | undefined> {
     return undefined
   }
   async stop(): Promise<void> {}
@@ -25,21 +47,40 @@ class QuickMapper implements NatMapper {
 }
 
 describe('[Devp2p/NAT]: NatManager', () => {
-  it('auto settles to nat when mappers hang', async () => {
+  it('auto settles to nat and aborts hanging mappers at 1500 ms', async () => {
     vi.useFakeTimers()
+    const pmp = new HangingMapper()
+    const igd = new HangingMapper()
     const mgr = new NatManager({
       config: { mode: 'auto' },
       tcpPort: 30303,
       udpPort: 30303,
       resolveGateway: () => '192.168.1.1',
-      createPmp: () => new HangingMapper(),
-      createIgd: () => new HangingMapper(),
+      createPmp: () => pmp,
+      createIgd: () => igd,
     })
     const pending = mgr.start()
     vi.advanceTimersByTime(1500)
     const res = await pending
     assert.equal(res.reachability, 'nat')
+    assert.isTrue(pmp.aborted)
+    assert.isTrue(igd.aborted)
     vi.useRealTimers()
+  })
+
+  it('auto fails fast without waiting 1500 ms when all mappers return undefined', async () => {
+    const t0 = Date.now()
+    const mgr = new NatManager({
+      config: { mode: 'auto' },
+      tcpPort: 30303,
+      udpPort: 30303,
+      resolveGateway: () => '192.168.1.1',
+      createPmp: () => new FailingMapper(),
+      createIgd: () => new FailingMapper(),
+    })
+    const res = await mgr.start()
+    assert.equal(res.reachability, 'nat')
+    assert.isBelow(Date.now() - t0, 500)
   })
 
   it('extip pins public reachability', async () => {
@@ -71,6 +112,7 @@ describe('[Devp2p/NAT]: NatManager', () => {
     const res = await mgr.start()
     assert.equal(res.reachability, 'port_mapped')
     assert.equal(res.externalIp, '203.0.113.44')
+    await mgr.stop()
   })
 
   it('stop finishes within budget', async () => {
