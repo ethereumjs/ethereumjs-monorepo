@@ -4,12 +4,13 @@
 //
 // Type-aware rules read one `tsconfig.lint.json` per package, so linting one
 // file only builds that package's program (see `packageParserConfigs`).
-import { existsSync, readdirSync } from 'fs'
-import { dirname, join } from 'path'
-import { fileURLToPath } from 'url'
+
 import pluginJs from '@eslint/js'
 import importPlugin from 'eslint-plugin-import'
+import { existsSync, readdirSync } from 'fs'
+import { dirname, join } from 'path'
 import tseslint from 'typescript-eslint'
+import { fileURLToPath } from 'url'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 

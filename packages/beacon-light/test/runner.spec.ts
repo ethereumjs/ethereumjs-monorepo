@@ -3,13 +3,14 @@ import { assert, describe, it } from 'vitest'
 
 import { createBeaconLightClient } from '../src/client.ts'
 import { LightClientRunner } from '../src/runner.ts'
-import type { BeaconLightTransport } from '../src/transport.ts'
 
 import {
   buildBootstrap,
   buildTestSyncCommittee,
   signAttestedHeader,
 } from './fixtures/syntheticCommittee.ts'
+
+import type { BeaconLightTransport } from '../src/transport.ts'
 
 describe('[BeaconLight]: LightClientRunner security', () => {
   it('ensureBootstrapped rejects bootstrap when checkpoint root does not match header', async () => {

@@ -1,5 +1,4 @@
 import { join } from 'node:path'
-
 import { bytesToUnprefixedHex, equalsBytes, hexToBytes } from '@ethereumjs/util'
 
 import { DPT, RLPx } from '../index.ts'
@@ -14,9 +13,8 @@ import { buildEthRlpPayload, ethMessageNameToCode, ethStatusFromFields } from '.
 import { buildSnapRlpPayload, snapMessageNameToCode } from './messages/snap.ts'
 import { jsonToRlpInput } from './payloadCodec.ts'
 
-import type { ETH, Peer, PeerInfo } from '../index.ts'
-
 import type { Common } from '@ethereumjs/common'
+import type { ETH, Peer, PeerInfo } from '../index.ts'
 import type { SNAP } from '../protocol/snap.ts'
 import type { LabNodeConfig } from './labDir.ts'
 import type { EthStatusFields } from './messages/eth.ts'

@@ -1,7 +1,6 @@
 import { Common, Mainnet } from '@ethereumjs/common'
 
 import { createBeaconLightClient } from '../src/index.ts'
-
 import { buildBootstrap } from '../test/fixtures/syntheticCommittee.ts'
 
 const common = new Common({ chain: Mainnet })

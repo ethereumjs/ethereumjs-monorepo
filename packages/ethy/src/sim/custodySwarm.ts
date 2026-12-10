@@ -11,6 +11,7 @@ import {
   encodeRootBranch,
   noteSubtreeRootCandidate,
 } from '../custody/rootBranchAssembler.ts'
+
 import { createSeededRng } from './rng.ts'
 
 export type CustodySwarmScenarioId =

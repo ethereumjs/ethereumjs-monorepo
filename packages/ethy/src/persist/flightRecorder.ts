@@ -2,8 +2,10 @@ import * as fs from 'node:fs'
 import * as path from 'node:path'
 
 import { computeSnapProgressPct, snapBucketsDoneCount } from '../spine/buckets.ts'
-import type { DiagnosticEvent, EthySpine } from '../spine/types.ts'
+
 import { networkPersistDir } from './peerBook.ts'
+
+import type { DiagnosticEvent, EthySpine } from '../spine/types.ts'
 
 /** Cap each log file at 4 MiB, rotating once (`*.log` -> `*.1.log`). */
 export const MAX_LOG_FILE_BYTES = 4 * 1024 * 1024

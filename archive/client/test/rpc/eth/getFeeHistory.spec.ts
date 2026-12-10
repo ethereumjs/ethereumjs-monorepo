@@ -1,11 +1,11 @@
 import { paramsBlock } from '@ethereumjs/block'
 import { Common, Hardfork, Mainnet } from '@ethereumjs/common'
+import { SIGNER_G, powData } from '@ethereumjs/testdata'
 import { createTx } from '@ethereumjs/tx'
 import { BIGINT_0, bigIntToHex, bytesToBigInt, hexToBytes } from '@ethereumjs/util'
 import { buildBlock } from '@ethereumjs/vm'
 import { assert, describe, it } from 'vitest'
 
-import { SIGNER_G, powData } from '@ethereumjs/testdata'
 import { getRPCClient, gethGenesisStartLondon, setupChain } from '../helpers.ts'
 
 import type { PrefixedHexString } from '@ethereumjs/util'

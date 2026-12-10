@@ -1,8 +1,9 @@
 // Reference file downloaded from era1.ethportal.net
-import { readFileSync } from 'fs'
-import type { BlockBytes } from '@ethereumjs/block'
+
 import { createBlockFromBytesArray } from '@ethereumjs/block'
 import { RLP } from '@ethereumjs/rlp'
+import { readFileSync } from 'fs'
+
 import {
   decompressE2HSTuple,
   getBlockIndex,
@@ -11,6 +12,8 @@ import {
   readE2HSTupleAtIndex,
   readTuplesFromE2HS,
 } from '../src/index.ts'
+
+import type { BlockBytes } from '@ethereumjs/block'
 
 const PATH_TO_E2HS_FILE = './test/mainnet-00000-a6860fef.e2hs'
 const e2hsFile = new Uint8Array(readFileSync(PATH_TO_E2HS_FILE))

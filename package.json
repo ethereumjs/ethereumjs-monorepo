@@ -1,7 +1,9 @@
 {
   "name": "root",
   "private": true,
-  "workspaces": ["packages/*"],
+  "workspaces": [
+    "packages/*"
+  ],
   "scripts": {
     "bench": "npx vitest bench --run -c ./config/vitest-bench.mts",
     "biome": "npx @biomejs/biome check",

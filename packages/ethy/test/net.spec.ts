@@ -6,9 +6,9 @@ import { createFlatStateManager } from '@ethereumjs/statemanager'
 import { bytesToHex, intToUnpaddedBytes } from '@ethereumjs/util'
 import { secp256k1 } from '@noble/curves/secp256k1.js'
 import { assert, describe, it } from 'vitest'
+
 import { encodeBlockHeadersReply, startPeerCoordinator } from '../src/net/peerCoordinator.ts'
 import { peerIdToBytes } from '../src/net/pivotHeader.ts'
-
 import { createSpine } from '../src/spine/createSpine.ts'
 
 const MAINNET_STATUS_JSON = {

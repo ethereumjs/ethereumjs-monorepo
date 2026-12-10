@@ -1,6 +1,6 @@
+import { Hardfork, Mainnet } from '@ethereumjs/common'
 import { describe, expect, it } from 'vitest'
 
-import { Hardfork, Mainnet } from '@ethereumjs/common'
 import { ensNameHash } from '../src/contracts/identityResolver.ts'
 import { decodeBundle } from '../src/economy/decodeBundle.ts'
 

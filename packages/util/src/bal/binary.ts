@@ -1,6 +1,7 @@
 import { RLP } from '@ethereumjs/rlp'
 
 import { bytesToHex, hexToBytes } from '../bytes.ts'
+
 import type { PrefixedHexString } from '../types.ts'
 import type {
   BALJSONAccountChanges,

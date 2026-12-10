@@ -1,17 +1,17 @@
-import * as fs from 'fs'
 import { parseArgs } from 'node:util'
-import path from 'path'
 import { Common, Hardfork, Mainnet } from '@ethereumjs/common'
 import { bytesToHex, hexToBigInt, hexToBytes } from '@ethereumjs/util'
+import * as fs from 'fs'
+import path from 'path'
 import { assert, describe, it } from 'vitest'
+
+import { createTxFromRLP } from '../src/transactionFactory.ts'
 
 import {
   legacyTestsFetchHint,
   legacyTestsSliceReady,
   legacyTestsTreeRoot,
 } from './legacyTestsPaths.ts'
-
-import { createTxFromRLP } from '../src/transactionFactory.ts'
 
 import type { PrefixedHexString } from '@ethereumjs/util'
 

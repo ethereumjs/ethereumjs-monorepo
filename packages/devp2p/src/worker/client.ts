@@ -1,6 +1,5 @@
-import { EventEmitter } from 'eventemitter3'
-
 import { bytesToUnprefixedHex } from '@ethereumjs/util'
+import { EventEmitter } from 'eventemitter3'
 
 import type { MessagePort, Worker } from 'node:worker_threads'
 import type { ForkContextUpdate, PeerInfo } from '../types.ts'

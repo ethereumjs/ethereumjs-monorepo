@@ -1,6 +1,6 @@
-import type { Socket } from 'net'
 import type { Common } from '@ethereumjs/common'
 import type { NestedUint8Array } from '@ethereumjs/rlp'
+import type { Socket } from 'net'
 import type { DPT } from './dpt/index.ts'
 import type { NodeStore } from './dpt/nodeStore.ts'
 import type { EthMessageCodes } from './protocol/eth.ts'

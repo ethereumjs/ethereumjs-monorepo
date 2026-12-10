@@ -1,4 +1,5 @@
 import { headInspectUnlocked } from '../spine/headInspect.ts'
+
 import type { EthySpine, WidgetSpec } from '../spine/types.ts'
 
 export function headLockedWidget(toolName: string, spine: EthySpine): WidgetSpec {

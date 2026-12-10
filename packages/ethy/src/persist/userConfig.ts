@@ -1,8 +1,9 @@
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 
-import type { EthyCliArgs } from '../cli/args.ts'
 import { resolveEthyDataDir } from './ethyDataRoot.ts'
+
+import type { EthyCliArgs } from '../cli/args.ts'
 
 export type EthyAiMode = 'default' | 'off' | 'local'
 

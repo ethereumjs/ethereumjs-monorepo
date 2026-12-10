@@ -1,6 +1,5 @@
 import { Block, createBlockHeader } from '@ethereumjs/block'
 import { Common, Hardfork, Mainnet, createCustomCommon } from '@ethereumjs/common'
-import type { EVMMockBlockchainInterface } from '@ethereumjs/evm'
 import { RLP } from '@ethereumjs/rlp'
 import {
   createAccessList2930Tx,
@@ -30,6 +29,7 @@ import { keccak_256 } from '@noble/hashes/sha3.js'
 
 import type { BlockOptions } from '@ethereumjs/block'
 import type { StateManagerInterface } from '@ethereumjs/common'
+import type { EVMMockBlockchainInterface } from '@ethereumjs/evm'
 import type {
   AccessList2930Tx,
   Blob4844Tx,

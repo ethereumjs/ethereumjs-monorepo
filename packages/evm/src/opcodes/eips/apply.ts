@@ -1,10 +1,9 @@
-import type { Common } from '@ethereumjs/common'
+import { OPCODE_EIP_MODULES } from './index.ts'
 
+import type { Common } from '@ethereumjs/common'
 import type { OpcodeEntry } from '../codes.ts'
 import type { OpHandler } from '../functions.ts'
 import type { AsyncDynamicGasHandler, SyncDynamicGasHandler } from '../gas.ts'
-import { OPCODE_EIP_MODULES } from './index.ts'
-
 import type { OpcodeEipModule } from './types.ts'
 
 export function activeOpcodeEipModules(common: Common): OpcodeEipModule[] {

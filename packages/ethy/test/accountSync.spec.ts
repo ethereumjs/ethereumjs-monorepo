@@ -11,7 +11,6 @@ import { createSpine } from '../src/spine/createSpine.ts'
 import { SnapAccountSynchronizer, encodeGetAccountRange } from '../src/sync/accountSync.ts'
 import { SnapPeerFlightTracker } from '../src/sync/snapFlight.ts'
 import { RESPONSE_BYTES_STANDARD } from '../src/sync/snapSchedulePolicy.ts'
-import type { SnapTransport } from '../src/sync/snapTransport.ts'
 import { verifyAccountRangeJob } from '../src/sync/snapVerifyJob.ts'
 import { SnapVerifyPool } from '../src/sync/snapVerifyWorker.ts'
 import {
@@ -21,6 +20,8 @@ import {
   parseAccountRangeReply,
   peekAccountRangeLastKey,
 } from '../src/sync/syntheticPeer.ts'
+
+import type { SnapTransport } from '../src/sync/snapTransport.ts'
 
 function mockSnapTransport(overrides: Partial<SnapTransport> = {}): SnapTransport {
   return {

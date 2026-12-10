@@ -2,7 +2,6 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import type { RunnerCliOptions } from './cli.ts'
 import { loadEstFixtures, loadLegacyBlockchainFixtures, parseShard } from './fixtureLoader.ts'
 import { cliForkToLegacyNetwork, forkMatchesFilter } from './forks.ts'
 import {
@@ -22,6 +21,8 @@ import {
   loadManifestForSource,
 } from './manifest.ts'
 import { defaultSkipCategories, parseSkipCategories, shouldSkipTest } from './skips.ts'
+
+import type { RunnerCliOptions } from './cli.ts'
 import type { ConsensusFixtureFormat, ConsensusTestCase } from './types.ts'
 
 function vmPackageRoot(): string {

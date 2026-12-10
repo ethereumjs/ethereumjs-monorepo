@@ -1,4 +1,5 @@
 import { assert, describe, it } from 'vitest'
+
 import {
   createSnapBuckets,
   formatQueueMeter,
@@ -8,6 +9,7 @@ import {
   snapBucketCursorExhausted,
   snapBucketsDoneCount,
 } from '../src/spine/buckets.ts'
+
 import type { EthyPhase } from '../src/spine/types.ts'
 
 describe('snap range display', () => {

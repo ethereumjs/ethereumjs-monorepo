@@ -43,6 +43,7 @@
 
 import fs from 'fs'
 import path from 'path'
+
 import type { Reporter, TestCase } from 'vitest/node'
 
 interface DirStats {

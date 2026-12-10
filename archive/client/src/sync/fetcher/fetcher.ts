@@ -1,6 +1,6 @@
-import { Readable, Writable } from 'stream'
 import { isDebugEnabled } from '@ethereumjs/util'
 import debug from 'debug'
+import { Readable, Writable } from 'stream'
 
 import { Heap } from '../../ext/qheap.ts'
 import { Event } from '../../types.ts'

@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 
-import type { LabEventRecord } from '../../src/lab/eventBus.ts'
 import {
   createPaneState,
   formatCommandReply,
@@ -8,6 +7,8 @@ import {
   peerMatchesFilter,
   reduceLabEvent,
 } from '../../src/tui/model.ts'
+
+import type { LabEventRecord } from '../../src/lab/eventBus.ts'
 
 describe('tui model', () => {
   it('tracks RLPx peers and ETH STATUS flags', () => {

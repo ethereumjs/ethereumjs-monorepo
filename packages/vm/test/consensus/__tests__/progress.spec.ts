@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { parseRunnerArgv } from '../cli.ts'
 import { formatRunBanner, summarizeCaseCounts } from '../progress.ts'
+
 import type { ConsensusTestCase } from '../types.ts'
 
 describe('consensus progress', () => {

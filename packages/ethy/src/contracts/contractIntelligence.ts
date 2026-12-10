@@ -1,11 +1,9 @@
-import type { ChainConfig } from '@ethereumjs/common'
-import type { FlatStateManager } from '@ethereumjs/statemanager'
 import { bytesToHex, hexToBytes } from '@ethereumjs/util'
 
 import { MAX_AI_OVERVIEW_CHARS } from '../ai/overviewNarrator.ts'
 import { ethyKeccak256 } from '../crypto/keccak.ts'
 import { shortAddress } from '../economy/format.ts'
-import type { TopContractRow } from '../economy/types.ts'
+
 import {
   type BytecodeFingerprint,
   type ProxyKind,
@@ -19,6 +17,10 @@ import {
   lookupEventTopic0,
   lookupFunctionSelector,
 } from './signatureCatalog.ts'
+
+import type { ChainConfig } from '@ethereumjs/common'
+import type { FlatStateManager } from '@ethereumjs/statemanager'
+import type { TopContractRow } from '../economy/types.ts'
 
 export type ContractConfidence = 'high' | 'medium' | 'low'
 

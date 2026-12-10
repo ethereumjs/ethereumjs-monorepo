@@ -1,5 +1,3 @@
-import type { Common, StateManagerInterface } from '@ethereumjs/common'
-
 import {
   Account,
   bigIntToBytes,
@@ -9,6 +7,8 @@ import {
   hexToBytes,
   setLengthLeft,
 } from '@ethereumjs/util'
+
+import type { Common, StateManagerInterface } from '@ethereumjs/common'
 import type { VM } from './vm.ts'
 
 /** Prague fork EIP-7002 withdrawal request runtime bytecode (mainnet / EST). */

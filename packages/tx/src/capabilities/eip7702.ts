@@ -1,5 +1,3 @@
-import * as EIP2930 from './eip2930.ts'
-
 import {
   EthereumJSErrorWithoutCode,
   MAX_INTEGER,
@@ -8,6 +6,9 @@ import {
   eoaCode7702AuthorizationListBytesItemToJSON,
   validateNoLeadingZeroes,
 } from '@ethereumjs/util'
+
+import * as EIP2930 from './eip2930.ts'
+
 import type { EOACode7702AuthorizationList } from '@ethereumjs/util'
 import type { EIP7702CompatibleTx } from '../types.ts'
 

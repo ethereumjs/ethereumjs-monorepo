@@ -1,6 +1,5 @@
 import fs from 'node:fs'
 import path from 'node:path'
-
 import { BINARY_ACCOUNT_SIZE } from '@ethereumjs/util'
 
 type JournalLine =

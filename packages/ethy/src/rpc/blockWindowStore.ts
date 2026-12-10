@@ -1,11 +1,12 @@
-import type { ChainConfig } from '@ethereumjs/common'
 import { Common } from '@ethereumjs/common'
 import { RLP } from '@ethereumjs/rlp'
 import { createTxFromBlockBodyData } from '@ethereumjs/tx'
-import type { BALJSONBlockAccessList } from '@ethereumjs/util'
 
 import { decodeRpcHeader } from './formatBlock.ts'
 import { dataHex } from './quantities.ts'
+
+import type { ChainConfig } from '@ethereumjs/common'
+import type { BALJSONBlockAccessList } from '@ethereumjs/util'
 import type { RpcBundleNote } from './types.ts'
 
 export const RPC_BLOCK_WINDOW = 64

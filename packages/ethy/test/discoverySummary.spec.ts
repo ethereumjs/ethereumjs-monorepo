@@ -1,7 +1,8 @@
-import type { WorkerDiscoverySnapshot } from '@ethereumjs/devp2p'
 import { assert, describe, it } from 'vitest'
 
 import { formatDiscoveryLines, formatDiscoverySummary } from '../src/net/discoverySummary.ts'
+
+import type { WorkerDiscoverySnapshot } from '@ethereumjs/devp2p'
 
 function sample(): WorkerDiscoverySnapshot {
   return {

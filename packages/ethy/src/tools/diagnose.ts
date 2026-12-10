@@ -1,5 +1,6 @@
 import { ensureBucketSubRanges } from '../spine/buckets.ts'
 import { DIAGNOSTIC_RING_CAPACITY } from '../spine/diagnostics.ts'
+
 import type { DebugSectionSpec, EthySpine, PeerTelemetry, WidgetSpec } from '../spine/types.ts'
 
 function countSeedBits16(mask: number): number {

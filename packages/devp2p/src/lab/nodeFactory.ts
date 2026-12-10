@@ -2,13 +2,12 @@ import { Common, Hardfork, Mainnet, Sepolia } from '@ethereumjs/common'
 
 import { DPT, ETH, RLPx, genPrivateKey } from '../index.ts'
 
-import type { RLPx as RLPxType } from '../rlpx/rlpx.ts'
-
 import { resolveCapabilities } from './capabilities.ts'
 import { LOCALHOST } from './constants.ts'
 import { rlpxDpt } from './rlpxAccess.ts'
 
 import type { Common as CommonType } from '@ethereumjs/common'
+import type { RLPx as RLPxType } from '../rlpx/rlpx.ts'
 import type { Capabilities } from '../types.ts'
 
 export { LOCALHOST }

@@ -1,11 +1,10 @@
 import * as fs from 'node:fs'
 import * as fsp from 'node:fs/promises'
 import * as path from 'node:path'
-
-import type { BinaryPathBatchOp, BinaryPathNodeStore } from '@ethereumjs/mpt'
 import { bytesToUnprefixedHex, equalsBytes } from '@ethereumjs/util'
 
 import { ethyKeccak256 } from '../crypto/keccak.ts'
+
 import { GlobalNodeCache } from './globalNodeCache.ts'
 import {
   DUAL_HEADER_BYTES,
@@ -19,6 +18,8 @@ import {
   pickValidHeader,
   scanRecordFrames,
 } from './segmentFrame.ts'
+
+import type { BinaryPathBatchOp, BinaryPathNodeStore } from '@ethereumjs/mpt'
 
 export type TrieNamespace = {
   nsKind: number

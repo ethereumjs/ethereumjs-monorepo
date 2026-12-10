@@ -1,17 +1,17 @@
-import { readFileSync } from 'fs'
-import { assert, describe, it } from 'vitest'
-
-import { TransitionTool } from '../../t8n/t8ntool.ts'
-
 import { Common, Hardfork, Mainnet } from '@ethereumjs/common'
 import { MerkleStateManager } from '@ethereumjs/statemanager'
 import { createTx } from '@ethereumjs/tx'
 import { createAddressFromPrivateKey, hexToBytes, randomBytes } from '@ethereumjs/util'
+import { readFileSync } from 'fs'
+import { assert, describe, it } from 'vitest'
 
-import type { InterpreterStep } from '@ethereumjs/evm'
 import { type AfterTxEvent, createVM, runTx } from '../../../src/index.ts'
 import { stepTraceJSON, summaryTraceJSON } from '../../t8n/helpers.ts'
+import { TransitionTool } from '../../t8n/t8ntool.ts'
+
+import type { InterpreterStep } from '@ethereumjs/evm'
 import type { T8NOptions } from '../../t8n/types.ts'
+
 const t8nDir = 'test/t8n/testdata/'
 
 const args: T8NOptions = {

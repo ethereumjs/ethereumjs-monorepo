@@ -1,5 +1,4 @@
 import { randomBytes } from 'node:crypto'
-
 import { createCommonFromGethGenesis } from '@ethereumjs/common'
 import { bytesToHex, hexToBytes, privateToAddress } from '@ethereumjs/util'
 import { Client } from 'jayson/promise/index.js'

@@ -1,6 +1,7 @@
-import type { LiveNotice } from '../notify/board.ts'
 import { DIM, FG, RESET } from './ansi.ts'
 import { fixedField, fixedLineRight } from './layout.ts'
+
+import type { LiveNotice } from '../notify/board.ts'
 
 /** One plain footer line in the metrics column (right-aligned). */
 export function renderNoticeLine(notice: LiveNotice | null, width: number): string {

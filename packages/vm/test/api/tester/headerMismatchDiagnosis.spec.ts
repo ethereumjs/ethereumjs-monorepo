@@ -4,7 +4,6 @@ import { KECCAK256_RLP } from '@ethereumjs/util'
 import { assert, describe, it } from 'vitest'
 
 import { Bloom } from '../../../src/index.ts'
-import type { AfterTxEvent } from '../../../src/index.ts'
 import {
   attachHeaderDiagnosis,
   classifyHeaderMismatch,
@@ -14,6 +13,8 @@ import {
   getHeaderDiagnosis,
   isHeaderMismatchError,
 } from '../../tester/util/headerMismatchDiagnosis.ts'
+
+import type { AfterTxEvent } from '../../../src/index.ts'
 
 const prague = new Common({ chain: Mainnet, hardfork: Hardfork.Prague })
 const amsterdam = new Common({ chain: Mainnet, hardfork: Hardfork.Amsterdam })

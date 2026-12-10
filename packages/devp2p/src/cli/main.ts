@@ -2,8 +2,8 @@ import { readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { parseArgs } from 'node:util'
-
 import { bytesToHex } from '@ethereumjs/util'
+
 import { ENR } from '../dns/enr.ts'
 import {
   buildEthSendRequest,
@@ -28,6 +28,7 @@ import { runNodeDaemon, stopNode } from '../lab/nodeDaemon.ts'
 import { runScenarioPath } from '../lab/scenarioRunner.ts'
 import { runTui } from '../tui/run.ts'
 import { genPrivateKey } from '../util.ts'
+
 import { runSessionRequest, sessionControlPath, socketCommand } from './sessionClient.ts'
 
 function printHelp() {

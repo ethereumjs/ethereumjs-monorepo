@@ -1,5 +1,6 @@
-import type { CapabilityMarkId, CapabilityReadiness } from '../spine/types.ts'
 import { FG, RESET } from './ansi.ts'
+
+import type { CapabilityMarkId, CapabilityReadiness } from '../spine/types.ts'
 
 /**
  * Canonical foreground for each capability.

@@ -1,4 +1,3 @@
-import type { ChainConfig } from '@ethereumjs/common'
 import { Common } from '@ethereumjs/common'
 import { RLP } from '@ethereumjs/rlp'
 import { type FlatStateManager, StateMissUnavailableError } from '@ethereumjs/statemanager'
@@ -7,16 +6,19 @@ import { KECCAK256_NULL, bytesToHex, createAddressFromString, hexToBytes } from 
 
 import { getEthyClientVersion } from '../clientMeta.ts'
 import { ethyKeccak256 } from '../crypto/keccak.ts'
-import type { ETHEconomyDataManager } from '../economy/economyDataManager.ts'
-import type { EthySandbox } from '../evm/sandbox.ts'
 import { isNodeAtChainHead, localVerifiedBlock, resolveChainHeadClock } from '../spine/chainHead.ts'
-import type { EthySpine } from '../spine/types.ts'
-import type { RpcBlockWindowStore } from './blockWindowStore.ts'
+
 import { custodyStatusPayload } from './custodyStatus.ts'
 import { headBlockNumber } from './executionContext.ts'
 import { decodeRpcHeader, formatRpcBlock, formatRpcTransaction } from './formatBlock.ts'
 import { type RpcLog, collectLogsFromBlock, formatRpcReceipt } from './formatReceipt.ts'
 import { data32Hex, dataHex, parseData32Hex, parseQuantityHex, quantityHex } from './quantities.ts'
+
+import type { ChainConfig } from '@ethereumjs/common'
+import type { ETHEconomyDataManager } from '../economy/economyDataManager.ts'
+import type { EthySandbox } from '../evm/sandbox.ts'
+import type { EthySpine } from '../spine/types.ts'
+import type { RpcBlockWindowStore } from './blockWindowStore.ts'
 import type { JsonRpcError } from './types.ts'
 
 export type RpcHandlerContext = {

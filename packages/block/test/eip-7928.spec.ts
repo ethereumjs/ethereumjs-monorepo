@@ -1,6 +1,7 @@
 import { Common, Hardfork, Mainnet } from '@ethereumjs/common'
 import { randomBytes } from '@ethereumjs/util'
 import { assert, describe, it } from 'vitest'
+
 import { createBlock } from '../src/index.ts'
 
 const common = new Common({ chain: Mainnet, hardfork: Hardfork.Amsterdam })

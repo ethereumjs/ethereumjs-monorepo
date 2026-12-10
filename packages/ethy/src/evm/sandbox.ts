@@ -1,14 +1,11 @@
-import type { ChainConfig } from '@ethereumjs/common'
 import { createEVM } from '@ethereumjs/evm'
 import { type FlatStateManager, StateMissUnavailableError } from '@ethereumjs/statemanager'
 import { type TypedTransaction, createTx } from '@ethereumjs/tx'
 import { bytesToHex } from '@ethereumjs/util'
 import { createAccessList, createVM, estimateGas } from '@ethereumjs/vm'
 
-import type { RpcBlockWindowStore } from '../rpc/blockWindowStore.ts'
 import { dataHex, quantityHex } from '../rpc/quantities.ts'
-import type { JsonRpcError } from '../rpc/types.ts'
-import type { EthySpine } from '../spine/types.ts'
+
 import { buildExecutionBlock, gasCapForContext } from './blockContext.ts'
 import { type ParsedRpcCall, parseRpcTxObject } from './callParams.ts'
 import {
@@ -19,6 +16,11 @@ import {
 } from './queue.ts'
 import { formatExecutionReverted } from './revertReason.ts'
 import { applyStateOverride } from './stateOverride.ts'
+
+import type { ChainConfig } from '@ethereumjs/common'
+import type { RpcBlockWindowStore } from '../rpc/blockWindowStore.ts'
+import type { JsonRpcError } from '../rpc/types.ts'
+import type { EthySpine } from '../spine/types.ts'
 
 export type ExecutionOutcome = { result: unknown } | { error: JsonRpcError }
 

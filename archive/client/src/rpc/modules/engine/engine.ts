@@ -26,8 +26,8 @@ import { CLConnectionManager, middleware as cmMiddleware } from './CLConnectionM
 import {
   type BlobAndProofV1,
   type BlobAndProofV2,
-  type Bytes8,
   type Bytes32,
+  type Bytes8,
   type ChainCache,
   EngineError,
   type ExecutionPayloadBodyV1,

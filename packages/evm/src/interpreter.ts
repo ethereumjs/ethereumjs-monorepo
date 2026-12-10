@@ -25,7 +25,6 @@ import { EIP7708_BURN_TOPIC, EIP7708_SYSTEM_ADDRESS, EIP7708_TRANSFER_TOPIC } fr
 import { isEIP8024PairImmediateValid, isEIP8024SingleImmediateValid } from './eip8024.ts'
 import { activeCostPerStateByte } from './eip8037.ts'
 import { EVMError, EVMErrorTypeString } from './errors.ts'
-import type { EVMPerformanceLogger, Timer } from './logger.ts'
 import { Memory } from './memory.ts'
 import { Message } from './message.ts'
 import {
@@ -48,6 +47,7 @@ import type {
 import type { PrefixedHexString } from '@ethereumjs/util'
 import type { EVM } from './evm.ts'
 import type { Journal } from './journal.ts'
+import type { EVMPerformanceLogger, Timer } from './logger.ts'
 import type { AsyncOpHandler, Opcode, OpcodeMapEntry, SyncOpHandler } from './opcodes/index.ts'
 import type { Block, EVMMockBlockchainInterface, EVMProfilerOpts, EVMResult, Log } from './types.ts'
 

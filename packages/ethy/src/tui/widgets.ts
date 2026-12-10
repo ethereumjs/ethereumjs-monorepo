@@ -1,5 +1,6 @@
-import type { CapabilityReadiness, WidgetSpec } from '../spine/types.ts'
 import { renderInteractionWidgetBody } from './interactionContent.ts'
+
+import type { CapabilityReadiness, WidgetSpec } from '../spine/types.ts'
 
 /** How often the suggestion carousel advances to the next set. */
 export const CAROUSEL_INTERVAL_MS = 12_000

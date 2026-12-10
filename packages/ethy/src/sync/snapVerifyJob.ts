@@ -1,6 +1,9 @@
 import { tryDecodeSnapByteCodes, tryDecodeSnapStorageRanges } from '@ethereumjs/devp2p'
-import { type HashKeysFunction, verifyMerkleRangeProof } from '@ethereumjs/mpt'
-
+import {
+  type HashKeysFunction,
+  computeSortedTrieRoot,
+  verifyMerkleRangeProof,
+} from '@ethereumjs/mpt'
 import { RLP } from '@ethereumjs/rlp'
 import { SNAP_BINARY_ACCOUNT_SLAB_RECORD_SIZE } from '@ethereumjs/statemanager'
 import {
@@ -10,9 +13,9 @@ import {
   bytesToUnprefixedHex,
   equalsBytes,
 } from '@ethereumjs/util'
+
 import { ethyKeccak256, initEthyKeccak } from '../crypto/keccak.ts'
 
-import { computeSortedTrieRoot } from '@ethereumjs/mpt'
 import {
   accountRangeRowsFromRaw,
   compareBytes32,

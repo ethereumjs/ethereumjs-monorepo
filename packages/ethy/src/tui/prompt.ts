@@ -1,6 +1,7 @@
 import { completeSlashDraft } from '../ai/slashComplete.ts'
-import type { CapabilityId, EthySpine, TuiViewState } from '../spine/types.ts'
 import { DOMAIN_ORDER } from '../spine/types.ts'
+
+import type { CapabilityId, EthySpine, TuiViewState } from '../spine/types.ts'
 export type KeyAction =
   | { type: 'char'; ch: string }
   | { type: 'backspace' }

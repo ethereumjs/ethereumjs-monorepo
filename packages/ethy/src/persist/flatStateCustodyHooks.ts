@@ -1,6 +1,6 @@
-import type { FlatStateManagerOpts } from '@ethereumjs/statemanager'
 import { bytesToUnprefixedHex, unprefixedHexToBytes } from '@ethereumjs/util'
 
+import type { FlatStateManagerOpts } from '@ethereumjs/statemanager'
 import type { DirtyOverlayStore } from './dirtyOverlayStore.ts'
 import type { SnapPivotStore } from './snapStore.ts'
 

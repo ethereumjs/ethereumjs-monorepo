@@ -1,8 +1,9 @@
-import type { FlatStateManager } from '@ethereumjs/statemanager'
 import { bytesToHex, bytesToUnprefixedHex, hexToBytes, isHexString } from '@ethereumjs/util'
 
 import { ethyKeccak256 } from '../crypto/keccak.ts'
 import { provenanceLabelForAccountHash } from '../custody/provenance.ts'
+
+import type { FlatStateManager } from '@ethereumjs/statemanager'
 import type { EthySpine, WidgetSpec } from '../spine/types.ts'
 
 export function inspectLatestBAL(spine: EthySpine): WidgetSpec {

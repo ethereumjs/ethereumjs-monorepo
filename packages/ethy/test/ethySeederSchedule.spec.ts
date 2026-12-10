@@ -1,6 +1,10 @@
 import { createFlatStateManager } from '@ethereumjs/statemanager'
-import { Account, type BALJSONBlockAccessList, createAddressFromString } from '@ethereumjs/util'
-import { hexToBytes } from '@ethereumjs/util'
+import {
+  Account,
+  type BALJSONBlockAccessList,
+  createAddressFromString,
+  hexToBytes,
+} from '@ethereumjs/util'
 import { assert, describe, it } from 'vitest'
 
 import {

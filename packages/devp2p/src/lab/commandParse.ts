@@ -1,5 +1,6 @@
-import type { CommandRequest } from './commandDispatcher.ts'
 import { MAINNET_STATUS_JSON } from './inProcessMesh.ts'
+
+import type { CommandRequest } from './commandDispatcher.ts'
 
 /** Parse `key=value` tokens from REPL lines. */
 export function parseReplKeyValues(tokens: string[]): Record<string, string> {

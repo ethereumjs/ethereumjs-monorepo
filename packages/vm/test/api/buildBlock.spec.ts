@@ -14,6 +14,7 @@ import {
   createCommonFromGethGenesis,
 } from '@ethereumjs/common'
 import { Ethash } from '@ethereumjs/ethash'
+import { SIGNER_A } from '@ethereumjs/testdata'
 import { createBlob4844Tx, createFeeMarket1559Tx, createLegacyTx } from '@ethereumjs/tx'
 import { type KZG, concatBytes, createAccount, createZeroAddress } from '@ethereumjs/util'
 import { assert, describe, it } from 'vitest'
@@ -23,7 +24,6 @@ import { buildBlock, createVM, runBlock } from '../../src/index.ts'
 import { setBalance } from './utils.ts'
 
 import type { Blockchain, ConsensusDict } from '@ethereumjs/blockchain'
-import { SIGNER_A } from '@ethereumjs/testdata'
 
 describe('[VM/BlockBuilder]: buildBlock API', () => {
   it('builds a valid block', async () => {

@@ -1,11 +1,7 @@
 import * as http from 'node:http'
 
-import type { ChainConfig } from '@ethereumjs/common'
-import type { FlatStateManager } from '@ethereumjs/statemanager'
-
-import type { ETHEconomyDataManager } from '../economy/economyDataManager.ts'
 import { createEthySandbox } from '../evm/sandbox.ts'
-import type { EthySpine } from '../spine/types.ts'
+
 import { RpcBlockWindowStore } from './blockWindowStore.ts'
 import { type RpcHandlerContext, dispatchRpcMethod, initRpcTelemetry } from './methods.ts'
 import {
@@ -14,6 +10,11 @@ import {
   describeRpcSecurityPosture,
   rpcCorsResponseHeaders,
 } from './security.ts'
+
+import type { ChainConfig } from '@ethereumjs/common'
+import type { FlatStateManager } from '@ethereumjs/statemanager'
+import type { ETHEconomyDataManager } from '../economy/economyDataManager.ts'
+import type { EthySpine } from '../spine/types.ts'
 import type { JsonRpcResponse, RpcBundleNote } from './types.ts'
 
 const BODY_MAX_BYTES = 1_048_576

@@ -1,11 +1,13 @@
-import type { DiscoveryMode, NetworkProfile, WorkerPeerSnapshot } from '@ethereumjs/devp2p'
-
 import {
   assignedBucketsClosed,
   custodyBitmask,
   custodyPeersFromSpine,
   evaluateCustodyCoverage,
 } from '../custody/custodyCoverage.ts'
+
+import { HARD_PREFER_SNAP_AGE_BLOCKS, SOFT_REFRESH_AGE_BLOCKS } from './swarmGenerationPolicy.ts'
+
+import type { DiscoveryMode, NetworkProfile, WorkerPeerSnapshot } from '@ethereumjs/devp2p'
 import type {
   EthyPhase,
   EthySpine,
@@ -13,7 +15,6 @@ import type {
   MachineSpineSnapshot,
   SnapDormancyReason,
 } from '../spine/types.ts'
-import { HARD_PREFER_SNAP_AGE_BLOCKS, SOFT_REFRESH_AGE_BLOCKS } from './swarmGenerationPolicy.ts'
 import type { SyncMode } from './syncSourceSelector.ts'
 
 export type MachineOperatingMode =

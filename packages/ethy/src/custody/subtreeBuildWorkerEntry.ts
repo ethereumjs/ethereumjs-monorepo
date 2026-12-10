@@ -1,8 +1,8 @@
 import { parentPort } from 'node:worker_threads'
-
 import { type ShardSubtreeSummary, buildShardSubtreeFromSortedStream } from '@ethereumjs/mpt'
 
 import { ethyKeccak256 } from '../crypto/keccak.ts'
+
 import { BulkShardWriter, removeShardFiles } from './bulkShardWriter.ts'
 import { streamSortedSubtreeShardRows } from './subtreeSlabBuild.ts'
 

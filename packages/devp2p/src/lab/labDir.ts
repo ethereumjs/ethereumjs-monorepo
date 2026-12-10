@@ -1,8 +1,6 @@
-import { constants, accessSync, readFileSync } from 'node:fs'
+import { accessSync, constants, readFileSync } from 'node:fs'
 import { access, mkdir, readFile, readdir, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
-
-import type { Hardfork } from '@ethereumjs/common'
 import { Common, Mainnet, Sepolia } from '@ethereumjs/common'
 import { bytesToHex, hexToBytes } from '@ethereumjs/util'
 
@@ -10,6 +8,8 @@ import { genPrivateKey } from '../util.ts'
 
 import { LAB_DEFAULT_DIR, LAB_DEFAULT_NODE_FILE, LAB_DIR_ENV, LAB_NODE_ENV } from './constants.ts'
 import { privateKeyToEnode } from './enode.ts'
+
+import type { Hardfork } from '@ethereumjs/common'
 
 export type LabNetworkConfig = {
   chain: 'mainnet' | 'sepolia'

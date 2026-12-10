@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 
 import { ETHEREUM_LORE_CARDS } from '../src/ai/ethereumLore.ts'
-import type { StoryBrief } from '../src/ai/storyBrief.ts'
 import { buildDeterministicFieldNote } from '../src/ai/storyFallback.ts'
+
+import type { StoryBrief } from '../src/ai/storyBrief.ts'
 
 const brief: StoryBrief = {
   network: 'mainnet',

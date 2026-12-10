@@ -1,10 +1,11 @@
+import { RLP } from '@ethereumjs/rlp'
 import { bytelist, container } from 'micro-eth-signer/ssz.js'
-import type { SSZCoder } from 'micro-eth-signer/ssz.js'
+
 import { readEntry } from '../e2store.ts'
 import { decompressData } from '../snappy.ts'
 
-import { RLP } from '@ethereumjs/rlp'
 import type { NestedUint8Array } from '@ethereumjs/util'
+import type { SSZCoder } from 'micro-eth-signer/ssz.js'
 import type { e2StoreEntry } from '../types.ts'
 
 export async function decompressE2HSTuple({

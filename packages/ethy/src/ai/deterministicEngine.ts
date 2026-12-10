@@ -1,13 +1,5 @@
-import type { ChainConfig } from '@ethereumjs/common'
-import type { FlatStateManager } from '@ethereumjs/statemanager'
-
-import type { ContractDossierStore } from '../contracts/contractDossierStore.ts'
 import { getCommandAvailability } from '../domains/commandAvailability.ts'
-import type { ETHEconomyDataManager } from '../economy/economyDataManager.ts'
-import type { EthySandbox } from '../evm/sandbox.ts'
-import type { SnapPivotStore } from '../persist/snapStore.ts'
 import { headInspectUnlocked } from '../spine/headInspect.ts'
-import type { EthySpine, WidgetSpec } from '../spine/types.ts'
 import { aiLogWidget, parseAiLogLimit } from '../tools/aiLogTools.ts'
 import { clMicroscopeWidget } from '../tools/clTools.ts'
 import { contractMicroscopeWidget } from '../tools/contractTools.ts'
@@ -29,10 +21,19 @@ import { signalsDeepViewWidget } from '../tools/signalTools.ts'
 import { sendTxWidget, simulateMicroscopeWidget } from '../tools/simulateTools.ts'
 import { dispatchStorySlash } from '../tools/storyTools.ts'
 import { renderCommandUnavailableWidget } from '../tui/components/CommandUnavailableUIComponent.ts'
-import type { IntentEngine, IntentRequest, IntentResult } from './intentEngine.ts'
-import type { InvestigationJournal } from './investigationJournal.ts'
+
 import { expandSlashCommand } from './slashComplete.ts'
 import { formatEthyStateHeader } from './stateHeader.ts'
+
+import type { ChainConfig } from '@ethereumjs/common'
+import type { FlatStateManager } from '@ethereumjs/statemanager'
+import type { ContractDossierStore } from '../contracts/contractDossierStore.ts'
+import type { ETHEconomyDataManager } from '../economy/economyDataManager.ts'
+import type { EthySandbox } from '../evm/sandbox.ts'
+import type { SnapPivotStore } from '../persist/snapStore.ts'
+import type { EthySpine, WidgetSpec } from '../spine/types.ts'
+import type { IntentEngine, IntentRequest, IntentResult } from './intentEngine.ts'
+import type { InvestigationJournal } from './investigationJournal.ts'
 
 function normalize(text: string): string {
   return text.trim().toLowerCase()

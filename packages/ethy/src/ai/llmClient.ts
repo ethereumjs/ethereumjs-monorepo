@@ -1,9 +1,10 @@
 import { readResponseBytesWithLimit } from '@ethereumjs/util'
 
-import type { LocalLlmProviderKind } from '../persist/userConfig.ts'
 import { LlmWireError } from './llmWireError.ts'
-import type { ModelTier } from './modelTier.ts'
 import { inferModelTier, maxStoryTokens } from './modelTier.ts'
+
+import type { LocalLlmProviderKind } from '../persist/userConfig.ts'
+import type { ModelTier } from './modelTier.ts'
 
 export type LlmCompletionKind = 'pulse' | 'intent' | 'story'
 

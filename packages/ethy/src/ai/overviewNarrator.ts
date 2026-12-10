@@ -1,5 +1,6 @@
-import type { EthyDomainSnapshots } from '../domains/types.ts'
 import { type AiOverviewSections, DOMAIN_ORDER } from '../spine/types.ts'
+
+import type { EthyDomainSnapshots } from '../domains/types.ts'
 
 export const MAX_AI_TOTAL_CHARS = 600
 /** @deprecated Use `MAX_AI_TOTAL_CHARS` for the three-domain AI box. */

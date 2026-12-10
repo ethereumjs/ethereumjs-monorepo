@@ -1,5 +1,6 @@
 import { custodyPeersFromSpine, evaluateCustodyCoverage } from '../custody/custodyCoverage.ts'
 import { localVerifiedBlock, resolveChainHeadClock } from '../spine/chainHead.ts'
+
 import type { EthySpine } from '../spine/types.ts'
 
 function countMaskBits16(mask: number): number {

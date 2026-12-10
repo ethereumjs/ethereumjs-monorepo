@@ -1,7 +1,8 @@
-import type { Common } from '@ethereumjs/common'
 import { concatBytes } from '@ethereumjs/util'
 import { secp256k1 } from '@noble/curves/secp256k1.js'
 import { keccak_256 } from '@noble/hashes/sha3.js'
+
+import type { Common } from '@ethereumjs/common'
 
 /** Pure-JS crypto primitives used by DevP2P transport and discovery layers. */
 export interface Devp2pCrypto {

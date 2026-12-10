@@ -2,6 +2,7 @@ import { createBlockFromRLP } from '@ethereumjs/block'
 import { hexToBytes } from '@ethereumjs/util'
 import { MemoryLevel } from 'memory-level'
 import { assert, describe, it } from 'vitest'
+
 import { Chain } from '../../src/blockchain/index.ts'
 import { Config } from '../../src/config.ts'
 import { IndexOperation, IndexType, TxIndex } from '../../src/execution/txIndex.ts'

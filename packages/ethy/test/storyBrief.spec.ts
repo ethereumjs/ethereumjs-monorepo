@@ -4,8 +4,9 @@ import { describe, expect, it } from 'vitest'
 
 import { buildStoryBrief } from '../src/ai/storyBrief.ts'
 import { ETHEconomyDataManager } from '../src/economy/economyDataManager.ts'
-import type { BlockMoment } from '../src/economy/types.ts'
 import { createSpine } from '../src/spine/createSpine.ts'
+
+import type { BlockMoment } from '../src/economy/types.ts'
 
 describe('storyBrief', () => {
   it('returns undefined when economy has no blocks', () => {

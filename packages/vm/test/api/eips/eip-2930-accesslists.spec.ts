@@ -1,4 +1,5 @@
 import { Common, Hardfork, Mainnet } from '@ethereumjs/common'
+import { SIGNER_A } from '@ethereumjs/testdata'
 import { createAccessList2930Tx } from '@ethereumjs/tx'
 import {
   Address,
@@ -9,7 +10,6 @@ import {
 } from '@ethereumjs/util'
 import { assert, describe, it } from 'vitest'
 
-import { SIGNER_A } from '@ethereumjs/testdata'
 import { createVM, runTx } from '../../../src/index.ts'
 
 import type { InterpreterStep } from '@ethereumjs/evm'

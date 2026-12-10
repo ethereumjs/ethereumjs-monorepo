@@ -3,7 +3,6 @@ import { access, mkdtemp, rm } from 'node:fs/promises'
 import { connect } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-
 import { afterEach, describe, expect, it } from 'vitest'
 
 import { defaultNetwork, initLabDir, loadLabNode } from '../../src/lab/labDir.ts'

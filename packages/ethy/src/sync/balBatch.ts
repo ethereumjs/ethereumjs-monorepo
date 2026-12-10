@@ -1,4 +1,3 @@
-import type { ChainConfig } from '@ethereumjs/common'
 import {
   type BALJSONBlockAccessList,
   createBlockLevelAccessListFromRLP,
@@ -20,8 +19,11 @@ import {
   parseBlockReceiptsBatchPayload,
   peerIdToBytes,
 } from '../net/pivotHeader.ts'
-import type { EthySpine, PeerTelemetry } from '../spine/types.ts'
+
 import { verifyBundleRoots } from './verifyBundleRoots.ts'
+
+import type { ChainConfig } from '@ethereumjs/common'
+import type { EthySpine, PeerTelemetry } from '../spine/types.ts'
 
 export const BAL_BATCH_SIZE = 32
 export const BAL_BATCH_MIN_GAP = 4n

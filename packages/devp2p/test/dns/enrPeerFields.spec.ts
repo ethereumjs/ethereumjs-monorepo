@@ -1,9 +1,9 @@
 import { RLP } from '@ethereumjs/rlp'
+import { devp2pTestData } from '@ethereumjs/testdata'
 import { utf8ToBytes } from '@ethereumjs/util'
 import { secp256k1 } from '@noble/curves/secp256k1.js'
 import { assert, describe, it } from 'vitest'
 
-import { devp2pTestData } from '@ethereumjs/testdata'
 import { ENR } from '../../src/dns/enr.ts'
 import { decodeEthForkIdFromEnrValue, peerFieldsFromEnrPairs } from '../../src/dns/enrPeerFields.ts'
 import { genPrivateKey, pk2id } from '../../src/util.ts'

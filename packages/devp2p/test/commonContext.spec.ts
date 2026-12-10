@@ -15,6 +15,7 @@ import {
   pk2id,
   verifyDiscv4EnrRecord,
 } from '../src/index.ts'
+
 import type { Peer } from '../src/rlpx/peer.ts'
 import type { WorkerTelemetrySnapshot } from '../src/worker/protocol.ts'
 

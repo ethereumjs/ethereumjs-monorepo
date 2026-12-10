@@ -4,10 +4,10 @@ import { postMergeGethGenesis } from '@ethereumjs/testdata'
 import { assert, describe, expect, it, vi } from 'vitest'
 
 import { Config } from '../../../src/index.ts'
+import { getLogger } from '../../../src/logging.ts'
 import { CLConnectionManager, ConnectionStatus } from '../../../src/rpc/modules/engine/index.ts'
 import { Event } from '../../../src/types.ts'
 
-import { getLogger } from '../../../src/logging.ts'
 import type { ForkchoiceUpdate, NewPayload } from '../../../src/rpc/modules/engine/index.ts'
 
 const payload: NewPayload = {

@@ -3,14 +3,11 @@
  * Pure simulation — no sockets or filesystem I/O.
  */
 
-import type { EthySeederDescriptor } from '../sync/ethySeederSchedule.ts'
-import type { EthySeederView } from '../sync/syncSourceSelector.ts'
 import { type SimMetrics, emptyMetrics, finalizeDerivedMetrics, p95 } from './metrics.ts'
 import { ethyDhtHitRate, shouldSeeEthySeederInDht } from './network.ts'
 import { type SwarmPolicyAdapter, createPolicyAdapter, macroGen } from './policyAdapter.ts'
 import { createSeededRng, rngInt } from './rng.ts'
 import { flashCrowdStallMs, flashCrowdTailExtraMs, seederBandwidthBytes } from './transfer.ts'
-import type { PolicyPreset, ScenarioId, ScenarioParams, SimConfig, SimNode } from './types.ts'
 import {
   DISCOVERY_SAMPLE_MS,
   LEGACY_SNAP_CLIFF_BLOCKS,
@@ -18,6 +15,10 @@ import {
   SLOT_MS,
   SNAP_SYNC_SLOTS_HEALTHY,
 } from './types.ts'
+
+import type { EthySeederDescriptor } from '../sync/ethySeederSchedule.ts'
+import type { EthySeederView } from '../sync/syncSourceSelector.ts'
+import type { PolicyPreset, ScenarioId, ScenarioParams, SimConfig, SimNode } from './types.ts'
 
 function nodeIdBytes(seed: number, nodeId: number): Uint8Array {
   const out = new Uint8Array(32)

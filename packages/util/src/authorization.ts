@@ -3,6 +3,7 @@
 import { EthereumJSErrorWithoutCode, RLP } from '@ethereumjs/rlp'
 import { secp256k1 } from '@noble/curves/secp256k1.js'
 import { keccak_256 } from '@noble/hashes/sha3.js'
+
 import { publicToAddress } from './account.ts'
 import { Address } from './address.ts'
 import {
@@ -16,6 +17,7 @@ import {
 } from './bytes.ts'
 import { BIGINT_1, SECP256K1_ORDER_DIV_2 } from './constants.ts'
 import { ecrecover } from './signature.ts'
+
 import type {
   EOACode7702AuthorizationListBytesItem,
   EOACode7702AuthorizationListBytesItemUnsigned,

@@ -1,5 +1,4 @@
 import type { BinaryPathBatchOp, BinaryPathNodeStore } from '@ethereumjs/mpt'
-
 import type { BucketSegmentEngine, TrieNamespace } from './bucketSegmentEngine.ts'
 
 /**

@@ -1,9 +1,10 @@
+import { createFeeMarket1559Tx, createLegacyTx } from '@ethereumjs/tx'
+import { Units, hexToBigInt } from '@ethereumjs/util'
 import { assert, describe, it } from 'vitest'
 
-import { createFeeMarket1559Tx, createLegacyTx } from '@ethereumjs/tx'
-import type { TypedTransaction } from '@ethereumjs/tx'
-import { Units, hexToBigInt } from '@ethereumjs/util'
 import { createClient, createManager, getRPCClient, startRPC } from '../helpers.ts'
+
+import type { TypedTransaction } from '@ethereumjs/tx'
 
 const method = 'eth_maxPriorityFeePerGas'
 

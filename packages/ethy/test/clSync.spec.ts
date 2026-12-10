@@ -1,7 +1,6 @@
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-
 import { assert, describe, it } from 'vitest'
 
 import { startConsensusTracker, witnessPeerExecutionHeader } from '../src/cl/consensusTracker.ts'

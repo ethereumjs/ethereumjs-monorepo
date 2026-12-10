@@ -1,6 +1,7 @@
 import { createBlock, createBlockHeader } from '@ethereumjs/block'
 import { Blockchain, createBlockchain } from '@ethereumjs/blockchain'
 import { Common, Hardfork, Mainnet, createCommonFromGethGenesis } from '@ethereumjs/common'
+import { SIGNER_A, goerliChainConfig } from '@ethereumjs/testdata'
 import {
   Blob4844Tx,
   EOACode7702Tx,
@@ -29,7 +30,6 @@ import { assert, describe, it } from 'vitest'
 
 import { createVM, runTx } from '../../src/index.ts'
 
-import { SIGNER_A, goerliChainConfig } from '@ethereumjs/testdata'
 import { createAccountWithDefaults, getTransaction, setBalance } from './utils.ts'
 
 import type { FeeMarketEIP1559TxData, LegacyTx, TypedTxData } from '@ethereumjs/tx'

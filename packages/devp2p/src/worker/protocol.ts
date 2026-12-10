@@ -1,5 +1,4 @@
 import type { ChainConfig } from '@ethereumjs/common'
-
 import type { NetworkProfile, PeerInfo } from '../types.ts'
 
 /** Built-in chain names supported by {@link createThreadedNetwork} worker init (clone-safe). */

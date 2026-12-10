@@ -3,7 +3,6 @@ import { Address, bytesToHex, createZeroAddress, equalsBytes, hexToBytes } from 
 import { assert, describe, it } from 'vitest'
 
 import { createVM } from '../../../src/index.ts'
-
 // See https://github.com/holiman/go-ethereum/blob/2c99023b68c573ba24a5b01db13e000bd9b82417/core/vm/testdata/precompiles/modexp_eip2565.json
 import { eip2565Data } from '../testdata/eip-2565.ts'
 
