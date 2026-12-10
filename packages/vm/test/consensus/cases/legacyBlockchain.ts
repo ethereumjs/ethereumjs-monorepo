@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 
-import { KZG as microEthKZG } from 'micro-eth-signer/kzg.js'
+import type { KZG as microEthKZG } from 'micro-eth-signer/kzg.js'
 
 import { cliForkToLegacyNetwork } from '../forks.ts'
 import { getCommon } from '../legacyCommon.ts'

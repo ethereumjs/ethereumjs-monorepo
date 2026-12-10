@@ -12,7 +12,15 @@ import { SnapAccountSynchronizer, encodeGetAccountRange } from '../src/sync/acco
 import { SnapPeerFlightTracker } from '../src/sync/snapFlight.ts'
 import { RESPONSE_BYTES_STANDARD } from '../src/sync/snapSchedulePolicy.ts'
 import type { SnapTransport } from '../src/sync/snapTransport.ts'
+import { verifyAccountRangeJob } from '../src/sync/snapVerifyJob.ts'
 import { SnapVerifyPool } from '../src/sync/snapVerifyWorker.ts'
+import {
+  SyntheticSnapPeer,
+  incrementKey32,
+  ingestAccountRangeReply,
+  parseAccountRangeReply,
+  peekAccountRangeLastKey,
+} from '../src/sync/syntheticPeer.ts'
 
 function mockSnapTransport(overrides: Partial<SnapTransport> = {}): SnapTransport {
   return {
@@ -26,14 +34,6 @@ function mockSnapTransport(overrides: Partial<SnapTransport> = {}): SnapTranspor
     ...overrides,
   }
 }
-import { verifyAccountRangeJob } from '../src/sync/snapVerifyJob.ts'
-import {
-  SyntheticSnapPeer,
-  incrementKey32,
-  ingestAccountRangeReply,
-  parseAccountRangeReply,
-  peekAccountRangeLastKey,
-} from '../src/sync/syntheticPeer.ts'
 
 describe('[Ethy/Sync]: synthetic snap account range', () => {
   it('ingestAccountRangeReply() rejects an empty range that has no proof', async () => {

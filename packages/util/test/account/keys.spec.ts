@@ -1,44 +1,15 @@
-import { RLP } from '@ethereumjs/rlp'
 import { assert, describe, it } from 'vitest'
 
 import {
-  Account,
-  KECCAK256_NULL,
-  KECCAK256_RLP,
-  Units,
-  accountBodyFromSlim,
-  accountBodyToRLP,
-  accountBodyToSlim,
-  bigIntToBytes,
-  bigIntToUnpaddedBytes,
-  bytesToBigInt,
   bytesToHex,
-  createAccount,
-  createAccountFromBytesArray,
-  createAccountFromRLP,
-  createPartialAccount,
-  createPartialAccountFromRLP,
-  equalsBytes,
-  generateAddress,
-  generateAddress2,
   hexToBytes,
   importPublic,
-  intToBytes,
-  intToHex,
-  intToUnpaddedBytes,
-  isValidAddress,
-  isValidChecksumAddress,
   isValidPrivate,
   isValidPublic,
-  padToEven,
   privateToAddress,
   privateToPublic,
   publicToAddress,
-  toChecksumAddress,
-  utf8ToBytes,
 } from '../../src/index.ts'
-
-import { eip1404ExamplesData } from '../testdata/eip1014Examples.ts'
 
 describe('[Util/Account]: private key validation', () => {
   it('isValidPrivate() accepts valid keys and rejects invalid', () => {

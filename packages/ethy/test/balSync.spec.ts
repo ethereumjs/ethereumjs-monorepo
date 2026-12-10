@@ -5,8 +5,7 @@ import { createAddressFromString, hexToBigInt } from '@ethereumjs/util'
 import { assert, describe, it } from 'vitest'
 
 import { DeterministicIntentEngine } from '../src/ai/deterministicEngine.ts'
-import { createSpine } from '../src/spine/createSpine.ts'
-import { setPhase } from '../src/spine/createSpine.ts'
+import { createSpine, setPhase } from '../src/spine/createSpine.ts'
 import { pushBalWindow, tryEnterBalCatchUp, tryEnterHeadFollowing } from '../src/sync/balSync.ts'
 
 describe('[Ethy/Sync]: BAL window and head phase', () => {

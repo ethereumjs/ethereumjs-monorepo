@@ -25,7 +25,7 @@ import type { Common } from '@ethereumjs/common'
 import type { Debugger } from 'debug'
 import type { DPT } from '../dpt/index.ts'
 import { capabilityWireNames, resolveCapabilities } from '../lab/capabilities.ts'
-import { ETHY } from '../protocol/ethy.ts'
+import type { ETHY } from '../protocol/ethy.ts'
 
 import type {
   Capabilities,

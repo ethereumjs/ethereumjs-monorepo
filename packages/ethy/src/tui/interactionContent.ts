@@ -1,11 +1,12 @@
 import type {
   AiOverviewSections,
+  CapabilityId,
   CapabilityReadiness,
   EthySpine,
+  InteractionPage,
+  TuiViewState,
   WidgetSpec,
 } from '../spine/types.ts'
-import type { InteractionPage } from '../spine/types.ts'
-import type { CapabilityId, TuiViewState } from '../spine/types.ts'
 import { DOMAIN_ORDER } from '../spine/types.ts'
 import { helpDomainLabel } from '../tools/help.ts'
 import { BG, BOLD, DIM, FG, RESET, padVisible, visibleWidth } from './ansi.ts'

@@ -2,7 +2,8 @@ import { constants, accessSync, readFileSync } from 'node:fs'
 import { access, mkdir, readFile, readdir, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 
-import { Common, Hardfork, Mainnet, Sepolia } from '@ethereumjs/common'
+import type { Hardfork } from '@ethereumjs/common'
+import { Common, Mainnet, Sepolia } from '@ethereumjs/common'
 import { bytesToHex, hexToBytes } from '@ethereumjs/util'
 
 import { genPrivateKey } from '../util.ts'

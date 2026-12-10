@@ -1,8 +1,6 @@
 import { type ChainConfig, Common, Hoodi } from '@ethereumjs/common'
 import { hexToBytes } from '@ethereumjs/util'
 import { bls12_381 } from '@noble/curves/bls12-381.js'
-
-const blsLong = bls12_381.longSignatures
 import { sha256 as nobleSha256 } from '@noble/hashes/sha2.js'
 
 import {
@@ -25,6 +23,8 @@ import type {
   SyncAggregate,
   SyncCommittee,
 } from '../../src/types.ts'
+
+const blsLong = bls12_381.longSignatures
 
 export const testCommon = new Common({ chain: Hoodi })
 export const sha256 = nobleSha256

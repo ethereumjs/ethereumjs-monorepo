@@ -1,7 +1,7 @@
 import type { FlatStateManagerOpts } from '@ethereumjs/statemanager'
 import { bytesToUnprefixedHex, unprefixedHexToBytes } from '@ethereumjs/util'
 
-import { DirtyOverlayStore } from './dirtyOverlayStore.ts'
+import type { DirtyOverlayStore } from './dirtyOverlayStore.ts'
 import type { SnapPivotStore } from './snapStore.ts'
 
 function bucketIndexFromHexKey(key: string): number | undefined {

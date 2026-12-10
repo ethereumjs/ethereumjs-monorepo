@@ -1,7 +1,7 @@
 import {
-  EthyChunkStore,
+  type EthyChunkStore,
   EthyMessageCodeNames,
-  EthyMessageCodes,
+  type EthyMessageCodes,
   type EthyStorageStore,
   EthySubtreeRootBook,
   type EthyWitnessStore,

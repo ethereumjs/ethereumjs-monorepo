@@ -23,7 +23,7 @@ import {
   renderPromptFacts,
   stripInternalDossierFields,
 } from './forensicDossierBuilder.ts'
-import { InvestigationJournal, UserInterestRing } from './investigationJournal.ts'
+import type { InvestigationJournal, UserInterestRing } from './investigationJournal.ts'
 import {
   INVESTIGATION_TOOL_NAMES,
   type InvestigationContext,

@@ -219,7 +219,7 @@ function renderHorizon(
 
   const nowSec = Math.floor(Date.now() / 1000)
   const ts = econ.latestBlockTimestamp
-  let elapsed =
+  const elapsed =
     ts !== undefined && ts > 0
       ? Math.min(SLOT_SECONDS, Math.max(0, nowSec - ts))
       : tick % SLOT_SECONDS

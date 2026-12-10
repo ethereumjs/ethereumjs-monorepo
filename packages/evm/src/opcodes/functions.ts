@@ -968,7 +968,7 @@ export const handlers: Map<number, OpHandler> = new Map<number, OpHandler>([
         trap(EVMError.errorMessages.INITCODE_SIZE_VIOLATION)
       }
 
-      let gasLimit = runState.messageGasLimit
+      const gasLimit = runState.messageGasLimit
       runState.messageGasLimit = undefined
 
       if (runState.eip7928PostTargetCreateOog === true) {
@@ -1004,7 +1004,7 @@ export const handlers: Map<number, OpHandler> = new Map<number, OpHandler>([
         trap(EVMError.errorMessages.INITCODE_SIZE_VIOLATION)
       }
 
-      let gasLimit = runState.messageGasLimit
+      const gasLimit = runState.messageGasLimit
       runState.messageGasLimit = undefined
 
       if (runState.eip7928PostTargetCreateOog === true) {

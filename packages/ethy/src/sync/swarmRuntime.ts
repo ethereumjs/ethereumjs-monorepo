@@ -1,8 +1,7 @@
 import * as fs from 'node:fs'
 import * as os from 'node:os'
 
-import type { Devp2pWorkerClient } from '@ethereumjs/devp2p'
-import type { WorkerPeerSnapshot } from '@ethereumjs/devp2p'
+import type { Devp2pWorkerClient, WorkerPeerSnapshot } from '@ethereumjs/devp2p'
 
 import { readBalTailManifest } from '../persist/balTailArchive.ts'
 import type { SnapPivotStore } from '../persist/snapStore.ts'

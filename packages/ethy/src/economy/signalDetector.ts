@@ -3,6 +3,7 @@ import type { MacroRollupBucket } from './timeSeries.ts'
 import type {
   BlockEconomyRecord,
   L2RollupWindowStat,
+  MacroBaselineSnapshot,
   SignalCandidate,
   SignalKind,
   SignalSeverity,
@@ -10,7 +11,6 @@ import type {
   SlotWriteRow,
 } from './types.ts'
 import { ECONOMY_WINDOW_BLOCKS, MAX_SIGNAL_CANDIDATES, SLOT_TREND_TRACK_CAP } from './types.ts'
-import type { MacroBaselineSnapshot } from './types.ts'
 
 type SlotSeriesKey = string
 

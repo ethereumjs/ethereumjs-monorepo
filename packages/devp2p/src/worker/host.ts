@@ -1,7 +1,7 @@
 import {
   type ChainConfig,
   Common,
-  Hardfork,
+  type Hardfork,
   Holesky,
   Hoodi,
   Mainnet,
@@ -26,8 +26,7 @@ import { markChainDirectoryPeer } from '../discovery/directoryPeer.ts'
 import { classifyHandshakeReject } from '../discovery/handshakeReject.ts'
 import { DiscoveryMetrics, peerFateLabel } from '../discovery/metrics.ts'
 import { DPT } from '../dpt/dpt.ts'
-import { resolveCapabilities } from '../lab/capabilities.ts'
-import { networkProfilesEqual } from '../lab/capabilities.ts'
+import { networkProfilesEqual, resolveCapabilities } from '../lab/capabilities.ts'
 import { emptyWireReply } from '../lab/emptyReply.ts'
 import { privateKeyToEnode } from '../lab/enode.ts'
 import { ethMessageNameToCode, ethStatusFromFields } from '../lab/messages/eth.ts'
@@ -36,15 +35,9 @@ import { snapMessageNameToCode } from '../lab/messages/snap.ts'
 import { EthMessageCodes } from '../protocol/eth/codes.ts'
 import { MAX_ETHY_MESSAGE_BYTES } from '../protocol/ethy/codec.ts'
 import { EthyMessageCodeNames, EthyMessageCodes } from '../protocol/ethy/codes.ts'
-import {
-  ETH,
-  ETHY,
-  type EthyLocalStatusFields,
-  type EthyPeerStatus,
-  SNAP,
-} from '../protocol/index.ts'
-import { SnapMessageCodeNames, SnapMessageCodes } from '../protocol/snap.ts'
-import { Peer } from '../rlpx/peer.ts'
+import type { ETH, ETHY, EthyLocalStatusFields, EthyPeerStatus, SNAP } from '../protocol/index.ts'
+import { SnapMessageCodeNames, type SnapMessageCodes } from '../protocol/snap.ts'
+import type { Peer } from '../rlpx/peer.ts'
 import { RLPx } from '../rlpx/rlpx.ts'
 import { isLoopbackNormalized, isPublicRoutableIp } from '../rlpx/subnet.ts'
 import { tryServeEthGet } from '../serve/ethServer.ts'
@@ -57,7 +50,6 @@ import { RollingBlockStore } from '../serve/rollingBlockStore.ts'
 import { ServeGovernor } from '../serve/serveGovernor.ts'
 import { SharedCodeDisk } from '../serve/sharedCodeDisk.ts'
 import { DISCONNECT_REASON, DisconnectReasonNames, type NetworkProfile } from '../types.ts'
-import type { PeerInfo } from '../types.ts'
 import { pk2id } from '../util.ts'
 import { dptDnsOptionsFromCommon, resolveWorkerBootnodes } from './bootNodes.ts'
 import { EthyKnownPeerBook } from './ethyPex.ts'
@@ -1297,7 +1289,7 @@ export class Devp2pWorkerHost {
     )
     if (served === undefined) return false
     try {
-      ethy.sendMessage(served.code, served.rlp as import('@ethereumjs/rlp').Input)
+      ethy.sendMessage(served.code, served.rlp as Input)
       this._serving.totalRequestsServed++
       this._serving.totalBytesServed += served.bytesEstimate
       this._serving.ethyBytesServed += served.bytesEstimate
