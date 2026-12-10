@@ -4,6 +4,7 @@ import {
   KECCAK256_NULL,
   KECCAK256_RLP,
   MapDB,
+  bytesToBigInt,
   bytesToHex,
   bytesToUnprefixedHex,
   createAccountFromRLP,
@@ -82,23 +83,24 @@ export async function extractEip1186ProofFromNodes(
       root: storageRoot,
     })
     for (const slotHash of slotHashes) {
-      try {
-        const proof = await createMerkleProof(storageTrie, slotHash)
-        const leaf = await storageTrie.get(slotHash, true)
-        let value = new Uint8Array(0)
-        if (leaf !== null && leaf.length > 0) {
-          const decoded = RLP.decode(leaf)
-          value = decoded instanceof Uint8Array ? new Uint8Array(decoded) : new Uint8Array(0)
-        }
-        storageProof.push({ key: slotHash, value, proof })
-      } catch {
-        storageProof.push({ key: slotHash, value: new Uint8Array(0), proof: [] })
+      const proof = await createMerkleProof(storageTrie, slotHash)
+      const leaf = await storageTrie.get(slotHash, true)
+      let value = new Uint8Array(0)
+      if (leaf !== null && leaf.length > 0) {
+        const decoded = RLP.decode(leaf)
+        value = decoded instanceof Uint8Array ? new Uint8Array(decoded) : new Uint8Array(0)
       }
+      storageProof.push({ key: slotHash, value, proof })
     }
     return { accountRlp, accountProof, storageProof }
   } catch {
     return undefined
   }
+}
+
+export type ProofStorageKey = {
+  rawKey: Uint8Array
+  slotHash: Uint8Array
 }
 
 function emptyAccountProofJSON(address: string): AccountProofJSON {
@@ -116,9 +118,9 @@ function emptyAccountProofJSON(address: string): AccountProofJSON {
 export async function buildClosedWorldProof(opts: {
   registry: SubtreeCustodyRegistry
   anchor: VerifiedAnchor
-  anchorId?: string
+  anchorId?: string | bigint
   accountHash: Uint8Array
-  slotHashes: readonly Uint8Array[]
+  storageKeys: readonly ProofStorageKey[]
   addressHex: string
 }): Promise<AccountProofJSON | { error: string }> {
   const bucket = opts.accountHash[0]! >> 4
@@ -158,8 +160,8 @@ export async function buildClosedWorldProof(opts: {
   }
 
   if (accountVal === null || accountVal.length === 0) {
-    const storageProof = opts.slotHashes.map((slotHash) => ({
-      key: dataHex(slotHash),
+    const storageProof = opts.storageKeys.map(({ rawKey }) => ({
+      key: quantityHex(bytesToBigInt(rawKey)),
       value: '0x0',
       proof: [] as string[],
     }))
@@ -173,12 +175,13 @@ export async function buildClosedWorldProof(opts: {
   const acc = createAccountFromRLP(accountVal)
   const storageTrie = await trie.openExistingStorageTrie(opts.accountHash)
   const storageProofOut: AccountProofJSON['storageProof'] = []
-  for (const slotHash of opts.slotHashes) {
+  for (const { rawKey, slotHash } of opts.storageKeys) {
+    const keyHex = quantityHex(bytesToBigInt(rawKey))
     if (storageTrie === undefined && !equalsBytes(acc.storageRoot, KECCAK256_RLP)) {
       return { error: 'Storage trie unavailable for proof' }
     }
     if (storageTrie === undefined || equalsBytes(acc.storageRoot, KECCAK256_RLP)) {
-      storageProofOut.push({ key: dataHex(slotHash), value: '0x0', proof: [] })
+      storageProofOut.push({ key: keyHex, value: '0x0', proof: [] })
       continue
     }
     const proofNodes = await storageTrie.createProof(slotHash, opts.anchorId)
@@ -195,13 +198,10 @@ export async function buildClosedWorldProof(opts: {
     if (leaf !== null && leaf.length > 0) {
       const decoded = RLP.decode(leaf)
       const bytes = decoded instanceof Uint8Array ? decoded : new Uint8Array(0)
-      value = quantityHex(bytes.length > 0 ? BigInt(bytesToHex(bytes)) : 0n)
-      if (bytes.length > 0 && bytes.length <= 32) {
-        value = dataHex(bytes)
-      }
+      value = quantityHex(bytes.length > 0 ? bytesToBigInt(bytes) : 0n)
     }
     storageProofOut.push({
-      key: dataHex(slotHash),
+      key: keyHex,
       value,
       proof: proofNodes.map((n) => dataHex(n)),
     })
@@ -222,7 +222,7 @@ export function accountProofFromWitnessGroup(
   group: StatyMultiProofGroup,
   stateRoot: Uint8Array,
   accountHash: Uint8Array,
-  slotHashes: readonly Uint8Array[],
+  storageKeys: readonly ProofStorageKey[],
   addressHex: string,
   extracted: Awaited<ReturnType<typeof extractEip1186ProofFromNodes>>,
 ): AccountProofJSON | { error: string } {
@@ -234,15 +234,18 @@ export function accountProofFromWitnessGroup(
     return { error: 'Witness missing account' }
   }
   const storageProof: AccountProofJSON['storageProof'] = []
-  for (const slotHash of slotHashes) {
+  for (const { rawKey, slotHash } of storageKeys) {
+    const keyHex = quantityHex(bytesToBigInt(rawKey))
     const hit = group.slots.find(
       (s) => equalsBytes(s.accountHash, accountHash) && equalsBytes(s.slotHash, slotHash),
     )
     const row = extracted.storageProof.find((p) => equalsBytes(p.key, slotHash))
     const proof = row?.proof.map((n) => dataHex(n)) ?? []
     const val =
-      hit !== undefined && hit.slotValOrEmpty.length > 0 ? dataHex(hit.slotValOrEmpty) : '0x0'
-    storageProof.push({ key: dataHex(slotHash), value: val, proof })
+      hit !== undefined && hit.slotValOrEmpty.length > 0
+        ? quantityHex(bytesToBigInt(hit.slotValOrEmpty))
+        : '0x0'
+    storageProof.push({ key: keyHex, value: val, proof })
   }
   if (accountHit.accountRlpOrEmpty.length === 0) {
     return {

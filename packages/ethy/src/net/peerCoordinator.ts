@@ -4416,6 +4416,7 @@ export async function startPeerCoordinator(
       codeSync?.stop()
       headFollower?.stop()
       devProducer?.stop()
+      txPool?.stop()
       snapStore?.flushBuckets(spine.snapBuckets)
       peerBook?.flush()
       if (linkTimer !== undefined) clearInterval(linkTimer)

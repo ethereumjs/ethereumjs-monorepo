@@ -1,5 +1,7 @@
 import { BeaconLightTransport } from '@ethereumjs/beacon-light'
 import { Common } from '@ethereumjs/common'
+import { EthyMessageCodes } from '@ethereumjs/devp2p'
+import { RLP } from '@ethereumjs/rlp'
 import { createFlatStateManager } from '@ethereumjs/statemanager'
 import { createLegacyTx } from '@ethereumjs/tx'
 import {
@@ -19,8 +21,10 @@ import { classifyClPrivacy, redactUrlCredentials } from '../src/cl/privacy.ts'
 import { parseEthyArgs } from '../src/cli/args.ts'
 import { pickEthyCustodiansForBucket } from '../src/custody/custodyPeerPick.ts'
 import { loadOrAssignCustody, selectCustodyBuckets } from '../src/custody/custodyPlan.ts'
+import { CustodyStateResolver } from '../src/custody/custodyStateResolver.ts'
 import { activeHardfork, chainConfigForNetwork } from '../src/net/chainHardfork.ts'
 import { createSpine } from '../src/spine/createSpine.ts'
+import { StatyWriteIndex } from '../src/staty/writeIndex.ts'
 import { ETH_NEW_POOLED, ETH_TX } from '../src/txpool/gossip.ts'
 import { createEthyTxPool, fullTxRecipientCount } from '../src/txpool/pool.ts'
 
@@ -70,7 +74,7 @@ describe('privacyBoundaries (WP-24 Track D)', () => {
     }
   })
 
-  it('pickEthyCustodiansForBucket keeps peers inside the freshness band', () => {
+  it('pickEthyCustodiansForBucket keeps peers inside the freshness band and resolver rotates custodians', async () => {
     const peers = [
       mockEthyPeer('a', 3, 1000n),
       mockEthyPeer('b', 3, 980n),
@@ -80,6 +84,58 @@ describe('privacyBoundaries (WP-24 Track D)', () => {
     assert.equal(list.length, 2)
     assert.equal(list[0]!.id, 'a')
     assert.equal(list[1]!.id, 'b')
+
+    const spine = createSpine('sepolia', 11155111n)
+    spine.headBlockNumber = 1000n
+    const sentToPeers: string[] = []
+    const p1 = mockEthyPeer('11'.repeat(32), 3, 1000n)
+    const p2 = mockEthyPeer('22'.repeat(32), 3, 995n)
+    p1.ethyStatus!.basePivotStateRoot = 'aa'.repeat(32)
+    p2.ethyStatus!.basePivotStateRoot = 'aa'.repeat(32)
+    const seenCustodians = new Set<string>()
+    let rotatedCount = 0
+    const resolver = new CustodyStateResolver({
+      getClient: () =>
+        ({
+          sendEthyMessage: (peerId: Uint8Array, code: number, payload: Uint8Array) => {
+            const peerHex = bytesToUnprefixedHex(peerId)
+            const decoded = RLP.decode(payload) as unknown[]
+            if (code === EthyMessageCodes.GET_STATE_WITNESS) {
+              sentToPeers.push(peerHex)
+              resolver.handleEthyResponse(
+                peerHex,
+                EthyMessageCodes.STATE_WITNESS,
+                RLP.encode([decoded[0], []] as never),
+              )
+            } else if (code === EthyMessageCodes.GET_PROVEN_ACCOUNT_CHUNK) {
+              resolver.handleEthyResponse(
+                peerHex,
+                EthyMessageCodes.PROVEN_ACCOUNT_CHUNK,
+                RLP.encode([decoded[0], []] as never),
+              )
+            }
+          },
+        }) as never,
+      getPeers: () => [p1, p2],
+      spine,
+      writeIndex: new StatyWriteIndex(keccak_256),
+      snapBootstrapEnabled: false,
+      balEarliestBlock: () => 1n,
+      witnessBatchWindowMs: 0,
+      onPrivacy: (delta) => {
+        if (delta.rotatedQueries !== undefined) rotatedCount += delta.rotatedQueries
+        if (delta.custodianId !== undefined) seenCustodians.add(delta.custodianId)
+      },
+    })
+    const hash1 = new Uint8Array(32).fill(0x31)
+    const hash2 = new Uint8Array(32).fill(0x32)
+    await resolver.resolveAccountMiss(hash1, 'swarm-only')
+    await resolver.resolveAccountMiss(hash2, 'swarm-only')
+    // Sequential misses rotate across both fresh custodians instead of pinning one
+    assert.isAtLeast(sentToPeers.length, 2)
+    assert.equal(new Set(sentToPeers).size, 2)
+    assert.equal(seenCustodians.size, 2)
+    assert.isAtLeast(rotatedCount, 1)
   })
 
   it('fullTxRecipientCount and sqrt fan-out split ETH_TX vs ETH_NEW_POOLED', async () => {
@@ -206,6 +262,24 @@ describe('privacyBoundaries (WP-24 Track D)', () => {
     assert.isUndefined(pool.getPendingTx(hash2))
     await pool.submitRawTransactionHex(mk(3_000_000_000n))
     assert.equal(pool.pendingCount(), 1)
+    const sentAfterFirst = sent.length
+    // Second distinct nonce broadcasts only the new tx (1 peer = 1 send, not re-sending nonce 0)
+    const rawNonce1 = bytesToHex(
+      createLegacyTx(
+        {
+          nonce: 1n,
+          gasPrice: 3_000_000_000n,
+          gasLimit: 21_000n,
+          to: '0x2222222222222222222222222222222222222222',
+          value: 1n,
+        },
+        { common },
+      )
+        .sign(pk)
+        .serialize(),
+    )
+    await pool.submitRawTransactionHex(rawNonce1)
+    assert.equal(sent.length - sentAfterFirst, 1)
     const beforeRebroadcast = sent.length
     pool.runMaintenance(Date.now() + 5_000)
     assert.isAbove(sent.length, beforeRebroadcast)

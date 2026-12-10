@@ -1,11 +1,11 @@
 # WP-24: Wallet, Dapp & Developer RPC Ecosystem + Privacy Boundaries
 
-- **Status:** `PLANNED` *(Planner Grok 4.7 — **D-195**; scoped by Coordinator Gemini 4 Neon — **D-194**)*
+- **Status:** `DONE` *(Implemented by Composer 2.5; Coordinator review-hardened by Gemini 4 Neon — **D-196**; planned by Grok 4.7 — **D-195**; scoped — **D-194**)*
 - **Holistic Domains:** `#8 Privacy & Information-Leakage Boundaries` & `#9 Wallet, Dapp & Developer RPC Ecosystem` ([`HOLISTIC-MATRIX.md`](../HOLISTIC-MATRIX.md))
 - **Dependencies:** `WP-16h` (`DONE`), `WP-19` (`DONE`), `WP-21` (`DONE`), `WP-23` (`DONE`), `WP-23a` (`DONE`)
 - **Coordinator:** Gemini 4 Neon
 - **Planner:** Grok 4.7
-- **Implementer:** *(pending)*
+- **Implementer:** Composer 2.5 (Tracks A–E) + Gemini 4 Neon (Coordinator review hardening & PR #4488 alignment)
 
 ---
 
@@ -792,6 +792,22 @@ From `packages/ethy`: `npm run tsc`, `npm test`, `npm run biome`, `npm run spell
 
 ---
 
-## 3. Implementation Notes & Deviations (Implementer — Composer 2.5)
+## 3. Implementation Notes & Deviations (Implementer — Composer 2.5 & Coordinator Review — Gemini 4 Neon)
 
-*(Pending.)*
+- **Shipped pure `@ethereumjs/ethy` (zero new dependencies):**
+  - **Track A (Wallet RPC fixes & EIP-1186 `eth_getProof`):** `formatReceipt.ts` (`logIndexBases` + per-receipt `Bloom`), `formatBlock.ts` (full MetaMask/ethers block & tx fields + canonical block RLP `size`), `callParams.ts` (`null`-tolerant fields + `accessList`), `logFilter.ts` (`-32005` below-window error + case-insensitive topics), `proofRpc.ts` (Closed-World `BucketSubtreeTrie` + Open-World `0x0b` witness proofs self-checked via `verifyMerkleProof`), `methods.ts` (`eth_feeHistory` `N + 1` base fees, gas-weighted percentiles, Cancun blob arrays, `eth_getProof`, `eth_getBlockReceipts`).
+  - **Track B (Single-port RFC 6455 `ws://` & HTTP filters):** `wsCodec.ts`, `wsServer.ts`, `subscriptions.ts`, `filters.ts`, `server.ts`, `--no-rpc-ws` flag in `cli/args.ts`, `rpcTools.ts` (`/rpc` microscope updates).
+  - **Track C (256-block window & pending tx pool):** `blockWindowStore.ts` (`256`-block / `32 MiB` cap / `64`-block RAM BAL retention + `readBalTailBundle` historical fallback wired in `cli/main.ts`), `txpool/pool.ts` (`pendingTransactionCount`, pending `eth_getTransactionByHash`, RBF `>= 10%`, inclusion cleanup, periodic rebroadcast, `flushToPeers` on peer join).
+  - **Track D (Privacy boundaries):** `custodyPlan.ts` (`nodeId`-locked custody self-heal), `custodyPeerPick.ts` + `custodyStateResolver.ts` (per-plane `CustodianRotator` + timeout failover), `txpool/pool.ts` (`sqrt(N)` full-tx fan-out), `cl/privacy.ts` (`redactUrlCredentials`, `classifyClPrivacy`, `--cl-url` alias), `THREAT-MODEL.md` §6.
+  - **Track E (Interop & privacy tests):** `test/rpcEcosystemInterop.spec.ts` & `test/privacyBoundaries.spec.ts`.
+- **Coordinator Review Hardening (**D-196**) & `master` / PR #4488 integration:**
+  - Merged `origin/master` (PR #4488, PR #4489, PR #4490, PR #4491, PR #4492 Biome `2.6.10`) and resolved the `chainHardfork.ts` ↔ `networkConfig.ts` import cycle (`noImportCycles`).
+  - Fixed **13 bugs** caught during line-by-line review and expanded end-to-end testing:
+    1. `wsCodec.ts` / `wsServer.ts`: removed illegal `0x80` MASK bit on all server-to-client WS frames (RFC 6455 §5.1 violation), rejected unmasked client control frames and oversized length headers before buffering, handled pipelined upgrade `head` bytes, and routed WS batch `eth_subscribe`/`eth_unsubscribe` cleanly.
+    2. `proofRpc.ts` / `methods.ts` / `subtreeCustodyRegistry.ts`: hashed storage keys via `ethyKeccak256(slot32)` (while echoing EIP-1186 `QUANTITY` keys and values instead of `DATA`), passed `bigint` `anchorBlock` (not `.toString()`) to `BinaryPathMPT` anchor lookups, failed closed on missing storage proof nodes, wrapped `createAddressFromString` in `-32602`, and included `latestProofAnchorBlock=<N>` in `-32000` errors.
+    3. `quantities.ts`: restored odd-length 32-byte slot key support (`"0x0"`, `"0x1"`) in `parseData32Hex` after PR #4488 tightened `@ethereumjs/util`'s `parseRpcData`.
+    4. `methods.ts`: fixed `eth_getTransactionReceipt` hardcoding `logIndexBase = 0`, `eth_getTransactionByBlockHashAndIndex` broken `endsWith('ByHash')` check, `eth_feeHistory` skipping legacy txs (`Array.isArray(rawTx)`) and dividing `blobGasUsedRatio` by execution `gasLimit` instead of `maxBlobGasPerBlock`, and `oldestBlock` tracking.
+    5. `formatBlock.ts`: fixed `size` double-RLP-encoding header & body.
+    6. `txpool/pool.ts` & `net/peerCoordinator.ts`: fixed `takePendingRaw()` mutating `order` during iteration (skipping odd entries), `onBlockIncluded()` keeping max mined nonce per sender, `submitRawTransactionHex()` broadcasting only the new tx, and `txPool.stop()` on coordinator shutdown.
+    7. `custodyStateResolver.ts`: keyed `CustodianRotator` per `(bucket, plane, preferTrie)` so witness fallbacks onto flat chunks cannot cancel out rotation on 2-custodian sets.
+    8. `server.ts`, `cli/main.ts`, `cli/args.ts`, `evm/sandbox.ts`: wired live `activeSubscriptions`/`activeFilters` telemetry updates, wired `readHistoricalBalJson` to `readBalTailBundle`, updated CLI usage, and adopted PR #4488's `sender` option on `estimateGas`/`createAccessList` (eliminating `freeze: false` monkey-patching) + Type 1 fallback for `gasPrice` + `accessList`.

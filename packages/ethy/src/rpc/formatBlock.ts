@@ -147,12 +147,11 @@ export function formatRpcBlock(
     const bodyList =
       header.withdrawalsRoot !== undefined
         ? [txs, uncles, withdrawalsBody]
-        : stored.bodyRlp !== undefined
+        : stored.bodyRlp !== undefined && Array.isArray(body)
           ? (body as unknown[])
           : [txs, uncles]
-    const encodedBody =
-      stored.bodyRlp !== undefined ? stored.bodyRlp : RLP.encode(bodyList as never)
-    const blockRlpLen = RLP.encode([stored.headerRlp, encodedBody] as never).length
+    const rawHeader = RLP.decode(stored.headerRlp)
+    const blockRlpLen = RLP.encode([rawHeader, ...bodyList] as never).length
     let withdrawalsOut: unknown[] = []
     if (header.withdrawalsRoot !== undefined) {
       if (withdrawalsBody.length > 0) {

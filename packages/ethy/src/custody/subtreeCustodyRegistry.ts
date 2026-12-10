@@ -460,10 +460,10 @@ export class SubtreeCustodyRegistry {
   proofRootAt(
     blockNumber: bigint,
     stateRoot: Uint8Array,
-  ): { rootNodeRlp: Uint8Array; anchorId?: string } | undefined {
+  ): { rootNodeRlp: Uint8Array; anchorId?: bigint } | undefined {
     const grid = this.verifiedAnchor(blockNumber)
     if (grid !== undefined && equalsBytes(grid.stateRoot, stateRoot)) {
-      return { rootNodeRlp: grid.rootNodeRlp, anchorId: grid.anchorBlock.toString() }
+      return { rootNodeRlp: grid.rootNodeRlp, anchorId: grid.anchorBlock }
     }
     if (this._tries.size !== 16) return undefined
     if (this._lastAppliedBlock === undefined || this._lastAppliedBlock !== blockNumber) {

@@ -350,12 +350,14 @@ export async function startJsonRpcServer(
         await Promise.all(
           Array.from({ length: Math.min(BATCH_READ_CONCURRENCY, parsed.length) }, () => runRow()),
         )
+        refreshSubsFilterTelemetry()
         const body = JSON.stringify(batch)
         res.writeHead(200, { 'Content-Type': 'application/json', ...corsHeaders })
         res.end(body)
         return
       }
       const single = await handleOne(ctx, parsed)
+      refreshSubsFilterTelemetry()
       const body = JSON.stringify(single)
       res.writeHead(200, { 'Content-Type': 'application/json', ...corsHeaders })
       res.end(body)
@@ -424,14 +426,19 @@ export async function startJsonRpcServer(
     wireTxPool: (pool) => applyTxPool(pool),
   })
 
-  let wsLayer = attachWebSocketRpc(server, {
+  const wsLayer = attachWebSocketRpc(server, {
     enabled: wsEnabled,
     security: securityCfg,
     subscriptions: subscriptionHub,
-    dispatch: (body) => handleOne(ctx, body),
+    dispatch: async (body) => {
+      const out = await handleOne(ctx, body)
+      refreshSubsFilterTelemetry()
+      return out
+    },
     onClientCount: (n) => {
       rpc.wsClients = n
     },
+    onSubscriptionsChange: refreshSubsFilterTelemetry,
   })
   wsSendToClient = wsLayer.sendToClient
 

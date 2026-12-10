@@ -70,7 +70,7 @@ export type CustodyResolverDeps = {
 }
 
 class CustodianRotator {
-  private readonly lastPeerByBucket = new Map<number, string>()
+  private readonly lastPeerByKey = new Map<string, string>()
   private readonly random: () => number
   private readonly getPeers: () => WorkerPeerSnapshot[]
   private readonly onPrivacy?: (delta: { rotatedQueries?: number; custodianId?: string }) => void
@@ -85,6 +85,14 @@ class CustodianRotator {
     this.onPrivacy = onPrivacy
   }
 
+  private rotationKey(
+    bucket: number,
+    plane: 'accounts' | 'code' | 'storage',
+    opts?: { preferTrie?: boolean },
+  ): string {
+    return `${bucket}:${plane}:${opts?.preferTrie === true ? 'trie' : 'flat'}`
+  }
+
   private noteUsed(
     peer: WorkerPeerSnapshot,
     bucket: number,
@@ -97,7 +105,7 @@ class CustodianRotator {
       this.onPrivacy?.({ rotatedQueries: 1 })
     }
     this.onPrivacy?.({ custodianId: peer.id })
-    this.lastPeerByBucket.set(bucket, peer.id)
+    this.lastPeerByKey.set(this.rotationKey(bucket, plane, opts), peer.id)
   }
 
   pick(
@@ -107,7 +115,7 @@ class CustodianRotator {
   ): WorkerPeerSnapshot | undefined {
     const list = pickEthyCustodiansForBucket(this.getPeers(), bucket, plane, opts)
     if (list.length === 0) return undefined
-    const lastId = this.lastPeerByBucket.get(bucket)?.toLowerCase()
+    const lastId = this.lastPeerByKey.get(this.rotationKey(bucket, plane, opts))?.toLowerCase()
     let idx = 0
     if (lastId !== undefined) {
       const pos = list.findIndex((p) => p.id.toLowerCase() === lastId)

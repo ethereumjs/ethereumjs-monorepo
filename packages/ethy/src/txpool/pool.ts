@@ -223,7 +223,11 @@ export function createEthyTxPool(opts: {
         const key = hash.replace(/^0x/i, '').toLowerCase()
         const entry = byHash.get(key)
         if (entry !== undefined && entry.status === 'pending') {
-          minedBySender.set(entry.sender.toLowerCase(), entry.nonce)
+          const s = entry.sender.toLowerCase()
+          const prev = minedBySender.get(s)
+          if (prev === undefined || entry.nonce > prev) {
+            minedBySender.set(s, entry.nonce)
+          }
           removeEntry(key)
         }
       }
@@ -247,7 +251,7 @@ export function createEthyTxPool(opts: {
     takePendingRaw() {
       if (order.length === 0) return []
       const raw: Uint8Array[] = []
-      for (const hash of order) {
+      for (const hash of [...order]) {
         const entry = byHash.get(hash)
         if (entry !== undefined && entry.status === 'pending') {
           raw.push(entry.raw)
@@ -311,7 +315,8 @@ export function createEthyTxPool(opts: {
         status: 'pending',
       }
       noteNew(entry)
-      broadcastAll()
+      const ids = opts.getEthPeerIds()
+      if (ids.length > 0) broadcastOne(entry, ids)
       opts.onPending?.(valid.hash.startsWith('0x') ? valid.hash : `0x${valid.hash}`)
       return { result: valid.hash.startsWith('0x') ? valid.hash : `0x${valid.hash}` }
     },

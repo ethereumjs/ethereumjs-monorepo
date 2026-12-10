@@ -24,7 +24,11 @@ export function parseDataHex(hex: unknown): Uint8Array | undefined {
 }
 
 export function parseData32Hex(hex: string): Uint8Array | undefined {
-  const raw = parseDataHex(hex)
+  if (typeof hex !== 'string') return undefined
+  const stripped = hex.startsWith('0x') || hex.startsWith('0X') ? hex.slice(2) : hex
+  if (stripped.length > 64 || !/^[0-9a-fA-F]*$/.test(stripped)) return undefined
+  const even = stripped.length % 2 === 1 ? `0${stripped}` : stripped
+  const raw = parseRpcData(`0x${even}`, { maxBytes: 32 })
   return raw === undefined ? undefined : setLengthLeft(raw, 32)
 }
 

@@ -115,15 +115,13 @@ function buildUnsignedTx(
     }))
   }
   if (parsed.gasPrice !== undefined && parsed.maxFeePerGas === undefined) {
-    txData.type = 0
+    txData.type = parsed.accessList !== undefined && parsed.accessList.length > 0 ? 1 : 0
     txData.gasPrice = parsed.gasPrice
     delete txData.maxFeePerGas
     delete txData.maxPriorityFeePerGas
   }
   try {
-    const tx = createTx(txData as never, { common, freeze: false })
-    const sender = parsed.from
-    tx.getSenderAddress = () => sender
+    const tx = createTx(txData as never, { common })
     return { tx }
   } catch (e: unknown) {
     return err(-32602, (e as Error).message)
@@ -213,6 +211,7 @@ export function createEthySandbox(opts: {
           const vm = await createVM({ common, stateManager: prep.overlay })
           const gas = await estimateGas(vm, {
             tx: built.tx,
+            sender: parsed.parsed.from,
             block,
             gasCap: cap,
             skipNonce: true,
@@ -246,6 +245,7 @@ export function createEthySandbox(opts: {
           const vm = await createVM({ common, stateManager: prep.overlay })
           const generated = await createAccessList(vm, {
             tx: built.tx,
+            sender: parsed.parsed.from,
             block,
             skipNonce: true,
             skipBalance: true,

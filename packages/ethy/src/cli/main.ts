@@ -1,3 +1,5 @@
+import { createBlockLevelAccessListFromRLP } from '@ethereumjs/util'
+
 import { createAiRuntimeController } from '../ai/aiRuntime.ts'
 import { startConsensusTracker } from '../cl/consensusTracker.ts'
 import { createEthyNode } from '../core/createEthyNode.ts'
@@ -10,6 +12,7 @@ import {
   resolvePresetNetwork,
 } from '../net/networkConfig.ts'
 import { startPeerCoordinator } from '../net/peerCoordinator.ts'
+import { readBalTailBundle } from '../persist/balTailArchive.ts'
 import {
   loadUserConfig,
   mergeUserConfig,
@@ -207,6 +210,17 @@ async function main(): Promise<void> {
       economy: node.economy,
       blockWindow: node.blockWindow,
       wsEnabled: cli.rpcWsEnabled,
+      readHistoricalBalJson: (blockNumber) => {
+        const pivotRoot = node.snapStore?.activePivotRootDir()
+        if (pivotRoot === undefined) return undefined
+        const bundle = readBalTailBundle(pivotRoot, blockNumber)
+        if (bundle === undefined) return undefined
+        try {
+          return createBlockLevelAccessListFromRLP(bundle.balRlp).toJSON()
+        } catch {
+          return undefined
+        }
+      },
       submitRawTransaction: (hex) => {
         if (node.submitRawTransaction !== undefined) {
           return node.submitRawTransaction(hex)

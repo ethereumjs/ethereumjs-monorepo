@@ -30,6 +30,7 @@ export type AttachWebSocketRpcOpts = {
   dispatch: WsRpcDispatch
   subscriptions: RpcSubscriptionHub
   onClientCount?: (count: number) => void
+  onSubscriptionsChange?: () => void
 }
 
 type WsClient = {
@@ -109,7 +110,7 @@ export function attachWebSocketRpc(
     pingTimer.unref?.()
   }
 
-  server.on('upgrade', (req, socket, _head) => {
+  server.on('upgrade', (req, socket, head) => {
     if (!opts.enabled) {
       socket.destroy()
       return
@@ -165,6 +166,18 @@ export function attachWebSocketRpc(
     clients.set(clientId, client)
     updateCount()
 
+    const cleanupClient = (closeCode?: number) => {
+      if (closeCode !== undefined) {
+        closeClient(clients, clientId, closeCode)
+      } else {
+        clients.delete(clientId)
+      }
+      senders.delete(clientId)
+      opts.subscriptions.closeClient(clientId)
+      updateCount()
+      opts.onSubscriptionsChange?.()
+    }
+
     const sendWireText = (obj: unknown) => {
       const text = JSON.stringify(obj)
       const payload = new TextEncoder().encode(text)
@@ -172,9 +185,7 @@ export function attachWebSocketRpc(
       const c = clients.get(clientId)
       if (c === undefined) return
       if (c.queueBytes + frame.length > MAX_WS_QUEUE_BYTES) {
-        closeClient(clients, clientId, 1008)
-        opts.subscriptions.closeClient(clientId)
-        updateCount()
+        cleanupClient(1008)
         return
       }
       c.queueBytes += frame.length
@@ -186,40 +197,61 @@ export function attachWebSocketRpc(
 
     senders.set(clientId, sendWireText)
 
-    const processRpc = async (parsed: unknown) => {
-      if (parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)) {
-        const body = parsed as { method?: string; params?: unknown; id?: unknown }
+    const handleSingleRpc = async (item: unknown): Promise<JsonRpcResponse> => {
+      if (item !== null && typeof item === 'object' && !Array.isArray(item)) {
+        const body = item as { method?: string; params?: unknown; id?: unknown }
         if (body.method === 'eth_subscribe') {
           const params = Array.isArray(body.params) ? body.params : []
           const name = params[0]
           const filter = params[1]
           if (typeof name !== 'string') {
-            sendWireText({
+            return {
               jsonrpc: '2.0',
-              id: body.id ?? null,
+              id: (body.id ?? null) as JsonRpcResponse['id'],
               error: { code: -32602, message: 'Invalid subscription name' },
-            })
-            return
+            }
           }
           const out = opts.subscriptions.subscribe(clientId, name, filter)
           if ('error' in out) {
-            sendWireText({ jsonrpc: '2.0', id: body.id ?? null, error: out.error })
-            return
+            return {
+              jsonrpc: '2.0',
+              id: (body.id ?? null) as JsonRpcResponse['id'],
+              error: out.error,
+            }
           }
-          sendWireText({ jsonrpc: '2.0', id: body.id ?? null, result: out.id })
-          return
+          opts.onSubscriptionsChange?.()
+          return {
+            jsonrpc: '2.0',
+            id: (body.id ?? null) as JsonRpcResponse['id'],
+            result: out.id,
+          }
         }
         if (body.method === 'eth_unsubscribe') {
           const params = Array.isArray(body.params) ? body.params : []
           const subId = params[0]
           const ok =
             typeof subId === 'string' ? opts.subscriptions.unsubscribe(clientId, subId) : false
-          sendWireText({ jsonrpc: '2.0', id: body.id ?? null, result: ok })
-          return
+          opts.onSubscriptionsChange?.()
+          return {
+            jsonrpc: '2.0',
+            id: (body.id ?? null) as JsonRpcResponse['id'],
+            result: ok,
+          }
         }
       }
+      return (await opts.dispatch(item)) as JsonRpcResponse
+    }
 
+    const processRpc = async (parsed: unknown) => {
       if (Array.isArray(parsed)) {
+        if (parsed.length === 0) {
+          sendWireText({
+            jsonrpc: '2.0',
+            id: null,
+            error: { code: -32600, message: 'Invalid Request' },
+          })
+          return
+        }
         if (parsed.length > BATCH_MAX) {
           sendWireText({
             jsonrpc: '2.0',
@@ -229,41 +261,36 @@ export function attachWebSocketRpc(
           return
         }
         const batch: JsonRpcResponse[] = await Promise.all(
-          parsed.map((row) => opts.dispatch(row) as Promise<JsonRpcResponse>),
+          parsed.map((row) => handleSingleRpc(row)),
         )
         sendWireText(batch)
         return
       }
 
-      const out = await opts.dispatch(parsed)
-      sendWireText(out as JsonRpcResponse)
+      const out = await handleSingleRpc(parsed)
+      sendWireText(out)
     }
 
-    socket.on('data', (chunk: Buffer) => {
+    const onSocketBytes = (chunk: Buffer) => {
       const c = clients.get(clientId)
       if (c === undefined) return
       c.lastActivityMs = Date.now()
       const events = pushWsBytes(c.parser, new Uint8Array(chunk), BODY_MAX_BYTES)
       for (const ev of events) {
         if (ev.kind === 'protocolError') {
-          closeClient(clients, clientId, ev.closeCode)
-          opts.subscriptions.closeClient(clientId)
-          updateCount()
+          cleanupClient(ev.closeCode)
           return
         }
         if (ev.kind === 'close') {
-          closeClient(clients, clientId, 1000)
-          opts.subscriptions.closeClient(clientId)
-          updateCount()
+          cleanupClient(1000)
           return
         }
         if (ev.kind === 'ping') {
           try {
             c.socket.write(encodeServerPongFrame(ev.payload))
           } catch {
-            closeClient(clients, clientId, 1008)
-            opts.subscriptions.closeClient(clientId)
-            updateCount()
+            cleanupClient(1008)
+            return
           }
           continue
         }
@@ -284,21 +311,21 @@ export function attachWebSocketRpc(
           void processRpc(parsed)
         }
       }
-    })
+    }
+
+    socket.on('data', onSocketBytes)
 
     socket.on('close', () => {
-      opts.subscriptions.closeClient(clientId)
-      senders.delete(clientId)
-      clients.delete(clientId)
-      updateCount()
+      cleanupClient()
     })
 
     socket.on('error', () => {
-      opts.subscriptions.closeClient(clientId)
-      senders.delete(clientId)
-      clients.delete(clientId)
-      updateCount()
+      cleanupClient()
     })
+
+    if (head.length > 0) {
+      onSocketBytes(head)
+    }
   })
 
   const sendToClient = (clientId: string, obj: unknown) => {

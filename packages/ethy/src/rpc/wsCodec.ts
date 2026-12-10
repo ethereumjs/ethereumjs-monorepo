@@ -80,7 +80,7 @@ function encodeLength(len: number, maskBit: number): Uint8Array {
 }
 
 export function encodeServerTextFrame(payload: Uint8Array): Uint8Array {
-  const lenHdr = encodeLength(payload.length, 0x80)
+  const lenHdr = encodeLength(payload.length, 0x00)
   const out = new Uint8Array(1 + lenHdr.length + payload.length)
   out[0] = 0x81
   out.set(lenHdr, 1)
@@ -92,7 +92,7 @@ export function encodeServerCloseFrame(code: number): Uint8Array {
   const body = new Uint8Array(2)
   body[0] = (code >> 8) & 0xff
   body[1] = code & 0xff
-  const lenHdr = encodeLength(2, 0x80)
+  const lenHdr = encodeLength(2, 0x00)
   const out = new Uint8Array(1 + lenHdr.length + 2)
   out[0] = 0x88
   out.set(lenHdr, 1)
@@ -101,7 +101,7 @@ export function encodeServerCloseFrame(code: number): Uint8Array {
 }
 
 export function encodeServerPingFrame(payload: Uint8Array): Uint8Array {
-  const lenHdr = encodeLength(payload.length, 0x80)
+  const lenHdr = encodeLength(payload.length, 0x00)
   const out = new Uint8Array(1 + lenHdr.length + payload.length)
   out[0] = 0x89
   out.set(lenHdr, 1)
@@ -110,7 +110,7 @@ export function encodeServerPingFrame(payload: Uint8Array): Uint8Array {
 }
 
 export function encodeServerPongFrame(payload: Uint8Array): Uint8Array {
-  const lenHdr = encodeLength(payload.length, 0x80)
+  const lenHdr = encodeLength(payload.length, 0x00)
   const out = new Uint8Array(1 + lenHdr.length + payload.length)
   out[0] = 0x8a
   out.set(lenHdr, 1)
@@ -167,7 +167,14 @@ export function pushWsBytes(
       payloadLen = Number(len64)
       hdrLen = 10
     }
-    if (opcode !== 0 && opcode !== 1 && opcode !== 2 && opcode < 8) {
+    if (
+      opcode !== 0 &&
+      opcode !== 1 &&
+      opcode !== 2 &&
+      opcode !== 8 &&
+      opcode !== 9 &&
+      opcode !== 0xa
+    ) {
       takeEvent({ kind: 'protocolError', closeCode: 1002 })
       state.buffer = new Uint8Array(0)
       return events
@@ -177,12 +184,22 @@ export function pushWsBytes(
       state.buffer = new Uint8Array(0)
       return events
     }
-    if (!masked && opcode < 8) {
+    if (!masked) {
       takeEvent({ kind: 'protocolError', closeCode: 1002 })
       state.buffer = new Uint8Array(0)
       return events
     }
-    const maskLen = masked ? 4 : 0
+    if (opcode >= 8 && (!fin || payloadLen > 125)) {
+      takeEvent({ kind: 'protocolError', closeCode: 1002 })
+      state.buffer = new Uint8Array(0)
+      return events
+    }
+    if (payloadLen > bodyMaxBytes) {
+      takeEvent({ kind: 'protocolError', closeCode: 1009 })
+      state.buffer = new Uint8Array(0)
+      return events
+    }
+    const maskLen = 4
     const total = hdrLen + maskLen + payloadLen
     if (state.buffer.length < total) return events
 
