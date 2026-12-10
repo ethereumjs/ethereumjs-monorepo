@@ -30,6 +30,8 @@
     {
       "filename": "**/packages/beacon-light/**",
       "ignoreWords": [
+        "fulu",
+        "gloas",
         "gindex",
         "gindices",
         "Gindex",
