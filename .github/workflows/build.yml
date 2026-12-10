@@ -253,7 +253,7 @@ jobs:
       dep-cache-key: ${{ needs.build.outputs.dep-cache-key }}
       job: static
       # ethash and wallet suites run nightly (other-nightly.yml).
-      packages: rlp genesis beacon-light
+      packages: rlp genesis beacon-light e2store
       run-coverage: ${{ needs.detect.outputs.static_coverage == 'true' }}
 
   statemanager:
