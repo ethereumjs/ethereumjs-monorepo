@@ -14,6 +14,7 @@ import {
 import { startPeerCoordinator } from '../net/peerCoordinator.ts'
 import { sweepStaleTempFiles } from '../persist/atomicFile.ts'
 import { readBalTailBundle } from '../persist/balTailArchive.ts'
+import { quarantineAndResetBucket, verifyBucketDiskIntegrity } from '../persist/bucketHealth.ts'
 import {
   type DataDirLockHandle,
   DataDirLockedError,
@@ -29,6 +30,7 @@ import {
   writeUserConfig,
 } from '../persist/userConfig.ts'
 import { initRpcTelemetry } from '../rpc/methods.ts'
+import { type OpsServerHandle, createOpsServer } from '../rpc/opsServer.ts'
 import { isLoopbackBindHost, parseRpcCorsCsv, parseRpcHostsCsv } from '../rpc/security.ts'
 import { type JsonRpcHandle, startJsonRpcServer } from '../rpc/server.ts'
 import { recordDiagnostic } from '../spine/diagnostics.ts'
@@ -160,6 +162,38 @@ async function main(): Promise<void> {
     }).stop
   }
 
+  if (!cli.demo && node.snapStore?.enabled) {
+    const networkDir = node.snapStore.dataRoot()
+    for (let b = 0; b < 16; b++) {
+      const health = verifyBucketDiskIntegrity(networkDir, node.snapStore, b)
+      if (!health.ok) {
+        quarantineAndResetBucket(networkDir, node.snapStore, b, health.reason)
+        const hex = b.toString(16)
+        node.notices.post(
+          {
+            key: `bucket-health-${hex}`,
+            level: 'alert',
+            text: `Bucket 0x${hex} failed integrity check (${health.reason}); reset for automatic re-sync while keeping remaining buckets intact`,
+          },
+          Date.now(),
+        )
+        recordDiagnostic(node.spine, {
+          subsystem: 'persist',
+          severity: 'warn',
+          bucketIndex: b,
+          message: `Bucket 0x${hex} quarantined: ${health.reason}`,
+        })
+      } else if (health.truncatedRecords !== undefined && health.truncatedRecords > 0) {
+        recordDiagnostic(node.spine, {
+          subsystem: 'persist',
+          severity: 'info',
+          bucketIndex: b,
+          message: `Bucket 0x${b.toString(16)} account journal torn tail truncated (${health.truncatedRecords} file(s))`,
+        })
+      }
+    }
+  }
+
   node.spine.custodyDialCount = custodyResolution.count
   node.spine.custodyReason = custodyResolution.reason
   if (
@@ -203,6 +237,7 @@ async function main(): Promise<void> {
   let coordinatorStop: (() => void) | undefined
   let consensusStop: (() => void) | undefined
   let rpcHandle: JsonRpcHandle | undefined
+  let opsHandle: OpsServerHandle | undefined
   let shuttingDown = false
   let witnessExecutionHeader: ((blockNumber: bigint, blockHash: Uint8Array) => void) | undefined
   let noteChainHead: ((blockNumber: bigint) => void) | undefined
@@ -298,6 +333,29 @@ async function main(): Promise<void> {
       methodStats: {},
       recentCalls: [],
     }
+  }
+
+  const opsHttpBase = {
+    spine: node.spine,
+    mode: cliMode,
+    startedAtMs,
+    demo: cli.demo,
+    metrics: cli.metrics,
+  }
+  if (cli.healthPort !== undefined) {
+    if (!isLoopbackBindHost(cli.rpcHost) && !cli.rpcAllowRemote) {
+      throw EthereumJSErrorWithoutCode(
+        'non-loopback --rpc-host requires --rpc-allow-remote for --health-port',
+      )
+    }
+    opsHandle = await createOpsServer({
+      host: cli.rpcHost,
+      port: cli.healthPort,
+      portExplicit: cli.healthPortExplicit,
+      rpcHosts: cli.rpcHosts,
+      rpcCorsDomain: cli.rpcCorsDomain,
+      opsHttp: opsHttpBase,
+    })
   }
 
   let coordinatorReady: Promise<void> = Promise.resolve()
@@ -402,6 +460,7 @@ async function main(): Promise<void> {
     shuttingDown = true
     await runGracefulShutdown({
       stopRpc: () => rpcHandle?.stop() ?? Promise.resolve(),
+      stopHealth: () => opsHandle?.stop() ?? Promise.resolve(),
       stopAi: () => node.aiRuntime?.stop() ?? Promise.resolve(),
       stopCoordinator: () => coordinatorStop?.(),
       stopConsensus: () => consensusStop?.(),

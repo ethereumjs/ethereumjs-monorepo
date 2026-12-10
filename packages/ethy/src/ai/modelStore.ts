@@ -3,6 +3,7 @@ import * as path from 'node:path'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 
+import { diskWritesPaused } from '../persist/diskWatchdog.ts'
 import { resolveEthyDataDir } from '../persist/ethyDataRoot.ts'
 
 import { downloadWithCurl, isCurlAvailable, sha256FileHexAsync } from './curlDownload.ts'
@@ -38,6 +39,8 @@ export type EnsureManagedModelOpts = {
   rateLimit?: string
   /** Force or disable native `curl` child-process download (defaults to auto when `fetchImpl` unset). */
   useCurl?: boolean
+  /** When set, block starting or continuing a download while disk watchdog is paused. */
+  spine?: Parameters<typeof diskWritesPaused>[0]
 }
 
 const DISK_BUFFER_BYTES = 512 * 1024 * 1024
@@ -146,6 +149,9 @@ export async function ensureManagedModel(
 
   const throwIfAborted = () => {
     if (opts.signal?.aborted === true) throw new ModelDownloadAbortedError()
+    if (opts.spine !== undefined && diskWritesPaused(opts.spine)) {
+      throw new Error('Model download paused: free disk below --min-disk-gb threshold')
+    }
   }
 
   const shouldUseCurl = opts.fetchImpl === undefined && opts.useCurl !== false && isCurlAvailable()

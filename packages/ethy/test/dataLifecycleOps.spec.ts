@@ -7,8 +7,10 @@ import { parseEthyArgs } from '../src/cli/args.ts'
 import { runGracefulShutdown } from '../src/cli/shutdown.ts'
 import { createEthyNode } from '../src/core/createEthyNode.ts'
 import { writeFileAtomicDurable } from '../src/persist/atomicFile.ts'
+import { quarantineAndResetBucket, verifyBucketDiskIntegrity } from '../src/persist/bucketHealth.ts'
 import { DataDirLockedError, acquireDataDirLock } from '../src/persist/dataDirLock.ts'
-import { startDiskWatchdog } from '../src/persist/diskWatchdog.ts'
+import { diskWritesPaused, startDiskWatchdog } from '../src/persist/diskWatchdog.ts'
+import { SnapPivotStore } from '../src/persist/snapStore.ts'
 import { healthSnapshot, tryHandleOpsRequest } from '../src/rpc/opsEndpoints.ts'
 
 function tempDir(): string {
@@ -140,6 +142,48 @@ describe('dataLifecycleOps', () => {
         },
       )
       assert.isTrue(handled)
+    })
+  })
+
+  describe('bucketHealth', () => {
+    it('corrupt account journal magic triggers quarantine reset', () => {
+      const dir = tempDir()
+      dirs.push(dir)
+      const store = SnapPivotStore.open({
+        dataDir: dir,
+        network: 'sepolia',
+        chainId: 11155111n,
+        genesisHash: '0x' + '11'.repeat(32),
+        enabled: true,
+      })
+      store.activatePivot({
+        blockNumber: 1n,
+        blockHash: new Uint8Array(32),
+        stateRoot: new Uint8Array(32).fill(0xab),
+      })
+      const networkDir = store.dataRoot()
+      const pivot = store.activePivotRootDir()!
+      const journal = path.join(pivot, 'accounts', 'a.bin')
+      fs.mkdirSync(path.dirname(journal), { recursive: true })
+      fs.writeFileSync(journal, Buffer.alloc(200, 0xff))
+      const health = verifyBucketDiskIntegrity(networkDir, store, 10)
+      assert.isFalse(health.ok)
+      if (!health.ok) {
+        quarantineAndResetBucket(networkDir, store, 10, health.reason)
+        assert.isFalse(fs.existsSync(journal))
+      }
+    })
+
+    it('diskWritesPaused when watchdog state is paused', () => {
+      const spine = createEthyNode({ network: 'sepolia', chainId: 11155111n, demo: true }).spine
+      spine.diskPressure = {
+        state: 'paused',
+        freeBytes: 0,
+        minBytes: 2 * 1024 ** 3,
+        reclaimedBytes: 0,
+        lastCheckedAt: Date.now(),
+      }
+      assert.isTrue(diskWritesPaused(spine))
     })
   })
 

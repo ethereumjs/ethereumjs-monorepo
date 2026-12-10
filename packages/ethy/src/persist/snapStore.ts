@@ -19,6 +19,7 @@ import {
 } from '@ethereumjs/util'
 
 import { ethyKeccak256 } from '../crypto/keccak.ts'
+import { BucketSegmentEngine } from '../custody/bucketSegmentEngine.ts'
 import {
   compareBytes32,
   createSnapBuckets,
@@ -534,6 +535,66 @@ export class SnapPivotStore {
         [key]: source,
       },
     } satisfies ActiveMeta)
+  }
+
+  /** WP-25: drop one bucket's on-disk accounts journal and reset pivot metadata for re-sync. */
+  resetBucketForResync(bucketIndex: number): void {
+    if (!this.enabled) return
+    const root = this.activeStateRoot
+    if (root === undefined) return
+    const nibble = bucketIndex.toString(16)
+    const pivotDir = this.pivotDir(root)
+    const accountsDir = path.join(pivotDir, 'accounts')
+    if (fs.existsSync(accountsDir)) {
+      for (const name of fs.readdirSync(accountsDir)) {
+        if (name === `${nibble}.bin` || (name.startsWith(`${nibble}.`) && name.endsWith('.seg'))) {
+          try {
+            fs.unlinkSync(path.join(accountsDir, name))
+          } catch {
+            // best-effort; quarantine already logged
+          }
+        }
+      }
+    }
+    const bucketsPath = path.join(pivotDir, 'buckets.json')
+    let buckets: SerializedBucket[]
+    if (fs.existsSync(bucketsPath)) {
+      buckets = readStoredDoc<{ buckets: SerializedBucket[] }>(bucketsPath).buckets
+    } else {
+      buckets = serializeBuckets(createSnapBuckets())
+    }
+    const fresh = createSnapBuckets()[bucketIndex]!
+    const reset: SerializedBucket = {
+      index: bucketIndex,
+      prefix: fresh.prefix,
+      status: 'pending',
+      accountsLoaded: 0,
+      currentLastHash: bytesToHex(fresh.currentLastHash),
+      subRanges: undefined,
+    }
+    const idx = buckets.findIndex((b) => b.index === bucketIndex)
+    if (idx >= 0) buckets[idx] = reset
+    else buckets.push(reset)
+    buckets.sort((a, b) => a.index - b.index)
+    writeAtomicDoc(bucketsPath, { buckets })
+
+    const active = this.readActive()
+    if (active !== undefined) {
+      const planes: Record<string, { accounts: boolean; code: boolean; storage: boolean }> = {
+        ...(active.custodyPlanes ?? {}),
+      }
+      planes[nibble] = { accounts: false, code: false, storage: false }
+      const source = { ...(active.custodyBucketSource ?? {}) }
+      delete source[nibble]
+      const mask = (active.ethyBucketsBitmask ?? 0) & ~(1 << bucketIndex)
+      writeAtomicDoc(path.join(this.networkDir, 'active.json'), {
+        ...active,
+        custodyPlanes: planes,
+        custodyBucketSource: source,
+        ethyBucketsBitmask: mask,
+      } satisfies ActiveMeta)
+    }
+    BucketSegmentEngine.invalidateBucketCache(this.networkDir, bucketIndex)
   }
 
   closedBucketsMaskFromPlanes(): number {

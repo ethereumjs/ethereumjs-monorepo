@@ -5,6 +5,8 @@ import { type PeerInfo, type WorkerPeerSnapshot, subnetKeyForIp } from '@ethereu
 import { peerIdToBytes } from '../net/pivotHeader.ts'
 import { sanitizeTerminalText } from '../tui/ansi.ts'
 
+import { writeJsonAtomicDurable } from './atomicFile.ts'
+
 /** One remembered RLPx peer for this chain (session quality, not UDP bonds). */
 export type PeerBookRow = {
   id: string
@@ -662,7 +664,7 @@ export class PeerBookStore {
     for (const [id, row] of this._rows) {
       obj[id] = row
     }
-    fs.writeFileSync(this._path, JSON.stringify(obj))
+    writeJsonAtomicDurable(this._path, obj)
   }
 
   /** Test and inspection hook. */

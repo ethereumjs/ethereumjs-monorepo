@@ -1,4 +1,3 @@
-import * as fs from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
 import { createThreadedNetwork, pk2id } from '@ethereumjs/devp2p'
@@ -8,9 +7,20 @@ import { secp256k1 } from '@noble/curves/secp256k1.js'
 import { HardforkTracker, chainConfigForNetwork } from '../net/chainHardfork.ts'
 import { p2pHandshakeStatusFields } from '../net/genesisStatus.ts'
 import { ethyCallerModuleUrl } from '../net/workerModuleUrl.ts'
+import { writeFileAtomicDurable } from '../persist/atomicFile.ts'
+import {
+  type DataDirLockHandle,
+  DataDirLockedError,
+  acquireDataDirLock,
+} from '../persist/dataDirLock.ts'
+import { startDiskWatchdog } from '../persist/diskWatchdog.ts'
+import { resolveEthyDataDir } from '../persist/ethyDataRoot.ts'
 import { readOrCreateNodeKey } from '../persist/nodeKey.ts'
+import { type OpsServerHandle, createOpsServer } from '../rpc/opsServer.ts'
+import { createSpine } from '../spine/createSpine.ts'
 
 import { resolveNetwork } from './chain.ts'
+import { runGracefulShutdown } from './shutdown.ts'
 
 import type { Devp2pWorkerClient } from '@ethereumjs/devp2p'
 import type { EthyCliArgs } from './args.ts'
@@ -25,18 +35,33 @@ function countUnionBucketBits(endpoints: Array<{ bucketsBitmask: number }>): num
   return n
 }
 
-async function writeExportAtomic(target: string, body: string): Promise<void> {
-  const dir = path.dirname(target)
-  fs.mkdirSync(dir, { recursive: true })
-  const tmp = path.join(dir, `.${path.basename(target)}.${process.pid}.tmp`)
-  fs.writeFileSync(tmp, body)
-  fs.renameSync(tmp, target)
-}
-
 export async function runRendezvous(cli: EthyCliArgs): Promise<void> {
-  const { network } = resolveNetwork(cli.network)
+  const { network, chainId } = resolveNetwork(cli.network)
   const dataDir =
     cli.dataDir ?? path.join(os.homedir(), '.ethy', 'rendezvous', network.toLowerCase())
+  const effectiveDataDir = resolveEthyDataDir(dataDir)
+  const startedAtMs = Date.now()
+  let dataDirLock: DataDirLockHandle | undefined
+  try {
+    dataDirLock = acquireDataDirLock(effectiveDataDir, { network, mode: 'rendezvous' })
+    process.once('exit', () => dataDirLock?.release())
+  } catch (e: unknown) {
+    if (e instanceof DataDirLockedError) {
+      process.stderr.write(`${e.message}\n`)
+      process.exit(1)
+    }
+    throw e
+  }
+
+  const spine = createSpine(network, chainId)
+  spine.phase = 'HEAD_FOLLOWING'
+  const diskWatchdogStop = startDiskWatchdog({
+    dataDir: effectiveDataDir,
+    network,
+    minDiskGb: cli.minDiskGb,
+    spine,
+  }).stop
+
   const privateKey = readOrCreateNodeKey(dataDir, { persist: true })
   const nodeId = pk2id(secp256k1.getPublicKey(privateKey, false))
   const chain = chainConfigForNetwork(network)
@@ -45,6 +70,24 @@ export async function runRendezvous(cli: EthyCliArgs): Promise<void> {
   const port = cli.listenPort ?? 30303
   const maxPeers = cli.maxPeers ?? 128
   const maxInbound = cli.maxInbound ?? 96
+
+  let opsHandle: OpsServerHandle | undefined
+  if (cli.healthPort !== undefined) {
+    opsHandle = await createOpsServer({
+      host: cli.rpcHost,
+      port: cli.healthPort,
+      portExplicit: cli.healthPortExplicit,
+      rpcHosts: cli.rpcHosts,
+      rpcCorsDomain: cli.rpcCorsDomain,
+      opsHttp: {
+        spine,
+        mode: 'rendezvous',
+        startedAtMs,
+        demo: false,
+        metrics: cli.metrics,
+      },
+    })
+  }
 
   let client: Devp2pWorkerClient
   try {
@@ -81,6 +124,7 @@ export async function runRendezvous(cli: EthyCliArgs): Promise<void> {
 
   let lastPexServed = 0
   let stopping = false
+  const statusTimerRef: { current?: ReturnType<typeof setInterval> } = {}
 
   const unsubscribe = hardforkTracker.onChange((_prev, next) => {
     void client.updateForkContext({
@@ -96,19 +140,30 @@ export async function runRendezvous(cli: EthyCliArgs): Promise<void> {
   const shutdown = () => {
     if (stopping) return
     stopping = true
-    clearInterval(forkTimer)
-    unsubscribe()
-    client.stop()
+    void runGracefulShutdown({
+      stopHealth: () => opsHandle?.stop() ?? Promise.resolve(),
+      stopCoordinator: () => client.stop(),
+      stopConsensus: () => {
+        clearInterval(forkTimer)
+        unsubscribe()
+        if (statusTimerRef.current !== undefined) clearInterval(statusTimerRef.current)
+      },
+      stopDiskWatchdog: diskWatchdogStop,
+      releaseLock: () => dataDirLock?.release(),
+    })
   }
-  process.on('SIGINT', shutdown)
-  process.on('SIGTERM', shutdown)
+  process.once('SIGINT', shutdown)
+  process.once('SIGTERM', shutdown)
+  if (process.platform === 'win32') {
+    process.once('SIGBREAK', shutdown)
+  }
 
   client.events.on('telemetry', (snap) => {
     lastPexServed = snap.serving.totalRequestsServed
     void snap
   })
 
-  const statusTimer = setInterval(() => {
+  statusTimerRef.current = setInterval(() => {
     void (async () => {
       try {
         const endpoints = await client.exportVerifiedEndpoints()
@@ -118,19 +173,16 @@ export async function runRendezvous(cli: EthyCliArgs): Promise<void> {
           `[rendezvous] verified=${endpoints.length} buckets=${bits}/16 pex=${lastPexServed} rss=${rssMb}MiB node=${bytesToUnprefixedHex(nodeId).slice(0, 16)}…\n`,
         )
         if (cli.exportEnrPath !== undefined) {
-          await writeExportAtomic(cli.exportEnrPath, `${JSON.stringify(endpoints, null, 2)}\n`)
+          writeFileAtomicDurable(cli.exportEnrPath, `${JSON.stringify(endpoints, null, 2)}\n`)
         }
       } catch (e: unknown) {
         process.stderr.write(`[rendezvous] status: ${(e as Error).message}\n`)
       }
     })()
   }, 60_000)
-  statusTimer.unref?.()
+  statusTimerRef.current.unref?.()
 
   await new Promise<void>((resolve) => {
-    client.events.once('stopped', () => {
-      clearInterval(statusTimer)
-      resolve()
-    })
+    client.events.once('stopped', () => resolve())
   })
 }
