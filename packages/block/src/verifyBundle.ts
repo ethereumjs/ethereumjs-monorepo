@@ -1,4 +1,3 @@
-import type { Common } from '@ethereumjs/common'
 import { MerklePatriciaTrie } from '@ethereumjs/mpt'
 import { type Input, RLP } from '@ethereumjs/rlp'
 import { createTxFromBlockBodyData } from '@ethereumjs/tx'
@@ -12,8 +11,10 @@ import {
 import { keccak_256 } from '@noble/hashes/sha3.js'
 
 import { createBlockHeaderFromBytesArray } from './header/constructors.ts'
-import type { BlockHeader } from './header/header.ts'
 import { genTransactionsTrieRoot, genWithdrawalsTrieRoot } from './helpers.ts'
+
+import type { Common } from '@ethereumjs/common'
+import type { BlockHeader } from './header/header.ts'
 
 export type VerifyBlockBundleRootsOpts = {
   common: Common

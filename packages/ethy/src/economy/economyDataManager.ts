@@ -1,7 +1,3 @@
-import type { ChainConfig } from '@ethereumjs/common'
-import type { FlatStateManager } from '@ethereumjs/statemanager'
-import type { BALJSONBlockAccessList } from '@ethereumjs/util'
-
 import {
   type ContractAddressAgg,
   archetypeLabelFromCode,
@@ -14,16 +10,13 @@ import { IdentityResolver } from '../contracts/identityResolver.ts'
 import { knownContractName } from '../contracts/knownContracts.ts'
 import { formatCalldataPreview, formatLogPreview } from '../contracts/localAbi.ts'
 import { TOPIC } from '../contracts/signatureCatalog.ts'
-import type { EthySandbox } from '../evm/sandbox.ts'
-import type { EthySpine } from '../spine/types.ts'
-import type { TwoColumnPair } from '../tui/layout.ts'
+
 import { economyCockpitPairs } from './cockpitPairs.ts'
 import { decodeBundle } from './decodeBundle.ts'
 import { formatBaseFeeNumber, formatEthFromWei } from './format.ts'
 import { detectBlockMoments } from './momentDetector.ts'
 import { SlotTrendTracker, buildL2RollupStats, detectEconomySignals } from './signalDetector.ts'
 import { MacroRollupRing } from './timeSeries.ts'
-import type { BlockEconomyRecord, BlockMoment, EconomySnapshot, TopContractRow } from './types.ts'
 import {
   ECONOMY_ADDRESS_MAP_CAP,
   ECONOMY_CLASSIFY_POOL,
@@ -35,6 +28,14 @@ import {
   ECONOMY_WINDOW_BLOCKS,
   SLOT_SECONDS,
 } from './types.ts'
+
+import type { ChainConfig } from '@ethereumjs/common'
+import type { FlatStateManager } from '@ethereumjs/statemanager'
+import type { BALJSONBlockAccessList } from '@ethereumjs/util'
+import type { EthySandbox } from '../evm/sandbox.ts'
+import type { EthySpine } from '../spine/types.ts'
+import type { TwoColumnPair } from '../tui/layout.ts'
+import type { BlockEconomyRecord, BlockMoment, EconomySnapshot, TopContractRow } from './types.ts'
 
 type AddressAgg = {
   blocksActive: number

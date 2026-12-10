@@ -10,13 +10,15 @@ import {
 import { MAX_ETHY_RESPONSE_BYTES } from '../protocol/ethy/codec.ts'
 import { EthyMessageCodes } from '../protocol/ethy/codes.ts'
 import { type EthyKnownPeerRow, selectEthyPexPeers } from '../worker/ethyPex.ts'
+
+import { type EthyWitnessServeThrottle, allowWitnessServe } from './ethyWitnessThrottle.ts'
+import { SERVE_SOFT_RESPONSE_BYTES } from './serveGovernor.ts'
+
 import type { EthyChunkStore } from './ethyChunkStore.ts'
 import type { EthyStorageStore } from './ethyStorageStore.ts'
 import type { EthySubtreeRootBook } from './ethySubtreeRootBook.ts'
 import type { EthyWitnessQuery, EthyWitnessStore } from './ethyWitnessStore.ts'
-import { type EthyWitnessServeThrottle, allowWitnessServe } from './ethyWitnessThrottle.ts'
 import type { RollingBlockStore } from './rollingBlockStore.ts'
-import { SERVE_SOFT_RESPONSE_BYTES } from './serveGovernor.ts'
 import type { SharedCodeDisk } from './sharedCodeDisk.ts'
 
 export type { EthyWitnessServeThrottle } from './ethyWitnessThrottle.ts'

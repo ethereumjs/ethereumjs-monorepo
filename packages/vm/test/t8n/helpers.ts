@@ -1,8 +1,10 @@
-import type { InterpreterStep } from '@ethereumjs/evm'
 import { bytesToHex } from '@ethereumjs/util'
+
+import { parseT8nArgv } from '../tester/util/parseTestCli.ts'
+
+import type { InterpreterStep } from '@ethereumjs/evm'
 import type { AfterTxEvent } from '../../src/types.ts'
 import type { VM } from '../../src/vm.ts'
-import { parseT8nArgv } from '../tester/util/parseTestCli.ts'
 import type { T8NOptions } from './types.ts'
 
 export function getArguments(): T8NOptions {

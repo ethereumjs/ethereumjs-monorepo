@@ -1,5 +1,5 @@
-import { readFileSync } from 'fs'
 import { bytesToHex } from '@ethereumjs/util'
+import { readFileSync } from 'fs'
 
 import {
   EpochAccumulator,

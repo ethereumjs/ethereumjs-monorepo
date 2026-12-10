@@ -1,11 +1,11 @@
 import { completeSlashDraft } from '../ai/slashComplete.ts'
-import type { LiveNotice } from '../notify/board.ts'
 import {
   CAPABILITY_PILL_ORDER,
   type CapabilityMarkId,
   type EthySpine,
   type TuiViewState,
 } from '../spine/types.ts'
+
 import { BOLD, DIM, RESET, visibleWidth } from './ansi.ts'
 import { capabilityMark } from './capabilityMark.ts'
 import { COCKPIT_COLUMN_GAP, cockpitColumnWidths, renderCockpit } from './cockpit.ts'
@@ -19,6 +19,8 @@ import {
 } from './layout.ts'
 import { renderLowerArea } from './lowerArea.ts'
 import { type HorizontalPadding, bandContentWidth, layoutPage, measurePage } from './pageLayout.ts'
+
+import type { LiveNotice } from '../notify/board.ts'
 
 const DELIMITER_PAD_ROWS = 1
 

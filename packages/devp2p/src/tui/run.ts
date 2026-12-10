@@ -7,17 +7,6 @@ import { socketCommand } from '../lab/controlClient.ts'
 import { isNodeDaemonRunning, listLabNodeNames, loadLabNode } from '../lab/labDir.ts'
 import { stopNode } from '../lab/nodeDaemon.ts'
 
-import type { LabEventRecord } from '../lab/eventBus.ts'
-
-import {
-  appendLocalReply,
-  applyPeerListStatus,
-  commandLayer,
-  createPaneState,
-  formatCommandReply,
-  reduceLabEvent,
-} from './model.ts'
-
 import {
   emptyCursor,
   moveHistory,
@@ -26,10 +15,19 @@ import {
   writeHistoryFile,
 } from './history.ts'
 import { pushKey } from './keys.ts'
-import type { TranscriptLine } from './model.ts'
+import {
+  appendLocalReply,
+  applyPeerListStatus,
+  commandLayer,
+  createPaneState,
+  formatCommandReply,
+  reduceLabEvent,
+} from './model.ts'
 import { computeLayout, renderTui } from './render.ts'
 
+import type { LabEventRecord } from '../lab/eventBus.ts'
 import type { HistoryCursor, HistoryFile } from './history.ts'
+import type { TranscriptLine } from './model.ts'
 
 export type TuiOptions = {
   labRoot: string

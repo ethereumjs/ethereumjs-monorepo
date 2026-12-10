@@ -1,5 +1,6 @@
-import type { EthyPhase } from '../spine/types.ts'
 import { MACRO_GENERATION_GRID_BLOCKS, SOFT_REFRESH_AGE_BLOCKS } from './swarmGenerationPolicy.ts'
+
+import type { EthyPhase } from '../spine/types.ts'
 
 export type ShadowRefreshMode = 'idle' | 'ethy-shadow' | 'snap-mint' | 'waiting-election'
 

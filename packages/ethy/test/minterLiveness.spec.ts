@@ -1,8 +1,6 @@
+import { hexToBytes } from '@ethereumjs/util'
 import { assert, describe, it } from 'vitest'
 
-import { hexToBytes } from '@ethereumjs/util'
-
-import type { WorkerPeerSnapshot } from '@ethereumjs/devp2p'
 import {
   createMinterLivenessBook,
   noteMinterEthyServe,
@@ -17,6 +15,8 @@ import {
   buildMinterAnnouncements,
   ensureGenerationElectionArmed,
 } from '../src/sync/swarmRuntime.ts'
+
+import type { WorkerPeerSnapshot } from '@ethereumjs/devp2p'
 
 describe('[Ethy/Sync]: minter liveness & suppression', () => {
   it('mask 0 suppresses only within MINT_LIVENESS_TIMEOUT_MS', () => {

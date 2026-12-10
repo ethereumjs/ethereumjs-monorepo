@@ -1,5 +1,6 @@
-import type { TwoColumnPair } from '../tui/layout.ts'
 import { formatTrendSuffix, shortAddress, trendArrow } from './format.ts'
+
+import type { TwoColumnPair } from '../tui/layout.ts'
 import type { EconomySnapshot, TopContractRow } from './types.ts'
 
 function venueBadge(hot: TopContractRow): string {

@@ -2,7 +2,6 @@ import * as fs from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
 import { MessageChannel } from 'node:worker_threads'
-
 import { createBlockHeader } from '@ethereumjs/block'
 import { Common, Sepolia } from '@ethereumjs/common'
 import { Devp2pWorkerClient, EthMessageCodes } from '@ethereumjs/devp2p'

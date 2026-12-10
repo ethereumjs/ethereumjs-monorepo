@@ -1,7 +1,7 @@
-import { type Cipher, createCipheriv } from 'crypto'
-import { keccak_256 } from '@noble/hashes/sha3.js'
-
 import { utf8ToBytes } from '@ethereumjs/util'
+import { keccak_256 } from '@noble/hashes/sha3.js'
+import { type Cipher, createCipheriv } from 'crypto'
+
 import { xor } from '../util.ts'
 
 type Hash = ReturnType<typeof keccak_256.create>

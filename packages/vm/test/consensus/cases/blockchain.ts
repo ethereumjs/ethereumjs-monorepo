@@ -1,11 +1,6 @@
 import assert from 'node:assert/strict'
-
-import type { Block, HeaderData } from '@ethereumjs/block'
 import { createBlock, createBlockFromRLP } from '@ethereumjs/block'
-import type { Blockchain } from '@ethereumjs/blockchain'
 import { createBlockchain } from '@ethereumjs/blockchain'
-import type { Common } from '@ethereumjs/common'
-import type { BALJSONBlockAccessList, BlockLevelAccessList } from '@ethereumjs/util'
 import {
   bytesToHex,
   createAddressFromString,
@@ -18,7 +13,6 @@ import { keccak_256 } from '@noble/hashes/sha3.js'
 import { trustedSetup } from '@paulmillr/trusted-setups/fast-peerdas.js'
 import { KZG as microEthKZG } from 'micro-eth-signer/kzg.js'
 
-import type { AfterTxEvent, VM } from '../../../src/index.ts'
 import { createVM, runBlock } from '../../../src/index.ts'
 import { compareBAL } from '../../tester/util/balComparatorAI.ts'
 import {
@@ -27,8 +21,15 @@ import {
 } from '../../tester/util/headerMismatchDiagnosis.ts'
 import { setupPreConditions } from '../../util.ts'
 import { createCommonForFork } from '../forkCommon.ts'
-import type { BlockchainTestFixtureData } from '../types.ts'
+
 import { EXCEPTION_MESSAGES, thrownMessage } from './exceptionMatch.ts'
+
+import type { Block, HeaderData } from '@ethereumjs/block'
+import type { Blockchain } from '@ethereumjs/blockchain'
+import type { Common } from '@ethereumjs/common'
+import type { BALJSONBlockAccessList, BlockLevelAccessList } from '@ethereumjs/util'
+import type { AfterTxEvent, VM } from '../../../src/index.ts'
+import type { BlockchainTestFixtureData } from '../types.ts'
 
 type AssertLike = typeof assert
 

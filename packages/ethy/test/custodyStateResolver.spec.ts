@@ -1,5 +1,4 @@
 import { EthyMessageCodes } from '@ethereumjs/devp2p'
-import type { WorkerPeerSnapshot } from '@ethereumjs/devp2p'
 import { MerklePatriciaTrie, createMerkleProof } from '@ethereumjs/mpt'
 import { RLP } from '@ethereumjs/rlp'
 import {
@@ -20,6 +19,8 @@ import {
 import { buildWitnessFoldContext } from '../src/custody/custodyWitnessFold.ts'
 import { createSpine } from '../src/spine/createSpine.ts'
 import { StatyWriteIndex } from '../src/staty/writeIndex.ts'
+
+import type { WorkerPeerSnapshot } from '@ethereumjs/devp2p'
 
 function stubEthyPeer(peerId: string, bucketMask = 0xffff): WorkerPeerSnapshot {
   return {

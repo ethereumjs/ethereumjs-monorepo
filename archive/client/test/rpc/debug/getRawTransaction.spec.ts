@@ -1,8 +1,8 @@
+import { powData } from '@ethereumjs/testdata'
 import { createFeeMarket1559Tx, createLegacyTx } from '@ethereumjs/tx'
 import { bytesToHex } from '@ethereumjs/util'
 import { assert, describe, it } from 'vitest'
 
-import { powData } from '@ethereumjs/testdata'
 import {
   dummy,
   getRPCClient,

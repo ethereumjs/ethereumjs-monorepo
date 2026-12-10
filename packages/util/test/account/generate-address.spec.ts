@@ -9,7 +9,6 @@ import {
   setLengthLeft,
   utf8ToBytes,
 } from '../../src/index.ts'
-
 import { eip1404ExamplesData } from '../testdata/eip1014Examples.ts'
 
 import type { PrefixedHexString } from '../../src/index.ts'

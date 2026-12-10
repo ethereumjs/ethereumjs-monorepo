@@ -48,7 +48,12 @@
   "bin": {
     "devp2p": "bin/devp2p.cjs"
   },
-  "files": ["dist", "bin", "src", "scenarios"],
+  "files": [
+    "dist",
+    "bin",
+    "src",
+    "scenarios"
+  ],
   "scripts": {
     "biome": "npx @biomejs/biome check",
     "biome:fix": "npx @biomejs/biome check --write",

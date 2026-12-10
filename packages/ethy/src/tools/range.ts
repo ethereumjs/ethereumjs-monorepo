@@ -1,8 +1,9 @@
-import type { FlatStateManager } from '@ethereumjs/statemanager'
 import { KECCAK256_NULL, bytesToHex, equalsBytes } from '@ethereumjs/util'
 
-import type { SnapPivotStore } from '../persist/snapStore.ts'
 import { snapBucketsDoneCount } from '../spine/buckets.ts'
+
+import type { FlatStateManager } from '@ethereumjs/statemanager'
+import type { SnapPivotStore } from '../persist/snapStore.ts'
 import type { EthySpine, WidgetSpec } from '../spine/types.ts'
 
 function shortHex(bytes: Uint8Array): string {

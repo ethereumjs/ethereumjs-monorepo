@@ -474,4 +474,4 @@ export function decodeRecordToNode(bytes: Uint8Array): MPTNode {
   throw new Error('Cannot decode external-leaf pointer to classic MPTNode without leaf value')
 }
 
-export { matchingNibbleLength, bytesToNibbles, nibblesTypeToPackedBytes, addHexPrefix, equalsBytes }
+export { addHexPrefix, bytesToNibbles, equalsBytes, matchingNibbleLength, nibblesTypeToPackedBytes }

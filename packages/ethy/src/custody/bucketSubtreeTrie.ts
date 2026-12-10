@@ -8,6 +8,7 @@ import {
 import { bytesToUnprefixedHex, equalsBytes } from '@ethereumjs/util'
 
 import { ethyKeccak256 } from '../crypto/keccak.ts'
+
 import { BucketSegmentEngine } from './bucketSegmentEngine.ts'
 import { SlabOverlayLeafStore } from './slabLeafStore.ts'
 

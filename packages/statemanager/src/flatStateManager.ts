@@ -35,6 +35,13 @@ import {
   consumeBALBatch as consumeBALBatchUtil,
   consumeBAL as consumeBALUtil,
 } from './consumeBAL.ts'
+import {
+  type AccountMissResult,
+  type CodeMissResult,
+  StateMissUnavailableError,
+  type StateResolutionPolicy,
+  type StorageMissResult,
+} from './stateMiss.ts'
 import { modifyAccountFields } from './util.ts'
 
 import type {
@@ -43,13 +50,6 @@ import type {
   ConsumeBALOptions,
   StateManagerInterface,
 } from '@ethereumjs/common'
-import {
-  type AccountMissResult,
-  type CodeMissResult,
-  StateMissUnavailableError,
-  type StateResolutionPolicy,
-  type StorageMissResult,
-} from './stateMiss.ts'
 import type { FlatStateManagerOpts } from './types.ts'
 
 const DEFAULT_CLOSED_BUCKETS_MASK = 0xffff

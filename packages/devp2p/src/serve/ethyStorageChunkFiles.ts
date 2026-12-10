@@ -1,6 +1,5 @@
 import * as fs from 'node:fs'
 import * as path from 'node:path'
-
 import { bytesToUnprefixedHex, equalsBytes } from '@ethereumjs/util'
 
 import type { EthyStorageDiskChunk } from './ethyStorageStore.ts'

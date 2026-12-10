@@ -10,6 +10,7 @@ import {
 import { keccak_256 } from '@noble/hashes/sha3.js'
 
 import { MerklePatriciaTrie } from '../mpt.ts'
+
 import { updateMPTFromMerkleProof } from './proof.ts'
 
 export type MultiProofVerifyErrorCode =

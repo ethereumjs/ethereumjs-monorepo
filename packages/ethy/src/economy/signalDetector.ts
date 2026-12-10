@@ -1,4 +1,7 @@
 import { knownContractName } from '../contracts/knownContracts.ts'
+
+import { ECONOMY_WINDOW_BLOCKS, MAX_SIGNAL_CANDIDATES, SLOT_TREND_TRACK_CAP } from './types.ts'
+
 import type { MacroRollupBucket } from './timeSeries.ts'
 import type {
   BlockEconomyRecord,
@@ -10,7 +13,6 @@ import type {
   SlotTrendKind,
   SlotWriteRow,
 } from './types.ts'
-import { ECONOMY_WINDOW_BLOCKS, MAX_SIGNAL_CANDIDATES, SLOT_TREND_TRACK_CAP } from './types.ts'
 
 type SlotSeriesKey = string
 

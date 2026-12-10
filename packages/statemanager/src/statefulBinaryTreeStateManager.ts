@@ -1,12 +1,6 @@
 import { BinaryTree } from '@ethereumjs/binarytree'
 import { BinaryTreeAccessedStateType } from '@ethereumjs/common'
 import { RLP } from '@ethereumjs/rlp'
-import type {
-  Address,
-  BALInput,
-  BinaryTreeExecutionWitness,
-  PrefixedHexString,
-} from '@ethereumjs/util'
 import {
   Account,
   BINARY_TREE_CODE_CHUNK_SIZE,
@@ -61,6 +55,12 @@ import type {
   StoragePair,
   StorageRange,
 } from '@ethereumjs/common'
+import type {
+  Address,
+  BALInput,
+  BinaryTreeExecutionWitness,
+  PrefixedHexString,
+} from '@ethereumjs/util'
 import type { Debugger } from 'debug'
 import type { Caches } from './cache/caches.ts'
 import type { BinaryTreeState, StatefulBinaryTreeStateManagerOpts } from './types.ts'

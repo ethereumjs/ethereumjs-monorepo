@@ -1,9 +1,10 @@
-import type { Address, BALJSONBlockAccessList } from '@ethereumjs/util'
 import { equalsBytes, hexToBytes } from '@ethereumjs/util'
 
 import { ethyKeccak256 } from '../crypto/keccak.ts'
 
 import { accountHashFromAddress } from './syncedAccountHash.ts'
+
+import type { Address, BALJSONBlockAccessList } from '@ethereumjs/util'
 
 export type EthySeederDescriptor = {
   peerId: string

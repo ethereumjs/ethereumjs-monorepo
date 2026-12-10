@@ -1,9 +1,8 @@
 import { getBlobs } from '@ethereumjs/util'
-import { loadKZG } from 'kzg-wasm'
-import { bench, describe } from 'vitest'
-
 import { trustedSetup } from '@paulmillr/trusted-setups/fast-peerdas.js'
+import { loadKZG } from 'kzg-wasm'
 import { KZG as microEthKZG } from 'micro-eth-signer/kzg.js'
+import { bench, describe } from 'vitest'
 
 const jsKZG = new microEthKZG(trustedSetup)
 

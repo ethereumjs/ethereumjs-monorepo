@@ -1,7 +1,8 @@
-import type { EthySpine } from '../../spine/types.ts'
 import { BOLD, DIM, FG, RESET, visibleWidth } from '../ansi.ts'
 import { CAPABILITY_FG, capabilityMark } from '../capabilityMark.ts'
 import { fixedLine } from '../layout.ts'
+
+import type { EthySpine } from '../../spine/types.ts'
 
 function centerBlockLine(line: string, blockWidth: number, innerWidth: number): string {
   const leftPad = Math.max(0, Math.floor((innerWidth - blockWidth) / 2))

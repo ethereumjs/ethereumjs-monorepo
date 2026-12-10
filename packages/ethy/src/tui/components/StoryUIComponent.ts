@@ -1,6 +1,7 @@
-import type { ChainDispatchCard } from '../../spine/types.ts'
 import { BG, BOLD, DIM, FG, RESET, padVisible, visibleWidth } from '../ansi.ts'
 import { fixedLine } from '../layout.ts'
+
+import type { ChainDispatchCard } from '../../spine/types.ts'
 
 function wrapPlain(text: string, wrapW: number): string[] {
   const words = text.split(/\s+/).filter((w) => w.length > 0)

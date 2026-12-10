@@ -13,7 +13,6 @@ import { keccak_256 } from '@noble/hashes/sha3.js'
 import { assert, describe, expect, it } from 'vitest'
 
 import { TAG_EXTERNAL_LEAF, TAG_LEAF } from '../../src/binaryPath/nodeCodec.ts'
-import type { BinaryPathBatchOp, BinaryPathNodeStore } from '../../src/binaryPath/types.ts'
 import {
   BinaryPathMPT,
   BranchMPTNode,
@@ -22,6 +21,8 @@ import {
   verifyMerkleProof,
   verifyMerkleRangeProof,
 } from '../../src/index.ts'
+
+import type { BinaryPathBatchOp, BinaryPathNodeStore } from '../../src/binaryPath/types.ts'
 import type { NodeReferenceOrRawMPTNode } from '../../src/types.ts'
 
 function classicTrie() {

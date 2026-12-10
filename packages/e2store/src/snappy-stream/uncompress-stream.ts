@@ -1,6 +1,6 @@
-import { Transform } from 'stream'
 import { EthereumJSErrorWithoutCode } from '@ethereumjs/rlp'
 import { uncompress } from 'snappyjs'
+import { Transform } from 'stream'
 
 const IDENTIFIER = new Uint8Array([0x73, 0x4e, 0x61, 0x50, 0x70, 0x59])
 

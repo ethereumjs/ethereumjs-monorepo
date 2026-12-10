@@ -29,6 +29,7 @@ import {
 } from '../consensus/clique.ts'
 import { computeBlobGasPrice } from '../helpers.ts'
 import { paramsBlock } from '../params.ts'
+
 import {
   appendHeaderEipRawFields,
   headerEipHardforkDefaults,

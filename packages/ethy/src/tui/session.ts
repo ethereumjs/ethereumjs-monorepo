@@ -2,22 +2,20 @@ import { stdin as input, stdout as output } from 'node:process'
 import readline from 'node:readline'
 
 import { ChainDetectiveNarrator } from '../ai/chainDetective.ts'
-import type { SlashDispatchCtx } from '../ai/deterministicEngine.ts'
 import { probeHardware } from '../ai/hardwareCheck.ts'
 import { managedPhaseBlocksOverview } from '../ai/managedAiUi.ts'
 import {
   buildDeterministicOverviewSections,
   clampOverviewSections,
 } from '../ai/overviewNarrator.ts'
-import type { EthyNode } from '../core/createEthyNode.ts'
 import { advanceDemo } from '../demo/advanceDemo.ts'
 import { readDomainSnapshots } from '../domains/domainManagers.ts'
 import { chainConfigForNetwork } from '../net/chainHardfork.ts'
 import { describeNotice } from '../notify/board.ts'
 import { deriveCapabilities } from '../spine/createSpine.ts'
-import type { AiOverviewSections, InteractionHistoryEntry, TuiViewState } from '../spine/types.ts'
 import { parseHelpDomainArg } from '../tools/help.ts'
 import { parseStorySlashTrigger, storyWidgetFromCard } from '../tools/storyTools.ts'
+
 import {
   applyOnboardingCommit,
   buildOnboardingWidget,
@@ -47,6 +45,10 @@ import {
   pushViewHistory,
   snapshotFlipWidget,
 } from './viewHistory.ts'
+
+import type { SlashDispatchCtx } from '../ai/deterministicEngine.ts'
+import type { EthyNode } from '../core/createEthyNode.ts'
+import type { AiOverviewSections, InteractionHistoryEntry, TuiViewState } from '../spine/types.ts'
 
 const ASKING_LLM_NOTE = 'Asking the local model…'
 

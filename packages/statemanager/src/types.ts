@@ -1,9 +1,9 @@
-import type { PrefixedHexString } from '@ethereumjs/util'
-
 import type { BinaryTree } from '@ethereumjs/binarytree'
 import type { Common } from '@ethereumjs/common'
 import type { MerklePatriciaTrie } from '@ethereumjs/mpt'
+import type { PrefixedHexString } from '@ethereumjs/util'
 import type { Caches } from './index.ts'
+
 /**
  * Basic state manager options (not to be used directly)
  */
@@ -52,11 +52,7 @@ export interface FlatStateManagerOpts extends BaseStateManagerOpts {
     value: Uint8Array | undefined
     epoch: number
   }) => void
-  onEvictDirtyCode?: (ev: {
-    codeHashHex: string
-    bytecode: Uint8Array
-    epoch: number
-  }) => void
+  onEvictDirtyCode?: (ev: { codeHashHex: string; bytecode: Uint8Array; epoch: number }) => void
   /**
    * Synchronous fallback when a hash is not in the hot resident set (Ethy disk journals).
    * Must return a 104-byte binary account or `undefined`.

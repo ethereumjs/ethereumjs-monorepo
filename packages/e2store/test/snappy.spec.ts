@@ -1,5 +1,6 @@
 import { type PrefixedHexString, hexToBytes } from '@ethereumjs/util'
 import { assert, beforeAll, describe, it } from 'vitest'
+
 import { compressData, decompressData } from '../src/snappy.ts'
 
 const test: { compressed: PrefixedHexString; decompressed: PrefixedHexString } = {

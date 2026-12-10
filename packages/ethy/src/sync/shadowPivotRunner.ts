@@ -1,11 +1,13 @@
-import type { WorkerPeerSnapshot } from '@ethereumjs/devp2p'
 import { bytesToHex } from '@ethereumjs/util'
 
 import { copyBalTailRange } from '../persist/balTailArchive.ts'
-import type { SnapPivotStore } from '../persist/snapStore.ts'
+
 import { seederFromWorkerStatus } from './ethySeederSchedule.ts'
 import { MACRO_GENERATION_GRID_BLOCKS } from './swarmGenerationPolicy.ts'
 import { pickUsableEthySeeder } from './syncSourceSelector.ts'
+
+import type { WorkerPeerSnapshot } from '@ethereumjs/devp2p'
+import type { SnapPivotStore } from '../persist/snapStore.ts'
 
 export type ShadowPivotSession = {
   stateRootHex: string

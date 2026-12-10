@@ -1,6 +1,7 @@
 import { bytesToHex, hexToBigInt, hexToBytes } from './bytes.ts'
 import { EthereumJSErrorWithoutCode } from './errors.ts'
 import { isHexString } from './internal.ts'
+
 import type { PrefixedHexString } from './types.ts'
 
 /** Canonical JSON-RPC `QUANTITY` encoding (`0x0` for zero, no leading zero digits). */

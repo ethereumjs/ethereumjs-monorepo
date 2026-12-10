@@ -7,7 +7,6 @@ import {
 import { createBlockchain } from '@ethereumjs/blockchain'
 import { Common, Hardfork, Mainnet, createCustomCommon } from '@ethereumjs/common'
 import { RLP } from '@ethereumjs/rlp'
-import type { MerkleStateManager } from '@ethereumjs/statemanager'
 import { SIGNER_A, SIGNER_B, customChainConfig, goerliChainConfig } from '@ethereumjs/testdata'
 import {
   Capability,
@@ -43,6 +42,7 @@ import { blockchainData } from './testdata/blockchain.ts'
 import { createAccountWithDefaults, setBalance, setupVM } from './utils.ts'
 
 import type { Block, BlockBytes } from '@ethereumjs/block'
+import type { MerkleStateManager } from '@ethereumjs/statemanager'
 import type { TypedTransaction } from '@ethereumjs/tx'
 import type {
   EOACode7702AuthorizationListBytesItem,

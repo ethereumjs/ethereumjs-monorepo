@@ -4,7 +4,7 @@ import {
   createCommonFromGethGenesis,
   parseGethGenesisState,
 } from '@ethereumjs/common'
-import type { Address } from '@ethereumjs/util'
+import { SIGNER_A } from '@ethereumjs/testdata'
 import { bytesToHex, concatBytes } from '@ethereumjs/util'
 import { assert, describe, it } from 'vitest'
 
@@ -13,7 +13,7 @@ import { Event } from '../../src/types.ts'
 import { createInlineClient } from '../../src/util/index.ts'
 import { parseMultiaddrs } from '../../src/util/parse.ts'
 
-import { SIGNER_A } from '@ethereumjs/testdata'
+import type { Address } from '@ethereumjs/util'
 import type { EthereumClient } from '../../src/index.ts'
 
 async function setupDevnet(prefundAddress: Address) {

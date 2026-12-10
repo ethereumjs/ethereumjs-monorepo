@@ -4,6 +4,7 @@ import { secp256k1 } from '@noble/curves/secp256k1.js'
 import { base32, base64url } from '@scure/base'
 
 import { extractDevp2pCrypto } from '../crypto.ts'
+
 import { enrPairsFromKvs, peerFieldsFromEnrPairs } from './enrPeerFields.ts'
 
 import type { Common } from '@ethereumjs/common'

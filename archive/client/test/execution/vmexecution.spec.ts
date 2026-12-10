@@ -15,7 +15,9 @@ import {
   mainnetBlocks,
   withdrawalsGethGenesis,
 } from '@ethereumjs/testdata'
+import { bytesToHex } from '@ethereumjs/util'
 import { createVM } from '@ethereumjs/vm'
+import { MemoryLevel } from 'memory-level'
 import { assert, describe, it } from 'vitest'
 
 import { Chain } from '../../src/blockchain/index.ts'
@@ -25,8 +27,6 @@ import { closeRPC, setupChain, testSetup } from '../rpc/helpers.ts'
 
 import type { ExecutionPayload } from '@ethereumjs/block'
 import type { Blockchain } from '@ethereumjs/blockchain'
-import { bytesToHex } from '@ethereumjs/util'
-import { MemoryLevel } from 'memory-level'
 
 const shanghaiPayload: ExecutionPayload = {
   blockNumber: '0x1',

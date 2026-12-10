@@ -1,4 +1,3 @@
-import * as crypto from 'crypto'
 import { RLP } from '@ethereumjs/rlp'
 import {
   EthereumJSErrorWithoutCode,
@@ -10,6 +9,7 @@ import {
 } from '@ethereumjs/util'
 import { secp256k1 } from '@noble/curves/secp256k1.js'
 import { randomBytes } from '@noble/hashes/utils.js'
+import * as crypto from 'crypto'
 import debugDefault from 'debug'
 
 import { type Devp2pCrypto, extractDevp2pCrypto } from '../crypto.ts'
@@ -18,6 +18,7 @@ import { assertEq, genPrivateKey, id2pk, pk2id, unstrictDecode, xor, zfill } fro
 import { MAC } from './mac.ts'
 
 import type { Common } from '@ethereumjs/common'
+
 type Decipher = crypto.Decipher
 
 const debug = debugDefault('devp2p:rlpx:peer')

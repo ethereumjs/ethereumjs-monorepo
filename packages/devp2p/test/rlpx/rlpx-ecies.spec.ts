@@ -1,3 +1,4 @@
+import { devp2pTestData } from '@ethereumjs/testdata'
 import { unprefixedHexToBytes, utf8ToBytes } from '@ethereumjs/util'
 import { secp256k1 } from '@noble/curves/secp256k1.js'
 import { randomBytes } from '@noble/hashes/utils.js'
@@ -5,8 +6,6 @@ import { assert, it } from 'vitest'
 
 import { ECIES } from '../../src/rlpx/ecies.ts'
 import * as util from '../../src/util.ts'
-
-import { devp2pTestData } from '@ethereumjs/testdata'
 
 export interface EciesTestContext {
   context: {

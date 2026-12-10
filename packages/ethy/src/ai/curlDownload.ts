@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto'
 import * as fs from 'node:fs'
 
 import { validateDownloadUrl } from './downloadUrl.ts'
+
 import type { ModelDownloadProgress } from './modelStore.ts'
 
 let cachedCurlAvailable: boolean | undefined

@@ -480,4 +480,4 @@ export function parseBlockReceiptsBatchPayload(
   return null
 }
 
-export { bytesToHex, EthMessageCodes }
+export { EthMessageCodes, bytesToHex }

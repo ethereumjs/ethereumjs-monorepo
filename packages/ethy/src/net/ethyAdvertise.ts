@@ -1,10 +1,10 @@
 import * as path from 'node:path'
-
-import type { Devp2pWorkerClient } from '@ethereumjs/devp2p'
 import { bytesToUnprefixedHex } from '@ethereumjs/util'
 
-import type { SubtreeCustodyRegistry } from '../custody/subtreeCustodyRegistry.ts'
 import { armLiveProofTransport } from '../custody/subtreeLiveServe.ts'
+
+import type { Devp2pWorkerClient } from '@ethereumjs/devp2p'
+import type { SubtreeCustodyRegistry } from '../custody/subtreeCustodyRegistry.ts'
 import type { EthySpine } from '../spine/types.ts'
 
 export function refreshEthyWorkerAdvertisement(

@@ -1,13 +1,14 @@
 import { Hardfork } from '@ethereumjs/common'
 import { EthereumJSErrorWithoutCode } from '@ethereumjs/util'
 
+import { type CustomOpcode, isAddOpcode } from '../types.ts'
+
 import { mergeOpcodeEipBuilder, mergeOpcodeEipHandlers } from './eips/apply.ts'
 import { handlers } from './functions.ts'
 import { dynamicGasHandlers } from './gas.ts'
 import { getFullname } from './util.ts'
 
 import type { Common } from '@ethereumjs/common'
-import { type CustomOpcode, isAddOpcode } from '../types.ts'
 import type { OpHandler } from './functions.ts'
 import type { AsyncDynamicGasHandler, SyncDynamicGasHandler } from './gas.ts'
 

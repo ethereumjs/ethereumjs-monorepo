@@ -1,5 +1,5 @@
 {
-  "$schema": "https://biomejs.dev/schemas/1.9.4/schema.json",
+  "$schema": "https://biomejs.dev/schemas/2.6.10/schema.json",
   "vcs": {
     "enabled": true,
     "clientKind": "git",
@@ -8,20 +8,16 @@
   "files": {
     "ignoreUnknown": true,
     "maxSize": 15000000,
-    "ignore": [
-      "**/node_modules/**",
-      "**/dist/**",
-      "**/coverage/**",
-      "**/ethereum-tests/**",
-      "**/execution-spec-tests/**",
-      "**/config/**",
-      "**/4844-interop/**",
-      "**/scripts/**",
-      "**/rlp/bin/**",
-      "**/benchmarks/fixture/**",
-      "eslint-suppressions.json",
-      "packages/vm/benchmarks/*.js",
-      "packages/vm/test/t8n/testdata/output/*TEST.json"
+    "includes": [
+      "**",
+      "!**/ethereum-tests",
+      "!**/execution-spec-tests",
+      "!**/config",
+      "!**/4844-interop",
+      "!**/scripts",
+      "!**/rlp/bin",
+      "!**/benchmarks/fixture",
+      "!eslint-suppressions.json"
     ]
   },
   "formatter": {
@@ -30,13 +26,67 @@
     "indentWidth": 2,
     "lineWidth": 100
   },
-  "organizeImports": {
-    "enabled": true
+  "assist": {
+    "actions": {
+      "source": {
+        "organizeImports": {
+          "level": "on",
+          "options": {
+            "identifierOrder": "lexicographic",
+            "groups": [
+              {
+                "type": false,
+                "source": "!:PATH:"
+              },
+              ":BLANK_LINE:",
+              {
+                "type": false,
+                "source": "../**"
+              },
+              ":BLANK_LINE:",
+              {
+                "type": false,
+                "source": "./**"
+              },
+              ":BLANK_LINE:",
+              {
+                "type": true
+              }
+            ]
+          }
+        }
+      }
+    }
   },
   "linter": {
-    "enabled": false,
+    "enabled": true,
+    "includes": [
+      "packages/**",
+      "!**/benchmarks",
+      "!**/docs",
+      "!**/recipes",
+      "!**/devnets",
+      "!**/typedoc.*",
+      "!**/vitest.config.*",
+      "!**/vite.*.ts",
+      "!**/*.mjs"
+    ],
     "rules": {
-      "recommended": true
+      "preset": "none",
+      "style": {
+        "noDefaultExport": "error"
+      },
+      "suspicious": {
+        "noDebugger": "error",
+        "noDoubleEquals": {
+          "level": "error",
+          "options": {
+            "ignoreNull": false
+          }
+        },
+        "noImportCycles": "error",
+        "noVar": "error"
+      }
     }
   },
   "javascript": {
@@ -44,5 +94,119 @@
       "quoteStyle": "single",
       "semicolons": "asNeeded"
     }
-  }
+  },
+  "markdown": {
+    "formatter": {
+      "enabled": false
+    }
+  },
+  "yaml": {
+    "formatter": {
+      "enabled": false
+    }
+  },
+  "html": {
+    "assist": {
+      "enabled": false
+    }
+  },
+  "overrides": [
+    {
+      "includes": ["**/index.ts"],
+      "assist": {
+        "actions": {
+          "source": {
+            "organizeImports": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "packages/block/src/block/block.ts",
+        "packages/block/src/block/constructors.ts",
+        "packages/block/src/block/index.ts",
+        "packages/block/src/header/constructors.ts",
+        "packages/block/src/header/index.ts",
+        "packages/block/src/index.ts",
+        "packages/block/src/verifyBundle.ts",
+        "packages/blockchain/src/constructors.ts",
+        "packages/blockchain/src/index.ts",
+        "packages/common/src/constructors.ts",
+        "packages/common/src/index.ts",
+        "packages/e2store/src/era/era.ts",
+        "packages/e2store/src/era/index.ts",
+        "packages/e2store/src/era1/blockTuple.ts",
+        "packages/e2store/src/era1/era1.ts",
+        "packages/e2store/src/era1/index.ts",
+        "packages/e2store/src/exportHistory.ts",
+        "packages/e2store/src/index.ts",
+        "packages/ethy/src/sync/balSync.ts",
+        "packages/ethy/src/sync/blockBundle.ts",
+        "packages/ethy/src/sync/snapVerifyJob.ts",
+        "packages/ethy/src/sync/syntheticPeer.ts",
+        "packages/ethy/src/tui/components/TableUIComponent.ts",
+        "packages/ethy/src/tui/interactionContent.ts",
+        "packages/ethy/src/tui/widgets.ts",
+        "packages/evm/src/constructors.ts",
+        "packages/evm/src/evm.ts",
+        "packages/evm/src/index.ts",
+        "packages/evm/src/precompiles/01-ecrecover.ts",
+        "packages/evm/src/precompiles/02-sha256.ts",
+        "packages/evm/src/precompiles/03-ripemd160.ts",
+        "packages/evm/src/precompiles/04-identity.ts",
+        "packages/evm/src/precompiles/05-modexp.ts",
+        "packages/evm/src/precompiles/06-bn254-add.ts",
+        "packages/evm/src/precompiles/07-bn254-mul.ts",
+        "packages/evm/src/precompiles/08-bn254-pairing.ts",
+        "packages/evm/src/precompiles/09-blake2f.ts",
+        "packages/evm/src/precompiles/0a-kzg-point-evaluation.ts",
+        "packages/evm/src/precompiles/0b-bls12-g1add.ts",
+        "packages/evm/src/precompiles/0c-bls12-g1msm.ts",
+        "packages/evm/src/precompiles/0d-bls12-g2add.ts",
+        "packages/evm/src/precompiles/0e-bls12-g2msm.ts",
+        "packages/evm/src/precompiles/0f-bls12-pairing.ts",
+        "packages/evm/src/precompiles/10-bls12-map-fp-to-g1.ts",
+        "packages/evm/src/precompiles/100-p256verify.ts",
+        "packages/evm/src/precompiles/11-bls12-map-fp2-to-g2.ts",
+        "packages/evm/src/precompiles/index.ts",
+        "packages/mpt/src/binaryPath/binaryPathMPT.ts",
+        "packages/mpt/src/binaryPath/index.ts",
+        "packages/mpt/src/binaryPath/proofs.ts",
+        "packages/mpt/src/constructors.ts",
+        "packages/mpt/src/index.ts",
+        "packages/mpt/src/proof/index.ts",
+        "packages/mpt/src/proof/multi.ts",
+        "packages/mpt/src/proof/proof.ts",
+        "packages/mpt/src/proof/range.ts",
+        "packages/tx/src/1559/constructors.ts",
+        "packages/tx/src/1559/tx.ts",
+        "packages/tx/src/2930/constructors.ts",
+        "packages/tx/src/2930/tx.ts",
+        "packages/tx/src/4844/constructors.ts",
+        "packages/tx/src/4844/tx.ts",
+        "packages/tx/src/7702/constructors.ts",
+        "packages/tx/src/7702/tx.ts",
+        "packages/tx/src/legacy/constructors.ts",
+        "packages/tx/src/legacy/tx.ts",
+        "packages/util/src/bal/index.ts",
+        "packages/util/src/bal/validation.ts",
+        "packages/util/src/bytes.ts",
+        "packages/util/src/helpers.ts",
+        "packages/util/src/internal.ts",
+        "packages/vm/src/buildBlock.ts",
+        "packages/vm/src/constructors.ts",
+        "packages/vm/src/index.ts",
+        "packages/vm/src/runBlock.ts",
+        "packages/vm/src/vm.ts"
+      ],
+      "linter": {
+        "rules": {
+          "suspicious": {
+            "noImportCycles": "off"
+          }
+        }
+      }
+    }
+  ]
 }

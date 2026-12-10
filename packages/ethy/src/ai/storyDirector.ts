@@ -1,11 +1,12 @@
-import type { ChainDispatchCard } from '../spine/types.ts'
-import type { InvestigationJournal } from './investigationJournal.ts'
 import {
   type PickStoryBeatOpts,
   type StoryBeatKind,
   type StoryFormat,
   pickStoryBeat,
 } from './storyBeats.ts'
+
+import type { ChainDispatchCard } from '../spine/types.ts'
+import type { InvestigationJournal } from './investigationJournal.ts'
 import type { StoryBrief } from './storyBrief.ts'
 
 export type StoryLens = 'detective' | 'security' | 'economics' | 'lore'

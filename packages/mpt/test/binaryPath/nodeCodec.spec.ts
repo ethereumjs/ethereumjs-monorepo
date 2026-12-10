@@ -12,8 +12,9 @@ import {
   recordHash,
   unpackBinaryRecord,
 } from '../../src/binaryPath/nodeCodec.ts'
-import type { LeafMPTNode } from '../../src/index.ts'
 import { BranchMPTNode, ExtensionMPTNode, MerklePatriciaTrie } from '../../src/index.ts'
+
+import type { LeafMPTNode } from '../../src/index.ts'
 
 describe('BinaryPath nodeCodec', () => {
   it('round-trips Branch, Extension, Leaf, and < 32B inline children without double-hashing', async () => {

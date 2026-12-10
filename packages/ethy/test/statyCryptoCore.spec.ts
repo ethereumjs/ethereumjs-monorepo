@@ -1,5 +1,4 @@
 import fs from 'node:fs'
-
 import { MerklePatriciaTrie, createMerkleProof } from '@ethereumjs/mpt'
 import { RLP } from '@ethereumjs/rlp'
 import {
