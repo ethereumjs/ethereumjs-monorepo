@@ -8,6 +8,10 @@ import {
   createContractAddress,
   decodeWireReceipt,
 } from '@ethereumjs/util'
+import { Bloom } from '@ethereumjs/vm'
+
+import { ethyKeccak256 } from '../crypto/keccak.ts'
+import { hardforkForHeaderRlp } from '../net/chainHardfork.ts'
 
 import { decodeRpcHeader } from './formatBlock.ts'
 import { dataHex, quantityHex } from './quantities.ts'
@@ -56,6 +60,28 @@ function receiptFields(
   }
 }
 
+export function receiptLogCount(receipt: unknown): number {
+  const parsed = receiptFields(receipt)
+  if (parsed === undefined || !Array.isArray(parsed.logsRaw)) return 0
+  let n = 0
+  for (const logRow of parsed.logsRaw) {
+    if (!Array.isArray(logRow) || logRow.length < 3) continue
+    if (!(logRow[0] instanceof Uint8Array)) continue
+    n += 1
+  }
+  return n
+}
+
+export function logIndexBases(decodedReceipts: unknown[]): number[] {
+  const bases: number[] = []
+  let cumulative = 0
+  for (let i = 0; i < decodedReceipts.length; i++) {
+    bases.push(cumulative)
+    cumulative += receiptLogCount(decodedReceipts[i])
+  }
+  return bases
+}
+
 function effectiveGasPriceWei(
   headerBaseFee: bigint | undefined,
   tx: ReturnType<typeof createTxFromBlockBodyData>,
@@ -69,6 +95,23 @@ function effectiveGasPriceWei(
   return 'gasPrice' in tx && tx.gasPrice !== undefined ? tx.gasPrice : 0n
 }
 
+function receiptLogsBloom(logsRaw: unknown, common: Common): string {
+  const bloom = new Bloom(undefined, common)
+  if (!Array.isArray(logsRaw)) return dataHex(new Uint8Array(256))
+  for (const logRow of logsRaw) {
+    if (!Array.isArray(logRow) || logRow.length < 3) continue
+    const addr = logRow[0]
+    const topicsRaw = logRow[1]
+    if (addr instanceof Uint8Array) bloom.add(addr)
+    if (Array.isArray(topicsRaw)) {
+      for (const t of topicsRaw) {
+        if (t instanceof Uint8Array) bloom.add(t)
+      }
+    }
+  }
+  return dataHex(bloom.bitvector)
+}
+
 export function formatRpcReceipt(
   stored: StoredRpcBlock,
   txIndex: number,
@@ -76,11 +119,17 @@ export function formatRpcReceipt(
   chain: ChainConfig,
   hardfork: string,
   decodedReceipts?: unknown,
+  logIndexBase = 0,
 ): RpcReceipt | null {
   if (stored.receiptsEth69Rlp === undefined) return null
-  const common = new Common({ chain, hardfork })
+  const blockHardfork = hardforkForHeaderRlp(stored.headerRlp, chain, hardfork)
+  const common = new Common({
+    chain,
+    hardfork: blockHardfork,
+    customCrypto: { keccak256: ethyKeccak256 },
+  })
   try {
-    const header = decodeRpcHeader(stored.headerRlp, chain, hardfork, stored.blockNumber)
+    const header = decodeRpcHeader(stored.headerRlp, chain, blockHardfork, stored.blockNumber)
     const tx = createTxFromBlockBodyData(rawTx, { common })
     const decoded = decodedReceipts ?? (RLP.decode(stored.receiptsEth69Rlp) as unknown)
     if (!Array.isArray(decoded) || txIndex >= decoded.length) return null
@@ -103,7 +152,7 @@ export function formatRpcReceipt(
     }
     const logs: RpcLog[] = []
     if (Array.isArray(logsRaw)) {
-      let logIndex = 0
+      let logIndex = logIndexBase
       for (const logRow of logsRaw) {
         if (!Array.isArray(logRow) || logRow.length < 3) continue
         const addr = logRow[0]
@@ -142,7 +191,7 @@ export function formatRpcReceipt(
       gasUsed: quantityHex(gasUsed),
       contractAddress,
       logs,
-      logsBloom: dataHex(header.logsBloom),
+      logsBloom: receiptLogsBloom(logsRaw, common),
       status: quantityHex(status),
       effectiveGasPrice: quantityHex(eff),
       type: quantityHex(BigInt(tx.type)),
@@ -159,10 +208,12 @@ export function collectLogsFromBlock(
 ): RpcLog[] {
   const logs: RpcLog[] = []
   if (stored.receiptsEth69Rlp === undefined || stored.rawTxs.length === 0) return logs
+  const decoded = RLP.decode(stored.receiptsEth69Rlp) as unknown
+  const bases = Array.isArray(decoded) ? logIndexBases(decoded) : []
   for (let idx = 0; idx < stored.rawTxs.length; idx++) {
     const rawTx = stored.rawTxs[idx]
     if (rawTx === undefined) continue
-    const receipt = formatRpcReceipt(stored, idx, rawTx, chain, hardfork)
+    const receipt = formatRpcReceipt(stored, idx, rawTx, chain, hardfork, decoded, bases[idx] ?? 0)
     if (receipt !== null) logs.push(...receipt.logs)
   }
   return logs

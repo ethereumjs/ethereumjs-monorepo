@@ -21,6 +21,7 @@ export const SEEN_DNS_TTL_MS = 180_000
 
 export class DNS {
   protected _DNSTreeCache: { [key: string]: string }
+  protected readonly _resolveTxt?: (hostname: string) => Promise<string[][]>
   protected readonly _errorTolerance: number = 10
   /** Dedupe ENR TCP endpoints across successive {@link getPeers} calls so full trees are walked before repeating. */
   protected _seenAddresses = new Map<string, number>()
@@ -31,8 +32,13 @@ export class DNS {
 
   constructor(options: DNSOptions = {}) {
     this._DNSTreeCache = {}
+    this._resolveTxt = options.resolveTxt
 
-    if (typeof options.dnsServerAddress === 'string' && options.dnsServerAddress.length > 0) {
+    if (
+      this._resolveTxt === undefined &&
+      typeof options.dnsServerAddress === 'string' &&
+      options.dnsServerAddress.length > 0
+    ) {
       dns.promises.setServers([options.dnsServerAddress])
     }
 
@@ -189,7 +195,10 @@ export class DNS {
     const location =
       subdomain !== context.domain ? `${subdomain}.${context.domain}` : context.domain
 
-    const response = await dns.promises.resolve(location, 'TXT')
+    const response =
+      this._resolveTxt !== undefined
+        ? await this._resolveTxt(location)
+        : await dns.promises.resolve(location, 'TXT')
 
     if (response.length === 0)
       throw EthereumJSErrorWithoutCode('Received empty result array while fetching TXT record')

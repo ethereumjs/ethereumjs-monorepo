@@ -58,7 +58,7 @@ function normalizeHostHeader(hostHeader: string): string {
   return trimmed
 }
 
-function hostAllowed(hostHeader: string | undefined, cfg: RpcSecurityConfig): boolean {
+export function hostAllowed(hostHeader: string | undefined, cfg: RpcSecurityConfig): boolean {
   if (cfg.hostCheckDisabled) return true
   if (hostHeader === undefined || hostHeader.length === 0) return false
   const host = normalizeHostHeader(hostHeader)

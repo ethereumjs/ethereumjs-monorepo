@@ -1,14 +1,9 @@
 import { type Input, RLP } from '@ethereumjs/rlp'
-import {
-  bigIntToUnpaddedBytes,
-  concatBytes,
-  hexToBytes,
-  intToBytes,
-  utf8ToBytes,
-} from '@ethereumjs/util'
+import { bigIntToUnpaddedBytes, concatBytes, hexToBytes, utf8ToBytes } from '@ethereumjs/util'
 import { secp256k1 } from '@noble/curves/secp256k1.js'
 
 import { extractDevp2pCrypto } from '../crypto.ts'
+import { isLoopbackNormalized, isPublicRoutableIp } from '../rlpx/subnet.ts'
 import { ipToBytes, pk2id } from '../util.ts'
 
 import type { Common } from '@ethereumjs/common'
@@ -17,9 +12,15 @@ import type { Common } from '@ethereumjs/common'
 export function discv4ENRList(
   privateKey: Uint8Array,
   endpoint: { address: string; udpPort: number; tcpPort: number },
-  opts?: { includeEthyTag?: boolean; common?: Common },
+  opts?: {
+    includeEthyTag?: boolean
+    common?: Common
+    seq?: bigint | number
+    ipv6Endpoint?: { address: string; udpPort?: number; tcpPort?: number }
+  },
 ): Input[] {
-  const seq = intToBytes(1)
+  const seqRaw = opts?.seq ?? 1n
+  const seq = bigIntToUnpaddedBytes(typeof seqRaw === 'bigint' ? seqRaw : BigInt(seqRaw))
   const port = (value: number) => Uint8Array.from([(value >>> 8) & 0xff, value & 0xff])
   // EIP-778 requires ENR key/value pairs to be strictly sorted lexicographically by key:
   // eth < ethy < id < ip < secp256k1 < tcp < udp
@@ -34,9 +35,15 @@ export function discv4ENRList(
   if (opts?.includeEthyTag === true) {
     entries.push(['ethy', new Uint8Array(0)])
   }
+  entries.push(['id', utf8ToBytes('v4')], ['ip', ipToBytes(endpoint.address)])
+  const v6 = opts?.ipv6Endpoint
+  if (v6 !== undefined && (isPublicRoutableIp(v6.address) || isLoopbackNormalized(v6.address))) {
+    entries.push(['ip6', ipToBytes(v6.address)])
+    const tcp6 = v6.tcpPort ?? endpoint.tcpPort
+    const udp6 = v6.udpPort ?? endpoint.udpPort
+    entries.push(['tcp6', port(tcp6)], ['udp6', port(udp6)])
+  }
   entries.push(
-    ['id', utf8ToBytes('v4')],
-    ['ip', ipToBytes(endpoint.address)],
     ['secp256k1', secp256k1.getPublicKey(privateKey, true)],
     ['tcp', port(endpoint.tcpPort)],
     ['udp', port(endpoint.udpPort)],

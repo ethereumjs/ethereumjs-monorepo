@@ -13,10 +13,13 @@
     "Holesky",
     "Hoodi",
     "Mainnet",
+    "PRESET_CHAIN_CONFIGS",
     "Sepolia",
     "createCommonFromGethGenesis",
     "createCustomCommon",
+    "findPresetChainConfig",
     "getPresetChainConfig",
+    "listPresetChainNames",
     "parseGethGenesis",
     "parseGethGenesisState",
     "resolveEIPs"

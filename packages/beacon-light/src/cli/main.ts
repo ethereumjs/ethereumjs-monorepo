@@ -62,6 +62,7 @@ async function runOnce(cli: ReturnType<typeof parseBeaconLightArgs>): Promise<vo
     client,
     transport,
     store: new BeaconLightStore(storePath),
+    weakSubjectivityRecovery: transport.endpointCount >= 2 ? 'quorum_bootstrap' : 'strict',
   })
   await runner.ensureBootstrapped(cli.checkpoint)
   await runner.catchUpUpdates(4)

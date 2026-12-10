@@ -39,6 +39,9 @@ export function custodyStatusPayload(spine: EthySpine): Record<string, unknown> 
     spine.machine?.hopBuckets ?? fallbackCov?.hopBuckets ?? countMaskBits16(swarmReachable)
   const localHead = localVerifiedBlock(spine)
   const clock = resolveChainHeadClock(spine)
+  const closedBucketsCount = countMaskBits16(closed)
+  const openBucketsCount = 16 - closedBucketsCount
+  const resolve = spine.custodyResolve
   return {
     custodyCount: spine.custodyDialCount ?? assigned.length,
     custodyBucketsMask: maskHex(custodyBucketsMask),
@@ -48,7 +51,19 @@ export function custodyStatusPayload(spine: EthySpine): Record<string, unknown> 
         ? maskHex(spine.ethyTrieBucketsBitmask)
         : undefined,
     swarmReachableBucketsMask: maskHex(swarmReachable),
-    privateBucketsCount: countMaskBits16(closed),
+    privateBucketsCount: closedBucketsCount,
+    closedBucketsCount,
+    openBucketsCount,
+    latestProofAnchorBlock: spine.latestProofAnchorBlock ?? null,
+    privacy: {
+      closedBucketsCount,
+      openBucketsCount,
+      custodianRotation: {
+        rotatedQueries: resolve?.rotatedQueries ?? 0,
+        distinctCustodiansQueried: resolve?.distinctCustodiansQueried ?? 0,
+      },
+      clPrivacy: spine.clPrivacy ?? null,
+    },
     hopBuckets,
     balHorizon: {
       localVerifiedBlock: localHead?.toString(),

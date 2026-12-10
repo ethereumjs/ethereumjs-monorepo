@@ -1,9 +1,11 @@
 import * as fs from 'node:fs'
 import * as path from 'node:path'
+import { findPresetChainConfig } from '@ethereumjs/common'
 
 import { resolveEthyDataDir } from './ethyDataRoot.ts'
 
 import type { EthyCliArgs } from '../cli/args.ts'
+import type { CustodyReason } from '../net/networkConfig.ts'
 
 export type EthyAiMode = 'default' | 'off' | 'local'
 
@@ -49,8 +51,6 @@ export type EffectiveAiResolution = {
   sessionOnly: boolean
 }
 
-const KNOWN_NETWORKS = new Set(['sepolia', 'mainnet', 'hoodi', 'holesky'])
-
 export function userConfigFilePath(dataDir?: string): string {
   return path.join(resolveEthyDataDir(dataDir), 'config.json')
 }
@@ -80,13 +80,32 @@ function parseAiBlock(raw: unknown): EthyAiConfig | undefined {
   return out
 }
 
-export function readUserConfig(dataDir?: string): EthyUserConfig | undefined {
+export type UserConfigLoadStatus = 'missing' | 'current' | 'legacy' | 'incompatible'
+
+export type LoadedUserConfig = {
+  status: UserConfigLoadStatus
+  config?: EthyUserConfig
+  readOnly?: boolean
+  migratedLegacy?: boolean
+  warning?: string
+}
+
+export function loadUserConfig(dataDir?: string): LoadedUserConfig {
   const file = userConfigFilePath(dataDir)
-  if (!fs.existsSync(file)) return undefined
+  if (!fs.existsSync(file)) return { status: 'missing' }
   try {
     const parsed = JSON.parse(fs.readFileSync(file, 'utf8')) as unknown
-    if (!isRecord(parsed)) return undefined
-    if (parsed.schemaVersion !== 1) return { schemaVersion: 1, updatedAt: '', ai: undefined }
+    if (!isRecord(parsed)) return { status: 'missing' }
+    if (typeof parsed.schemaVersion === 'number' && parsed.schemaVersion > 1) {
+      return {
+        status: 'incompatible',
+        readOnly: true,
+        warning: `config.json schemaVersion ${parsed.schemaVersion} is newer than supported (1); keeping file untouched`,
+      }
+    }
+    if (parsed.schemaVersion !== undefined && parsed.schemaVersion !== 1) {
+      return { status: 'missing' }
+    }
     const ai = parsed.ai !== undefined ? parseAiBlock(parsed.ai) : undefined
     const custodyRaw = parsed.custodyCount
     const custodyCount =
@@ -96,15 +115,24 @@ export function readUserConfig(dataDir?: string): EthyUserConfig | undefined {
       custodyRaw <= 16
         ? custodyRaw
         : undefined
+    const legacy = parsed.schemaVersion === undefined
     return {
-      schemaVersion: 1,
-      updatedAt: typeof parsed.updatedAt === 'string' ? parsed.updatedAt : '',
-      ai,
-      custodyCount,
+      status: legacy ? 'legacy' : 'current',
+      migratedLegacy: legacy,
+      config: {
+        schemaVersion: 1,
+        updatedAt: typeof parsed.updatedAt === 'string' ? parsed.updatedAt : '',
+        ai,
+        custodyCount,
+      },
     }
   } catch {
-    return undefined
+    return { status: 'missing' }
   }
+}
+
+export function readUserConfig(dataDir?: string): EthyUserConfig | undefined {
+  return loadUserConfig(dataDir).config
 }
 
 export function writeUserConfig(dataDir: string | undefined, ai: EthyAiConfig): void {
@@ -115,11 +143,25 @@ export function writeUserConfig(dataDir: string | undefined, ai: EthyAiConfig): 
 export function mergeUserConfig(
   dataDir: string | undefined,
   patch: { ai?: EthyAiConfig; custodyCount?: number },
-): void {
+): { written: boolean; warning?: string } {
   const file = userConfigFilePath(dataDir)
   const dir = path.dirname(file)
   fs.mkdirSync(dir, { recursive: true })
-  const existing = readUserConfig(dataDir)
+  const loaded = loadUserConfig(dataDir)
+  if (loaded.readOnly === true) {
+    return {
+      written: false,
+      warning:
+        loaded.warning ?? 'config.json schemaVersion is newer than supported; not overwriting',
+    }
+  }
+  if (loaded.migratedLegacy === true && fs.existsSync(file)) {
+    const bak = `${file}.bak`
+    if (!fs.existsSync(bak)) {
+      fs.copyFileSync(file, bak)
+    }
+  }
+  const existing = loaded.config
   const payload: EthyUserConfig = {
     schemaVersion: 1,
     updatedAt: new Date().toISOString(),
@@ -129,23 +171,37 @@ export function mergeUserConfig(
   const tmp = `${file}.tmp`
   fs.writeFileSync(tmp, `${JSON.stringify(payload, null, 2)}\n`, 'utf8')
   fs.renameSync(tmp, file)
+  return { written: true }
 }
 
 export function resolveEffectiveCustodyCount(
   saved: EthyUserConfig | undefined,
   cli: EthyCliArgs,
-): { count: number; persistOnBoot: boolean } {
+): { count: number; persistOnBoot: boolean; reason: CustodyReason } {
   if (cli.fullCustody) {
-    return { count: 16, persistOnBoot: cli.noSave !== true }
+    return { count: 16, persistOnBoot: cli.noSave !== true, reason: 'explicit_full' }
   }
   if (cli.custodyExplicit) {
-    return { count: cli.custodyCount, persistOnBoot: cli.noSave !== true }
+    return {
+      count: cli.custodyCount,
+      persistOnBoot: cli.noSave !== true,
+      reason: 'explicit_custody',
+    }
   }
-  const savedCount = saved?.custodyCount
-  if (savedCount !== undefined) {
-    return { count: savedCount, persistOnBoot: false }
+  const savedApplies = !cli.dev && cli.genesisPath === undefined && cli.syncMode !== 'genesis-bal'
+  if (savedApplies) {
+    const savedCount = saved?.custodyCount
+    if (savedCount !== undefined) {
+      return { count: savedCount, persistOnBoot: false, reason: 'saved_config' }
+    }
   }
-  return { count: cli.custodyCount, persistOnBoot: false }
+  if (cli.dev) {
+    return { count: 16, persistOnBoot: false, reason: 'dev_default' }
+  }
+  if (cli.genesisPath !== undefined || cli.syncMode === 'genesis-bal') {
+    return { count: 16, persistOnBoot: false, reason: 'genesis_default' }
+  }
+  return { count: cli.custodyCount, persistOnBoot: false, reason: 'default' }
 }
 
 function cliTouchesAiMode(cli: EthyCliArgs): boolean {
@@ -297,6 +353,6 @@ export function parseOllamaModelArg(
   const next = argv[indexAfterFlag]
   if (next === undefined) return true
   if (next.startsWith('-')) return true
-  if (KNOWN_NETWORKS.has(next.toLowerCase())) return undefined
+  if (findPresetChainConfig(next) !== undefined) return undefined
   return next
 }

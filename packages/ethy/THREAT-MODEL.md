@@ -87,6 +87,21 @@ Ethy (`@ethereumjs/ethy`) connects five distinct trust zones inside a single des
 ## 5. Explicit Non-Goals & Deferred Tracks
 
 - **No wallet key custody or transaction signing:** Ethy never holds private keys or signs transactions (`eth_sendRawTransaction` accepts pre-signed raw bytes only).
-- **Network privacy & metadata resistance** (Closed-World vs. Open-World `0x0b` query visibility, multi-custodian rotation, CL endpoint privacy): tracked in [`WP-24`](./work-packages/WP-24-wallet-dapp-rpc-ecosystem-and-privacy-boundaries.md).
+- **Network privacy & metadata resistance:** see [§6. Privacy and Information-Leakage Boundaries](#6-privacy-and-information-leakage-boundaries).
 - **Live hardfork transitions & CL weak-subjectivity expiry recovery:** tracked in [`WP-23`](./work-packages/WP-23-live-hardforks-cl-weak-subjectivity-and-schema-evolution.md).
 - **Multi-instance disk locks, free-space guardrails & container/systemd ops:** tracked in [`WP-25`](./work-packages/WP-25-data-lifecycle-crash-recovery-and-cross-platform-ops.md).
+
+---
+
+## 6. Privacy and Information-Leakage Boundaries
+
+Ethy separates **closed-world** custody (local subtree tries you arm from verified anchors) from **open-world** reads (single-hop `0x0b GET_STATE_WITNESS` to a remote custodian). Wallets and dapps should assume the network learns what you query in the open path, while closed buckets stay on disk.
+
+| Topic | What callers should assume |
+| --- | --- |
+| Closed-world (`N/16` buckets, `16/16` on `--full`) | Account/storage in your armed buckets is served locally; no `0x0b` witness is sent for those nibbles. |
+| Open-world (`0x0b`) | The chosen custodian sees the requested account hashes (and slot hashes in the batch). When two or more fresh custodians exist, Ethy rotates across them instead of pinning every query to the highest pivot. |
+| `bucketsBitmask` in `ETHY STATUS` | Derived only from `selectCustodyBuckets(publicNodeId, --custody)`; wallet addresses cannot steer your advertised custody mask. |
+| CL REST (`--beacon-url` / `--cl-url`) | Loopback URLs are classified `local`; remote HTTPS is `public_rest` and learns which beacon roots you request. Embedded URL credentials are stripped before the spine and TUI store the endpoint. |
+| `eth_sendRawTransaction` | Full raw txs go to up to `min(ceil(sqrt(peers)), 4)` ETH peers; the rest receive hash-only announces — not every peer gets the full blob. |
+| HTTP + `ws://` on port `8545` | Same bind and `Host` allowlist as HTTP. Browsers must pass `Origin` against `--rpc-cors-domain`; missing `Origin` is normal for Node/Foundry CLIs (see §4). |

@@ -1,6 +1,7 @@
 import { EthereumJSErrorWithoutCode, hexToBytes } from '@ethereumjs/util'
 
 import { emptyLightClientHeader, emptySyncCommittee } from './client.ts'
+import { assertKnownConsensusForkVersion } from './proofLayout.ts'
 
 import type {
   LightClientBootstrap,
@@ -166,11 +167,21 @@ export function parseLightClientHeaderJson(data: unknown): LightClientHeader {
   return header
 }
 
+function consensusVersionFromEnvelope(envelope: Record<string, unknown>): string | undefined {
+  const raw = envelope.version
+  if (typeof raw === 'string' && raw.length > 0) return raw
+  return undefined
+}
+
 function unwrapData<T>(body: unknown, parser: (data: unknown) => T): T {
   if (body === null || typeof body !== 'object') {
     throw EthereumJSErrorWithoutCode('response must be an object')
   }
   const envelope = body as Record<string, unknown>
+  const version = consensusVersionFromEnvelope(envelope)
+  if (version !== undefined) {
+    assertKnownConsensusForkVersion(version)
+  }
   return parser(envelope.data)
 }
 
@@ -196,12 +207,15 @@ function parseLightClientUpdateData(data: unknown): LightClientUpdate {
   if (data === null || typeof data !== 'object') {
     throw EthereumJSErrorWithoutCode('update data must be an object')
   }
+  const record = data as Record<string, unknown>
+  const version = consensusVersionFromEnvelope(record)
+  if (version !== undefined) {
+    assertKnownConsensusForkVersion(version)
+  }
   const unwrapped =
-    'data' in (data as Record<string, unknown>) &&
-    (data as Record<string, unknown>).data !== undefined &&
-    typeof (data as Record<string, unknown>).data === 'object'
-      ? ((data as Record<string, unknown>).data as Record<string, unknown>)
-      : (data as Record<string, unknown>)
+    'data' in record && record.data !== undefined && typeof record.data === 'object'
+      ? (record.data as Record<string, unknown>)
+      : record
   const nextRaw = unwrapped.next_sync_committee ?? unwrapped.nextSyncCommittee
   const nextBranchRaw = unwrapped.next_sync_committee_branch ?? unwrapped.nextSyncCommitteeBranch
   const finRaw = unwrapped.finalized_header ?? unwrapped.finalizedHeader
@@ -257,6 +271,12 @@ export function parseLightClientOptimisticUpdateJson(body: unknown): LightClient
 export function parseLightClientUpdatesJson(body: unknown): LightClientUpdate[] {
   if (Array.isArray(body)) {
     return body.map((entry) => parseLightClientUpdateData(entry))
+  }
+  if (body !== null && typeof body === 'object' && !Array.isArray(body)) {
+    const version = consensusVersionFromEnvelope(body as Record<string, unknown>)
+    if (version !== undefined) {
+      assertKnownConsensusForkVersion(version)
+    }
   }
   return unwrapData(body, (data) => {
     if (!Array.isArray(data)) {

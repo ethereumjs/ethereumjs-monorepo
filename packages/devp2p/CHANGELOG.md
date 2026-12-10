@@ -10,6 +10,8 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/)
 
 ### `@ethereumjs/devp2p`
 
+- Worker `commonFromInit` resolves preset chains via `findPresetChainConfig`; string chains use `defaultHardfork` instead of a hardcoded `london`. `WorkerChainId` widens to `string`.
+- WP-22 NAT topology: Discv4 PONG external-endpoint quorum, monotonic ENR `seq`, EIP-778 IPv6 ENR keys, optional NAT-PMP/UPnP (`NatManager`), reachability-aware ETHY PEX, EIP-1459 `buildEip1459Tree`, worker NAT telemetry, and injectable DNS `resolveTxt`.
 - Add IPv4 and IPv6 `enode://` parsing/formatting, public IP checks, and non-throwing ETH/SNAP response decoders.
 - **Behavior change:** `RLPx` and `DPT` now work on a copy of the `Common` passed in. Calling `setHardforkBy()` / `setHardfork()` on your own `Common` no longer moves the advertised EIP-2124 fork ID or discovery fork filtering; call `rlpx.updateForkContext({ blockNumber, timestamp })` (or `{ hardfork }`) at fork transitions instead. It also updates an attached `DPT` and active `ETH` sessions. `getForkContext()` returns the current hardfork, fork hash, and next fork.
 - `extractDevp2pCrypto(common?)` returns the `keccak256` / `ecsign` / `ecdsaRecover` hooks DevP2P uses, falling back to `@noble` implementations.

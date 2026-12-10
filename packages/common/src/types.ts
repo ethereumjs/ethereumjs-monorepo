@@ -48,6 +48,10 @@ export interface ChainConfig {
   customHardforks?: HardforksDict
   bootstrapNodes: BootstrapNodeConfig[]
   dnsNetworks?: string[]
+  /** Optional Ethy-specific bootnodes (Day-0 discovery; omitted on built-in chains). */
+  ethyBootstrapNodes?: BootstrapNodeConfig[]
+  /** Optional Ethy-specific EIP-1459 DNS tree URLs. */
+  ethyDnsNetworks?: string[]
   consensus: ConsensusConfig
   depositContractAddress?: PrefixedHexString
   /** Ethereum consensus light-client parameters (Beacon Chain), when supported */
@@ -94,6 +98,10 @@ export interface GenesisBlockConfig {
   baseFeePerGas?: PrefixedHexString
   excessBlobGas?: PrefixedHexString
   requestsHash?: PrefixedHexString
+  blobGasUsed?: PrefixedHexString
+  parentBeaconBlockRoot?: PrefixedHexString
+  blockAccessListHash?: PrefixedHexString
+  slotNumber?: PrefixedHexString
 }
 
 /** Block or timestamp at which a hardfork activates. */

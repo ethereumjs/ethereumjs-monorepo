@@ -108,6 +108,8 @@ Temporary Items
 
 # ethereumjs
 datadir*
+!packages/ethy/src/persist/dataDirMeta.ts
+!packages/ethy/test/dataDirMeta.spec.ts
 
 ## Vite
 stats.html

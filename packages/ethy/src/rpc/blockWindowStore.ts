@@ -2,6 +2,8 @@ import { Common } from '@ethereumjs/common'
 import { RLP } from '@ethereumjs/rlp'
 import { createTxFromBlockBodyData } from '@ethereumjs/tx'
 
+import { hardforkForHeaderRlp } from '../net/chainHardfork.ts'
+
 import { decodeRpcHeader } from './formatBlock.ts'
 import { dataHex } from './quantities.ts'
 
@@ -9,7 +11,10 @@ import type { ChainConfig } from '@ethereumjs/common'
 import type { BALJSONBlockAccessList } from '@ethereumjs/util'
 import type { RpcBundleNote } from './types.ts'
 
-export const RPC_BLOCK_WINDOW = 64
+export const RPC_BLOCK_WINDOW = 256
+export const RPC_BAL_JSON_WINDOW = 64
+export const RPC_WINDOW_FLOOR_BLOCKS = 16
+export const MAX_RPC_WINDOW_BYTES = 32 * 1024 * 1024
 
 export type StoredRpcBlock = {
   blockNumber: bigint
@@ -20,6 +25,8 @@ export type StoredRpcBlock = {
   balJson?: BALJSONBlockAccessList
   txHashes: string[]
   rawTxs: Uint8Array[]
+  payloadBytes: number
+  balJsonBytes: number
 }
 
 function normalizeHashKey(hashHex: string): string {
@@ -35,11 +42,12 @@ export class RpcBlockWindowStore {
   >()
 
   private readonly chain: ChainConfig
-  private readonly hardfork: string
+  private readonly hardforkSource: () => string
 
-  constructor(chain: ChainConfig, hardfork: string) {
+  constructor(chain: ChainConfig, hardforkOrSource: string | (() => string)) {
     this.chain = chain
-    this.hardfork = hardfork
+    this.hardforkSource =
+      typeof hardforkOrSource === 'function' ? hardforkOrSource : () => hardforkOrSource
   }
 
   earliest(): bigint | undefined {
@@ -56,6 +64,12 @@ export class RpcBlockWindowStore {
       if (max === undefined || n > max) max = n
     }
     return max
+  }
+
+  totalPayloadBytes(): number {
+    let sum = 0
+    for (const row of this.byNumber.values()) sum += row.payloadBytes
+    return sum
   }
 
   getByNumber(n: bigint): StoredRpcBlock | undefined {
@@ -75,10 +89,11 @@ export class RpcBlockWindowStore {
   }
 
   noteBundle(input: RpcBundleNote): void {
-    const common = new Common({ chain: this.chain, hardfork: this.hardfork })
+    const hf = hardforkForHeaderRlp(input.headerRlp, this.chain, this.hardforkSource())
+    const common = new Common({ chain: this.chain, hardfork: hf })
     let blockHash: Uint8Array
     try {
-      const header = decodeRpcHeader(input.headerRlp, this.chain, this.hardfork, input.blockNumber)
+      const header = decodeRpcHeader(input.headerRlp, this.chain, hf, input.blockNumber)
       if (header.number !== input.blockNumber) return
       blockHash = header.hash()
     } catch {
@@ -88,6 +103,7 @@ export class RpcBlockWindowStore {
     const bodyRlp = input.bodyRlp !== undefined ? new Uint8Array(input.bodyRlp) : undefined
     const receiptsEth69Rlp =
       input.receiptsEth69Rlp !== undefined ? new Uint8Array(input.receiptsEth69Rlp) : undefined
+    const balJsonBytes = input.balJson !== undefined ? JSON.stringify(input.balJson).length : 0
     const hashKey = Buffer.from(blockHash).toString('hex').toLowerCase()
     const existing = this.byNumber.get(input.blockNumber)
     if (existing !== undefined) {
@@ -126,6 +142,8 @@ export class RpcBlockWindowStore {
         // header-only bundle
       }
     }
+    const payloadBytes =
+      headerRlp.length + (bodyRlp?.length ?? 0) + (receiptsEth69Rlp?.length ?? 0) + balJsonBytes
     const stored: StoredRpcBlock = {
       blockNumber: input.blockNumber,
       blockHash,
@@ -135,27 +153,56 @@ export class RpcBlockWindowStore {
       balJson: input.balJson,
       txHashes,
       rawTxs,
+      payloadBytes,
+      balJsonBytes,
     }
     this.byNumber.set(input.blockNumber, stored)
     this.byHash.set(hashKey, stored)
+    this.evictAfterInsert()
+  }
+
+  private evictAfterInsert(): void {
     const numbers = [...this.byNumber.keys()].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
     while (numbers.length > RPC_BLOCK_WINDOW) {
       const drop = numbers.shift()
       if (drop === undefined) break
       this.dropBlockNumber(drop)
     }
+    const latest = this.latest()
+    if (latest !== undefined) {
+      const balCutoff = latest - BigInt(RPC_BAL_JSON_WINDOW)
+      for (const [n, row] of this.byNumber) {
+        if (n <= balCutoff && row.balJson !== undefined) {
+          row.balJson = undefined
+          row.payloadBytes -= row.balJsonBytes
+          row.balJsonBytes = 0
+        }
+      }
+    }
+    while (
+      this.byNumber.size > RPC_WINDOW_FLOOR_BLOCKS &&
+      this.totalPayloadBytes() > MAX_RPC_WINDOW_BYTES
+    ) {
+      const earliest = this.earliest()
+      if (earliest === undefined) break
+      this.dropBlockNumber(earliest)
+    }
   }
 
   /** Drop stored RPC bundles strictly above `keepThrough` after a chain reorg rewind. */
-  truncateAbove(keepThrough: bigint): void {
+  truncateAbove(keepThrough: bigint): StoredRpcBlock[] {
+    const removed: StoredRpcBlock[] = []
     const toDrop: bigint[] = []
     for (const n of this.byNumber.keys()) {
       if (n > keepThrough) toDrop.push(n)
     }
     toDrop.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
     for (const n of toDrop) {
+      const row = this.byNumber.get(n)
+      if (row !== undefined) removed.push(row)
       this.dropBlockNumber(n)
     }
+    return removed
   }
 
   private dropBlockNumber(blockNumber: bigint): void {

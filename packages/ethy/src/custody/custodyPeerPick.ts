@@ -18,19 +18,18 @@ function ethyMaskFromStatus(
   return Number.parseInt(raw, 10)
 }
 
-/** Prefer highest `basePivotBlock` (and `trieBucketsBitmask` when requested) among peers advertising custody for bucket `b`. */
-export function pickEthyCustodianForBucket(
+function sortedCustodianCandidates(
   peers: WorkerPeerSnapshot[],
   bucket: number,
   plane: 'accounts' | 'code' | 'storage',
   opts?: { preferTrie?: boolean },
-): WorkerPeerSnapshot | undefined {
+): WorkerPeerSnapshot[] {
   const candidates = peers.filter((p) => {
     if (p.ethySession !== true || p.ethyStatus === undefined) return false
     const mask = ethyMaskFromStatus(p.ethyStatus, plane === 'accounts' ? 'buckets' : plane)
     return (mask & (1 << bucket)) !== 0
   })
-  if (candidates.length === 0) return undefined
+  if (candidates.length === 0) return []
   const preferTrie = opts?.preferTrie === true
   candidates.sort((a, b) => {
     if (preferTrie) {
@@ -42,7 +41,36 @@ export function pickEthyCustodianForBucket(
     const bb = BigInt(b.ethyStatus?.basePivotBlock ?? '0')
     return ab > bb ? -1 : ab < bb ? 1 : 0
   })
-  return candidates[0]
+  return candidates
+}
+
+/** Eligible custodians for bucket `b` within the pivot freshness band (default 32 blocks). */
+export function pickEthyCustodiansForBucket(
+  peers: WorkerPeerSnapshot[],
+  bucket: number,
+  plane: 'accounts' | 'code' | 'storage',
+  opts?: { preferTrie?: boolean; freshnessBlocks?: bigint },
+): WorkerPeerSnapshot[] {
+  const candidates = sortedCustodianCandidates(peers, bucket, plane, opts)
+  if (candidates.length === 0) return []
+  let maxPivot = 0n
+  for (const p of candidates) {
+    const pivot = BigInt(p.ethyStatus?.basePivotBlock ?? '0')
+    if (pivot > maxPivot) maxPivot = pivot
+  }
+  const band = opts?.freshnessBlocks ?? 32n
+  const floor = maxPivot > band ? maxPivot - band : 0n
+  return candidates.filter((p) => BigInt(p.ethyStatus?.basePivotBlock ?? '0') >= floor)
+}
+
+/** Prefer highest `basePivotBlock` (and `trieBucketsBitmask` when requested) among peers advertising custody for bucket `b`. */
+export function pickEthyCustodianForBucket(
+  peers: WorkerPeerSnapshot[],
+  bucket: number,
+  plane: 'accounts' | 'code' | 'storage',
+  opts?: { preferTrie?: boolean },
+): WorkerPeerSnapshot | undefined {
+  return pickEthyCustodiansForBucket(peers, bucket, plane, opts)[0]
 }
 
 /**

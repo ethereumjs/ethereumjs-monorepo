@@ -1,13 +1,13 @@
-import * as fs from 'node:fs'
 import * as path from 'node:path'
+import { Common } from '@ethereumjs/common'
 import {
   type Devp2pWorkerClient,
   EthyMessageCodes,
+  type NatConfig,
   type WorkerChainId,
   type WorkerPeerSnapshot,
   type WorkerTelemetrySnapshot,
   createThreadedNetwork,
-  genPrivateKey,
   networkProfilesEqual,
   parseEnodeUrl,
   pk2id,
@@ -16,12 +16,14 @@ import {
 import { RLP } from '@ethereumjs/rlp'
 import {
   type BALJSONBlockAccessList,
+  EthereumJSErrorWithoutCode,
   bytesToUnprefixedHex,
   equalsBytes,
   hexToBytes,
   intToUnpaddedBytes,
   utf8ToBytes,
 } from '@ethereumjs/util'
+import { createVM } from '@ethereumjs/vm'
 import { secp256k1 } from '@noble/curves/secp256k1.js'
 
 import { DEFAULT_CUSTODY_COUNT } from '../cli/args.ts'
@@ -56,6 +58,9 @@ import {
   macroPivotExportAllowed,
   shouldExportMacroGenerationForNode,
 } from '../custody/subtreeProofServer.ts'
+import { blockFromHeaderRlp } from '../dev/blockWireEncoding.ts'
+import { type DevBlockProducer, createDevBlockProducer } from '../dev/devBlockProducer.ts'
+import { createDevSealingStateManager } from '../dev/devVmState.ts'
 import {
   discoveryLooksBlocked,
   initialP2pLinkState,
@@ -63,11 +68,8 @@ import {
 } from '../notify/p2pLink.ts'
 import { copyBalTailRange, truncateBalTailFrom } from '../persist/balTailArchive.ts'
 import { resolveEthyDataDir } from '../persist/ethyDataRoot.ts'
-import {
-  PEER_BOOK_STARTUP_DIALS,
-  clientFamilyFromClientId,
-  discoveryNodeStorePath,
-} from '../persist/peerBook.ts'
+import { readOrCreateNodeKey } from '../persist/nodeKey.ts'
+import { clientFamilyFromClientId, discoveryNodeStorePath } from '../persist/peerBook.ts'
 import { snapBucketsUnfinished } from '../persist/snapStore.ts'
 import { enqueueProtocol } from '../runtime/lanes.ts'
 import { ResourceBudgetWatchdog } from '../runtime/resourceBudget.ts'
@@ -85,15 +87,18 @@ import {
   BalChainStreamer,
   LAPTOP_WAKE_BLOCK_GAP,
   type VerifiedBalBlock,
+  commitVerifiedLocalBlock,
   growBalCatchUpTarget,
   replayAppliedBalBlocksForSlab,
   seedBalCatchUp,
   tryEnterBalCatchUp,
 } from '../sync/balSync.ts'
 import {
+  type InFlightBlockBundle,
   type PivotHealSequence,
   advanceBlockBundleEthMessage,
   finalizeBlockBundle,
+  headFieldsFromHeaderRlp,
   startBlockBundleByNumber,
 } from '../sync/blockBundle.ts'
 import {
@@ -114,6 +119,15 @@ import { pickEthyAnchorForStaleResume } from '../sync/ethyAnchorResume.ts'
 import { EthyCodeStorageSynchronizer } from '../sync/ethyCodeStorageSync.ts'
 import { seederFromWorkerStatus } from '../sync/ethySeederSchedule.ts'
 import { EthySwarmSynchronizer } from '../sync/ethySwarmSync.ts'
+import {
+  applyGenesisBalSpine,
+  createGenesisBalEmptyTracker,
+  eip7928ActiveAtHardfork,
+  formatAmsterdamWaitNotice,
+  genesisBalEligible,
+  materializeGenesisPivot,
+  noteEmptyGenesisBalPeer,
+} from '../sync/genesisBalBootstrap.ts'
 import {
   type MachinePlan,
   bootNetworkProfile,
@@ -145,10 +159,8 @@ import {
 } from '../sync/reorgCoordinator.ts'
 import { notePivotBridgingProgress, shouldReleaseSnapBridge } from '../sync/resumeCoordinator.ts'
 import {
-  type SnapResumeDecision,
   decideSnapResume,
   ethyBalTailAvailable,
-  savedPivotExceedsResumeGap,
   shouldDeferLivePivotRequest,
   shouldEnsureSnapSync,
   shouldRefreshStaleSnapPivot,
@@ -208,7 +220,7 @@ import { livePlazaWidget } from '../tools/livePlaza.ts'
 import { sanitizeTerminalText } from '../tui/ansi.ts'
 import { createEthyTxPool } from '../txpool/pool.ts'
 
-import { activeHardfork, advertisedForkHash, chainConfigForNetwork } from './chainHardfork.ts'
+import { HardforkTracker, advertisedForkHash, chainConfigForNetwork } from './chainHardfork.ts'
 import {
   VIP_SNAP_PEER_TARGET,
   countSnapPeersTowardVipTarget,
@@ -220,7 +232,9 @@ import {
   refreshShadowMinterAdvertisement,
   syncEthyPivotServeDir,
 } from './ethyAdvertise.ts'
-import { p2pHandshakeStatusFields } from './genesisStatus.ts'
+import { genesisStatusFieldsFor, p2pHandshakeStatusFields } from './genesisStatus.ts'
+import { isPublicReachable } from './natReachability.ts'
+import { type ResolvedEthyNetwork, amsterdamActivateAtForChain } from './networkConfig.ts'
 import {
   EthMessageCodes,
   encodeGetBlockAccessListsPayload,
@@ -247,7 +261,9 @@ import type { DirtyOverlayStore } from '../persist/dirtyOverlayStore.ts'
 import type { PeerBookStore } from '../persist/peerBook.ts'
 import type { SnapPivotStore } from '../persist/snapStore.ts'
 import type { JsonRpcError, RpcBundleNote } from '../rpc/types.ts'
-import type { EthySpine, PeerTelemetry } from '../spine/types.ts'
+import type { EthySpine, PeerTelemetry, SnapBucket } from '../spine/types.ts'
+import type { EthySeederDescriptor } from '../sync/ethySeederSchedule.ts'
+import type { NetworkHeadResumeAction } from '../sync/startupStateMachine.ts'
 
 const PIVOT_IN_FLIGHT_TIMEOUT_MS = 15_000
 const SHADOW_MINT_HEADER_TIMEOUT_MS = 20_000
@@ -328,12 +344,28 @@ export type StartPeerCoordinatorOptions = {
   dirtyOverlay?: DirtyOverlayStore
   /** Test seam: inject a prebuilt/simulated Devp2pWorkerClient instead of booting RLPx/DPT. */
   client?: Devp2pWorkerClient
+  /** Monotonic EL hardfork tracker from createEthyNode (WP-23). */
+  hardforkTracker?: HardforkTracker
+  /** WP-23a custom or dev network resolution (overrides preset chain lookup). */
+  resolvedNetwork?: ResolvedEthyNetwork
   /** Test seam: override custody ETHY-first grace window before SNAP gap-fill arms (default 30s). */
   custodyEthyGraceMs?: number
   /** Test seam: override rolling BAL onboarding window in blocks (default 4,096). */
   onboardingBalWindowBlocks?: bigint
   /** Test seam: override custody stale-reset block gap (default 20,000). */
   custodyStaleGapBlocks?: bigint
+  nat?: NatConfig
+  publicNode?: boolean
+  maxInboundOverride?: number
+  extraDnsNetworks?: string[]
+  refuseInboundTcp?: boolean
+  ethyRendezvousMode?: boolean
+  ethyKnownPeerCap?: number
+  ethyServeChunks?: boolean
+  maxGuestEthyPeers?: number
+  /** WP-23a local single-authority block producer (`--dev`). */
+  devMode?: boolean
+  devBlockTimeSec?: number
 }
 
 export type PeerCoordinatorHandle = {
@@ -343,6 +375,10 @@ export type PeerCoordinatorHandle = {
   noteChainHead: (blockNumber: bigint) => void
   handleClMismatch: (blockNumber: bigint) => void
   submitRawTransaction: (hex: string) => Promise<{ result: string } | { error: JsonRpcError }>
+  sealDevBlock?: () => Promise<void>
+  subtreeRegistry: SubtreeCustodyRegistry
+  custodyResolver?: CustodyStateResolver
+  txPool?: ReturnType<typeof createEthyTxPool>
 }
 
 function workerChainId(network: string): WorkerChainId {
@@ -350,7 +386,7 @@ function workerChainId(network: string): WorkerChainId {
   if (key === 'mainnet' || key === 'sepolia' || key === 'hoodi' || key === 'holesky') {
     return key
   }
-  throw new Error(`Unsupported worker chain: ${network}`)
+  throw EthereumJSErrorWithoutCode(`Unsupported worker chain: ${network}`)
 }
 
 function mapPeer(
@@ -439,11 +475,11 @@ function buildUsableEthyDescriptors(
   bestPeerHead: bigint,
   syncMode: SyncMode,
   explicitConnect: boolean,
-): import('../sync/ethySeederSchedule.ts').EthySeederDescriptor[] {
+): EthySeederDescriptor[] {
   const rows = ethySeederRows(peers)
   const modeForPick: SyncMode = explicitConnect ? 'ethy' : syncMode
   const usable = pickAllUsableEthySeeders(rows, bestPeerHead, modeForPick)
-  const out: import('../sync/ethySeederSchedule.ts').EthySeederDescriptor[] = []
+  const out: EthySeederDescriptor[] = []
   for (const row of usable) {
     const peer = peers.find((p) => p.id === row.peerId)
     if (peer?.ethyStatus === undefined) continue
@@ -488,15 +524,15 @@ export async function startPeerCoordinator(
   let snapSync: SnapAccountSynchronizer | undefined
   let codeSync: SnapCodeAndStorageSynchronizer | undefined
   let headFollower: BalChainStreamer | undefined
+  const genesisBalEmptyTracker = createGenesisBalEmptyTracker()
   let handoffCatchup = false
-  let pendingResumeDecision: SnapResumeDecision | undefined
   let pendingResumeHead: bigint | undefined
   let lastBalProgressAt = Date.now()
   let baseSyncCompletePosted = false
   let markingBaseSyncComplete = false
   let headFlipSummaryPosted = false
 
-  const populateHeadFlipSummary = (head: bigint) => {
+  const populateHeadFlipSummary = (_head: bigint) => {
     if (headFlipSummaryPosted) return
     headFlipSummaryPosted = true
     spine.headFlipSummary = livePlazaWidget(spine)
@@ -664,7 +700,6 @@ export async function startPeerCoordinator(
     macroExportTimers.add(timer)
   }
 
-  let custodyResolver: CustodyStateResolver | undefined
   let custodyCodeSync: EthyCodeStorageSynchronizer | undefined
   let firstEthStatusAtMs = 0
   let ethySwarm: EthySwarmSynchronizer | undefined
@@ -680,38 +715,15 @@ export async function startPeerCoordinator(
     setPhase(spine, 'P2P_WARMUP')
   }
 
-  const chain = chainConfigForNetwork(network)
-  const hardfork = activeHardfork(chain)
-  const readPersistedNodeKey = (): Uint8Array | undefined => {
-    const keyPath = path.join(dataDir, 'node-key.txt')
-    try {
-      if (!fs.existsSync(keyPath)) return undefined
-      const raw = fs.readFileSync(keyPath, 'utf8').trim().replace(/^0x/i, '')
-      if (/^[0-9a-f]{64}$/i.test(raw)) {
-        return hexToBytes(`0x${raw}`)
-      }
-    } catch {
-      return undefined
-    }
-    return undefined
-  }
-
-  const privateKey = (() => {
-    const fromFile = readPersistedNodeKey()
-    if (fromFile !== undefined) return fromFile
-    if (opts.inProcess === true || snapStore === undefined || !snapStore.enabled) {
-      return genPrivateKey()
-    }
-    const keyPath = path.join(dataDir, 'node-key.txt')
-    try {
-      const generated = genPrivateKey()
-      fs.mkdirSync(dataDir, { recursive: true })
-      fs.writeFileSync(keyPath, `${bytesToUnprefixedHex(generated)}\n`, { mode: 0o600 })
-      return generated
-    } catch {
-      return genPrivateKey()
-    }
-  })()
+  const chain = opts.resolvedNetwork?.chain ?? chainConfigForNetwork(network)
+  const hardforkTracker = opts.hardforkTracker ?? new HardforkTracker({ chain })
+  const swarmHardforkSource = () => hardforkTracker.currentHardfork()
+  const hardfork = hardforkTracker.currentHardfork()
+  const privateKey = readOrCreateNodeKey(dataDir, {
+    persist: opts.inProcess !== true && snapStore !== undefined && snapStore.enabled,
+  })
+  const publicNodeFlag = opts.publicNode === true
+  const maxInboundOverride = opts.maxInboundOverride
 
   const localNodeId = pk2id(secp256k1.getPublicKey(privateKey, false))
   const localPeerIdHex = bytesToUnprefixedHex(localNodeId)
@@ -810,7 +822,7 @@ export async function startPeerCoordinator(
     | { peerId: string; targetBlock: bigint; ethVersion: number; startedAt: number }
     | undefined
   let shadowEthySwarm: EthySwarmSynchronizer | undefined
-  let shadowEthyBuckets: import('../spine/types.ts').SnapBucket[] = []
+  let shadowEthyBuckets: SnapBucket[] = []
   const shadowEthyBucketsDone = new Set<number>()
   let shadowLowDiskWarned = false
 
@@ -951,15 +963,14 @@ export async function startPeerCoordinator(
     }
   }
 
-  const startShadowEthySwarm = (
-    clientRef: Devp2pWorkerClient,
-    seeder: import('../sync/ethySeederSchedule.ts').EthySeederDescriptor,
-  ) => {
+  const startShadowEthySwarm = (clientRef: Devp2pWorkerClient, seeder: EthySeederDescriptor) => {
     if (shadowPivotSession === undefined) return
     shadowEthySwarm?.stop()
     const pivotBlock = shadowPivotSession.targetPivotBlock
     shadowEthySwarm = new EthySwarmSynchronizer({
       spine,
+      chain,
+      hardforkSource: swarmHardforkSource,
       stateManager,
       client: clientRef,
       snapStore,
@@ -1118,6 +1129,7 @@ export async function startPeerCoordinator(
   }
 
   const ensureHeadFollower = (clientRef: Devp2pWorkerClient) => {
+    if (spine.amsterdamWait !== undefined) return
     if (spine.pivotStateRoot === undefined) return
     if (handoffCatchup && ethySwarm !== undefined && ethySwarm.isActive()) {
       return
@@ -1134,7 +1146,10 @@ export async function startPeerCoordinator(
         spine,
         stateManager,
         chain,
-        hardfork,
+        hardfork: () => hardforkTracker.currentHardfork(),
+        onVerifiedHeader: (blockNumber, timestamp) => {
+          hardforkTracker.observeVerifiedHeader(blockNumber, timestamp)
+        },
         getClient: () => clientRef,
         sendEthMessage: sendEthToPeer,
         pickEthPeer: () => {
@@ -1202,7 +1217,11 @@ export async function startPeerCoordinator(
           },
         },
         onReorgRewind: (keepThrough) => {
-          void subtreeRegistry.rewindTo(BigInt(keepThrough))
+          void subtreeRegistry.rewindTo(BigInt(keepThrough)).then(() => {
+            const anchor = subtreeRegistry.latestVerifiedAnchorAtOrAbove(0n)
+            spine.latestProofAnchorBlock =
+              anchor !== undefined ? `0x${anchor.anchorBlock.toString(16)}` : undefined
+          })
           opts.onRpcBlockWindowRewind?.(keepThrough)
         },
         clFinalizedBlock: () => spine.clFinalizedBlockNumber,
@@ -1257,6 +1276,23 @@ export async function startPeerCoordinator(
         onVerifiedExecutionHeader: opts.witnessExecutionHeader,
         onDiagnostic: (severity, message, peerId) => {
           recordDiagnostic(spine, { subsystem: 'bal', severity, message, peerId })
+        },
+        onGenesisBalEmpty: (peerId) => {
+          const ethPeerIds = lastTelemetryPeers
+            .filter((p) => p.bestHash !== undefined && p.bestHash.length > 2)
+            .map((p) => p.id)
+          const outcome = noteEmptyGenesisBalPeer(genesisBalEmptyTracker, peerId, ethPeerIds)
+          if (outcome === 'exhausted') {
+            const seeders = ethySeederRows(lastTelemetryPeers)
+            if (seeders.length > 0) {
+              spine.syncTransport = 'ethy'
+            } else if (snapPolicy.gapFill) {
+              spine.syncTransport = 'snap'
+            } else {
+              spine.syncTransport = 'unset'
+            }
+          }
+          return outcome
         },
       })
     }
@@ -1458,9 +1494,10 @@ export async function startPeerCoordinator(
     }
   }
 
-  let client: Devp2pWorkerClient
+  let client: Devp2pWorkerClient = undefined as unknown as Devp2pWorkerClient
   const pivotBundleTimeoutMs = opts.pivotBundleTimeoutMs ?? PIVOT_BUNDLE_TIMEOUT_MS
   let lastTelemetryPeers: WorkerPeerSnapshot[] = []
+  const pooledFlushPeerIds = new Set<string>()
   let lastDiagTs = 0
   let seenAtLastDiagTs = new Set<string>()
   /** Peer ids we dialed via VIP redial; skip until handshake or expiry. */
@@ -1700,10 +1737,7 @@ export async function startPeerCoordinator(
   const anchorEthyStaleResume = (
     headBlock: bigint,
     peers: WorkerPeerSnapshot[],
-    action: Extract<
-      import('../sync/startupStateMachine.ts').NetworkHeadResumeAction,
-      { action: 'anchor-ethy' }
-    >,
+    action: Extract<NetworkHeadResumeAction, { action: 'anchor-ethy' }>,
   ): void => {
     const gap = headBlock - action.savedPivot
     snapStore?.discardPivots()
@@ -1827,7 +1861,6 @@ export async function startPeerCoordinator(
       diskHydrated = true
       return
     }
-    pendingResumeDecision = decision
     pendingResumeHead = headBlock
     startResumeHydrate()
   }
@@ -2155,6 +2188,7 @@ export async function startPeerCoordinator(
               scheduleSubtreeRootsPull(client, subtreeRegistry, lagAnchor, lastTelemetryPeers)
               return
             }
+            spine.latestProofAnchorBlock = `0x${lagAnchor.toString(16)}`
             spine.custodyLastAssembly = {
               anchorBlock: lagAnchor.toString(),
               assembled: true,
@@ -2211,12 +2245,15 @@ export async function startPeerCoordinator(
       spine,
       stateManager,
       chain,
-      hardfork,
+      hardfork: hardforkTracker.currentHardfork(),
       bundle,
       putServableBlock: (b) => client.putServableBlock(b),
       ...bundleBalHooks,
       economy: opts.economy,
       onRpcBundle: opts.onRpcBundle,
+      onVerifiedHeader: (blockNumber, timestamp) => {
+        hardforkTracker.observeVerifiedHeader(blockNumber, timestamp)
+      },
     }).then((result) => {
       if (!result.ok) {
         recordDiagnostic(spine, {
@@ -2338,12 +2375,15 @@ export async function startPeerCoordinator(
       spine,
       stateManager,
       chain,
-      hardfork,
+      hardfork: hardforkTracker.currentHardfork(),
       bundle,
       putServableBlock: (b) => client.putServableBlock(b),
       ...bundleBalHooks,
       economy: opts.economy,
       onRpcBundle: opts.onRpcBundle,
+      onVerifiedHeader: (blockNumber, timestamp) => {
+        hardforkTracker.observeVerifiedHeader(blockNumber, timestamp)
+      },
     }).then(() => {
       if (healSeq === undefined) return
       healSeq.nextBlock += 1n
@@ -2570,14 +2610,15 @@ export async function startPeerCoordinator(
       ? undefined
       : (opts.workerModuleUrl ?? resolveThreadedNetworkModuleUrl(ethyCallerModuleUrl()))
 
-  const status = p2pHandshakeStatusFields(network)
+  const status =
+    opts.resolvedNetwork !== undefined
+      ? genesisStatusFieldsFor(opts.resolvedNetwork)
+      : p2pHandshakeStatusFields(network)
   recordDiagnostic(spine, {
     subsystem: 'devp2p',
     severity: 'info',
     message: `ETH STATUS out: hardfork ${hardfork} genesis ${status.genesisHash} fork ${advertisedForkHash(chain, hardfork)}`,
   })
-
-  let txPool: ReturnType<typeof createEthyTxPool> | undefined
 
   client =
     opts.client ??
@@ -2585,7 +2626,7 @@ export async function startPeerCoordinator(
       {
         inProcess: opts.inProcess,
         privateKey,
-        chain: workerChainId(network),
+        chain: opts.resolvedNetwork?.chain ?? workerChainId(network),
         hardfork,
         maxPeers: SYNC_MAX_PEERS,
         maxInboundPeers: SYNC_MAX_INBOUND_PEERS,
@@ -2618,10 +2659,142 @@ export async function startPeerCoordinator(
           .filter((id): id is string => id !== undefined),
         nodeStorePath: discoveryNodeStorePath(dataDir, network),
         ethyPivotDir: snapStore?.activePivotAccountsDir(),
+        nat: opts.nat ?? { mode: 'auto' },
+        extraDnsNetworks: opts.extraDnsNetworks,
+        ethyKnownPeerCap: opts.ethyKnownPeerCap,
+        ethyRendezvousMode: opts.ethyRendezvousMode,
+        ethyServeChunks: opts.ethyServeChunks,
+        refuseInboundTcp: opts.refuseInboundTcp,
+        maxGuestEthyPeers: opts.maxGuestEthyPeers,
       },
       workerModuleUrl,
     ))
   client.setNetworkProfile(lastAppliedProfile)
+
+  const resolvedNet = opts.resolvedNetwork
+  let genesisBalMaterialized =
+    spine.pivotBlockNumber === 0n && spine.syncTransport === 'genesis-bal'
+
+  if (
+    resolvedNet !== undefined &&
+    !eip7928ActiveAtHardfork(chain, hardforkTracker.currentHardfork())
+  ) {
+    spine.amsterdamWait = {
+      hardfork: hardforkTracker.currentHardfork(),
+      activateAt: resolvedNet.amsterdamActivateAt ?? amsterdamActivateAtForChain(chain),
+    }
+    const waitText = formatAmsterdamWaitNotice(spine.amsterdamWait)
+    opts.notices?.post({ key: 'pre-amsterdam', level: 'info', text: waitText }, Date.now())
+    recordDiagnostic(spine, { subsystem: 'bal', severity: 'info', message: waitText })
+  }
+
+  if (
+    snapStore !== undefined &&
+    resolvedNet !== undefined &&
+    !genesisBalMaterialized &&
+    resolvedNet.amsterdamAtGenesis &&
+    genesisBalEligible({
+      resolved: resolvedNet,
+      syncMode,
+      connectCount: opts.connectEnodeUrls?.length ?? 0,
+      hasDiskPivot: savedSnapPeek !== undefined,
+      fresh: opts.fresh === true,
+    })
+  ) {
+    if (syncMode === 'genesis-bal' && resolvedNet.source === 'preset' && custodyCount < 16) {
+      opts.notices?.post(
+        {
+          key: 'genesis-bal-partial-custody',
+          level: 'info',
+          text: `Bootstrapping via Genesis → BAL with ${custodyCount}/16 custody; seeding a new network? Restart with --full to serve all 16 buckets to ETHY/0 peers`,
+        },
+        Date.now(),
+      )
+    }
+    const genesisHashBytes = hexToBytes(
+      (resolvedNet.genesisHash.startsWith('0x')
+        ? resolvedNet.genesisHash
+        : `0x${resolvedNet.genesisHash}`) as `0x${string}`,
+    )
+    const materialize = await materializeGenesisPivot({
+      alloc: resolvedNet.genesisAlloc,
+      expectedStateRoot: resolvedNet.genesisStateRoot,
+      genesisHash: genesisHashBytes,
+      stateManager,
+      snapStore,
+      registry: subtreeRegistry,
+      custodyBuckets: custodyAssign.buckets,
+      fullCustody: custodyCount === 16,
+    })
+    if (!materialize.ok) {
+      recordDiagnostic(spine, {
+        subsystem: 'bal',
+        severity: 'error',
+        message: `Genesis → BAL bootstrap failed (${materialize.reason})`,
+      })
+    } else {
+      applyGenesisBalSpine(spine, materialize.stateRoot, materialize.closedMask)
+      stateManager.setClosedBucketsMask(materialize.closedMask)
+      syncEthyPivotServeDir(client, snapStore.activePivotAccountsDir())
+      refreshEthyWorkerAdvertisement(client, spine, subtreeRegistry)
+      if (resolvedNet.genesisHeaderRlp.length > 0) {
+        client.putServableBlock({
+          number: 0n,
+          hash: genesisHashBytes,
+          headerRlp: resolvedNet.genesisHeaderRlp,
+          bodyRlp: RLP.encode([[], [], []]),
+          receiptsEth69Rlp: RLP.encode([]),
+        })
+      }
+      seedBalCatchUp(spine, 0n)
+      genesisBalMaterialized = true
+      ensureHeadFollower(client)
+      deriveCapabilities(spine)
+      recordDiagnostic(spine, {
+        subsystem: 'bal',
+        severity: 'info',
+        message: 'Genesis → BAL pivot #0 materialized (zero snap/1)',
+      })
+    }
+  }
+
+  const unsubscribeHardfork = hardforkTracker.onChange((prev, next) => {
+    const wokeFromAmsterdamWait =
+      spine.amsterdamWait !== undefined && eip7928ActiveAtHardfork(chain, next.hardfork)
+    if (wokeFromAmsterdamWait) {
+      spine.amsterdamWait = undefined
+    }
+    spine.activeHardfork = next.hardfork
+    spine.activeForkHash = next.forkHash
+    spine.nextHardforkName = next.next?.name
+    spine.nextHardforkTimestamp = next.next?.timestamp
+    spine.forkRolloverCount = next.rolloverCount
+    stateManager.common?.setHardfork(next.hardfork)
+    peerBook?.updateExpectedForkHash(next.forkHash)
+    opts.economy?.setHardfork(next.hardfork)
+    try {
+      client.updateForkContext({
+        hardfork: next.hardfork,
+        ...(next.triggeredAt !== undefined ? { timestamp: next.triggeredAt } : {}),
+      })
+    } catch {
+      // keep spine / peer book aligned even if worker rollover fails
+    }
+    const message = `Hardfork rollover: ${prev.hardfork} → ${next.hardfork} (${next.forkHash})`
+    opts.notices?.post({ key: 'hardfork-rollover', level: 'info', text: message }, Date.now())
+    recordDiagnostic(spine, { subsystem: 'devp2p', severity: 'info', message })
+    if (wokeFromAmsterdamWait) {
+      tryLockSyncTransport(lastTelemetryPeers)
+      if (custodyFastOnboard && spine.pivotBlockNumber === undefined) {
+        maybeRequestCustodyOnboardingPivot(lastTelemetryPeers)
+      }
+    }
+  })
+  const hardforkClockTimer = setInterval(() => {
+    hardforkTracker.evaluate({ nowSec: BigInt(Math.floor(Date.now() / 1000)) })
+  }, 12_000)
+  hardforkClockTimer.unref?.()
+
   if (snapStore !== undefined) {
     client.setSharedCodeDir(snapStore.sharedCodeDir())
     const storageChunksDir = snapStore.activePivotStorageChunksDir()
@@ -2630,7 +2803,8 @@ export async function startPeerCoordinator(
     }
   }
 
-  custodyResolver = new CustodyStateResolver({
+  const custodyCustodianIds = new Set<string>()
+  const custodyResolver = new CustodyStateResolver({
     getClient: () => client,
     getPeers: () => lastTelemetryPeers,
     spine,
@@ -2649,15 +2823,39 @@ export async function startPeerCoordinator(
         pivotRootDir: snapStore?.activePivotRootDir(),
       }),
     verifyPool,
+    onPrivacy: (delta) => {
+      const row = spine.custodyResolve ?? {
+        local: 0,
+        tombstone: 0,
+        ethyProof: 0,
+        ethyChunk: 0,
+        snap: 0,
+        rotatedQueries: 0,
+        distinctCustodiansQueried: 0,
+      }
+      if (delta.rotatedQueries !== undefined) {
+        row.rotatedQueries = (row.rotatedQueries ?? 0) + delta.rotatedQueries
+      }
+      if (delta.custodianId !== undefined) {
+        custodyCustodianIds.add(delta.custodianId.toLowerCase())
+        if (custodyCustodianIds.size > 64) {
+          const keep = [...custodyCustodianIds].slice(-64)
+          custodyCustodianIds.clear()
+          for (const id of keep) custodyCustodianIds.add(id)
+        }
+        row.distinctCustodiansQueried = custodyCustodianIds.size
+      }
+      spine.custodyResolve = row
+    },
   })
   if (opts.custodyMissDelegate !== undefined) {
     Object.assign(opts.custodyMissDelegate, createCustodyResolverHooks(custodyResolver))
   }
 
-  txPool = createEthyTxPool({
+  const txPool = createEthyTxPool({
     stateManager,
     chain,
-    hardfork,
+    hardfork: () => hardforkTracker.currentHardfork(),
     chainId: spine.chainId,
     worker: client,
     getEthPeerIds: () =>
@@ -2666,6 +2864,98 @@ export async function startPeerCoordinator(
         .map((p) => p.id),
     sendEth: sendEthToPeer,
   })
+
+  let devProducer: DevBlockProducer | undefined
+  let devParentHeaderRlp =
+    resolvedNet?.genesisHeaderRlp.length !== undefined && resolvedNet.genesisHeaderRlp.length > 0
+      ? resolvedNet.genesisHeaderRlp
+      : new Uint8Array(0)
+  if (opts.devMode === true && txPool !== undefined && resolvedNet !== undefined) {
+    const devCommon = new Common({
+      chain,
+      hardfork: hardforkTracker.currentHardfork(),
+      customCrypto: { keccak256: ethyKeccak256 },
+    })
+    const alloc = resolvedNet.genesisAlloc
+    if (alloc === undefined) {
+      throw EthereumJSErrorWithoutCode('dev mode requires genesis alloc')
+    }
+    const vmStateManager = await createDevSealingStateManager(devCommon, alloc)
+    const vm = await createVM({
+      common: devCommon,
+      stateManager: vmStateManager,
+      preinstallSystemContracts: true,
+    })
+    devProducer = createDevBlockProducer({
+      vm,
+      pool: txPool,
+      blockTimeSec: opts.devBlockTimeSec ?? 4,
+      getParentBlock: async () => {
+        if (devParentHeaderRlp.length === 0) {
+          throw EthereumJSErrorWithoutCode('dev: missing parent header (expected genesis pivot #0)')
+        }
+        return blockFromHeaderRlp(devParentHeaderRlp, devCommon)
+      },
+      onDropTx: (message) => {
+        recordDiagnostic(spine, {
+          subsystem: 'bal',
+          severity: 'warn',
+          message: `dev tx dropped: ${message}`,
+        })
+      },
+      commitBlock: async (sealed) => {
+        const hf = hardforkTracker.currentHardfork()
+        const headerFields = headFieldsFromHeaderRlp(sealed.headerRlp, chain, hf)
+        if (headerFields === null) {
+          throw EthereumJSErrorWithoutCode('dev: could not parse sealed header')
+        }
+        const bundle: InFlightBlockBundle = {
+          peerId: localPeerIdHex,
+          ethVersion: 71,
+          blockNumber: headerFields.number,
+          hash: headerFields.blockHash,
+          headerRlp: sealed.headerRlp,
+          bodyRlp: sealed.bodyRlp,
+          receiptsEth69Rlp: sealed.receiptsEth69Rlp,
+          balRlp: sealed.balRlp,
+          stage: 'bal',
+          startedAt: Date.now(),
+        }
+        const committed = await commitVerifiedLocalBlock({
+          spine,
+          stateManager,
+          chain,
+          hardfork: () => hardforkTracker.currentHardfork(),
+          bundle,
+          putServableBlock: (b) => client.putServableBlock(b),
+          economy: opts.economy,
+          onRpcBundle: opts.onRpcBundle,
+          onBalApplied: bundleBalHooks.onBalApplied,
+          appendHealBal: bundleBalHooks.appendHealBal,
+          appendHealBundle: bundleBalHooks.appendHealBundle,
+          subtreeRegistry,
+          onVerifiedHeader: (blockNumber, timestamp) => {
+            hardforkTracker.observeVerifiedHeader(blockNumber, timestamp)
+          },
+        })
+        if (!committed.ok) {
+          throw EthereumJSErrorWithoutCode(committed.reason ?? 'dev block commit rejected')
+        }
+        devParentHeaderRlp = sealed.headerRlp
+        refreshEthyWorkerAdvertisement(client, spine, subtreeRegistry)
+        raiseBestPeerHead(spine, headerFields.number)
+        growBalCatchUpTarget(spine, headerFields.number)
+        if (!rollingStatusAdvertised) {
+          client.setAdvertiseBlockRange(true)
+          rollingStatusAdvertised = true
+        }
+        deriveCapabilities(spine)
+      },
+    })
+    if (spine.pivotBlockNumber !== undefined || genesisBalMaterialized) {
+      devProducer.start()
+    }
+  }
 
   const syncEthySeedersFromPeers = (peers: WorkerPeerSnapshot[]) => {
     if (spine.syncTransport !== 'ethy' || ethySwarm === undefined) return
@@ -2710,6 +3000,8 @@ export async function startPeerCoordinator(
     ethySwarm?.stop()
     ethySwarm = new EthySwarmSynchronizer({
       spine,
+      chain,
+      hardforkSource: swarmHardforkSource,
       stateManager,
       client,
       snapStore,
@@ -2724,7 +3016,7 @@ export async function startPeerCoordinator(
       skipBalCatchUp: true,
       onSlabCommitted: (chunkBlockNumber, rangeOrigin, lastKey) => {
         const blocks = headFollower?.appliedBlocksSince(chunkBlockNumber) ?? []
-        void replayAppliedBalBlocksForSlab(
+        return replayAppliedBalBlocksForSlab(
           blocks,
           stateManager,
           spine.snapBuckets,
@@ -2990,6 +3282,8 @@ export async function startPeerCoordinator(
     ethySwarm?.stop()
     ethySwarm = new EthySwarmSynchronizer({
       spine,
+      chain,
+      hardforkSource: swarmHardforkSource,
       stateManager,
       client,
       snapStore,
@@ -3104,13 +3398,6 @@ export async function startPeerCoordinator(
     startEthySwarmSync([peer])
   }
 
-  const requestEthyPivotHeader = () => {
-    if (ethySeederPeerId === undefined || ethyAnchorBlock === undefined) return
-    const peer = lastTelemetryPeers.find((p) => p.id === ethySeederPeerId)
-    if (peer === undefined) return
-    requestPivotHeaderAt(peer, ethyAnchorBlock, { ethyAnchor: true })
-  }
-
   const explicitConnectPeers = (opts.connectEnodeUrls ?? []).map((url) => {
     const enode = parseEnodeUrl(url)
     return {
@@ -3124,11 +3411,13 @@ export async function startPeerCoordinator(
   const explicitConnectPeerIds = new Set(explicitConnectPeers.map((p) => p.idHex))
 
   const tryLockSyncTransport = (peers: WorkerPeerSnapshot[]) => {
+    if (spine.amsterdamWait !== undefined) return
     if (handoffCatchup) {
       if (spine.syncTransport === 'unset') {
         spine.syncTransport = (spine.ethyBucketsBitmask ?? 0) > 0 ? 'ethy' : 'snap'
       }
       if (
+        !custodyFastOnboard &&
         ethySwarm === undefined &&
         spine.phase !== 'HEAD_FOLLOWING' &&
         spine.pivotBlockNumber !== undefined &&
@@ -3349,6 +3638,11 @@ export async function startPeerCoordinator(
         ethySwarmActive: ethySwarm?.isActive() === true,
         degradedStall: balCatchUpProgressStalled || balCatchUpStallWarned,
         hasUsableEthyGNew: hasGNew,
+        isPublicReachable: isPublicReachable({
+          publicNode: publicNodeFlag,
+          nat: snap.nat,
+        }),
+        maxInboundOverride,
       }),
     )
     machineState = nextState
@@ -3571,12 +3865,22 @@ export async function startPeerCoordinator(
     const prev = new Map(spine.peers)
     spine.peers.clear()
     const localSnapAdvertised = lastAppliedProfile.capabilities.includes('snap1')
+    const livePeerIds = new Set(snap.peers.map((p) => p.id))
+    for (const id of pooledFlushPeerIds) {
+      if (!livePeerIds.has(id)) pooledFlushPeerIds.delete(id)
+    }
     for (const p of snap.peers) {
-      spine.peers.set(p.id, mapPeer(p, prev.get(p.id), spine.pivotBlockNumber))
+      const mapped = mapPeer(p, prev.get(p.id), spine.pivotBlockNumber)
+      spine.peers.set(p.id, mapped)
+      if (mapped.hasHead === true && txPool !== undefined && !pooledFlushPeerIds.has(p.id)) {
+        pooledFlushPeerIds.add(p.id)
+        txPool.flushToPeers([p.id], sendEthToPeer)
+      }
       pendingVipDials.delete(p.id.toLowerCase())
       peerBook?.noteTelemetryPeer(p, Date.now(), { localSnapAdvertised })
     }
     spine.discovery = snap.discovery
+    spine.nat = snap.nat
     const prevServingLatest = spine.serving?.latestBlock
     spine.serving = snap.serving
     if (
@@ -3703,6 +4007,18 @@ export async function startPeerCoordinator(
       if (peerHead !== undefined) {
         growBalCatchUpTarget(spine, peerHead)
       }
+      const genesisBalTip = spine.lastVerifiedBlockNumber ?? spine.pivotBlockNumber ?? 0n
+      if (
+        spine.syncTransport === 'genesis-bal' &&
+        genesisBalTip === 0n &&
+        peerHead !== undefined &&
+        peerHead > 0n &&
+        spine.balCatchUp === undefined
+      ) {
+        seedBalCatchUp(spine, peerHead)
+        ensureHeadFollower(client)
+        headFollower?.noteChainHead(peerHead)
+      }
       if (
         shouldReenterBalCatchUp({
           phase: spine.phase,
@@ -3806,7 +4122,11 @@ export async function startPeerCoordinator(
         }
       }
     }
-    if (isPivotIdle(pivotAcq) && spine.pivotBlockNumber === undefined) {
+    if (
+      spine.amsterdamWait === undefined &&
+      isPivotIdle(pivotAcq) &&
+      spine.pivotBlockNumber === undefined
+    ) {
       if (spine.syncTransport === 'unset' && syncMode === 'ethy' && !custodyFastOnboard) {
         // Wait for a usable ETHY STATUS (selector locks transport).
       } else if (custodyFastOnboard && bestPeer !== undefined) {
@@ -4072,9 +4392,13 @@ export async function startPeerCoordinator(
       shadowEthySwarm?.stop()
       codeSync?.stop()
       headFollower?.stop()
+      devProducer?.stop()
+      txPool.stop()
       snapStore?.flushBuckets(spine.snapBuckets)
       peerBook?.flush()
       if (linkTimer !== undefined) clearInterval(linkTimer)
+      clearInterval(hardforkClockTimer)
+      unsubscribeHardfork()
       clearInterval(vipTimer)
       clearPendingSubtreePullTimers()
       for (const timer of macroExportTimers) clearTimeout(timer)
@@ -4104,7 +4428,11 @@ export async function startPeerCoordinator(
           },
         },
         onReorgRewind: (keepThrough) => {
-          void subtreeRegistry.rewindTo(BigInt(keepThrough))
+          void subtreeRegistry.rewindTo(BigInt(keepThrough)).then(() => {
+            const anchor = subtreeRegistry.latestVerifiedAnchorAtOrAbove(0n)
+            spine.latestProofAnchorBlock =
+              anchor !== undefined ? `0x${anchor.anchorBlock.toString(16)}` : undefined
+          })
           opts.onRpcBlockWindowRewind?.(keepThrough)
         },
         onNeedTier2Replay: (commonAncestor) => {
@@ -4159,6 +4487,10 @@ export async function startPeerCoordinator(
       }
       return txPool.submitRawTransactionHex(hex)
     },
+    ...(devProducer !== undefined ? { sealDevBlock: () => devProducer!.sealOnce() } : {}),
+    subtreeRegistry,
+    custodyResolver,
+    txPool,
   }
 }
 

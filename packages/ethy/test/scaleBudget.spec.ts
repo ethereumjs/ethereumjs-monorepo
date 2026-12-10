@@ -10,7 +10,7 @@ import {
   setBinaryAccountCodeHash,
   setBinaryAccountStorageRoot,
 } from '@ethereumjs/util'
-import { keccak_256 } from '@noble/hashes/sha3'
+import { keccak_256 } from '@noble/hashes/sha3.js'
 import { afterEach, assert, describe, it, vi } from 'vitest'
 
 import { networkGenesisHash } from '../src/net/genesisStatus.ts'

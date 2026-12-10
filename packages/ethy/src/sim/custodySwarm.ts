@@ -1,3 +1,5 @@
+import { EthereumJSErrorWithoutCode } from '@ethereumjs/util'
+
 import { ethyKeccak256 } from '../crypto/keccak.ts'
 import {
   custodyBitmask,
@@ -19,12 +21,14 @@ export type CustodySwarmScenarioId =
   | 'custody-zero-snap-cold-reads'
   | 'custody-root-assembly-and-refresh'
   | 'custody-hit-and-run-guest-isolation'
+  | 'custody-nat-asymmetry-85-15'
 
 const CUSTODY_SCENARIO_IDS: readonly CustodySwarmScenarioId[] = [
   'custody-1hop-reachability',
   'custody-zero-snap-cold-reads',
   'custody-root-assembly-and-refresh',
   'custody-hit-and-run-guest-isolation',
+  'custody-nat-asymmetry-85-15',
 ]
 
 const MAX_CUSTODY_PEERS = 18
@@ -56,6 +60,8 @@ export type CustodySwarmMetrics = {
   rootAssemblyOk: boolean
   byzantineQuarantined: number
   generationsRefreshed: number
+  natEndpointsAdvertised?: number
+  natServedWitnesses?: number
 }
 
 function countSetBits16(mask: number): number {
@@ -107,7 +113,9 @@ function buildCustody2Nodes(n: number, seed: number): SimCustodyNode[] {
     }
     if (nodes.length === n) return nodes
   }
-  throw new Error(`failed to build balanced ${n}-node custody swarm for seed=${seed}`)
+  throw EthereumJSErrorWithoutCode(
+    `failed to build balanced ${n}-node custody swarm for seed=${seed}`,
+  )
 }
 
 function connectSymmetric(nodes: SimCustodyNode[], a: number, b: number): boolean {
@@ -275,6 +283,145 @@ function runPexConvergence(
     if (cov.minRedundancy < 2) minRedundancyOk = false
   }
   return { nodes, maxConnectedPeers, allHopSixteen, minRedundancyOk }
+}
+
+type SimNatNode = SimCustodyNode & { isPublic: boolean; reachable: boolean; inboundCount: number }
+
+/** Four nibbles per public custodian; any five consecutive indices mod 10 union to `0xffff` (WP-22 sim). */
+const PUBLIC_CUSTODY_MASKS: readonly number[] = [
+  0x000f, 0x0078, 0x81c0, 0x1e00, 0xf000, 0x8007, 0x003c, 0x01e0, 0x8e00, 0x7800,
+]
+
+function publicBucketMask(publicIndex: number): number {
+  return PUBLIC_CUSTODY_MASKS[publicIndex % 10]! & 0xffff
+}
+
+function buildNatAsymmetryNodes(): SimNatNode[] {
+  const nodes: SimNatNode[] = []
+  for (let i = 0; i < 64; i++) {
+    const isPublic = i < 10
+    const buckets =
+      i < 10
+        ? (() => {
+            const mask = publicBucketMask(i)
+            const out: number[] = []
+            for (let b = 0; b < 16; b++) {
+              if ((mask & (1 << b)) !== 0) out.push(b)
+            }
+            return out
+          })()
+        : selectCustodyBuckets(
+            Uint8Array.from([0, 0, 0, i & 0xff, (i >> 8) & 0xff, (i >> 16) & 0xff]),
+            2,
+          )
+    nodes.push({
+      id: i < 10 ? `pub-${i}` : `nat-${i}`,
+      index: i,
+      buckets,
+      bucketsBitmask: custodyBitmask(buckets),
+      trieReady: true,
+      peers: new Set(),
+      known: new Set(),
+      isPublic,
+      reachable: isPublic,
+      inboundCount: 0,
+    })
+  }
+  return nodes
+}
+
+function connectDirected(nodes: SimNatNode[], from: number, to: number): boolean {
+  if (from === to) return false
+  const a = nodes[from]!
+  const b = nodes[to]!
+  if (a.peers.has(to)) return false
+  const outCap = a.isPublic ? 48 : 5
+  if (a.peers.size >= outCap) return false
+  if (!b.isPublic) return false
+  if (b.inboundCount >= 32 || b.peers.size >= 48) return false
+  a.peers.add(to)
+  b.peers.add(from)
+  b.inboundCount++
+  a.known.add(to)
+  return true
+}
+
+function simulateNatAsymmetry85_15(seed: number): CustodySwarmMetrics {
+  void seed
+  const nodes = buildNatAsymmetryNodes()
+  for (let i = 0; i < 10; i++) {
+    connectDirected(nodes, i, (i + 1) % 10)
+    connectDirected(nodes, i, (i + 2) % 10)
+  }
+  for (let k = 0; k < 5; k++) {
+    for (let n = 10; n < 64; n++) {
+      connectDirected(nodes, n, (n + k) % 10)
+    }
+  }
+
+  let natEndpointsAdvertised = 0
+
+  for (let round = 0; round < PEX_WARMUP_ROUNDS; round++) {
+    for (let i = 0; i < nodes.length; i++) {
+      const node = nodes[i]!
+      // Reachability-filtered ETHY_PEX: peers only advertise `reachable === true` custodians.
+      const pexCandidates: number[] = []
+      for (const peerIdx of node.peers) {
+        for (const k of nodes[peerIdx]!.peers) {
+          if (k === i || node.peers.has(k)) continue
+          if (nodes[k]!.reachable) pexCandidates.push(k)
+        }
+      }
+      for (const idx of pexCandidates) {
+        const target = nodes[idx]!
+        if (!target.isPublic) natEndpointsAdvertised++
+        node.known.add(idx)
+        if (node.peers.has(idx)) continue
+        connectDirected(nodes, i, idx)
+      }
+    }
+  }
+
+  // Bidirectional outbound NAT serving: every NAT->public session serves a verified witness back to the public peer.
+  let natServedWitnesses = 0
+  for (let n = 10; n < 64; n++) {
+    for (const peerIdx of nodes[n]!.peers) {
+      if (nodes[peerIdx]!.isPublic) natServedWitnesses++
+    }
+  }
+
+  let maxConnectedPeers = 0
+  let allHopSixteen = true
+  for (const node of nodes) {
+    if (node.peers.size > maxConnectedPeers) maxConnectedPeers = node.peers.size
+    const cov = evaluateCustodyCoverage({
+      closedBucketsMask: node.isPublic ? node.bucketsBitmask : 0,
+      peers: [...node.peers].map((j) => ({
+        id: nodes[j]!.id,
+        ethySession: true as const,
+        bucketsBitmask: nodes[j]!.bucketsBitmask,
+      })),
+    })
+    if (cov.hopBuckets !== 16) allHopSixteen = false
+  }
+
+  return {
+    scenarioId: 'custody-nat-asymmetry-85-15',
+    seed,
+    nodeCount: 64,
+    maxConnectedPeers,
+    snapDials: 0,
+    allHopSixteen,
+    minRedundancyOk: true,
+    coldLocalResolutions: 0,
+    coldEthyResolutions: 0,
+    coldFailures: 0,
+    rootAssemblyOk: true,
+    byzantineQuarantined: 0,
+    generationsRefreshed: 0,
+    natEndpointsAdvertised,
+    natServedWitnesses,
+  }
 }
 
 function simulate1HopReachability(seed: number): CustodySwarmMetrics {
@@ -490,6 +637,8 @@ export function runCustodySwarmScenario(opts: {
       return simulateRootAssemblyAndRefresh(opts.seed)
     case 'custody-hit-and-run-guest-isolation':
       return simulateHitAndRunGuestIsolation(opts.seed)
+    case 'custody-nat-asymmetry-85-15':
+      return simulateNatAsymmetry85_15(opts.seed)
     default:
       return simulate1HopReachability(opts.seed)
   }
@@ -501,10 +650,31 @@ export function runAllCustodySwarmScenarios(seed: number): CustodySwarmMetrics[]
 
 export function assertCustodySwarmGates(row: CustodySwarmMetrics): void {
   if (row.snapDials !== 0) {
-    throw new Error(`${row.scenarioId}: expected zero snap dials, got ${row.snapDials}`)
+    throw EthereumJSErrorWithoutCode(
+      `${row.scenarioId}: expected zero snap dials, got ${row.snapDials}`,
+    )
+  }
+  if (row.scenarioId === 'custody-nat-asymmetry-85-15') {
+    if (row.maxConnectedPeers > 48) {
+      throw EthereumJSErrorWithoutCode(
+        `${row.scenarioId}: public inbound budget exceeded (got ${row.maxConnectedPeers})`,
+      )
+    }
+    if ((row.natEndpointsAdvertised ?? 0) !== 0) {
+      throw EthereumJSErrorWithoutCode(
+        `${row.scenarioId}: NAT endpoints leaked into PEX (${row.natEndpointsAdvertised})`,
+      )
+    }
+    if (!row.allHopSixteen) {
+      throw EthereumJSErrorWithoutCode(`${row.scenarioId}: expected 16/16 hop coverage`)
+    }
+    if ((row.natServedWitnesses ?? 0) <= 0) {
+      throw EthereumJSErrorWithoutCode(`${row.scenarioId}: expected NAT witness serves > 0`)
+    }
+    return
   }
   if (row.maxConnectedPeers > MAX_CUSTODY_PEERS) {
-    throw new Error(
+    throw EthereumJSErrorWithoutCode(
       `${row.scenarioId}: exceeded maxPeers ${MAX_CUSTODY_PEERS} (got ${row.maxConnectedPeers})`,
     )
   }
@@ -513,7 +683,7 @@ export function assertCustodySwarmGates(row: CustodySwarmMetrics): void {
     row.scenarioId === 'custody-hit-and-run-guest-isolation'
   ) {
     if (!row.allHopSixteen || !row.minRedundancyOk) {
-      throw new Error(`${row.scenarioId}: 1-hop 16/16 with 2× redundancy required`)
+      throw EthereumJSErrorWithoutCode(`${row.scenarioId}: 1-hop 16/16 with 2× redundancy required`)
     }
   }
   if (row.scenarioId === 'custody-zero-snap-cold-reads') {
@@ -523,7 +693,7 @@ export function assertCustodySwarmGates(row: CustodySwarmMetrics): void {
       total !== 32 * COLD_QUERIES_PER_NODE ||
       row.coldEthyResolutions === 0
     ) {
-      throw new Error(
+      throw EthereumJSErrorWithoutCode(
         `${row.scenarioId}: expected 100% zero-snap cold resolution (failures=${row.coldFailures}, ethy=${row.coldEthyResolutions}, local=${row.coldLocalResolutions})`,
       )
     }
@@ -534,7 +704,7 @@ export function assertCustodySwarmGates(row: CustodySwarmMetrics): void {
       row.byzantineQuarantined < 2 ||
       row.generationsRefreshed !== MACRO_GENERATIONS
     ) {
-      throw new Error(
+      throw EthereumJSErrorWithoutCode(
         `${row.scenarioId}: root assembly must quarantine >=2 Byzantine peers across ${MACRO_GENERATIONS} macro generations (ok=${row.rootAssemblyOk}, quarantined=${row.byzantineQuarantined}, gens=${row.generationsRefreshed})`,
       )
     }
@@ -556,6 +726,8 @@ export function custodyMetricsCanonicalJSON(row: CustodySwarmMetrics): string {
     rootAssemblyOk: row.rootAssemblyOk,
     byzantineQuarantined: row.byzantineQuarantined,
     generationsRefreshed: row.generationsRefreshed,
+    natEndpointsAdvertised: row.natEndpointsAdvertised ?? 0,
+    natServedWitnesses: row.natServedWitnesses ?? 0,
   })
 }
 

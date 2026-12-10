@@ -61,16 +61,20 @@ export function loadOrAssignCustody(
   const matchesCurrentOrLegacy =
     active?.custodyNodeId === nodeIdHex ||
     (opts?.legacyNodeIdHex !== undefined && active?.custodyNodeId === opts.legacyNodeIdHex)
+  const derived = selectCustodyBuckets(nodeId, count)
   if (
     matchesCurrentOrLegacy &&
     active?.custodyCount === count &&
     active.custodyBuckets !== undefined &&
     active.custodyBuckets.length === count
   ) {
-    return { buckets: [...active.custodyBuckets], count, nodeIdHex }
+    const saved = [...active.custodyBuckets].sort((a, b) => a - b)
+    const derivedSorted = [...derived].sort((a, b) => a - b)
+    const same =
+      saved.length === derivedSorted.length && saved.every((b, i) => b === derivedSorted[i])
+    return { buckets: same ? [...active.custodyBuckets] : derived, count, nodeIdHex }
   }
-  const buckets = selectCustodyBuckets(nodeId, count)
-  return { buckets, count, nodeIdHex }
+  return { buckets: derived, count, nodeIdHex }
 }
 
 export function closedMaskFromCustodyPlanes(
