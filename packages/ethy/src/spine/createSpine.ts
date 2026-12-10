@@ -301,6 +301,8 @@ export function createSpine(network: string, chainId: bigint): EthySpine {
 }
 
 export function setPhase(spine: EthySpine, phase: EthyPhase): void {
+  const prev = spine.phase
   spine.phase = phase
   deriveCapabilities(spine)
+  if (phase !== prev) spine.onPhaseChange?.(phase)
 }

@@ -33,6 +33,7 @@ export interface EthyCliArgs {
   rpcHosts?: string
   rpcCorsDomain?: string
   rpcAllowRemote: boolean
+  rpcWsEnabled: boolean
   aiAllowUnverifiedDownload: boolean
   syncMode: EthySyncMode
   /** Custody dial 1..16 (default 2). WP-16d. */
@@ -120,6 +121,7 @@ export function parseEthyArgs(argv: string[]): EthyCliArgs {
   let rpcHosts: string | undefined
   let rpcCorsDomain: string | undefined
   let rpcAllowRemote = false
+  let rpcWsEnabled = true
   let aiAllowUnverifiedDownload = false
   const connectEnodeUrls: string[] = []
   let llmUrl: string | undefined
@@ -186,6 +188,10 @@ export function parseEthyArgs(argv: string[]): EthyCliArgs {
     }
     if (a === '--no-rpc') {
       rpcEnabled = false
+      continue
+    }
+    if (a === '--no-rpc-ws') {
+      rpcWsEnabled = false
       continue
     }
     if (a === '--rpc') {
@@ -532,6 +538,7 @@ export function parseEthyArgs(argv: string[]): EthyCliArgs {
     rpcHosts,
     rpcCorsDomain,
     rpcAllowRemote,
+    rpcWsEnabled,
     aiAllowUnverifiedDownload,
     syncMode,
     connectEnodeUrls,

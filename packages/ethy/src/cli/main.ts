@@ -205,13 +205,16 @@ async function main(): Promise<void> {
       },
       economy: node.economy,
       blockWindow: node.blockWindow,
+      wsEnabled: cli.rpcWsEnabled,
       submitRawTransaction: (hex) => {
         if (node.submitRawTransaction !== undefined) {
           return node.submitRawTransaction(hex)
         }
         return Promise.resolve({ error: { code: -32000, message: 'Transaction pool unavailable' } })
       },
+      pendingTxCount: () => node.txPool?.pendingCount() ?? 0,
     })
+    rpcHandle?.wireTxPool(node.txPool)
   } else {
     node.spine.rpc = {
       enabled: false,
@@ -286,7 +289,7 @@ async function main(): Promise<void> {
       devMode: cli.dev,
       devBlockTimeSec: cli.devBlockTimeSec,
       onRpcBundle: (note) => rpcHandle?.noteBundle(note),
-      onRpcBlockWindowRewind: (keepThrough) => node.blockWindow.truncateAbove(BigInt(keepThrough)),
+      onRpcBlockWindowRewind: (keepThrough) => rpcHandle?.noteReorg(BigInt(keepThrough)),
     })
       .then((handle) => {
         if (shuttingDown) {
@@ -303,6 +306,12 @@ async function main(): Promise<void> {
           handle.noteChainHead(node.spine.clOptimisticBlockNumber)
         }
         node.submitRawTransaction = handle.submitRawTransaction
+        rpcHandle?.wireTxPool(handle.txPool)
+        rpcHandle?.setStateProof({
+          registry: handle.subtreeRegistry,
+          resolver: handle.custodyResolver,
+          fullCustody: cli.fullCustody,
+        })
         node.hybridEngine?.setSubmitRawTransaction((hex) =>
           handle
             .submitRawTransaction(hex)

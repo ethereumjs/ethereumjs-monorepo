@@ -25,6 +25,7 @@ import type { RpcBlockWindowStore, StoredRpcBlock } from './blockWindowStore.ts'
 import { RPC_BLOCK_WINDOW } from './blockWindowStore.ts'
 import { custodyStatusPayload } from './custodyStatus.ts'
 import { headBlockNumber } from './executionContext.ts'
+import type { RpcFilterHub } from './filters.ts'
 import {
   decodeRpcHeader,
   formatPendingRpcTransaction,
@@ -63,6 +64,8 @@ export type RpcHandlerContext = {
   }
   getPendingTx?: (hash: string) => { raw: Uint8Array } | undefined
   pendingTransactionCount?: (sender: string, headNonce: bigint) => bigint
+  filters?: RpcFilterHub
+  readHistoricalBalJson?: (blockNumber: bigint) => Promise<unknown> | unknown
 }
 
 function liveHardfork(ctx: RpcHandlerContext): string {
@@ -899,6 +902,12 @@ export async function dispatchRpcMethod(
       if ('missing' in resolved) return { result: null }
       const stored = storedFromTag(resolved, ctx)
       if (stored?.balJson !== undefined) return { result: stored.balJson }
+      const blockNum =
+        stored?.blockNumber ?? ('blockNumber' in resolved ? resolved.blockNumber : undefined)
+      if (blockNum !== undefined && ctx.readHistoricalBalJson !== undefined) {
+        const hist = await ctx.readHistoricalBalJson(blockNum)
+        if (hist !== undefined && hist !== null) return { result: hist }
+      }
       if ('blockNumber' in resolved) {
         const entry = ctx.spine.balWindow.find((b) => b.blockNumber === resolved.blockNumber)
         return { result: entry?.balJson ?? null }
@@ -909,7 +918,68 @@ export async function dispatchRpcMethod(
       if (typeof params[0] !== 'string') return { error: err(-32602, 'Invalid hash') }
       const stored = ctx.blockWindow.getByHash(params[0].replace(/^0x/i, '').toLowerCase())
       if (stored?.balJson !== undefined) return { result: stored.balJson }
+      if (stored !== undefined && ctx.readHistoricalBalJson !== undefined) {
+        const hist = await ctx.readHistoricalBalJson(stored.blockNumber)
+        if (hist !== undefined && hist !== null) return { result: hist }
+      }
       return { result: null }
+    }
+    case 'eth_subscribe':
+    case 'eth_unsubscribe':
+      return {
+        error: err(-32601, 'Subscription method is only available over WebSocket'),
+      }
+    case 'eth_newBlockFilter': {
+      if (ctx.filters === undefined) {
+        return { error: err(-32000, 'Filters unavailable') }
+      }
+      const out = ctx.filters.newBlockFilter()
+      if ('error' in out) return { error: out.error }
+      return { result: out.id }
+    }
+    case 'eth_newPendingTransactionFilter': {
+      if (ctx.filters === undefined) {
+        return { error: err(-32000, 'Filters unavailable') }
+      }
+      const out = ctx.filters.newPendingTransactionFilter()
+      if ('error' in out) return { error: out.error }
+      return { result: out.id }
+    }
+    case 'eth_newFilter': {
+      if (ctx.filters === undefined) {
+        return { error: err(-32000, 'Filters unavailable') }
+      }
+      const out = ctx.filters.newLogFilter(params[0] ?? {})
+      if ('error' in out) return { error: out.error }
+      return { result: out.id }
+    }
+    case 'eth_getFilterChanges': {
+      if (ctx.filters === undefined) {
+        return { error: err(-32000, 'Filters unavailable') }
+      }
+      const id = params[0]
+      if (typeof id !== 'string') return { error: err(-32602, 'Invalid filter id') }
+      const out = ctx.filters.getChanges(id, Date.now())
+      if ('error' in out) return { error: out.error }
+      return { result: out.result }
+    }
+    case 'eth_getFilterLogs': {
+      if (ctx.filters === undefined) {
+        return { error: err(-32000, 'Filters unavailable') }
+      }
+      const id = params[0]
+      if (typeof id !== 'string') return { error: err(-32602, 'Invalid filter id') }
+      const out = ctx.filters.getLogs(id)
+      if ('error' in out) return { error: out.error }
+      return { result: out.result }
+    }
+    case 'eth_uninstallFilter': {
+      if (ctx.filters === undefined) {
+        return { error: err(-32000, 'Filters unavailable') }
+      }
+      const id = params[0]
+      if (typeof id !== 'string') return { error: err(-32602, 'Invalid filter id') }
+      return { result: ctx.filters.uninstall(id) }
     }
     case 'ethy_status': {
       const head = localVerifiedBlock(ctx.spine)

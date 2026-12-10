@@ -446,6 +446,11 @@ export type RpcTelemetry = {
   host: string
   port: number
   url: string
+  wsUrl?: string
+  wsClients?: number
+  activeSubscriptions?: number
+  activeFilters?: number
+  pendingTxCount?: number
   security?: RpcSecurityPosture
   totalRequests: number
   totalErrors: number

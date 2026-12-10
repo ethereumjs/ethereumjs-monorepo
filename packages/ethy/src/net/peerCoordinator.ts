@@ -379,6 +379,9 @@ export type PeerCoordinatorHandle = {
   handleClMismatch: (blockNumber: bigint) => void
   submitRawTransaction: (hex: string) => Promise<{ result: string } | { error: JsonRpcError }>
   sealDevBlock?: () => Promise<void>
+  subtreeRegistry: SubtreeCustodyRegistry
+  custodyResolver?: CustodyStateResolver
+  txPool?: ReturnType<typeof createEthyTxPool>
 }
 
 function workerChainId(network: string): WorkerChainId {
@@ -1498,6 +1501,7 @@ export async function startPeerCoordinator(
   let client: Devp2pWorkerClient
   const pivotBundleTimeoutMs = opts.pivotBundleTimeoutMs ?? PIVOT_BUNDLE_TIMEOUT_MS
   let lastTelemetryPeers: WorkerPeerSnapshot[] = []
+  const pooledFlushPeerIds = new Set<string>()
   let lastDiagTs = 0
   let seenAtLastDiagTs = new Set<string>()
   /** Peer ids we dialed via VIP redial; skip until handshake or expiry. */
@@ -3853,8 +3857,17 @@ export async function startPeerCoordinator(
     const prev = new Map(spine.peers)
     spine.peers.clear()
     const localSnapAdvertised = lastAppliedProfile.capabilities.includes('snap1')
+    const livePeerIds = new Set(snap.peers.map((p) => p.id))
+    for (const id of pooledFlushPeerIds) {
+      if (!livePeerIds.has(id)) pooledFlushPeerIds.delete(id)
+    }
     for (const p of snap.peers) {
-      spine.peers.set(p.id, mapPeer(p, prev.get(p.id), spine.pivotBlockNumber))
+      const mapped = mapPeer(p, prev.get(p.id), spine.pivotBlockNumber)
+      spine.peers.set(p.id, mapped)
+      if (mapped.hasHead === true && txPool !== undefined && !pooledFlushPeerIds.has(p.id)) {
+        pooledFlushPeerIds.add(p.id)
+        txPool.flushToPeers([p.id], sendEthToPeer)
+      }
       pendingVipDials.delete(p.id.toLowerCase())
       peerBook?.noteTelemetryPeer(p, Date.now(), { localSnapAdvertised })
     }
@@ -4462,6 +4475,9 @@ export async function startPeerCoordinator(
       return txPool.submitRawTransactionHex(hex)
     },
     ...(devProducer !== undefined ? { sealDevBlock: () => devProducer!.sealOnce() } : {}),
+    subtreeRegistry,
+    custodyResolver,
+    txPool,
   }
 }
 
