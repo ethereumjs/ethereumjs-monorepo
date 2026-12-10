@@ -78,6 +78,7 @@ describe('[DevP2P/Worker]: ETHY/0 custody swarm', () => {
           inProcess: true,
           privateKey: key,
           chain: 'mainnet',
+          hardfork: 'london',
           maxPeers: 8,
           capabilities: ['eth71', 'ethy0'],
           endpoint: { address: '127.0.0.1', udpPort: port, tcpPort: port },

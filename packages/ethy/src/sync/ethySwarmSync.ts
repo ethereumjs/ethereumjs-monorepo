@@ -1,6 +1,7 @@
 import { EthyMessageCodes } from '@ethereumjs/devp2p'
 import { RLP } from '@ethereumjs/rlp'
 import {
+  type BALJSONBlockAccessList,
   bigIntToUnpaddedBytes,
   bytesToBigInt,
   bytesToInt,
@@ -10,7 +11,11 @@ import {
   intToUnpaddedBytes,
 } from '@ethereumjs/util'
 
-import { activeHardfork, chainConfigForNetwork } from '../net/chainHardfork.ts'
+import {
+  activeHardfork,
+  chainConfigForNetwork,
+  hardforkForHeaderRlp,
+} from '../net/chainHardfork.ts'
 import { peerIdToBytes } from '../net/pivotHeader.ts'
 import { computeAccountRangeFraction, syncBucketCursorFields } from '../spine/buckets.ts'
 import { setPhase } from '../spine/createSpine.ts'
@@ -31,6 +36,7 @@ import {
 import { verifyProvenAccountChunkJob } from './snapVerifyJob.ts'
 import { incrementKey32, ingestedMetaFromBinarySlab } from './syntheticPeer.ts'
 
+import type { ChainConfig } from '@ethereumjs/common'
 import type { Devp2pWorkerClient } from '@ethereumjs/devp2p'
 import type { FlatStateManager } from '@ethereumjs/statemanager'
 import type { ETHEconomyDataManager } from '../economy/economyDataManager.ts'
@@ -76,12 +82,20 @@ export type EthySwarmSyncOpts = {
    */
   writeLiveState?: boolean
   /** Optional hook after a verified live chunk is written (e.g., replay applied BAL blocks). */
-  onSlabCommitted?: (chunkBlockNumber: bigint, rangeOrigin: Uint8Array, lastKey: Uint8Array) => void
+  onSlabCommitted?: (
+    chunkBlockNumber: bigint,
+    rangeOrigin: Uint8Array,
+    lastKey: Uint8Array,
+  ) => void | Promise<void>
   skipBalCatchUp?: boolean
   persistBuckets?: SnapBucket[]
   backgroundMaxChunksInFlight?: number
   /** When set, sync only these nibble buckets (WP-16d custody background). */
   custodyBuckets?: number[]
+  /** Live EL hardfork name (WP-23a); defaults to spine.activeHardfork. */
+  hardforkSource?: () => string
+  /** Optional ChainConfig for custom/dev networks (WP-23a). */
+  chain?: ChainConfig
 }
 
 type ManifestEntry = {
@@ -961,9 +975,6 @@ export class EthySwarmSynchronizer {
         this.opts.stateManager.putSnapBinaryAccountsFromSlab(bucketSlab)
       }
       this.opts.onAccountsIngested?.(ingestedMetaFromBinarySlab(bucketSlab))
-      if (rangeOrigin instanceof Uint8Array && lastKey instanceof Uint8Array) {
-        this.opts.onSlabCommitted?.(chunkBlockNumber, rangeOrigin, lastKey)
-      }
     }
     const buckets = this.persistBuckets()
     const bucket = buckets[bucketIndex]
@@ -986,6 +997,13 @@ export class EthySwarmSynchronizer {
         }
       }
     }
+    const slabReplay =
+      bucketSlab.length > 0 &&
+      ingestLive &&
+      rangeOrigin instanceof Uint8Array &&
+      lastKey instanceof Uint8Array
+        ? this.opts.onSlabCommitted?.(chunkBlockNumber, rangeOrigin, lastKey)
+        : undefined
     const now = Date.now()
     const dt = (now - this.lastRateAt) / 1000
     if (ingestLive && dt >= 0.5) {
@@ -1050,21 +1068,29 @@ export class EthySwarmSynchronizer {
     const bucketFinished = allDone || (hasRight && pending.length === 0)
     if (bucketFinished && !this.bucketsDone.has(bucketIndex)) {
       this.bucketsDone.add(bucketIndex)
-      if (bucket !== undefined) {
-        bucket.status = 'done'
-        bucket.subRanges = []
-        syncBucketCursorFields(bucket)
+      const finishBucket = () => {
+        if (this.stopped) return
+        if (bucket !== undefined) {
+          bucket.status = 'done'
+          bucket.subRanges = []
+          syncBucketCursorFields(bucket)
+        }
+        recordDiagnostic(this.opts.spine, {
+          subsystem: 'ethy',
+          severity: 'info',
+          peerId,
+          bucketIndex,
+          message: `ETHY bucket 0x${bucketIndex.toString(16)} complete (${(bucket?.accountsLoaded ?? 0).toLocaleString('en-US')} accounts, ${this.bucketsDone.size}/16 buckets)`,
+        })
+        this.opts.onBucketDone?.(bucketIndex)
+        const pb = this.bucketPivotBlocks[bucketIndex]
+        if (pb > 0n) this.opts.onBucketPivot?.(bucketIndex, pb)
       }
-      recordDiagnostic(this.opts.spine, {
-        subsystem: 'ethy',
-        severity: 'info',
-        peerId,
-        bucketIndex,
-        message: `ETHY bucket 0x${bucketIndex.toString(16)} complete (${(bucket?.accountsLoaded ?? 0).toLocaleString('en-US')} accounts, ${this.bucketsDone.size}/16 buckets)`,
-      })
-      this.opts.onBucketDone?.(bucketIndex)
-      const pb = this.bucketPivotBlocks[bucketIndex]
-      if (pb > 0n) this.opts.onBucketPivot?.(bucketIndex, pb)
+      if (slabReplay instanceof Promise) {
+        void slabReplay.then(finishBucket, finishBucket)
+      } else {
+        finishBucket()
+      }
     }
   }
 
@@ -1223,12 +1249,13 @@ export class EthySwarmSynchronizer {
       return
     }
     const blocks = parsed.blocks
-    const chain = chainConfigForNetwork(this.opts.spine.network)
-    const hardfork = activeHardfork(chain)
+    const chain = this.opts.chain ?? chainConfigForNetwork(this.opts.spine.network)
+    const fallbackHardfork =
+      this.opts.hardforkSource?.() ?? this.opts.spine.activeHardfork ?? activeHardfork(chain)
     const verifiedRows: Array<{
       block: (typeof blocks)[number]
       fields: ReturnType<typeof headFieldsFromHeaderRlp>
-      balJson?: import('@ethereumjs/util').BALJSONBlockAccessList
+      balJson?: BALJSONBlockAccessList
     }> = []
 
     let expectedNumber = flight.startBlock
@@ -1244,9 +1271,13 @@ export class EthySwarmSynchronizer {
         return
       }
       expectedNumber += 1n
+      const blockHardfork =
+        block.headerRlp.length > 0
+          ? hardforkForHeaderRlp(block.headerRlp, chain, fallbackHardfork)
+          : fallbackHardfork
       const fields =
         block.headerRlp.length > 0
-          ? headFieldsFromHeaderRlp(block.headerRlp, chain, hardfork)
+          ? headFieldsFromHeaderRlp(block.headerRlp, chain, blockHardfork)
           : null
       if (fields === null || fields.number !== block.blockNumber) {
         recordDiagnostic(this.opts.spine, {
@@ -1291,7 +1322,7 @@ export class EthySwarmSynchronizer {
       const expectedBalHash = extractBlockAccessListHashFromHeaderRlp(
         block.headerRlp,
         chain,
-        hardfork,
+        blockHardfork,
       )
       if (expectedBalHash !== null && block.balRlp.length === 0) {
         recordDiagnostic(this.opts.spine, {
@@ -1303,7 +1334,7 @@ export class EthySwarmSynchronizer {
         return
       }
       if (block.balRlp.length > 0) {
-        let balJson: import('@ethereumjs/util').BALJSONBlockAccessList | undefined
+        let balJson: BALJSONBlockAccessList | undefined
         try {
           const bal = createBlockLevelAccessListFromRLP(block.balRlp)
           if (expectedBalHash !== null && !equalsBytes(bal.hash(), expectedBalHash)) {

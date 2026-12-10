@@ -12,7 +12,7 @@ import { hardforksDict } from './hardforks.ts'
 
 import type { PrefixedHexString } from '@ethereumjs/util'
 import type { GethGenesis } from './gethGenesis.ts'
-import type { HardforksDict } from './types.ts'
+import type { ChainConfig, HardforksDict } from './types.ts'
 
 type ConfigHardfork =
   | { name: string; block: null; timestamp: number }
@@ -48,6 +48,10 @@ function parseGethParams(gethGenesis: GethGenesis) {
     baseFeePerGas,
     excessBlobGas,
     requestsHash,
+    blobGasUsed,
+    parentBeaconBlockRoot,
+    blockAccessListHash,
+    slotNumber,
     extraData: unparsedExtraData,
     nonce: unparsedNonce,
     timestamp: unparsedTimestamp,
@@ -122,6 +126,10 @@ function parseGethParams(gethGenesis: GethGenesis) {
       baseFeePerGas,
       excessBlobGas,
       requestsHash,
+      ...(blobGasUsed !== undefined ? { blobGasUsed } : {}),
+      ...(parentBeaconBlockRoot !== undefined ? { parentBeaconBlockRoot } : {}),
+      ...(blockAccessListHash !== undefined ? { blockAccessListHash } : {}),
+      ...(slotNumber !== undefined ? { slotNumber } : {}),
     },
     hardfork: undefined as string | undefined,
     hardforks: [] as ConfigHardfork[],
@@ -172,6 +180,8 @@ function parseGethParams(gethGenesis: GethGenesis) {
     [Hardfork.Bpo3]: { name: 'bpo3Time', postMerge: true, isTimestamp: true },
     [Hardfork.Bpo4]: { name: 'bpo4Time', postMerge: true, isTimestamp: true },
     [Hardfork.Bpo5]: { name: 'bpo5Time', postMerge: true, isTimestamp: true },
+    [Hardfork.Amsterdam]: { name: 'amsterdamTime', postMerge: true, isTimestamp: true },
+    [Hardfork.Hegota]: { name: 'hegotaTime', postMerge: true, isTimestamp: true },
   }
 
   // forkMapRev is the map from config field name to Hardfork
@@ -300,25 +310,57 @@ export function parseGethGenesis(gethGenesis: GethGenesis, name?: string) {
   }
 }
 
+/** Lowercase preset name → bundled {@link ChainConfig}. */
+export const PRESET_CHAIN_CONFIGS: Readonly<Record<string, ChainConfig>> = {
+  mainnet: Mainnet,
+  sepolia: Sepolia,
+  holesky: Holesky,
+  hoodi: Hoodi,
+}
+
+const PRESET_CHAIN_ID_LOOKUP = new Map<number, ChainConfig>()
+for (const cfg of Object.values(PRESET_CHAIN_CONFIGS)) {
+  PRESET_CHAIN_ID_LOOKUP.set(Number(cfg.chainId), cfg)
+}
+
+/**
+ * Strict case-insensitive preset lookup by network name or chain id.
+ * @param chain network name (e.g. `hoodi`) or numeric chain id
+ * @returns preset {@link ChainConfig} or `undefined` when unknown
+ */
+export function findPresetChainConfig(chain: string | number): ChainConfig | undefined {
+  if (typeof chain === 'number') {
+    return PRESET_CHAIN_ID_LOOKUP.get(chain)
+  }
+  const trimmed = chain.trim()
+  if (trimmed.length === 0) {
+    return undefined
+  }
+  return PRESET_CHAIN_CONFIGS[trimmed.toLowerCase()]
+}
+
+/** Preset network names in canonical display order. */
+export function listPresetChainNames(): string[] {
+  return ['mainnet', 'sepolia', 'holesky', 'hoodi']
+}
+
 /**
  * Return the preset chain config for one of the predefined chain configurations
  * @param chain the representing a network name (e.g. 'mainnet') or number representing the chain ID
  * @returns a {@link ChainConfig}
  */
 export const getPresetChainConfig = (chain: string | number) => {
-  switch (chain) {
-    case 'holesky':
-    case 17000:
-      return Holesky
-    case 'hoodi':
-    case 560048:
-      return Hoodi
-    case 'sepolia':
-    case 11155111:
-      return Sepolia
-    case 'mainnet':
-    case 1:
-    default:
-      return Mainnet
+  if (typeof chain === 'string') {
+    const byName = PRESET_CHAIN_CONFIGS[chain]
+    if (byName !== undefined) {
+      return byName
+    }
   }
+  if (typeof chain === 'number') {
+    const byId = PRESET_CHAIN_ID_LOOKUP.get(chain)
+    if (byId !== undefined) {
+      return byId
+    }
+  }
+  return Mainnet
 }

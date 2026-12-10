@@ -118,9 +118,6 @@
     }
   },
   "packages/devp2p/src/dpt/dpt.ts": {
-    "@typescript-eslint/consistent-type-imports": {
-      "count": 1
-    },
     "@typescript-eslint/strict-boolean-expressions": {
       "count": 3
     }
@@ -340,9 +337,6 @@
     }
   },
   "packages/devp2p/src/worker/host.ts": {
-    "@typescript-eslint/strict-boolean-expressions": {
-      "count": 1
-    },
     "no-restricted-syntax": {
       "count": 3
     }
@@ -573,28 +567,13 @@
       "count": 1
     }
   },
-  "packages/ethy/src/cli/args.ts": {
-    "no-restricted-syntax": {
-      "count": 23
-    }
-  },
   "packages/ethy/src/cli/chain.ts": {
-    "no-restricted-syntax": {
-      "count": 1
-    }
-  },
-  "packages/ethy/src/cli/main.ts": {
     "no-restricted-syntax": {
       "count": 1
     }
   },
   "packages/ethy/src/contracts/localAbi.ts": {
     "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "packages/ethy/src/crypto/keccak.ts": {
-    "i/no-extraneous-dependencies": {
       "count": 1
     }
   },
@@ -609,9 +588,6 @@
     }
   },
   "packages/ethy/src/custody/custodyPlan.ts": {
-    "i/no-extraneous-dependencies": {
-      "count": 1
-    },
     "no-restricted-syntax": {
       "count": 1
     }
@@ -619,11 +595,6 @@
   "packages/ethy/src/custody/custodyStateResolver.ts": {
     "@typescript-eslint/no-unused-vars": {
       "count": 2
-    }
-  },
-  "packages/ethy/src/custody/custodyStorageCodec.ts": {
-    "i/no-extraneous-dependencies": {
-      "count": 1
     }
   },
   "packages/ethy/src/custody/rootBranchAssembler.ts": {
@@ -674,29 +645,9 @@
       "count": 1
     }
   },
-  "packages/ethy/src/net/genesisStatus.ts": {
-    "no-restricted-syntax": {
-      "count": 2
-    }
-  },
   "packages/ethy/src/net/peerCoordinator.ts": {
-    "@typescript-eslint/consistent-type-imports": {
-      "count": 5
-    },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 5
-    },
     "@typescript-eslint/strict-boolean-expressions": {
       "count": 7
-    },
-    "i/no-extraneous-dependencies": {
-      "count": 1
-    },
-    "no-restricted-syntax": {
-      "count": 1
-    },
-    "prefer-const": {
-      "count": 3
     }
   },
   "packages/ethy/src/persist/balTailArchive.ts": {
@@ -748,11 +699,6 @@
       "count": 1
     }
   },
-  "packages/ethy/src/sim/custodySwarm.ts": {
-    "no-restricted-syntax": {
-      "count": 6
-    }
-  },
   "packages/ethy/src/sim/legacyGates.ts": {
     "no-restricted-syntax": {
       "count": 18
@@ -776,16 +722,6 @@
       "count": 10
     }
   },
-  "packages/ethy/src/staty/witnessFold.ts": {
-    "i/no-extraneous-dependencies": {
-      "count": 1
-    }
-  },
-  "packages/ethy/src/staty/writeIndex.ts": {
-    "i/no-extraneous-dependencies": {
-      "count": 1
-    }
-  },
   "packages/ethy/src/sync/accountSync.ts": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
@@ -795,9 +731,6 @@
     }
   },
   "packages/ethy/src/sync/balSync.ts": {
-    "@typescript-eslint/consistent-type-imports": {
-      "count": 1
-    },
     "@typescript-eslint/no-unused-vars": {
       "count": 1
     },
@@ -834,9 +767,6 @@
     }
   },
   "packages/ethy/src/sync/ethySwarmSync.ts": {
-    "@typescript-eslint/consistent-type-imports": {
-      "count": 2
-    },
     "@typescript-eslint/no-unused-vars": {
       "count": 1
     }
@@ -872,9 +802,6 @@
     }
   },
   "packages/ethy/src/sync/syntheticPeer.ts": {
-    "i/no-extraneous-dependencies": {
-      "count": 1
-    },
     "no-restricted-syntax": {
       "count": 3
     }
@@ -1039,11 +966,6 @@
     },
     "@typescript-eslint/strict-boolean-expressions": {
       "count": 3
-    }
-  },
-  "packages/ethy/test/machineOrchestrator.spec.ts": {
-    "no-restricted-properties": {
-      "count": 1
     }
   },
   "packages/ethy/test/managedModel.spec.ts": {

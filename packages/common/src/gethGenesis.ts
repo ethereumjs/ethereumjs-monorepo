@@ -28,6 +28,14 @@ export interface GethGenesisConfig {
   shanghaiTime?: number
   cancunTime?: number
   pragueTime?: number
+  osakaTime?: number
+  bpo1Time?: number
+  bpo2Time?: number
+  bpo3Time?: number
+  bpo4Time?: number
+  bpo5Time?: number
+  amsterdamTime?: number
+  hegotaTime?: number
   terminalTotalDifficulty?: number
   terminalTotalDifficultyPassed?: boolean
   ethash?: {}
@@ -95,6 +103,10 @@ export interface GethGenesis {
   gasUsed?: PrefixedHexString
   parentHash?: PrefixedHexString
   baseFeePerGas?: PrefixedHexString | number | null
+  blobGasUsed?: PrefixedHexString
+  parentBeaconBlockRoot?: PrefixedHexString
+  blockAccessListHash?: PrefixedHexString
+  slotNumber?: PrefixedHexString
 }
 
 /**

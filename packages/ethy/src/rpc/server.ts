@@ -1,20 +1,28 @@
 import * as http from 'node:http'
 
 import { createEthySandbox } from '../evm/sandbox.ts'
+import { localVerifiedBlock } from '../spine/chainHead.ts'
 
 import { RpcBlockWindowStore } from './blockWindowStore.ts'
+import { createRpcFilterHub } from './filters.ts'
+import { collectLogsFromBlock } from './formatReceipt.ts'
+import { type LogFilterSpec, logMatchesFilter } from './logFilter.ts'
 import { type RpcHandlerContext, dispatchRpcMethod, initRpcTelemetry } from './methods.ts'
+import { dataHex } from './quantities.ts'
 import {
   type RpcSecurityConfig,
   applyRpcRequestPreflight,
   describeRpcSecurityPosture,
   rpcCorsResponseHeaders,
 } from './security.ts'
+import { createRpcSubscriptionHub } from './subscriptions.ts'
+import { attachWebSocketRpc } from './wsServer.ts'
 
 import type { ChainConfig } from '@ethereumjs/common'
 import type { FlatStateManager } from '@ethereumjs/statemanager'
 import type { ETHEconomyDataManager } from '../economy/economyDataManager.ts'
 import type { EthySpine } from '../spine/types.ts'
+import type { EthyTxPool } from '../txpool/pool.ts'
 import type { JsonRpcResponse, RpcBundleNote } from './types.ts'
 
 const BODY_MAX_BYTES = 1_048_576
@@ -25,14 +33,17 @@ export const RPC_PORT_MAX = 8555
 export type JsonRpcHandle = {
   stop: () => Promise<void>
   noteBundle: (input: RpcBundleNote) => void
+  noteReorg: (keepThrough: bigint) => void
   blockWindow: RpcBlockWindowStore
+  setStateProof: (proof: RpcHandlerContext['stateProof']) => void
+  wireTxPool: (pool: EthyTxPool | undefined) => void
 }
 
 export type StartJsonRpcOpts = {
   spine: EthySpine
   stateManager: FlatStateManager
   chain: ChainConfig
-  hardfork: string
+  hardfork: string | (() => string)
   demo: boolean
   host?: string
   port?: number
@@ -41,6 +52,18 @@ export type StartJsonRpcOpts = {
   economy?: ETHEconomyDataManager
   blockWindow?: RpcBlockWindowStore
   submitRawTransaction?: RpcHandlerContext['submitRawTransaction']
+  wsEnabled?: boolean
+  stateProof?: RpcHandlerContext['stateProof']
+  getPendingTx?: RpcHandlerContext['getPendingTx']
+  pendingTransactionCount?: RpcHandlerContext['pendingTransactionCount']
+  onBlockIncluded?: (
+    blockNumber: bigint,
+    blockHash: string,
+    minedTxHashes: readonly string[],
+  ) => void
+  onPendingTxAccepted?: (hash: string) => void
+  pendingTxCount?: () => number
+  readHistoricalBalJson?: RpcHandlerContext['readHistoricalBalJson']
 }
 
 function telemetryMethodKey(method: string, unknownMethod: boolean): string {
@@ -76,6 +99,10 @@ function recordCall(
   rpc.methodStats[statKey] = row
   rpc.recentCalls.unshift({ timestamp: Date.now(), method, status, durationMs })
   if (rpc.recentCalls.length > 32) rpc.recentCalls.length = 32
+}
+
+function liveHardfork(hf: string | (() => string)): string {
+  return typeof hf === 'function' ? hf() : hf
 }
 
 async function handleOne(ctx: RpcHandlerContext, rawBody: unknown): Promise<JsonRpcResponse> {
@@ -130,6 +157,7 @@ export async function startJsonRpcServer(
   const requestedPort = opts.port ?? RPC_PORT_DEFAULT
   const portExplicit = opts.portExplicit === true
   const blockWindow = opts.blockWindow ?? new RpcBlockWindowStore(opts.chain, opts.hardfork)
+  const wsEnabled = opts.wsEnabled !== false
   const sandbox = createEthySandbox({
     spine: opts.spine,
     stateManager: opts.stateManager,
@@ -137,6 +165,49 @@ export async function startJsonRpcServer(
     hardfork: opts.hardfork,
     blockWindow,
   })
+
+  const collectWindowLogs = (spec: LogFilterSpec) => {
+    const hf = liveHardfork(opts.hardfork)
+    const earliest = blockWindow.earliest()
+    const latest = blockWindow.latest()
+    if (earliest === undefined || latest === undefined) return []
+    const out = []
+    for (let n = earliest; n <= latest; n++) {
+      const stored = blockWindow.getByNumber(n)
+      if (stored === undefined) continue
+      for (const log of collectLogsFromBlock(stored, opts.chain, hf)) {
+        if (logMatchesFilter(log, spec)) out.push(log)
+      }
+    }
+    return out
+  }
+
+  const filterHub = createRpcFilterHub({
+    chain: opts.chain,
+    hardfork: opts.hardfork,
+    collectWindowLogs,
+  })
+
+  const wsSendRef: { send?: (clientId: string, obj: unknown) => void } = {}
+  const subscriptionHub = createRpcSubscriptionHub({
+    chain: opts.chain,
+    hardfork: opts.hardfork,
+    notify: (clientId, subscriptionId, result) => {
+      wsSendRef.send?.(clientId, {
+        jsonrpc: '2.0',
+        method: 'eth_subscription',
+        params: { subscription: subscriptionId, result },
+      })
+    },
+    localVerifiedBlockFn: () => localVerifiedBlock(opts.spine),
+    bestPeerHeadFn: () => opts.spine.bestPeerHead,
+    pivotBlockFn: () => opts.spine.pivotBlockNumber,
+  })
+
+  let stateProof = opts.stateProof
+  let onBlockIncludedCb = opts.onBlockIncluded
+  let pendingTxCountFn = opts.pendingTxCount
+
   const ctx: RpcHandlerContext = {
     spine: opts.spine,
     stateManager: opts.stateManager,
@@ -146,8 +217,49 @@ export async function startJsonRpcServer(
     blockWindow,
     economy: opts.economy,
     sandbox,
-    submitRawTransaction: opts.submitRawTransaction,
+    submitRawTransaction: async (hex) => {
+      if (opts.submitRawTransaction === undefined) {
+        return { error: { code: -32000, message: 'Transaction pool unavailable' } }
+      }
+      const out = await opts.submitRawTransaction(hex)
+      if ('result' in out) {
+        opts.onPendingTxAccepted?.(out.result)
+        subscriptionHub.onPendingTx(out.result)
+        filterHub.onPendingTx(out.result)
+        if (pendingTxCountFn !== undefined) {
+          rpc.pendingTxCount = pendingTxCountFn()
+        }
+      }
+      return out
+    },
+    stateProof,
+    filters: filterHub,
+    readHistoricalBalJson: opts.readHistoricalBalJson,
   }
+
+  const applyTxPool = (pool: EthyTxPool | undefined) => {
+    if (pool === undefined) {
+      ctx.getPendingTx = opts.getPendingTx
+      ctx.pendingTransactionCount = opts.pendingTransactionCount
+      onBlockIncludedCb = opts.onBlockIncluded
+      pendingTxCountFn = opts.pendingTxCount
+      return
+    }
+    ctx.getPendingTx = (hash) => {
+      const e = pool.getPendingTx(hash)
+      return e !== undefined ? { raw: e.raw } : undefined
+    }
+    ctx.pendingTransactionCount = (sender, headNonce) =>
+      pool.pendingTransactionCount(sender, headNonce)
+    onBlockIncludedCb = (blockNumber, blockHash, minedTxHashes) => {
+      pool.onBlockIncluded(blockNumber, blockHash, minedTxHashes)
+      opts.onBlockIncluded?.(blockNumber, blockHash, minedTxHashes)
+      rpc.pendingTxCount = pool.pendingCount()
+    }
+    pendingTxCountFn = () => pool.pendingCount()
+    rpc.pendingTxCount = pool.pendingCount()
+  }
+  applyTxPool(undefined)
 
   const securityCfg: RpcSecurityConfig = opts.rpcSecurity ?? {
     boundHost: host,
@@ -157,6 +269,12 @@ export async function startJsonRpcServer(
     corsWildcard: false,
   }
   rpc.security = describeRpcSecurityPosture(securityCfg)
+
+  const refreshSubsFilterTelemetry = () => {
+    rpc.activeSubscriptions = subscriptionHub.activeCount()
+    rpc.activeFilters = filterHub.activeCount()
+  }
+  refreshSubsFilterTelemetry()
 
   const server = http.createServer(async (req, res) => {
     try {
@@ -232,12 +350,14 @@ export async function startJsonRpcServer(
         await Promise.all(
           Array.from({ length: Math.min(BATCH_READ_CONCURRENCY, parsed.length) }, () => runRow()),
         )
+        refreshSubsFilterTelemetry()
         const body = JSON.stringify(batch)
         res.writeHead(200, { 'Content-Type': 'application/json', ...corsHeaders })
         res.end(body)
         return
       }
       const single = await handleOne(ctx, parsed)
+      refreshSubsFilterTelemetry()
       const body = JSON.stringify(single)
       res.writeHead(200, { 'Content-Type': 'application/json', ...corsHeaders })
       res.end(body)
@@ -271,6 +391,62 @@ export async function startJsonRpcServer(
             (_, i) => RPC_PORT_DEFAULT + i,
           )
 
+  const makeHandle = (): JsonRpcHandle => ({
+    stop: async () => {
+      opts.spine.onPhaseChange = undefined
+      wsLayer.stop()
+      filterHub.stop()
+      rpc.listening = false
+      await new Promise<void>((resolve) => server.close(() => resolve()))
+    },
+    noteBundle: (input) => {
+      blockWindow.noteBundle(input)
+      const stored = blockWindow.getByNumber(input.blockNumber)
+      if (stored !== undefined) {
+        subscriptionHub.onNewHead(stored)
+        filterHub.onNewHead(stored)
+      }
+      const hashHex = stored !== undefined ? dataHex(stored.blockHash) : undefined
+      const txs = stored?.txHashes
+      if (hashHex !== undefined && txs !== undefined && txs.length > 0) {
+        onBlockIncludedCb?.(input.blockNumber, hashHex, txs)
+        if (pendingTxCountFn !== undefined) rpc.pendingTxCount = pendingTxCountFn()
+      }
+    },
+    noteReorg: (keepThrough) => {
+      const removed = blockWindow.truncateAbove(keepThrough)
+      subscriptionHub.onReorg(removed)
+      filterHub.onReorg(removed)
+    },
+    blockWindow,
+    setStateProof: (proof) => {
+      stateProof = proof
+      ctx.stateProof = proof
+    },
+    wireTxPool: (pool) => applyTxPool(pool),
+  })
+
+  const wsLayer = attachWebSocketRpc(server, {
+    enabled: wsEnabled,
+    security: securityCfg,
+    subscriptions: subscriptionHub,
+    dispatch: async (body) => {
+      const out = await handleOne(ctx, body)
+      refreshSubsFilterTelemetry()
+      return out
+    },
+    onClientCount: (n) => {
+      rpc.wsClients = n
+    },
+    onSubscriptionsChange: refreshSubsFilterTelemetry,
+  })
+  wsSendRef.send = wsLayer.sendToClient
+
+  opts.spine.onPhaseChange = (phase) => {
+    subscriptionHub.onPhase(phase)
+  }
+  subscriptionHub.onPhase(opts.spine.phase)
+
   for (const port of tryPorts) {
     try {
       boundPort = await listenOnPort(server, host, port)
@@ -282,13 +458,7 @@ export async function startJsonRpcServer(
       rpc.host = host
       rpc.port = requestedPort
       rpc.url = ''
-      return {
-        stop: async () => {
-          await new Promise<void>((resolve) => server.close(() => resolve()))
-        },
-        noteBundle: (input) => blockWindow.noteBundle(input),
-        blockWindow,
-      }
+      return makeHandle()
     }
   }
 
@@ -301,13 +471,13 @@ export async function startJsonRpcServer(
   rpc.host = host
   rpc.port = boundPort
   rpc.url = `http://${host}:${boundPort}`
-
-  return {
-    stop: async () => {
-      rpc.listening = false
-      await new Promise<void>((resolve) => server.close(() => resolve()))
-    },
-    noteBundle: (input) => blockWindow.noteBundle(input),
-    blockWindow,
+  if (wsEnabled) {
+    rpc.wsUrl = `ws://${host}:${boundPort}/`
   }
+  if (pendingTxCountFn !== undefined) {
+    rpc.pendingTxCount = pendingTxCountFn()
+  }
+  refreshSubsFilterTelemetry()
+
+  return makeHandle()
 }

@@ -1,6 +1,6 @@
 import * as fs from 'node:fs'
 import path from 'node:path'
-import { Common } from '@ethereumjs/common'
+import { type ChainConfig, Common } from '@ethereumjs/common'
 import { createFlatStateManager } from '@ethereumjs/statemanager'
 
 import { FetchLlmTransport, type LlmTransport, RecordingTransport } from '../ai/fixtureEngine.ts'
@@ -17,9 +17,10 @@ import {
 } from '../custody/custodyMissDelegate.ts'
 import { ETHEconomyDataManager } from '../economy/economyDataManager.ts'
 import { type EthySandbox, createEthySandbox } from '../evm/sandbox.ts'
-import { activeHardfork, advertisedForkHash, chainConfigForNetwork } from '../net/chainHardfork.ts'
+import { HardforkTracker, advertisedForkHash, chainConfigForNetwork } from '../net/chainHardfork.ts'
 import { networkGenesisHash } from '../net/genesisStatus.ts'
 import { NoticeBoard } from '../notify/board.ts'
+import { ensureDataDirSchema } from '../persist/dataDirMeta.ts'
 import { DirtyOverlayStore } from '../persist/dirtyOverlayStore.ts'
 import { resolveEthyDataDir } from '../persist/ethyDataRoot.ts'
 import { buildCustodyFlatStateHooks } from '../persist/flatStateCustodyHooks.ts'
@@ -36,6 +37,7 @@ import type { FlatStateManager } from '@ethereumjs/statemanager'
 import type { AiRuntimeController } from '../ai/aiRuntime.ts'
 import type { AiMemoryMode, HybridIntentEngine } from '../ai/hybridEngine.ts'
 import type { IntentEngine, IntentResult } from '../ai/intentEngine.ts'
+import type { ResolvedEthyNetwork } from '../net/networkConfig.ts'
 import type { EthyAiConfig } from '../persist/userConfig.ts'
 import type { JsonRpcError } from '../rpc/types.ts'
 import type { EthySpine } from '../spine/types.ts'
@@ -56,10 +58,13 @@ export interface CreateEthyNodeOptions {
   llmAllowRemote?: boolean
   aiMemory?: AiMemoryMode
   recordFixturePath?: string
+  /** WP-23a preset, --genesis, or --dev resolution. */
+  resolved?: ResolvedEthyNetwork
 }
 
 export interface EthyNode {
   spine: EthySpine
+  chain: ChainConfig
   stateManager: FlatStateManager
   /** Network, fork, and runtime events for the lower-right notice box. */
   notices: NoticeBoard
@@ -93,6 +98,8 @@ export interface EthyNode {
   investigationJournal: InvestigationJournal
   userInterest: UserInterestRing
   sandbox: EthySandbox
+  hardforkTracker: HardforkTracker
+  dataFormatLabel?: string
   /** Late-bound WP-16d open-world miss hooks (filled by peer coordinator). */
   custodyMissDelegate?: CustodyMissDelegate
   runtimeTelemetry?: RuntimeTelemetry
@@ -100,17 +107,39 @@ export interface EthyNode {
 }
 
 export function createEthyNode(opts: CreateEthyNodeOptions): EthyNode {
-  const spine = createSpine(opts.network, opts.chainId)
+  const networkSlug = opts.resolved?.slug ?? opts.network
+  const spine = createSpine(networkSlug, opts.chainId)
   const demo = opts.demo === true
   if (demo) spine.demoClock = true
   const dataDir = opts.dataDir ?? resolveEthyDataDir()
-  const chain = chainConfigForNetwork(opts.network)
-  const hardfork = activeHardfork(chain)
+  const chain = opts.resolved?.chain ?? chainConfigForNetwork(opts.network)
+  let dataFormatLabel: string | undefined
+  if (!demo) {
+    const meta = ensureDataDirSchema(dataDir, {
+      network: networkSlug,
+      fresh: opts.fresh === true,
+      enabled: true,
+    })
+    if (meta.action !== 'unchanged' && meta.action !== 'created') {
+      dataFormatLabel = `v3 (${meta.action}${meta.rebuiltSubsystems.length > 0 ? `: ${meta.rebuiltSubsystems.join(',')}` : ''})`
+    } else if (meta.action === 'created') {
+      dataFormatLabel = 'v3'
+    }
+  }
+  const hardforkTracker = new HardforkTracker({ chain })
+  const hardfork = hardforkTracker.currentHardfork()
+  const forkSnap = hardforkTracker.snapshot()
+  spine.activeHardfork = forkSnap.hardfork
+  spine.activeForkHash = forkSnap.forkHash
+  spine.nextHardforkName = forkSnap.next?.name
+  spine.nextHardforkTimestamp = forkSnap.next?.timestamp
+  spine.forkRolloverCount = forkSnap.rolloverCount
+  spine.dataFormatLabel = dataFormatLabel
   const snapStore = SnapPivotStore.open({
     dataDir,
-    network: opts.network,
+    network: networkSlug,
     chainId: opts.chainId,
-    genesisHash: networkGenesisHash(opts.network),
+    genesisHash: opts.resolved?.genesisHash ?? networkGenesisHash(opts.network),
     enabled: !demo,
   })
   const common = new Common({
@@ -122,7 +151,7 @@ export function createEthyNode(opts: CreateEthyNodeOptions): EthyNode {
   const dirtyOverlay = demo
     ? undefined
     : new DirtyOverlayStore(
-        path.join(networkPersistDir(dataDir, opts.network), 'dirty-overlay.jsonl'),
+        path.join(networkPersistDir(dataDir, networkSlug), 'dirty-overlay.jsonl'),
       )
   const runtimeTelemetry = demo ? undefined : new RuntimeTelemetry()
   if (runtimeTelemetry !== undefined) {
@@ -153,7 +182,7 @@ export function createEthyNode(opts: CreateEthyNodeOptions): EthyNode {
   )
   const peerBook = PeerBookStore.open({
     dataDir,
-    network: opts.network,
+    network: networkSlug,
     expectedForkHash: advertisedForkHash(chain, hardfork),
     enabled: !demo,
   })
@@ -172,12 +201,12 @@ export function createEthyNode(opts: CreateEthyNodeOptions): EthyNode {
     spine.onDiagnosticRecorded = (entry) => flightRecorder.recordDiagnostic(entry)
     flightRecorder.start()
   }
-  const blockWindow = new RpcBlockWindowStore(chain, hardfork)
+  const blockWindow = new RpcBlockWindowStore(chain, () => hardforkTracker.currentHardfork())
   const sandbox = createEthySandbox({
     spine,
     stateManager,
     chain,
-    hardfork,
+    hardfork: () => hardforkTracker.currentHardfork(),
     blockWindow,
   })
   const economy = new ETHEconomyDataManager({ spine, chain, hardfork, stateManager, sandbox })
@@ -279,6 +308,7 @@ export function createEthyNode(opts: CreateEthyNodeOptions): EthyNode {
 
   const node: EthyNode = {
     spine,
+    chain,
     investigationJournal,
     userInterest,
     sandbox,
@@ -331,6 +361,8 @@ export function createEthyNode(opts: CreateEthyNodeOptions): EthyNode {
         ),
     },
     custodyMissDelegate: custodyMiss?.delegate,
+    hardforkTracker,
+    dataFormatLabel,
   }
   return node
 }

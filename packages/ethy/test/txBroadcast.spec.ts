@@ -13,11 +13,11 @@ import { keccak_256 } from '@noble/hashes/sha3.js'
 import { assert, describe, it } from 'vitest'
 
 import { activeHardfork, chainConfigForNetwork } from '../src/net/chainHardfork.ts'
-import { ETH_NEW_POOLED, ETH_TX } from '../src/txpool/gossip.ts'
+import { ETH_TX } from '../src/txpool/gossip.ts'
 import { createEthyTxPool } from '../src/txpool/pool.ts'
 
 describe('[Ethy/txpool]: WP-08b broadcast', () => {
-  it('funded signed tx returns hash and gossips 0x02 and 0x08 once', async () => {
+  it('funded signed tx returns hash and gossips full 0x02 once on a single peer', async () => {
     const chain = chainConfigForNetwork('sepolia')
     const hardfork = activeHardfork(chain)
     const common = new Common({ chain, hardfork })
@@ -60,11 +60,10 @@ describe('[Ethy/txpool]: WP-08b broadcast', () => {
     assert.isString((out as { result: string }).result)
     const codes = sent.map((s) => s.code)
     assert.include(codes, ETH_TX)
-    assert.include(codes, ETH_NEW_POOLED)
-    assert.equal(sent.length, 2)
+    assert.equal(sent.length, 1)
     const again = await pool.submitRawTransactionHex(rawHex)
     assert.equal((again as { result: string }).result, (out as { result: string }).result)
-    assert.equal(sent.length, 2)
+    assert.equal(sent.length, 1)
     const rootBal = (await sm.getAccount(sender))?.balance ?? 0n
     assert.equal(rootBal, 10_000_000_000_000_000_000n)
   })

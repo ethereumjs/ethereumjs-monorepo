@@ -3,6 +3,7 @@ import { Common } from '@ethereumjs/common'
 import { RLP } from '@ethereumjs/rlp'
 import { equalsBytes, intToUnpaddedBytes } from '@ethereumjs/util'
 
+import { hardforkForHeaderRlp } from '../net/chainHardfork.ts'
 import {
   EthMessageCodes,
   type ParsedPivotHeader,
@@ -87,6 +88,7 @@ export type FinalizeBlockBundleOpts = {
   /** Pre-decoded BAL JSON when caller already verified and applied the batch (WP-07e). */
   preDecodedBalJson?: BALJSONBlockAccessList
   onRpcBundle?: (note: RpcBundleNote) => void
+  onVerifiedHeader?: (blockNumber: bigint, timestamp: bigint) => void
 }
 
 /** Register servable bundle and apply BAL when present. */
@@ -111,6 +113,10 @@ export async function finalizeBlockBundle(
   })
   if (!roots.ok) {
     return { ok: false, reason: roots.reason }
+  }
+  const peeked = peekBlockHeaderRlp(bundle.headerRlp)
+  if (peeked !== undefined) {
+    opts.onVerifiedHeader?.(peeked.number, peeked.timestamp)
   }
   let economyBalJson: BALJSONBlockAccessList | undefined = opts.preDecodedBalJson
   if (opts.deferStateApply !== true) {
@@ -181,7 +187,8 @@ export function headFieldsFromHeaderRlp(
   chain: ChainConfig,
   hardfork: string,
 ): { number: bigint; stateRoot: Uint8Array; blockHash: Uint8Array } | null {
-  const common = new Common({ chain, hardfork })
+  const blockHardfork = hardforkForHeaderRlp(headerRlp, chain, hardfork)
+  const common = new Common({ chain, hardfork: blockHardfork })
   try {
     const raw = RLP.decode(headerRlp) as never
     const header = createBlockHeaderFromBytesArray(raw, {

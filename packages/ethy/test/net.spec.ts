@@ -7,6 +7,7 @@ import { bytesToHex, intToUnpaddedBytes } from '@ethereumjs/util'
 import { secp256k1 } from '@noble/curves/secp256k1.js'
 import { assert, describe, it } from 'vitest'
 
+import { activeHardfork } from '../src/net/chainHardfork.ts'
 import { encodeBlockHeadersReply, startPeerCoordinator } from '../src/net/peerCoordinator.ts'
 import { peerIdToBytes } from '../src/net/pivotHeader.ts'
 import { createSpine } from '../src/spine/createSpine.ts'
@@ -46,6 +47,7 @@ describe('[Ethy/Net]: PeerCoordinator pivot', () => {
       inProcess: true,
       privateKey: keyB,
       chain: 'mainnet',
+      hardfork: activeHardfork(Mainnet),
       maxPeers: 2,
       capabilities: ['eth71'],
       endpoint: { address: '127.0.0.1', udpPort: BASE + 1, tcpPort: BASE + 1 },

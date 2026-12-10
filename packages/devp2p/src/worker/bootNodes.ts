@@ -23,8 +23,13 @@ export function bootstrapBootnodesFromCommon(common: Common): PeerInfo[] {
 /** EIP-1459 DNS discovery options when the chain lists ENR trees. */
 export function dptDnsOptionsFromCommon(
   common: Common,
+  extraDnsNetworks?: string[],
 ): Pick<DPTOptions, 'shouldGetDnsPeers' | 'dnsNetworks'> {
-  const dnsNetworks = common.dnsNetworks()
+  const dnsNetworks = [
+    ...common.dnsNetworks(),
+    ...common.ethyDnsNetworks(),
+    ...(extraDnsNetworks ?? []),
+  ].filter((u) => u.length > 0)
   if (dnsNetworks.length === 0) {
     return { shouldGetDnsPeers: false, dnsNetworks: [] }
   }
@@ -45,5 +50,7 @@ export function resolveWorkerBootnodes(
   if (opts.shouldFindNeighbours === false && opts.chainDirectoryDiscovery !== true) {
     return []
   }
-  return bootstrapBootnodesFromCommon(common)
+  const boot = bootstrapBootnodesFromCommon(common)
+  const ethy = common.ethyBootstrapNodes().map(peerInfoFromBootstrapNode)
+  return [...boot, ...ethy]
 }
