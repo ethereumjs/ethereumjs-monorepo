@@ -1,6 +1,6 @@
 # WP-23a: Arbitrary & Preset Network Discovery, Standalone `Genesis → BAL` Sync, Hoodi Readiness & Local `--dev` Producer
 
-- **Status:** `PLANNED` *(Planner **D-191** — Grok 4.7; ready for Implementer)*
+- **Status:** `IN_PROGRESS` *(Implementer — commit 4 landed; Track D/E partially open)*
 - **Holistic Domain:** `#3 Protocol Evolution & Live Hardforks` + `#7 Real-World Network Topology & Bootstrap` ([`HOLISTIC-MATRIX.md`](../HOLISTIC-MATRIX.md))
 - **Dependencies:** `WP-14` (`DONE`), `WP-16f` (`DONE`), `WP-22` (`DONE`), `WP-23` (`DONE`)
 - **Coordinator:** Gemini 4 Neon
@@ -632,4 +632,6 @@ Update usage-text tests if a spec snapshots `printEthyUsage()`.
 
 ## 3. Implementation Notes & Deviations (Implementer — Composer 2.5)
 
-*(Pending.)*
+- **Commits 1–3** landed (`common`, `block`, `devp2p`) per D-008 on branch `is-it-ethy-or-ai`.
+- **Commit 4 (`ethy`):** dynamic `ResolvedEthyNetwork`, `--genesis` / `--bootnodes` / `--dev` CLI, custody precedence with `reason`, `genesisBalBootstrap` (`materializeGenesisPivot` + coordinator wiring, pre-Amsterdam `amsterdamWait`), explicit `package.json` deps. `amsterdamActivateAt` reads the `amsterdam` hardfork row timestamp only (no `setHardforkBy` probe loop — it threw on presets).
+- **Open:** `devBlockProducer` + `commitVerifiedLocalBlock` refactor, `genesisBalDevnet.spec.ts` 3-node E2E, empty-BAL fallback in `BalChainStreamer`, `loadUserConfig` `{ status }` API + legacy `.bak` merge, full WP acceptance gate (`natTopology` loopback timed out once in CI-style run — re-check).

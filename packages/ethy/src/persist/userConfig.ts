@@ -2,6 +2,7 @@ import * as fs from 'node:fs'
 import * as path from 'node:path'
 
 import type { EthyCliArgs } from '../cli/args.ts'
+import type { CustodyReason } from '../net/networkConfig.ts'
 import { resolveEthyDataDir } from './ethyDataRoot.ts'
 
 export type EthyAiMode = 'default' | 'off' | 'local'
@@ -48,7 +49,7 @@ export type EffectiveAiResolution = {
   sessionOnly: boolean
 }
 
-const KNOWN_NETWORKS = new Set(['sepolia', 'mainnet', 'hoodi', 'holesky'])
+import { findPresetChainConfig } from '@ethereumjs/common'
 
 export function userConfigFilePath(dataDir?: string): string {
   return path.join(resolveEthyDataDir(dataDir), 'config.json')
@@ -170,18 +171,31 @@ export function mergeUserConfig(
 export function resolveEffectiveCustodyCount(
   saved: EthyUserConfig | undefined,
   cli: EthyCliArgs,
-): { count: number; persistOnBoot: boolean } {
+): { count: number; persistOnBoot: boolean; reason: CustodyReason } {
   if (cli.fullCustody) {
-    return { count: 16, persistOnBoot: cli.noSave !== true }
+    return { count: 16, persistOnBoot: cli.noSave !== true, reason: 'explicit_full' }
   }
   if (cli.custodyExplicit) {
-    return { count: cli.custodyCount, persistOnBoot: cli.noSave !== true }
+    return {
+      count: cli.custodyCount,
+      persistOnBoot: cli.noSave !== true,
+      reason: 'explicit_custody',
+    }
   }
-  const savedCount = saved?.custodyCount
-  if (savedCount !== undefined) {
-    return { count: savedCount, persistOnBoot: false }
+  const savedApplies = !cli.dev && cli.genesisPath === undefined && cli.syncMode !== 'genesis-bal'
+  if (savedApplies) {
+    const savedCount = saved?.custodyCount
+    if (savedCount !== undefined) {
+      return { count: savedCount, persistOnBoot: false, reason: 'saved_config' }
+    }
   }
-  return { count: cli.custodyCount, persistOnBoot: false }
+  if (cli.dev) {
+    return { count: 16, persistOnBoot: false, reason: 'dev_default' }
+  }
+  if (cli.genesisPath !== undefined || cli.syncMode === 'genesis-bal') {
+    return { count: 16, persistOnBoot: false, reason: 'genesis_default' }
+  }
+  return { count: cli.custodyCount, persistOnBoot: false, reason: 'default' }
 }
 
 function cliTouchesAiMode(cli: EthyCliArgs): boolean {
@@ -333,6 +347,6 @@ export function parseOllamaModelArg(
   const next = argv[indexAfterFlag]
   if (next === undefined) return true
   if (next.startsWith('-')) return true
-  if (KNOWN_NETWORKS.has(next.toLowerCase())) return undefined
+  if (findPresetChainConfig(next) !== undefined) return undefined
   return next
 }

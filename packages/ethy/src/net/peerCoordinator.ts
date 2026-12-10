@@ -127,6 +127,13 @@ import { EthyCodeStorageSynchronizer } from '../sync/ethyCodeStorageSync.ts'
 import { seederFromWorkerStatus } from '../sync/ethySeederSchedule.ts'
 import { EthySwarmSynchronizer } from '../sync/ethySwarmSync.ts'
 import {
+  applyGenesisBalSpine,
+  eip7928ActiveAtHardfork,
+  formatAmsterdamWaitNotice,
+  genesisBalEligible,
+  materializeGenesisPivot,
+} from '../sync/genesisBalBootstrap.ts'
+import {
   type MachinePlan,
   bootNetworkProfile,
   buildMachineObservation,
@@ -231,7 +238,7 @@ import {
   refreshShadowMinterAdvertisement,
   syncEthyPivotServeDir,
 } from './ethyAdvertise.ts'
-import { p2pHandshakeStatusFields } from './genesisStatus.ts'
+import { genesisStatusFieldsFor, p2pHandshakeStatusFields } from './genesisStatus.ts'
 import { isPublicReachable } from './natReachability.ts'
 import {
   EthMessageCodes,
@@ -331,6 +338,8 @@ export type StartPeerCoordinatorOptions = {
   client?: Devp2pWorkerClient
   /** Monotonic EL hardfork tracker from createEthyNode (WP-23). */
   hardforkTracker?: HardforkTracker
+  /** WP-23a custom or dev network resolution (overrides preset chain lookup). */
+  resolvedNetwork?: import('./networkConfig.ts').ResolvedEthyNetwork
   /** Test seam: override custody ETHY-first grace window before SNAP gap-fill arms (default 30s). */
   custodyEthyGraceMs?: number
   /** Test seam: override rolling BAL onboarding window in blocks (default 4,096). */
@@ -692,8 +701,9 @@ export async function startPeerCoordinator(
     setPhase(spine, 'P2P_WARMUP')
   }
 
-  const chain = chainConfigForNetwork(network)
+  const chain = opts.resolvedNetwork?.chain ?? chainConfigForNetwork(network)
   const hardforkTracker = opts.hardforkTracker ?? new HardforkTracker({ chain })
+  const swarmHardforkSource = () => hardforkTracker.currentHardfork()
   const hardfork = hardforkTracker.currentHardfork()
   const privateKey = readOrCreateNodeKey(dataDir, {
     persist: opts.inProcess !== true && snapStore !== undefined && snapStore.enabled,
@@ -948,6 +958,7 @@ export async function startPeerCoordinator(
     const pivotBlock = shadowPivotSession.targetPivotBlock
     shadowEthySwarm = new EthySwarmSynchronizer({
       spine,
+      hardforkSource: swarmHardforkSource,
       stateManager,
       client: clientRef,
       snapStore,
@@ -2567,7 +2578,10 @@ export async function startPeerCoordinator(
       ? undefined
       : (opts.workerModuleUrl ?? resolveThreadedNetworkModuleUrl(ethyCallerModuleUrl()))
 
-  const status = p2pHandshakeStatusFields(network)
+  const status =
+    opts.resolvedNetwork !== undefined
+      ? genesisStatusFieldsFor(opts.resolvedNetwork)
+      : p2pHandshakeStatusFields(network)
   recordDiagnostic(spine, {
     subsystem: 'devp2p',
     severity: 'info',
@@ -2582,7 +2596,7 @@ export async function startPeerCoordinator(
       {
         inProcess: opts.inProcess,
         privateKey,
-        chain: workerChainId(network),
+        chain: opts.resolvedNetwork?.chain ?? workerChainId(network),
         hardfork,
         maxPeers: SYNC_MAX_PEERS,
         maxInboundPeers: SYNC_MAX_INBOUND_PEERS,
@@ -2627,8 +2641,96 @@ export async function startPeerCoordinator(
     ))
   client.setNetworkProfile(lastAppliedProfile)
 
+  const resolvedNet = opts.resolvedNetwork
+  let genesisBalMaterialized =
+    spine.pivotBlockNumber === 0n && spine.syncTransport === 'genesis-bal'
+
+  if (resolvedNet !== undefined && !resolvedNet.amsterdamAtGenesis) {
+    spine.amsterdamWait = {
+      hardfork: hardforkTracker.currentHardfork(),
+      activateAt: resolvedNet.amsterdamActivateAt,
+    }
+    const waitText = formatAmsterdamWaitNotice(spine.amsterdamWait)
+    opts.notices?.post({ key: 'pre-amsterdam', level: 'info', text: waitText }, Date.now())
+    recordDiagnostic(spine, { subsystem: 'bal', severity: 'info', message: waitText })
+  }
+
+  if (
+    snapStore !== undefined &&
+    resolvedNet !== undefined &&
+    !genesisBalMaterialized &&
+    resolvedNet.amsterdamAtGenesis &&
+    genesisBalEligible({
+      resolved: resolvedNet,
+      syncMode,
+      connectCount: opts.connectEnodeUrls?.length ?? 0,
+      hasDiskPivot: savedSnapPeek !== undefined,
+      fresh: opts.fresh === true,
+    })
+  ) {
+    if (syncMode === 'genesis-bal' && resolvedNet.source === 'preset' && custodyCount < 16) {
+      opts.notices?.post(
+        {
+          key: 'genesis-bal-partial-custody',
+          level: 'info',
+          text: `Bootstrapping via Genesis → BAL with ${custodyCount}/16 custody; seeding a new network? Restart with --full to serve all 16 buckets to ETHY/0 peers`,
+        },
+        Date.now(),
+      )
+    }
+    const genesisHashBytes = hexToBytes(
+      (resolvedNet.genesisHash.startsWith('0x')
+        ? resolvedNet.genesisHash
+        : `0x${resolvedNet.genesisHash}`) as `0x${string}`,
+    )
+    const materialize = await materializeGenesisPivot({
+      alloc: resolvedNet.genesisAlloc,
+      expectedStateRoot: resolvedNet.genesisStateRoot,
+      genesisHash: genesisHashBytes,
+      stateManager,
+      snapStore,
+      registry: subtreeRegistry,
+      custodyBuckets: custodyAssign.buckets,
+      fullCustody: custodyCount === 16,
+    })
+    if (!materialize.ok) {
+      recordDiagnostic(spine, {
+        subsystem: 'bal',
+        severity: 'error',
+        message: `Genesis → BAL bootstrap failed (${materialize.reason})`,
+      })
+    } else {
+      const closedMask = custodyCount === 16 ? 0xffff : spine.closedBucketsMask
+      applyGenesisBalSpine(spine, materialize.stateRoot, closedMask)
+      stateManager.setClosedBucketsMask(closedMask)
+      syncEthyPivotServeDir(client, snapStore.activePivotAccountsDir())
+      refreshEthyWorkerAdvertisement(client, spine, subtreeRegistry)
+      if (resolvedNet.genesisHeaderRlp.length > 0) {
+        client.putServableBlock({
+          number: 0n,
+          hash: genesisHashBytes,
+          headerRlp: resolvedNet.genesisHeaderRlp,
+          bodyRlp: RLP.encode([]),
+          receiptsEth69Rlp: RLP.encode([]),
+        })
+      }
+      seedBalCatchUp(spine, 0n)
+      genesisBalMaterialized = true
+      ensureHeadFollower(client)
+      deriveCapabilities(spine)
+      recordDiagnostic(spine, {
+        subsystem: 'bal',
+        severity: 'info',
+        message: 'Genesis → BAL pivot #0 materialized (zero snap/1)',
+      })
+    }
+  }
+
   let hardforkClockTimer: ReturnType<typeof setInterval> | undefined
   const unsubscribeHardfork = hardforkTracker.onChange((prev, next) => {
+    if (spine.amsterdamWait !== undefined && eip7928ActiveAtHardfork(chain, next.hardfork)) {
+      spine.amsterdamWait = undefined
+    }
     spine.activeHardfork = next.hardfork
     spine.activeForkHash = next.forkHash
     spine.nextHardforkName = next.next?.name
@@ -2742,6 +2844,7 @@ export async function startPeerCoordinator(
     ethySwarm?.stop()
     ethySwarm = new EthySwarmSynchronizer({
       spine,
+      hardforkSource: swarmHardforkSource,
       stateManager,
       client,
       snapStore,
@@ -3022,6 +3125,7 @@ export async function startPeerCoordinator(
     ethySwarm?.stop()
     ethySwarm = new EthySwarmSynchronizer({
       spine,
+      hardforkSource: swarmHardforkSource,
       stateManager,
       client,
       snapStore,

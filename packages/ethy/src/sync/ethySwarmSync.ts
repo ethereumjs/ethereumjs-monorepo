@@ -84,6 +84,8 @@ export type EthySwarmSyncOpts = {
   backgroundMaxChunksInFlight?: number
   /** When set, sync only these nibble buckets (WP-16d custody background). */
   custodyBuckets?: number[]
+  /** Live EL hardfork name (WP-23a); defaults to spine.activeHardfork. */
+  hardforkSource?: () => string
 }
 
 type ManifestEntry = {
@@ -1226,7 +1228,8 @@ export class EthySwarmSynchronizer {
     }
     const blocks = parsed.blocks
     const chain = chainConfigForNetwork(this.opts.spine.network)
-    const fallbackHardfork = this.opts.spine.activeHardfork ?? activeHardfork(chain)
+    const fallbackHardfork =
+      this.opts.hardforkSource?.() ?? this.opts.spine.activeHardfork ?? activeHardfork(chain)
     const verifiedRows: Array<{
       block: (typeof blocks)[number]
       fields: ReturnType<typeof headFieldsFromHeaderRlp>

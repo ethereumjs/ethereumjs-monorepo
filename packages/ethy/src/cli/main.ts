@@ -4,6 +4,12 @@ import { createEthyNode } from '../core/createEthyNode.ts'
 import { initEthyKeccak } from '../crypto/keccak.ts'
 import { advanceDemo } from '../demo/advanceDemo.ts'
 import { chainConfigForNetwork } from '../net/chainHardfork.ts'
+import {
+  type ResolvedEthyNetwork,
+  resolveDevNetwork,
+  resolveGenesisFile,
+  resolvePresetNetwork,
+} from '../net/networkConfig.ts'
 import { startPeerCoordinator } from '../net/peerCoordinator.ts'
 import {
   loadUserConfig,
@@ -18,7 +24,6 @@ import { type JsonRpcHandle, startJsonRpcServer } from '../rpc/server.ts'
 import { recordDiagnostic } from '../spine/diagnostics.ts'
 import { runEthySession } from '../tui/session.ts'
 import { parseEthyArgs, printEthyUsage } from './args.ts'
-import { resolveNetwork } from './chain.ts'
 import { runHeadlessUntilSignal } from './headlessSoak.ts'
 import { runRendezvous } from './rendezvous.ts'
 
@@ -41,14 +46,25 @@ async function main(): Promise<void> {
     return
   }
 
-  let network: string
-  let chainId: bigint
+  let resolved: ResolvedEthyNetwork
   try {
-    ;({ network, chainId } = resolveNetwork(cli.network))
+    if (cli.dev) {
+      resolved = await resolveDevNetwork(cli.networkName)
+    } else if (cli.genesisPath !== undefined) {
+      resolved = await resolveGenesisFile({
+        filePath: cli.genesisPath,
+        bootnodes: cli.bootnodeUrls,
+        networkName: cli.networkName,
+      })
+    } else {
+      resolved = resolvePresetNetwork(cli.network)
+    }
   } catch (e: unknown) {
     process.stderr.write(`${(e as Error).message}\n`)
     process.exit(1)
   }
+  const network = resolved.slug
+  const chainId = resolved.chainId
 
   await initEthyKeccak()
 
@@ -70,9 +86,14 @@ async function main(): Promise<void> {
   }
   cli.custodyCount = custodyResolution.count
 
+  if (cli.dev) {
+    process.stderr.write('DEV MODE — WELL-KNOWN UNSAFE TEST KEYS; LOCAL TESTING ONLY\n')
+  }
+
   const node = createEthyNode({
     network,
     chainId,
+    resolved,
     demo: cli.demo,
     headless: cli.headless,
     fresh: cli.fresh,
@@ -85,6 +106,21 @@ async function main(): Promise<void> {
     recordFixturePath: cli.recordFixturePath,
   })
   node.spine.custodyDialCount = custodyResolution.count
+  node.spine.custodyReason = custodyResolution.reason
+  if (
+    custodyResolution.reason === 'genesis_default' ||
+    custodyResolution.reason === 'dev_default'
+  ) {
+    const flag = custodyResolution.reason === 'dev_default' ? '--dev' : '--genesis'
+    node.notices.post(
+      {
+        key: 'custody-default',
+        level: 'info',
+        text: `Custody: 16/16 buckets (full — default for ${flag}; pass --custody 2 for lightweight partial custody)`,
+      },
+      Date.now(),
+    )
+  }
 
   if (
     cli.aiAllowUnverifiedDownload ||
@@ -138,7 +174,7 @@ async function main(): Promise<void> {
       Date.now(),
     )
   }
-  const chain = chainConfigForNetwork(network)
+  const chain = resolved.chain
   if (cli.rpcEnabled) {
     if (!isLoopbackBindHost(cli.rpcHost) && !cli.rpcAllowRemote) {
       throw new Error(
@@ -190,20 +226,30 @@ async function main(): Promise<void> {
   let coordinatorReady: Promise<void> = Promise.resolve()
   if (!cli.demo) {
     let onClMismatch: ((blockNumber: bigint) => void) | undefined
-    const consensus = startConsensusTracker({
-      spine: node.spine,
-      network,
-      dataDir: cli.dataDir,
-      notices: node.notices,
-      checkpointRootHex: cli.clCheckpoint,
-      beaconEndpoints: cli.beaconUrls.length > 0 ? cli.beaconUrls : undefined,
-      onOptimisticHead: (blockNumber) => {
-        noteChainHead?.(blockNumber)
-      },
-      onClExecutionMismatch: (blockNumber) => {
-        onClMismatch?.(blockNumber)
-      },
-    })
+    if (cli.dev) {
+      node.spine.clStatus = 'p2p_only'
+      node.spine.clStatusReason = 'Local --dev single-authority producer (untrusted; testing only)'
+    }
+    const consensus = cli.dev
+      ? {
+          stop: () => {},
+          notePeerHeader: undefined,
+          setPollIntervalMs: () => {},
+        }
+      : startConsensusTracker({
+          spine: node.spine,
+          network,
+          dataDir: cli.dataDir,
+          notices: node.notices,
+          checkpointRootHex: cli.clCheckpoint,
+          beaconEndpoints: cli.beaconUrls.length > 0 ? cli.beaconUrls : undefined,
+          onOptimisticHead: (blockNumber) => {
+            noteChainHead?.(blockNumber)
+          },
+          onClExecutionMismatch: (blockNumber) => {
+            onClMismatch?.(blockNumber)
+          },
+        })
     consensusStop = consensus.stop
     witnessExecutionHeader = consensus.notePeerHeader
     coordinatorReady = startPeerCoordinator({
@@ -232,6 +278,7 @@ async function main(): Promise<void> {
       setConsensusPollInterval: consensus.setPollIntervalMs,
       economy: node.economy,
       hardforkTracker: node.hardforkTracker,
+      resolvedNetwork: resolved,
       onRpcBundle: (note) => rpcHandle?.noteBundle(note),
       onRpcBlockWindowRewind: (keepThrough) => node.blockWindow.truncateAbove(BigInt(keepThrough)),
     })

@@ -23,7 +23,7 @@ export const MAX_VIEW_HISTORY = 12
 
 export type EthyPhase = 'BOOTING' | 'P2P_WARMUP' | 'SNAP_SYNCING' | 'BAL_CATCHUP' | 'HEAD_FOLLOWING'
 
-export type SyncTransport = 'unset' | 'ethy' | 'snap'
+export type SyncTransport = 'unset' | 'ethy' | 'snap' | 'genesis-bal'
 
 export type CapabilityReadiness = 'locked' | 'partial' | 'ready'
 
@@ -202,6 +202,10 @@ export interface EthySpine {
   ethyCodeBucketsBitmask?: number
   /** Effective `--custody` / config dial (1..16). */
   custodyDialCount?: number
+  /** Why custody count was chosen (WP-23a). */
+  custodyReason?: import('../net/networkConfig.ts').CustodyReason
+  /** Pre-Amsterdam wait state (WP-23a). */
+  amsterdamWait?: { hardfork: string; activateAt?: bigint }
   /** Assigned custody buckets for this node (WP-16d). */
   custodyBuckets?: number[]
   closedBucketsMask?: number

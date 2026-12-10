@@ -1,4 +1,5 @@
 import { validateBeaconEndpoint } from '@ethereumjs/beacon-light'
+import { findPresetChainConfig } from '@ethereumjs/common'
 import type { NatConfig } from '@ethereumjs/devp2p'
 import { isPublicRoutableIp } from '@ethereumjs/devp2p'
 
@@ -10,7 +11,7 @@ import {
   validateSnapPolicyFlags,
 } from '../sync/custodyGapFill.ts'
 
-export type EthySyncMode = 'auto' | 'ethy' | 'snap'
+export type EthySyncMode = 'auto' | 'ethy' | 'snap' | 'genesis-bal'
 
 export type EthyAiMemory = 'ephemeral' | 'off'
 
@@ -79,6 +80,11 @@ export interface EthyCliArgs {
   clCheckpoint?: string
   /** Beacon REST overrides (repeatable or comma-separated). */
   beaconUrls: string[]
+  genesisPath?: string
+  bootnodeUrls: string[]
+  networkName?: string
+  dev: boolean
+  devBlockTimeSec: number
 }
 
 function parseNatFlag(value: string): NatConfig {
@@ -99,6 +105,7 @@ function parseNatFlag(value: string): NatConfig {
 export function parseEthyArgs(argv: string[]): EthyCliArgs {
   const args = argv.slice(2)
   let network = 'sepolia'
+  let networkExplicit = false
   let demo = false
   let headless = false
   let fresh = false
@@ -143,6 +150,11 @@ export function parseEthyArgs(argv: string[]): EthyCliArgs {
   const ethyDnsUrls: string[] = []
   let clCheckpoint: string | undefined
   const beaconUrls: string[] = []
+  let genesisPath: string | undefined
+  const bootnodeUrls: string[] = []
+  let networkName: string | undefined
+  let dev = false
+  let devBlockTimeSec = 4
 
   for (let i = 0; i < args.length; i++) {
     const a = args[i]
@@ -226,10 +238,46 @@ export function parseEthyArgs(argv: string[]): EthyCliArgs {
     }
     if (a === '--sync-mode') {
       const next = args[++i]
-      if (next !== 'auto' && next !== 'ethy' && next !== 'snap') {
-        throw new Error('--sync-mode must be auto, ethy, or snap')
+      if (next !== 'auto' && next !== 'ethy' && next !== 'snap' && next !== 'genesis-bal') {
+        throw new Error('--sync-mode must be auto, ethy, snap, or genesis-bal')
       }
       syncMode = next
+      continue
+    }
+    if (a === '--genesis') {
+      const next = args[++i]
+      if (next === undefined || next.trim().length === 0) {
+        throw new Error('--genesis requires a file path')
+      }
+      genesisPath = next.trim()
+      continue
+    }
+    if (a === '--bootnodes') {
+      const next = args[++i]
+      if (next === undefined || next.trim().length === 0) {
+        throw new Error('--bootnodes requires enode:// URL(s)')
+      }
+      bootnodeUrls.push(next)
+      continue
+    }
+    if (a === '--network-name') {
+      const next = args[++i]
+      if (next === undefined || next.trim().length === 0) {
+        throw new Error('--network-name requires a slug')
+      }
+      networkName = next.trim()
+      continue
+    }
+    if (a === '--dev') {
+      dev = true
+      continue
+    }
+    if (a === '--dev-block-time') {
+      const next = args[++i]
+      if (next === undefined) throw new Error('--dev-block-time requires seconds')
+      const n = Number.parseInt(next, 10)
+      if (Number.isNaN(n) || n < 0) throw new Error('--dev-block-time must be an integer >= 0')
+      devBlockTimeSec = n
       continue
     }
     if (a === '--custody') {
@@ -419,7 +467,11 @@ export function parseEthyArgs(argv: string[]): EthyCliArgs {
     if (a.startsWith('-')) {
       throw new Error(`Unknown flag: ${a}`)
     }
+    if (findPresetChainConfig(a) === undefined) {
+      throw new Error(`Unknown network "${a}" (not a preset; use --genesis for custom chains)`)
+    }
     network = a
+    networkExplicit = true
   }
 
   if (demo && !rpcForced) {
@@ -430,6 +482,27 @@ export function parseEthyArgs(argv: string[]): EthyCliArgs {
   }
   if (syncMode === 'ethy') {
     ethyOnly = true
+  }
+  if (genesisPath !== undefined && networkExplicit) {
+    throw new Error('Cannot combine --genesis with a preset network positional argument')
+  }
+  if (dev && networkExplicit) {
+    throw new Error('Cannot combine --dev with a preset network positional argument')
+  }
+  if (networkName !== undefined && genesisPath === undefined && !dev) {
+    throw new Error('--network-name requires --genesis or --dev')
+  }
+  if (devBlockTimeSec !== 4 && !dev) {
+    throw new Error('--dev-block-time requires --dev')
+  }
+  if (dev && (snapBootstrap || syncMode === 'snap')) {
+    throw new Error('--dev cannot be combined with --snap-bootstrap or --sync-mode snap')
+  }
+  if (syncMode === 'genesis-bal' && snapBootstrap) {
+    throw new Error('--sync-mode genesis-bal cannot be combined with --snap-bootstrap')
+  }
+  if (custodyExplicit && dev && custodyCount < 16) {
+    throw new Error('--dev requires full custody (16); omit --custody or use --full')
   }
   validateSnapPolicyFlags(ethyOnly, snapBootstrap)
   if (fullCustody && custodyExplicit) {
@@ -491,6 +564,11 @@ export function parseEthyArgs(argv: string[]): EthyCliArgs {
     ethyDnsUrls,
     clCheckpoint,
     beaconUrls,
+    genesisPath,
+    bootnodeUrls,
+    networkName,
+    dev,
+    devBlockTimeSec,
   }
 }
 
@@ -498,7 +576,8 @@ export function printEthyUsage(): string {
   return `ethy — EthereumJS execution-free state node (unified ETHY/0 custody)
 
 Usage:
-  ethy [network] [--demo] [--headless] [--fresh] [--sync-mode auto|ethy|snap]
+  ethy [network] [--genesis <path>] [--bootnodes enode://...] [--dev] [--network-name <slug>]
+        [--demo] [--headless] [--fresh] [--sync-mode auto|ethy|snap|genesis-bal]
         [--custody 1..16] [--full] [--ethy-only] [--snap-bootstrap]
         [--nat auto|none|igd|pmp|extip:<ip>] [--public] [--max-inbound N] [--max-peers N]
         [--rendezvous] [--export-enr PATH] [--ethy-dns URL]
@@ -510,7 +589,7 @@ Usage:
         [--ai-memory ephemeral|off] [--no-ai-history] [--ai-share-prompts] [--no-shadow-refresh] [--ai-save] [--ai-setup] [--no-save]
         [--record-fixture PATH]
 
-Networks: sepolia (default), mainnet, hoodi, holesky
+Networks: any @ethereumjs/common preset (default sepolia), or --genesis for a Geth file
 
 Sync (WP-20): default custody uses ETHY/0 first; optional per-bucket snap/1 gap-fill
 after a grace window (v0.1 on). --ethy-only / --sync-mode ethy forbid snap/1.

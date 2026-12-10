@@ -24,6 +24,7 @@ import { ETHEconomyDataManager } from '../economy/economyDataManager.ts'
 import { type EthySandbox, createEthySandbox } from '../evm/sandbox.ts'
 import { HardforkTracker, advertisedForkHash, chainConfigForNetwork } from '../net/chainHardfork.ts'
 import { networkGenesisHash } from '../net/genesisStatus.ts'
+import type { ResolvedEthyNetwork } from '../net/networkConfig.ts'
 import { NoticeBoard } from '../notify/board.ts'
 import { ensureDataDirSchema } from '../persist/dataDirMeta.ts'
 import { DirtyOverlayStore } from '../persist/dirtyOverlayStore.ts'
@@ -57,6 +58,8 @@ export interface CreateEthyNodeOptions {
   llmAllowRemote?: boolean
   aiMemory?: AiMemoryMode
   recordFixturePath?: string
+  /** WP-23a preset, --genesis, or --dev resolution. */
+  resolved?: ResolvedEthyNetwork
 }
 
 export interface EthyNode {
@@ -103,15 +106,16 @@ export interface EthyNode {
 }
 
 export function createEthyNode(opts: CreateEthyNodeOptions): EthyNode {
-  const spine = createSpine(opts.network, opts.chainId)
+  const networkSlug = opts.resolved?.slug ?? opts.network
+  const spine = createSpine(networkSlug, opts.chainId)
   const demo = opts.demo === true
   if (demo) spine.demoClock = true
   const dataDir = opts.dataDir ?? resolveEthyDataDir()
-  const chain = chainConfigForNetwork(opts.network)
+  const chain = opts.resolved?.chain ?? chainConfigForNetwork(opts.network)
   let dataFormatLabel: string | undefined
   if (!demo) {
     const meta = ensureDataDirSchema(dataDir, {
-      network: opts.network,
+      network: networkSlug,
       fresh: opts.fresh === true,
       enabled: true,
     })
@@ -132,9 +136,9 @@ export function createEthyNode(opts: CreateEthyNodeOptions): EthyNode {
   spine.dataFormatLabel = dataFormatLabel
   const snapStore = SnapPivotStore.open({
     dataDir,
-    network: opts.network,
+    network: networkSlug,
     chainId: opts.chainId,
-    genesisHash: networkGenesisHash(opts.network),
+    genesisHash: opts.resolved?.genesisHash ?? networkGenesisHash(opts.network),
     enabled: !demo,
   })
   const common = new Common({
@@ -146,7 +150,7 @@ export function createEthyNode(opts: CreateEthyNodeOptions): EthyNode {
   const dirtyOverlay = demo
     ? undefined
     : new DirtyOverlayStore(
-        path.join(networkPersistDir(dataDir, opts.network), 'dirty-overlay.jsonl'),
+        path.join(networkPersistDir(dataDir, networkSlug), 'dirty-overlay.jsonl'),
       )
   const runtimeTelemetry = demo ? undefined : new RuntimeTelemetry()
   if (runtimeTelemetry !== undefined) {
@@ -177,7 +181,7 @@ export function createEthyNode(opts: CreateEthyNodeOptions): EthyNode {
   )
   const peerBook = PeerBookStore.open({
     dataDir,
-    network: opts.network,
+    network: networkSlug,
     expectedForkHash: advertisedForkHash(chain, hardfork),
     enabled: !demo,
   })

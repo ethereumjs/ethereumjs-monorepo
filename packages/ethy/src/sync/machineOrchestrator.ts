@@ -53,7 +53,7 @@ export type MachineState = {
 export type MachineObservation = {
   nowMs: number
   phase: EthyPhase
-  syncTransport: 'unset' | 'snap' | 'ethy'
+  syncTransport: 'unset' | 'snap' | 'ethy' | 'genesis-bal'
   syncMode: SyncMode
   /** Mount dial `snap/1` when the reconciler would prewarm snap (WP-16d). */
   snapBootstrap: boolean

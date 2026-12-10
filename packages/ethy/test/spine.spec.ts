@@ -56,6 +56,6 @@ describe('[Ethy/Spine]: chain', () => {
   })
 
   it('resolveNetwork(unknown) throws', () => {
-    assert.throws(() => resolveNetwork('not-a-chain'), /Unknown network/)
+    assert.throws(() => resolveNetwork('not-a-chain'), /Unknown preset network/)
   })
 })

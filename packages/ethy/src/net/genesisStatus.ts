@@ -1,25 +1,14 @@
 import type { ThreadedEthStatusFields } from '@ethereumjs/devp2p'
 
-/**
- * Genesis block hashes checked in ETH STATUS.
- * Sepolia and Hoodi match go-ethereum `params/config.go`. Holesky matches the
- * hash pinned in `@ethereumjs/common` hardfork tests.
- */
-const GENESIS_HASH: Record<string, string> = {
-  mainnet: '0xd4e56740f876aef8c010b86a40d5f56745a118d0906a34e69aec8c0db1cb8fa3',
-  sepolia: '0x25a5cc106eea7138acab33231d7160d69cb777ee0c2c553fcddf5138993e6dd9',
-  holesky: '0xb5f7f912443c940f21fd611f12828d75b534364ed9e95ca4e307729a4661bde4',
-  hoodi: '0xbbe312868b376a3001692a646dd2d7d1e4406380dfd86b98aa8a34d1557c971b',
-}
+import {
+  type ResolvedEthyNetwork,
+  presetGenesisHash,
+  resolvePresetNetwork,
+} from './networkConfig.ts'
 
 /** Genesis hash for on-disk chain guard (`networks/<name>/chain.json`). */
 export function networkGenesisHash(network: string): string {
-  const key = network.toLowerCase()
-  const genesisHash = GENESIS_HASH[key]
-  if (genesisHash === undefined) {
-    throw new Error(`No genesis hash for network ${network}`)
-  }
-  return genesisHash
+  return presetGenesisHash(network)
 }
 
 function withHonestEarliest(fields: ThreadedEthStatusFields): ThreadedEthStatusFields {
@@ -31,22 +20,22 @@ function withHonestEarliest(fields: ThreadedEthStatusFields): ThreadedEthStatusF
   }
 }
 
-/** Minimal STATUS fields for threaded devp2p worker init at genesis. */
-export function genesisStatusFields(network: string): ThreadedEthStatusFields {
-  const key = network.toLowerCase()
-  const genesisHash = GENESIS_HASH[key]
-  if (genesisHash === undefined) {
-    throw new Error(`No genesis STATUS for network ${network}`)
-  }
+export function genesisStatusFieldsFor(resolved: ResolvedEthyNetwork): ThreadedEthStatusFields {
   return withHonestEarliest({
     td: '0x00',
-    bestHash: genesisHash,
-    genesisHash,
+    bestHash: resolved.genesisHash,
+    genesisHash: resolved.genesisHash,
     latestBlock: '0x00',
+    earliestBlock: '0x00',
   })
 }
 
-/** Outbound ETH STATUS until `RollingBlockStore` holds a servable window (WP-04a). */
+/** Minimal STATUS fields for threaded devp2p worker init at genesis. */
+export function genesisStatusFields(network: string): ThreadedEthStatusFields {
+  return genesisStatusFieldsFor(resolvePresetNetwork(network))
+}
+
+/** Honest STATUS at chain genesis for preset networks. */
 export function p2pHandshakeStatusFields(network: string): ThreadedEthStatusFields {
   return genesisStatusFields(network)
 }
