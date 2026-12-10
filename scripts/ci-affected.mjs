@@ -27,7 +27,6 @@ export const FORCE_ALL_FILES = new Set([
   'eslint.config.mjs',
   'biome.json',
   'tsconfig.json',
-  'tsconfig.lint.json',
   'tsconfig.prod.cjs.json',
   'tsconfig.prod.esm.json',
   'codecov.yml',

@@ -24,10 +24,8 @@ jobs:
         with:
           dep-cache-key: ${{ inputs.dep-cache-key }}
 
-      # TODO(typescript-7): typescript-eslint has no TypeScript 7 compatible
-      # release yet — its type-aware parser crashes against the TS 7 compiler
-      # API. Keep lint non-blocking until upstream ships TS 7 support, then
-      # remove `continue-on-error`.
+      # Biome, then ESLint one package per process (config/cli/eslint.mjs).
+      # Existing ESLint debt is listed in eslint-suppressions.json; new
+      # violations and stale suppressions both fail.
       - run: npm run lint
-        continue-on-error: true
         working-directory: ${{ github.workspace }}

@@ -1,4 +1,11 @@
-import { dirname } from 'path'
+// Single ESLint config for the whole monorepo. Packages have no config of their
+// own: `eslint <path>` from any package directory finds this file, and package
+// specific rules live below as `files: ['packages/<name>/…']` blocks.
+//
+// Type-aware rules read one `tsconfig.lint.json` per package, so linting one
+// file only builds that package's program (see `packageParserConfigs`).
+import { existsSync, readdirSync } from 'fs'
+import { dirname, join } from 'path'
 import { fileURLToPath } from 'url'
 import pluginJs from '@eslint/js'
 import importPlugin from 'eslint-plugin-import'
@@ -6,16 +13,25 @@ import tseslint from 'typescript-eslint'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 
+// One explicit tsconfig per package. A single `project` glob would make
+// typescript-eslint try every package's tsconfig in turn for each file.
+const packageParserConfigs = readdirSync(join(__dirname, 'packages'))
+  .filter((dir) => existsSync(join(__dirname, 'packages', dir, 'tsconfig.lint.json')))
+  .map((dir) => ({
+    files: [`packages/${dir}/**`],
+    languageOptions: {
+      parserOptions: { project: `./packages/${dir}/tsconfig.lint.json` },
+    },
+  }))
+
 /** @type {import('eslint').Linter.Config[]} */
 export default [
   {
     ignores: [
-      '**/.eslintrc.cjs',
-      '**/.eslintrc.js',
-      '**/eslint.config.mjs',
       '**/benchmarks',
       '**/coverage',
       '**/dist/*',
+      '**/docs/**',
       '**/node_modules',
       '**/recipes/**',
       '**/rlp.cjs',
@@ -23,12 +39,16 @@ export default [
       '**/typedoc.*',
       '**/vitest.config.*',
       '**/vite.*.ts',
+      '**/*bundle*.js',
       '**/ethereum-tests/**',
+      '**/execution-spec-tests/**',
       'archive/**',
+      '.claude/**',
+      '.cursor/**',
+      'config/**',
       '**/devnets/**',
       '**/eslint/**',
-      '**/tsconfig.lint.json',
-      '**/package.json',
+      '*.mjs',
     ],
   },
   { files: ['**/*.{js,mjs,cjs,ts,cts,mts}'] },
@@ -36,13 +56,12 @@ export default [
     languageOptions: {
       parser: tseslint.parser,
       parserOptions: {
-        extraFileExtensions: ['.json'],
         sourceType: 'module',
-        project: './tsconfig.lint.json',
         tsconfigRootDir: __dirname,
       },
     },
   },
+  ...packageParserConfigs,
   pluginJs.configs.recommended,
   ...tseslint.configs.recommended,
   importPlugin.flatConfigs.recommended,
@@ -81,15 +100,15 @@ export default [
       '@typescript-eslint/restrict-plus-operands': 'off',
       '@typescript-eslint/return-await': 'error',
       '@typescript-eslint/strict-boolean-expressions': ['error'],
-      '@typescript-eslint/no-use-before-define': 'off', // TODO: Decide if this is needed
+      '@typescript-eslint/no-use-before-define': 'off',
       '@typescript-eslint/no-explicit-any': 'off',
-      '@typescript-eslint/no-unsafe-function-type': 'off', // TODO: Decide if this is needed
-      '@typescript-eslint/no-unused-expressions': 'off', // TODO: Decide if this is needed
+      '@typescript-eslint/no-unsafe-function-type': 'off',
+      '@typescript-eslint/no-unused-expressions': 'off',
       '@typescript-eslint/no-unused-vars': [
         'error',
         { argsIgnorePattern: '^_', varsIgnorePattern: '^_' },
       ],
-      '@typescript-eslint/ban-ts-comment': 'warn', // TODO: We should clean up ts comments and replace with ts-expect-error
+      '@typescript-eslint/ban-ts-comment': 'warn',
       '@typescript-eslint/no-empty-object-type': [
         'error',
         {
@@ -117,7 +136,7 @@ export default [
       'import/no-anonymous-default-export': 'error',
       'import/no-cycle': 'error',
       'import/no-default-export': ['error'],
-      'import/no-deprecated': 'off', // TODO: set to `warn` for fixing and then `error`
+      'import/no-deprecated': 'off',
       'import/no-duplicates': 'error',
       'import/no-dynamic-require': 'off',
       'import/no-mutable-exports': 'error',
@@ -163,22 +182,11 @@ export default [
     },
   },
   {
-    files: [
-      '**/examples/**/*.ts',
-      '**/examples/**/*.js',
-      '**/examples/**/*.cjs',
-      '**/benchmarks/*.ts',
-    ],
+    files: ['**/examples/**', '**/benchmarks/*.ts'],
     rules: {
       'no-console': 'off',
       '@typescript-eslint/no-unused-vars': 'off',
       'no-restricted-syntax': 'off',
-    },
-  },
-  {
-    files: ['packages/statemanager/src/**', 'packages/vm/src/**'],
-    rules: {
-      'no-invalid-this': 'off',
     },
   },
   {
@@ -200,6 +208,31 @@ export default [
       ],
     },
   },
+
+  // Package-specific overrides (formerly packages/*/eslint.config.mjs).
+  {
+    // Plain `Error` throws are tolerated in these execution-layer packages.
+    files: ['packages/{evm,statemanager,vm}/**'],
+    rules: {
+      'no-restricted-syntax': 'off',
+    },
+  },
+  {
+    files: [
+      'packages/blockchain/test/sim/**',
+      'packages/{evm,vm}/test/util.ts',
+      'packages/{evm,vm}/test/tester/**',
+    ],
+    rules: {
+      'no-console': 'off',
+    },
+  },
+  {
+    files: ['packages/evm/test/util.ts', 'packages/evm/test/tester/**'],
+    rules: {
+      '@typescript-eslint/no-unused-vars': 'off',
+    },
+  },
   {
     files: ['packages/wallet/**'],
     rules: {
@@ -207,11 +240,7 @@ export default [
     },
   },
   {
-    files: [
-      'packages/vm/test/util.ts',
-      'packages/vm/test/tester/**/*.ts',
-      'packages/vm/examples/**/*.ts',
-    ],
+    files: ['packages/wallet/test/index.spec.ts'],
     rules: {
       'no-console': 'off',
     },
