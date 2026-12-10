@@ -28,7 +28,7 @@ const main = () => {
   }
 
   function nameOpCodes(raw: Uint8Array) {
-    let pushData = new Uint8Array()
+    let pushData: Uint8Array = new Uint8Array()
 
     for (let i = 0; i < raw.length; i++) {
       const pc = i

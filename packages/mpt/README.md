@@ -116,6 +116,7 @@ async function main() {
   const walk = trie.walkTrieIterable(trie.root())
 
   for await (const { node, currentKey } of walk) {
+    // ... do something
     console.log({ node, currentKey })
   }
 }
@@ -159,7 +160,7 @@ async function main() {
   proof = await createMerkleProof(trie, k2)
   proof[0].reverse()
   try {
-    const _value = await verifyMPTWithMerkleProof(trie, trie.root(), k2, proof)
+    const _value = await verifyMPTWithMerkleProof(trie, trie.root(), k2, proof) // results in error
   } catch (err) {
     console.log(`Invalid proof rejected: ${(err as Error).message.split('\n')[0]}`)
   }
@@ -197,6 +198,7 @@ async function main() {
   const trie = await createMPTFromProof(proof, { useKeyHashing: true })
   const otherProof = await createMerkleProof(someOtherTrie, k2)
 
+  // To add more proofs to the trie, use `updateMPTFromMerkleProof`
   await updateMPTFromMerkleProof(trie, otherProof)
 
   const value = await trie.get(k1)
@@ -218,18 +220,22 @@ Dump leaf key/value pairs with `getValueMap()`:
 import { createMPT } from '@ethereumjs/mpt'
 import { bigIntToBytes, hexToBytes } from '@ethereumjs/util'
 
+import type { PrefixedHexString } from '@ethereumjs/util'
+
 const main = async () => {
   const trie = await createMPT({})
-  const entries: [Uint8Array, string][] = [
-    [bigIntToBytes(1n), '0x' + '0a'.repeat(32)],
-    [bigIntToBytes(2n), '0x' + '0b'.repeat(32)],
-    [bigIntToBytes(3n), '0x' + '0c'.repeat(32)],
+  const entries: [Uint8Array, PrefixedHexString][] = [
+    [bigIntToBytes(1n), `0x${'0a'.repeat(32)}`],
+    [bigIntToBytes(2n), `0x${'0b'.repeat(32)}`],
+    [bigIntToBytes(3n), `0x${'0c'.repeat(32)}`],
   ]
 
+  // Add values to the trie
   for (const entry of entries) {
     await trie.put(entry[0], hexToBytes(entry[1]))
   }
 
+  // Dump all the leaf node values to an object
   const dump = await trie.getValueMap()
   console.log(`All leaf values: ${Object.keys(dump.values).length} entries`)
 
@@ -273,6 +279,7 @@ async function main() {
     useRootPersistence: true,
   })
 
+  // this logs the empty root value that has been persisted to the trie db
   console.log(bytesToHex(trie.root())) // 0x56e81f171bcc55a6ff8345e692c0f86e5b48e01b996cadc001622fb5e363b421
 }
 void main()

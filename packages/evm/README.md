@@ -590,7 +590,6 @@ const main = async () => {
 }
 
 void main()
-
 ```
 
 ### EIP-2537 BLS Precompiles (Prague)
@@ -616,6 +615,7 @@ The Osaka hardfork introduces behavioral changes with [EIP-7823](https://eips.et
 // ./examples/precompiles/modexpPrecompile.ts
 
 import { Hardfork } from '@ethereumjs/common'
+
 import { runPrecompile } from './util.ts'
 
 const main = async () => {
@@ -644,7 +644,6 @@ const main = async () => {
 }
 
 void main()
-
 ```
 
 ### EIP-7951 Precompile for secp256r1 Curve Support (Osaka)

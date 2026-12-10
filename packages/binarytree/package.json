@@ -53,7 +53,7 @@
     "coverage:istanbul": "DEBUG=ethjs npx vitest run -c ../../config/vitest.config.coverage.istanbul.mts",
     "docs:build": "../../config/cli/typedoc.sh --options typedoc.mjs",
     "examples": "tsx ../../scripts/examples-runner.ts -- binarytree",
-    "examples:build": "npx embedme README.md",
+    "examples:build": "node ../../scripts/embed-examples.mjs README.md",
     "lint": "npm run biome && node ../../config/cli/eslint.mjs",
     "lint:fix": "npm run biome:fix && node ../../config/cli/eslint.mjs --fix",
     "prepublishOnly": "../../config/cli/prepublish.sh",

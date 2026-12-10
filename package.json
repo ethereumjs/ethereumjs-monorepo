@@ -16,6 +16,7 @@
     "e2e:resolutions": "node ./scripts/e2e-resolutions.js",
     "examples": "npm run examples --workspaces --if-present",
     "examples:build": "npm run examples:build --workspaces --if-present",
+    "examples:check": "node ./scripts/embed-examples.mjs --check packages/*/README.md",
     "install-browser-deps": "npx playwright install chromium",
     "lint": "npm run biome && npm run lint:eslint",
     "lint:fix": "npm run biome:fix && node ./config/cli/eslint.mjs --fix",
@@ -57,7 +58,6 @@
     "@vitest/coverage-v8": "^4.1.12",
     "@vitest/ui": "^4.1.12",
     "cspell": "^8.17.5",
-    "embedme": "1.22.1",
     "eslint": "^9.22.0",
     "eslint-plugin-import": "^2.31.0",
     "kzg-wasm": "1.0.0",
@@ -85,12 +85,6 @@
     "tmp": "^0.2.6",
     "vite": "^7.3.7",
     "esbuild": "^0.28.1",
-    "embedme": {
-      "glob": {
-        ".": "^11.0.0",
-        "minimatch": "^11.0.1"
-      }
-    },
     "@typescript-eslint/typescript-estree": {
       "minimatch": "^11.0.1"
     }

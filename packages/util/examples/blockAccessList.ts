@@ -5,8 +5,10 @@ import {
   validateBlockAccessListStructure,
 } from '@ethereumjs/util'
 
+import type { BALJSONBlockAccessList } from '@ethereumjs/util'
+
 const main = () => {
-  const balJson = [
+  const balJson: BALJSONBlockAccessList = [
     {
       address: '0x0000000000000000000000000000000000000001',
       storageChanges: [],

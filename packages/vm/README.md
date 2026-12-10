@@ -74,7 +74,12 @@ Use `@ethereumjs/vm` for signed transactions, block replay, receipts, and state 
 
 import { Common, Hardfork, Mainnet } from '@ethereumjs/common'
 import { createLegacyTx } from '@ethereumjs/tx'
-import { createAccount, createAddressFromPrivateKey, createZeroAddress, hexToBytes } from '@ethereumjs/util'
+import {
+  createAccount,
+  createAddressFromPrivateKey,
+  createZeroAddress,
+  hexToBytes,
+} from '@ethereumjs/util'
 import { createVM, runTx } from '@ethereumjs/vm'
 
 const main = async () => {
@@ -108,6 +113,9 @@ Replay a bundled block fixture offline (no RPC):
 ```ts
 // ./examples/runPoABlockFromTestdata.ts
 
+/**
+ * Offline block replay from bundled @ethereumjs/testdata fixtures (no RPC).
+ */
 import { createBlock } from '@ethereumjs/block'
 import { Common, Mainnet } from '@ethereumjs/common'
 import { mainnetBlocks } from '@ethereumjs/testdata'
@@ -349,7 +357,6 @@ const main = async () => {
 }
 
 void main()
-
 ```
 
 **Block validator flow:** pass the BAL from an execution payload via `RunBlockOpts.blockAccessList` (JSON, RLP bytes, or a `BlockLevelAccessList` instance). See [`runBlockBALValidate.ts`](./examples/runBlockBALValidate.ts).
@@ -488,9 +495,7 @@ const main = async () => {
 
   const common7702 = new Common({ chain: Mainnet, hardfork: Hardfork.Cancun, eips: [7702] })
   const vm7702 = await createVM({ common: common7702 })
-  console.log(
-    `EIP-7702 active in isolation on Cancun: ${vm7702.common.isActivatedEIP(7702)}`,
-  )
+  console.log(`EIP-7702 active in isolation on Cancun: ${vm7702.common.isActivatedEIP(7702)}`)
 }
 
 void main()

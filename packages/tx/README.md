@@ -76,9 +76,10 @@ Recommended tx type from `london` onward.
 // ./examples/eip1559Tx.ts
 
 import { Common, Hardfork, Mainnet } from '@ethereumjs/common'
-import type { FeeMarketEIP1559TxData } from '@ethereumjs/tx'
 import { createFeeMarket1559Tx } from '@ethereumjs/tx'
 import { bytesToHex } from '@ethereumjs/util'
+
+import type { FeeMarketEIP1559TxData } from '@ethereumjs/tx'
 
 const common = new Common({ chain: Mainnet, hardfork: Hardfork.Cancun })
 
@@ -108,9 +109,10 @@ console.log(bytesToHex(tx.hash())) // 0x6f9ef69ccb1de1aea64e511efd6542541008ced3
 // ./examples/accessListTx.ts
 
 import { Common, Hardfork, Mainnet } from '@ethereumjs/common'
-import type { AccessList2930TxData } from '@ethereumjs/tx'
 import { createAccessList2930Tx } from '@ethereumjs/tx'
 import { bytesToHex } from '@ethereumjs/util'
+
+import type { AccessList2930TxData } from '@ethereumjs/tx'
 
 const common = new Common({ chain: Mainnet, hardfork: Hardfork.Berlin })
 
@@ -151,11 +153,12 @@ Requires KZG on `Common` — see [KZG Setup](#kzg-setup). Use `serializeNetworkW
 // ./examples/blobTx.ts
 
 import { Common, Hardfork, Mainnet } from '@ethereumjs/common'
-import type { BlobEIP4844TxData } from '@ethereumjs/tx'
 import { createBlob4844Tx } from '@ethereumjs/tx'
 import { bytesToHex, getBlobs, randomBytes } from '@ethereumjs/util'
 import { trustedSetup } from '@paulmillr/trusted-setups/fast-peerdas.js'
 import { KZG as microEthKZG } from 'micro-eth-signer/kzg.js'
+
+import type { BlobEIP4844TxData } from '@ethereumjs/tx'
 
 const main = async () => {
   const kzg = new microEthKZG(trustedSetup)
@@ -276,9 +279,10 @@ console.log(
 // ./examples/legacyTx.ts
 
 import { Common, Hardfork, Mainnet } from '@ethereumjs/common'
-import type { LegacyTxData } from '@ethereumjs/tx'
 import { createLegacyTx } from '@ethereumjs/tx'
 import { bytesToHex, hexToBytes } from '@ethereumjs/util'
+
+import type { LegacyTxData } from '@ethereumjs/tx'
 
 const txData: LegacyTxData = {
   nonce: '0x0',
@@ -336,6 +340,8 @@ Factory methods: `createTx`, `createTxFromRLP`, `createTxFromBlockBodyData`, `cr
 import { createLegacyTx, createLegacyTxFromBytesArray } from '@ethereumjs/tx'
 import { bytesToHex, hexToBytes, randomBytes } from '@ethereumjs/util'
 
+import type { PrefixedHexString } from '@ethereumjs/util'
+
 // Create and sign a contract-creation tx
 const tx = createLegacyTx({
   nonce: 0,
@@ -350,7 +356,7 @@ console.log(`Upfront cost: ${signedTx.getUpfrontCost()} wei`)
 console.log(`Serialized: ${bytesToHex(signedTx.serialize())}`)
 
 // Parse a signed legacy tx from its values array
-const rawTx = [
+const rawTxHex: PrefixedHexString[] = [
   '0x',
   '0x09184e72a000',
   '0x2710',
@@ -360,7 +366,8 @@ const rawTx = [
   '0x1c',
   '0x5e1d3a76fbf824220eafc8c79ad578ad2b67d01b0c2425eb1f1347e8f50882ab',
   '0x5bd428537f05f9830e93792f90ea6a3e2d1ee84952dd96edbae9f658f831ab13',
-].map(hexToBytes)
+]
+const rawTx = rawTxHex.map((hex) => hexToBytes(hex))
 
 const parsed = createLegacyTxFromBytesArray(rawTx)
 console.log(`Sender: ${parsed.getSenderAddress().toString()}`)
@@ -527,13 +534,14 @@ Full workflow: sign authorization items with `@ethereumjs/util`, attach to a typ
 // If the authorization item is valid (it has the correct nonce, and matches the chainId (or the chainId is 0))
 // then it will delegate the code of the account **who signed that authorization item** to the address in that authority item
 import { createEOACode7702Tx } from '@ethereumjs/tx'
-import type { EOACode7702AuthorizationListItemUnsigned } from '@ethereumjs/util'
 import {
   Address,
   eoaCode7702AuthorizationListBytesItemToJSON,
   eoaCode7702SignAuthorization,
   privateToAddress,
 } from '@ethereumjs/util'
+
+import type { EOACode7702AuthorizationListItemUnsigned } from '@ethereumjs/util'
 
 const privateKey = new Uint8Array(32).fill(0x20)
 const privateKeyOther = new Uint8Array(32).fill(0x99)
@@ -563,7 +571,7 @@ const authorizationList = [signedSelf, signedOther]
 
 const unsignedTx = createEOACode7702Tx({
   authorizationList,
-  to: myAddress, // Call into self, so call into own address into `0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa`
+  to: myAddress, // Call into self, so call as own address into `0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa`
 })
 
 const signed = unsignedTx.sign(privateKey)
@@ -658,18 +666,16 @@ const main = () => {
 
   report(
     'Value transfer to another account (still 21_000)',
-    createLegacyTx(
-      { to: other, value: 1n, gasLimit: 21_000n, gasPrice: 10n },
-      { common },
-    ).sign(senderKey),
+    createLegacyTx({ to: other, value: 1n, gasLimit: 21_000n, gasPrice: 10n }, { common }).sign(
+      senderKey,
+    ),
   )
 
   report(
     'Self-transfer (2780 extras skipped)',
-    createLegacyTx(
-      { to: sender, value: 1n, gasLimit: 21_000n, gasPrice: 10n },
-      { common },
-    ).sign(senderKey),
+    createLegacyTx({ to: sender, value: 1n, gasLimit: 21_000n, gasPrice: 10n }, { common }).sign(
+      senderKey,
+    ),
   )
 
   report(
