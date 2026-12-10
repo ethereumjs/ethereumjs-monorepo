@@ -12,7 +12,7 @@ alwaysApply: false
 
 | Role | Typical Model | Responsibilities | Required Outputs |
 | --- | --- | --- | --- |
-| **1. Coordinator** | Gemini 4 Argon (persistent main thread) | Owns high-level architecture, cross-package coherence, work-package sequencing, and review when the human says *"get up to latest changes"*. | Updates `ARCHITECTURE.md`, `PROGRESS.md` (Decision Log), and `work-packages/WP-*.md` scopes. |
+| **1. Coordinator** | Gemini 4 Neon (persistent main thread) | Owns high-level architecture, cross-package coherence, work-package sequencing, and review when the human says *"get up to latest changes"*. | Updates `ARCHITECTURE.md`, `PROGRESS.md` (Decision Log), and `work-packages/WP-*.md` scopes. |
 | **2. Planner** | Grok 4.7 | Picks up one assigned Work Package (`work-packages/WP-XX-*.md`), inspects the current codebase, resolves edge cases, and writes a concrete, file-by-file implementation plan. | Fills/updates the `## Concrete Implementation Plan (Planner)` section inside the target `WP-XX-*.md` file and sets status to `PLANNED`. |
 | **3. Implementer** | Composer 2.5 | Executes the Planner's implementation plan in code + tests, runs quality gates (`tsc`, `test`, `spellcheck`), and documents any implementation-time refinements. | Working code + tests; updates `## Implementation Notes & Deviations` in `WP-XX-*.md` and appends an entry to `PROGRESS.md`. |
 
@@ -89,3 +89,10 @@ For the **Implementer (Composer)**:
 3. **Strict bar for `COMPLETE (PLANNED)`:** Emit `COMPLETE (PLANNED)` **only** when `§2 Concrete Implementation Plan` covers every requirement in `§1` with concrete files, types, edge cases, and test cases, `PROGRESS.md` is set to `PLANNED`, and `spellcheck` exits `0`. If human input is needed first, emit `INCOMPLETE — NEEDS INPUT` and list the exact questions.
 4. **Planner (Grok) one-shot rule — zero unnecessary back-and-forth:** When assigned a `READY_FOR_PLANNING` Work Package, do **not** ask *"Should I write this into WP-XX?"* or stop to ask for confirmation on routine engineering choices. Inspect the repo, resolve design trade-offs directly in `§2`, update `PROGRESS.md` (`PLANNED` + ADR), run `npm run spellcheck`, make the standing local commit, and start your final message with `### WP-XX Status: COMPLETE (PLANNED)`. Once you emit `COMPLETE (PLANNED)`, do **not** end your message with open-ended confirmation questions (*"Want me to tweak anything before handoff?"*) — keep the handoff unambiguous so the human can immediately pass the WP to Composer.
 5. **Finish the full WP before stopping:** Do not stop after implementing only part of a planned WP unless blocked or forced by turn limits; when forced to stop early, make the remaining checklist explicit in the `INCOMPLETE` banner so the human knows immediately to say *"continue"*.
+
+## 5. Subagent, Model-Budget & Chat-Handoff Discipline
+
+1. **No cross-family model escalation in subagents:** A Planner (Grok) or Implementer (Composer) turn must **never** spawn a subagent with a different or higher-cost model family (`gpt-*`, `claude-*`, `gemini-*`, etc.) unless the human explicitly names that model in the current prompt.
+2. **No implementation-wrapper subagents:** Do not delegate sequential implementation commits to a `generalPurpose` subagent just to escape a full context window. Implement directly in the active chat; if a multi-package WP hits context pressure, finish and verify the current package's atomic commit, emit the `INCOMPLETE — DO NOT HAND OFF YET` banner listing the remaining package commits, and let the human continue in a fresh Implementer chat.
+3. **Fresh chat per role & standard Agent mode:** `WP-XX-*.md` §2 is the authoritative plan. Keep Planner and Implementer in standard Agent mode (skip built-in Plan / "Build plan" orchestration) and hand off from Planner to Implementer via a **fresh** Implementer chat so implementation starts with a clean context window.
+
