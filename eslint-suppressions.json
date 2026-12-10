@@ -1,0 +1,1708 @@
+{
+  "packages/beacon-light/examples/verifyUpdate.ts": {
+    "no-restricted-globals": {
+      "count": 1
+    }
+  },
+  "packages/beacon-light/src/cli/args.ts": {
+    "no-restricted-syntax": {
+      "count": 3
+    }
+  },
+  "packages/beacon-light/src/client.ts": {
+    "@typescript-eslint/consistent-type-imports": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "packages/beacon-light/src/stateSnapshot.ts": {
+    "no-restricted-syntax": {
+      "count": 2
+    }
+  },
+  "packages/beacon-light/src/transport.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    },
+    "@typescript-eslint/strict-boolean-expressions": {
+      "count": 1
+    }
+  },
+  "packages/beacon-light/test/bls.spec.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    },
+    "import/first": {
+      "count": 4
+    },
+    "no-restricted-properties": {
+      "count": 3
+    }
+  },
+  "packages/beacon-light/test/cli.spec.ts": {
+    "no-restricted-properties": {
+      "count": 1
+    }
+  },
+  "packages/beacon-light/test/client.spec.ts": {
+    "no-restricted-properties": {
+      "count": 5
+    }
+  },
+  "packages/beacon-light/test/fixtures/syntheticCommittee.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    },
+    "import/first": {
+      "count": 3
+    }
+  },
+  "packages/beacon-light/test/merkle.spec.ts": {
+    "no-restricted-properties": {
+      "count": 7
+    }
+  },
+  "packages/beacon-light/test/store.spec.ts": {
+    "no-restricted-properties": {
+      "count": 2
+    }
+  },
+  "packages/block/src/header/header.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 2
+    }
+  },
+  "packages/common/src/interfaces.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "packages/common/src/resolveEips.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "packages/common/test/beaconLightClient.spec.ts": {
+    "no-restricted-properties": {
+      "count": 4
+    }
+  },
+  "packages/common/test/resolveEips.spec.ts": {
+    "import/no-duplicates": {
+      "count": 2
+    },
+    "no-restricted-properties": {
+      "count": 4
+    }
+  },
+  "packages/devp2p/accept/live.ts": {
+    "@typescript-eslint/consistent-type-imports": {
+      "count": 1
+    },
+    "@typescript-eslint/strict-boolean-expressions": {
+      "count": 2
+    },
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "packages/devp2p/src/cli/main.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    },
+    "@typescript-eslint/strict-boolean-expressions": {
+      "count": 2
+    },
+    "no-restricted-syntax": {
+      "count": 10
+    }
+  },
+  "packages/devp2p/src/cli/sessionClient.ts": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "packages/devp2p/src/dns/enr.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "packages/devp2p/src/dpt/dpt.ts": {
+    "@typescript-eslint/consistent-type-imports": {
+      "count": 1
+    },
+    "@typescript-eslint/strict-boolean-expressions": {
+      "count": 3
+    }
+  },
+  "packages/devp2p/src/dpt/server.ts": {
+    "@typescript-eslint/consistent-type-imports": {
+      "count": 1
+    }
+  },
+  "packages/devp2p/src/enode.ts": {
+    "no-restricted-syntax": {
+      "count": 7
+    }
+  },
+  "packages/devp2p/src/ext/kbucket.ts": {
+    "no-restricted-syntax": {
+      "count": 3
+    }
+  },
+  "packages/devp2p/src/lab/capabilities.ts": {
+    "@typescript-eslint/strict-boolean-expressions": {
+      "count": 1
+    },
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "packages/devp2p/src/lab/commandDispatcher.ts": {
+    "@typescript-eslint/strict-boolean-expressions": {
+      "count": 1
+    },
+    "no-restricted-syntax": {
+      "count": 2
+    }
+  },
+  "packages/devp2p/src/lab/commandParse.ts": {
+    "@typescript-eslint/strict-boolean-expressions": {
+      "count": 10
+    },
+    "no-restricted-syntax": {
+      "count": 8
+    }
+  },
+  "packages/devp2p/src/lab/emptyReply.ts": {
+    "@typescript-eslint/strict-boolean-expressions": {
+      "count": 1
+    }
+  },
+  "packages/devp2p/src/lab/inProcessMesh.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 3
+    },
+    "@typescript-eslint/strict-boolean-expressions": {
+      "count": 2
+    },
+    "no-restricted-syntax": {
+      "count": 2
+    }
+  },
+  "packages/devp2p/src/lab/labDir.ts": {
+    "@typescript-eslint/consistent-type-imports": {
+      "count": 1
+    },
+    "@typescript-eslint/strict-boolean-expressions": {
+      "count": 5
+    },
+    "no-restricted-syntax": {
+      "count": 2
+    }
+  },
+  "packages/devp2p/src/lab/messages/eth.ts": {
+    "no-restricted-syntax": {
+      "count": 2
+    }
+  },
+  "packages/devp2p/src/lab/messages/snap.ts": {
+    "no-restricted-syntax": {
+      "count": 2
+    }
+  },
+  "packages/devp2p/src/lab/nodeFactory.ts": {
+    "import/first": {
+      "count": 3
+    },
+    "no-restricted-syntax": {
+      "count": 2
+    }
+  },
+  "packages/devp2p/src/lab/nodeSession.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    },
+    "@typescript-eslint/strict-boolean-expressions": {
+      "count": 1
+    },
+    "no-restricted-syntax": {
+      "count": 2
+    }
+  },
+  "packages/devp2p/src/lab/payloadCodec.ts": {
+    "no-restricted-globals": {
+      "count": 1
+    },
+    "no-restricted-syntax": {
+      "count": 2
+    }
+  },
+  "packages/devp2p/src/lab/rlpxAccess.ts": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "packages/devp2p/src/lab/scenarioRunner.ts": {
+    "@typescript-eslint/strict-boolean-expressions": {
+      "count": 7
+    },
+    "no-restricted-syntax": {
+      "count": 26
+    }
+  },
+  "packages/devp2p/src/protocol/eth/codec.ts": {
+    "@typescript-eslint/strict-boolean-expressions": {
+      "count": 1
+    }
+  },
+  "packages/devp2p/src/protocol/ethy/codec.ts": {
+    "no-restricted-syntax": {
+      "count": 7
+    }
+  },
+  "packages/devp2p/src/rlpx/rlpx.ts": {
+    "@typescript-eslint/consistent-type-imports": {
+      "count": 2
+    }
+  },
+  "packages/devp2p/src/serve/balTailDisk.ts": {
+    "no-restricted-globals": {
+      "count": 5
+    }
+  },
+  "packages/devp2p/src/serve/boundedDiskRead.ts": {
+    "no-restricted-globals": {
+      "count": 2
+    }
+  },
+  "packages/devp2p/src/serve/ethyChunkStore.ts": {
+    "no-restricted-globals": {
+      "count": 1
+    }
+  },
+  "packages/devp2p/src/serve/ethyProofDisk.ts": {
+    "no-restricted-globals": {
+      "count": 2
+    }
+  },
+  "packages/devp2p/src/serve/ethyStorageChunkFiles.ts": {
+    "no-restricted-globals": {
+      "count": 6
+    }
+  },
+  "packages/devp2p/src/serve/ethyStorageStore.ts": {
+    "no-restricted-globals": {
+      "count": 7
+    },
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "packages/devp2p/src/serve/ethyWitnessStore.ts": {
+    "no-restricted-globals": {
+      "count": 1
+    }
+  },
+  "packages/devp2p/src/serve/rollingBlockStore.ts": {
+    "no-restricted-syntax": {
+      "count": 2
+    },
+    "prefer-const": {
+      "count": 2
+    }
+  },
+  "packages/devp2p/src/serve/sharedCodeDisk.ts": {
+    "no-restricted-globals": {
+      "count": 4
+    }
+  },
+  "packages/devp2p/src/tui/ansi.ts": {
+    "no-control-regex": {
+      "count": 1
+    }
+  },
+  "packages/devp2p/src/tui/model.ts": {
+    "@typescript-eslint/strict-boolean-expressions": {
+      "count": 10
+    }
+  },
+  "packages/devp2p/src/tui/pairs.ts": {
+    "@typescript-eslint/strict-boolean-expressions": {
+      "count": 2
+    }
+  },
+  "packages/devp2p/src/tui/render.ts": {
+    "@typescript-eslint/strict-boolean-expressions": {
+      "count": 5
+    }
+  },
+  "packages/devp2p/src/tui/run.ts": {
+    "@typescript-eslint/strict-boolean-expressions": {
+      "count": 9
+    },
+    "no-restricted-syntax": {
+      "count": 4
+    }
+  },
+  "packages/devp2p/src/types.ts": {
+    "@typescript-eslint/consistent-type-imports": {
+      "count": 3
+    }
+  },
+  "packages/devp2p/src/worker/client.ts": {
+    "@typescript-eslint/consistent-type-imports": {
+      "count": 1
+    },
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "packages/devp2p/src/worker/host.ts": {
+    "@typescript-eslint/consistent-type-imports": {
+      "count": 5
+    },
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    },
+    "@typescript-eslint/strict-boolean-expressions": {
+      "count": 1
+    },
+    "import/no-duplicates": {
+      "count": 4
+    },
+    "no-restricted-syntax": {
+      "count": 3
+    }
+  },
+  "packages/devp2p/src/worker/index.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    },
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "packages/devp2p/src/worker/protocol.ts": {
+    "@typescript-eslint/consistent-type-imports": {
+      "count": 1
+    }
+  },
+  "packages/devp2p/src/worker/resolveEntry.ts": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "packages/devp2p/src/worker/workerEntry.ts": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "packages/devp2p/test/dpt/dns-direct-dial.spec.ts": {
+    "no-restricted-globals": {
+      "count": 1
+    }
+  },
+  "packages/devp2p/test/dpt/dpt-message.spec.ts": {
+    "no-restricted-properties": {
+      "count": 1
+    }
+  },
+  "packages/devp2p/test/dpt/dpt-throttling.spec.ts": {
+    "no-restricted-properties": {
+      "count": 2
+    }
+  },
+  "packages/devp2p/test/lab/commandSequenceDelay.spec.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "packages/devp2p/test/protocol/blockRangeUpdate.spec.ts": {
+    "no-restricted-globals": {
+      "count": 2
+    },
+    "no-restricted-properties": {
+      "count": 1
+    }
+  },
+  "packages/devp2p/test/protocol/snap-snappy.spec.ts": {
+    "@typescript-eslint/strict-boolean-expressions": {
+      "count": 1
+    },
+    "no-restricted-properties": {
+      "count": 2
+    }
+  },
+  "packages/devp2p/test/rlpx/ethyPeerReserve.spec.ts": {
+    "no-restricted-globals": {
+      "count": 1
+    }
+  },
+  "packages/devp2p/test/rlpx/network-profile.spec.ts": {
+    "no-restricted-properties": {
+      "count": 2
+    }
+  },
+  "packages/devp2p/test/rlpx/peer-buffer.spec.ts": {
+    "@typescript-eslint/consistent-type-imports": {
+      "count": 3
+    },
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    },
+    "no-restricted-globals": {
+      "count": 1
+    },
+    "no-restricted-properties": {
+      "count": 1
+    }
+  },
+  "packages/devp2p/test/rlpx/snappyBounds.spec.ts": {
+    "no-restricted-properties": {
+      "count": 4
+    }
+  },
+  "packages/devp2p/test/serve/balTailDisk.spec.ts": {
+    "no-restricted-globals": {
+      "count": 8
+    }
+  },
+  "packages/devp2p/test/serve/boundedDiskRead.spec.ts": {
+    "no-restricted-globals": {
+      "count": 1
+    }
+  },
+  "packages/devp2p/test/serve/ethyPex.spec.ts": {
+    "no-restricted-properties": {
+      "count": 1
+    }
+  },
+  "packages/devp2p/test/serve/ethyServer.spec.ts": {
+    "import/first": {
+      "count": 8
+    },
+    "no-restricted-globals": {
+      "count": 1
+    }
+  },
+  "packages/devp2p/test/worker/block-range-advertise.spec.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "packages/devp2p/test/worker/bootNodes.spec.ts": {
+    "no-restricted-properties": {
+      "count": 3
+    }
+  },
+  "packages/devp2p/test/worker/eth-serving.spec.ts": {
+    "no-restricted-globals": {
+      "count": 1
+    }
+  },
+  "packages/devp2p/test/worker/ethy-custody-swarm.spec.ts": {
+    "no-restricted-properties": {
+      "count": 2
+    }
+  },
+  "packages/devp2p/test/worker/ethy-swarm.spec.ts": {
+    "@typescript-eslint/strict-boolean-expressions": {
+      "count": 1
+    },
+    "no-restricted-globals": {
+      "count": 2
+    }
+  },
+  "packages/devp2p/test/worker/worker-network.spec.ts": {
+    "no-restricted-properties": {
+      "count": 3
+    }
+  },
+  "packages/ethy/src/ai/chainDetective.ts": {
+    "@typescript-eslint/consistent-type-imports": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unused-vars": {
+      "count": 2
+    },
+    "@typescript-eslint/strict-boolean-expressions": {
+      "count": 1
+    },
+    "prefer-const": {
+      "count": 1
+    }
+  },
+  "packages/ethy/src/ai/composeView.ts": {
+    "no-control-regex": {
+      "count": 2
+    }
+  },
+  "packages/ethy/src/ai/curlDownload.ts": {
+    "no-restricted-syntax": {
+      "count": 2
+    }
+  },
+  "packages/ethy/src/ai/deterministicEngine.ts": {
+    "import/no-duplicates": {
+      "count": 2
+    }
+  },
+  "packages/ethy/src/ai/downloadUrl.ts": {
+    "no-restricted-syntax": {
+      "count": 5
+    }
+  },
+  "packages/ethy/src/ai/ethereumLore.ts": {
+    "@typescript-eslint/strict-boolean-expressions": {
+      "count": 1
+    }
+  },
+  "packages/ethy/src/ai/fixtureEngine.ts": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "packages/ethy/src/ai/investigationTools.ts": {
+    "@typescript-eslint/strict-boolean-expressions": {
+      "count": 1
+    }
+  },
+  "packages/ethy/src/ai/llamaServerBin.ts": {
+    "@typescript-eslint/strict-boolean-expressions": {
+      "count": 2
+    },
+    "no-restricted-syntax": {
+      "count": 12
+    }
+  },
+  "packages/ethy/src/ai/llmClient.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    },
+    "no-restricted-syntax": {
+      "count": 6
+    }
+  },
+  "packages/ethy/src/ai/localHttpEngine.ts": {
+    "@typescript-eslint/return-await": {
+      "count": 2
+    }
+  },
+  "packages/ethy/src/ai/modelStore.ts": {
+    "no-restricted-globals": {
+      "count": 1
+    },
+    "no-restricted-syntax": {
+      "count": 4
+    }
+  },
+  "packages/ethy/src/ai/nodeLlamaCppAdapter.ts": {
+    "no-restricted-syntax": {
+      "count": 3
+    }
+  },
+  "packages/ethy/src/ai/storyBeats.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 2
+    }
+  },
+  "packages/ethy/src/ai/storyDirector.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "packages/ethy/src/cli/args.ts": {
+    "no-restricted-syntax": {
+      "count": 23
+    }
+  },
+  "packages/ethy/src/cli/chain.ts": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "packages/ethy/src/cli/main.ts": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "packages/ethy/src/contracts/localAbi.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "packages/ethy/src/crypto/keccak.ts": {
+    "i/no-extraneous-dependencies": {
+      "count": 1
+    }
+  },
+  "packages/ethy/src/custody/bucketSegmentEngine.ts": {
+    "no-restricted-globals": {
+      "count": 25
+    }
+  },
+  "packages/ethy/src/custody/bulkShardWriter.ts": {
+    "no-restricted-globals": {
+      "count": 7
+    }
+  },
+  "packages/ethy/src/custody/custodyPlan.ts": {
+    "i/no-extraneous-dependencies": {
+      "count": 1
+    },
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "packages/ethy/src/custody/custodyStateResolver.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 2
+    }
+  },
+  "packages/ethy/src/custody/custodyStorageCodec.ts": {
+    "i/no-extraneous-dependencies": {
+      "count": 1
+    }
+  },
+  "packages/ethy/src/custody/custodyWitnessFold.ts": {
+    "import/no-duplicates": {
+      "count": 2
+    }
+  },
+  "packages/ethy/src/custody/rootBranchAssembler.ts": {
+    "no-restricted-syntax": {
+      "count": 2
+    }
+  },
+  "packages/ethy/src/custody/slabLeafStore.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "packages/ethy/src/custody/subtreeProofServer.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    },
+    "no-restricted-syntax": {
+      "count": 2
+    }
+  },
+  "packages/ethy/src/custody/subtreeSlabBuild.ts": {
+    "no-restricted-globals": {
+      "count": 6
+    }
+  },
+  "packages/ethy/src/domains/toolRegistry.ts": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "packages/ethy/src/economy/decodeBundle.ts": {
+    "prefer-const": {
+      "count": 1
+    }
+  },
+  "packages/ethy/src/economy/economyDataManager.ts": {
+    "no-restricted-globals": {
+      "count": 1
+    }
+  },
+  "packages/ethy/src/economy/signalDetector.ts": {
+    "import/no-duplicates": {
+      "count": 2
+    }
+  },
+  "packages/ethy/src/economy/timeSeries.ts": {
+    "no-self-assign": {
+      "count": 1
+    }
+  },
+  "packages/ethy/src/net/chainHardfork.ts": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "packages/ethy/src/net/genesisStatus.ts": {
+    "no-restricted-syntax": {
+      "count": 2
+    }
+  },
+  "packages/ethy/src/net/peerCoordinator.ts": {
+    "@typescript-eslint/consistent-type-imports": {
+      "count": 6
+    },
+    "@typescript-eslint/no-unused-vars": {
+      "count": 5
+    },
+    "@typescript-eslint/strict-boolean-expressions": {
+      "count": 7
+    },
+    "i/no-extraneous-dependencies": {
+      "count": 1
+    },
+    "import/no-duplicates": {
+      "count": 2
+    },
+    "no-restricted-syntax": {
+      "count": 1
+    },
+    "prefer-const": {
+      "count": 3
+    }
+  },
+  "packages/ethy/src/persist/balTailArchive.ts": {
+    "no-restricted-globals": {
+      "count": 13
+    },
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "packages/ethy/src/persist/dirtyOverlayStore.ts": {
+    "no-restricted-globals": {
+      "count": 6
+    }
+  },
+  "packages/ethy/src/persist/flatStateCustodyHooks.ts": {
+    "@typescript-eslint/consistent-type-imports": {
+      "count": 1
+    }
+  },
+  "packages/ethy/src/persist/journal.ts": {
+    "@typescript-eslint/consistent-type-imports": {
+      "count": 1
+    }
+  },
+  "packages/ethy/src/persist/proofSidecar.ts": {
+    "no-restricted-globals": {
+      "count": 3
+    }
+  },
+  "packages/ethy/src/persist/snapStore.ts": {
+    "@typescript-eslint/consistent-type-imports": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unused-vars": {
+      "count": 2
+    },
+    "import/no-duplicates": {
+      "count": 2
+    },
+    "no-restricted-globals": {
+      "count": 26
+    },
+    "no-restricted-syntax": {
+      "count": 3
+    }
+  },
+  "packages/ethy/src/persist/storageShardEty2.ts": {
+    "no-restricted-globals": {
+      "count": 12
+    }
+  },
+  "packages/ethy/src/rpc/blockWindowStore.ts": {
+    "no-restricted-globals": {
+      "count": 3
+    }
+  },
+  "packages/ethy/src/rpc/methods.ts": {
+    "@typescript-eslint/strict-boolean-expressions": {
+      "count": 1
+    }
+  },
+  "packages/ethy/src/rpc/server.ts": {
+    "no-restricted-globals": {
+      "count": 1
+    }
+  },
+  "packages/ethy/src/sim/custodySwarm.ts": {
+    "no-restricted-syntax": {
+      "count": 6
+    }
+  },
+  "packages/ethy/src/sim/legacyGates.ts": {
+    "no-restricted-syntax": {
+      "count": 18
+    }
+  },
+  "packages/ethy/src/sim/v2Gates.ts": {
+    "no-restricted-syntax": {
+      "count": 11
+    }
+  },
+  "packages/ethy/src/sim/world.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 3
+    },
+    "@typescript-eslint/strict-boolean-expressions": {
+      "count": 1
+    },
+    "prefer-const": {
+      "count": 1
+    }
+  },
+  "packages/ethy/src/spine/createSpine.ts": {
+    "import/first": {
+      "count": 2
+    }
+  },
+  "packages/ethy/src/staty/statyStore.ts": {
+    "no-restricted-globals": {
+      "count": 10
+    }
+  },
+  "packages/ethy/src/staty/witnessFold.ts": {
+    "i/no-extraneous-dependencies": {
+      "count": 1
+    }
+  },
+  "packages/ethy/src/staty/writeIndex.ts": {
+    "i/no-extraneous-dependencies": {
+      "count": 1
+    }
+  },
+  "packages/ethy/src/sync/accountSync.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    },
+    "@typescript-eslint/strict-boolean-expressions": {
+      "count": 2
+    },
+    "import/first": {
+      "count": 7
+    }
+  },
+  "packages/ethy/src/sync/balRetentionPolicy.ts": {
+    "prefer-const": {
+      "count": 1
+    }
+  },
+  "packages/ethy/src/sync/balSync.ts": {
+    "@typescript-eslint/consistent-type-imports": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    },
+    "no-restricted-syntax": {
+      "count": 2
+    }
+  },
+  "packages/ethy/src/sync/codeAndStorageSync.ts": {
+    "@typescript-eslint/strict-boolean-expressions": {
+      "count": 1
+    },
+    "no-restricted-globals": {
+      "count": 1
+    }
+  },
+  "packages/ethy/src/sync/contractSpillFile.ts": {
+    "no-restricted-globals": {
+      "count": 1
+    }
+  },
+  "packages/ethy/src/sync/custodyGapFill.ts": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "packages/ethy/src/sync/ethyAnchorResume.ts": {
+    "@typescript-eslint/consistent-type-imports": {
+      "count": 1
+    }
+  },
+  "packages/ethy/src/sync/ethySeederSchedule.ts": {
+    "no-restricted-globals": {
+      "count": 1
+    }
+  },
+  "packages/ethy/src/sync/ethySwarmSync.ts": {
+    "@typescript-eslint/consistent-type-imports": {
+      "count": 2
+    },
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    },
+    "import/no-duplicates": {
+      "count": 2
+    },
+    "prefer-const": {
+      "count": 1
+    }
+  },
+  "packages/ethy/src/sync/seedDemoState.ts": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "packages/ethy/src/sync/shadowPivotRunner.ts": {
+    "@typescript-eslint/consistent-type-imports": {
+      "count": 1
+    }
+  },
+  "packages/ethy/src/sync/snapVerifyJob.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "packages/ethy/src/sync/snapVerifyWorkerEntry.ts": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "packages/ethy/src/sync/swarmGenerationPolicy.ts": {
+    "@typescript-eslint/strict-boolean-expressions": {
+      "count": 1
+    }
+  },
+  "packages/ethy/src/sync/swarmRuntime.ts": {
+    "import/no-duplicates": {
+      "count": 2
+    }
+  },
+  "packages/ethy/src/sync/syncSourceSelector.ts": {
+    "@typescript-eslint/strict-boolean-expressions": {
+      "count": 2
+    }
+  },
+  "packages/ethy/src/sync/syntheticPeer.ts": {
+    "i/no-extraneous-dependencies": {
+      "count": 1
+    },
+    "no-restricted-syntax": {
+      "count": 3
+    }
+  },
+  "packages/ethy/src/tools/gated.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 2
+    }
+  },
+  "packages/ethy/src/tools/headTools.ts": {
+    "@typescript-eslint/strict-boolean-expressions": {
+      "count": 1
+    }
+  },
+  "packages/ethy/src/tools/help.ts": {
+    "@typescript-eslint/strict-boolean-expressions": {
+      "count": 1
+    }
+  },
+  "packages/ethy/src/tools/range.ts": {
+    "@typescript-eslint/strict-boolean-expressions": {
+      "count": 1
+    },
+    "prefer-const": {
+      "count": 1
+    }
+  },
+  "packages/ethy/src/tools/signalTools.ts": {
+    "@typescript-eslint/strict-boolean-expressions": {
+      "count": 1
+    }
+  },
+  "packages/ethy/src/tools/storyTools.ts": {
+    "@typescript-eslint/consistent-type-imports": {
+      "count": 1
+    },
+    "import/no-duplicates": {
+      "count": 2
+    }
+  },
+  "packages/ethy/src/tui/ansi.ts": {
+    "no-control-regex": {
+      "count": 6
+    }
+  },
+  "packages/ethy/src/tui/cockpit.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "packages/ethy/src/tui/components/LiveHeadPlazaUIComponent.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    },
+    "@typescript-eslint/strict-boolean-expressions": {
+      "count": 1
+    },
+    "prefer-const": {
+      "count": 1
+    }
+  },
+  "packages/ethy/src/tui/components/TableUIComponent.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    },
+    "@typescript-eslint/strict-boolean-expressions": {
+      "count": 1
+    }
+  },
+  "packages/ethy/src/tui/interactionContent.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    },
+    "@typescript-eslint/strict-boolean-expressions": {
+      "count": 5
+    },
+    "import/no-duplicates": {
+      "count": 3
+    }
+  },
+  "packages/ethy/src/tui/lowerArea.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "packages/ethy/src/tui/pageLayout.ts": {
+    "@typescript-eslint/strict-boolean-expressions": {
+      "count": 1
+    }
+  },
+  "packages/ethy/src/tui/session.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 2
+    }
+  },
+  "packages/ethy/src/tui/widgets.ts": {
+    "prefer-const": {
+      "count": 2
+    }
+  },
+  "packages/ethy/test/accountSync.spec.ts": {
+    "import/first": {
+      "count": 2
+    },
+    "no-restricted-globals": {
+      "count": 3
+    },
+    "no-restricted-properties": {
+      "count": 2
+    }
+  },
+  "packages/ethy/test/balCatchUp.spec.ts": {
+    "import/no-duplicates": {
+      "count": 2
+    }
+  },
+  "packages/ethy/test/balCatchUpBench.spec.ts": {
+    "no-restricted-globals": {
+      "count": 11
+    }
+  },
+  "packages/ethy/test/balSync.spec.ts": {
+    "import/no-duplicates": {
+      "count": 2
+    }
+  },
+  "packages/ethy/test/compactHash128Set.spec.ts": {
+    "import/no-duplicates": {
+      "count": 2
+    },
+    "no-restricted-globals": {
+      "count": 5
+    }
+  },
+  "packages/ethy/test/contractForensics.spec.ts": {
+    "no-restricted-globals": {
+      "count": 4
+    }
+  },
+  "packages/ethy/test/contractIntelligence.spec.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 2
+    },
+    "no-restricted-globals": {
+      "count": 8
+    }
+  },
+  "packages/ethy/test/custodyEthyLoopback.spec.ts": {
+    "@typescript-eslint/consistent-type-imports": {
+      "count": 1
+    }
+  },
+  "packages/ethy/test/custodyProbe.spec.ts": {
+    "no-restricted-globals": {
+      "count": 1
+    }
+  },
+  "packages/ethy/test/custodyStorageKind2.spec.ts": {
+    "import/no-duplicates": {
+      "count": 2
+    }
+  },
+  "packages/ethy/test/custodyUiAndMicroscopes.spec.ts": {
+    "@typescript-eslint/strict-boolean-expressions": {
+      "count": 4
+    },
+    "no-restricted-properties": {
+      "count": 5
+    }
+  },
+  "packages/ethy/test/diskSegmentStore.spec.ts": {
+    "no-restricted-globals": {
+      "count": 3
+    }
+  },
+  "packages/ethy/test/ethyAnchorResume.spec.ts": {
+    "@typescript-eslint/consistent-type-imports": {
+      "count": 1
+    },
+    "no-restricted-properties": {
+      "count": 1
+    }
+  },
+  "packages/ethy/test/ethySeederSchedule.spec.ts": {
+    "@typescript-eslint/consistent-type-imports": {
+      "count": 3
+    },
+    "no-restricted-properties": {
+      "count": 6
+    }
+  },
+  "packages/ethy/test/ethySwarmLoopback.spec.ts": {
+    "@typescript-eslint/consistent-type-imports": {
+      "count": 1
+    }
+  },
+  "packages/ethy/test/fastTrieRoot.spec.ts": {
+    "import/first": {
+      "count": 1
+    },
+    "import/no-duplicates": {
+      "count": 2
+    }
+  },
+  "packages/ethy/test/helpers/custodyLoopbackHarness.ts": {
+    "@typescript-eslint/consistent-type-imports": {
+      "count": 1
+    }
+  },
+  "packages/ethy/test/helpers/fakeLlamaServer.mjs": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "packages/ethy/test/helpers/mockLlmServer.ts": {
+    "no-restricted-globals": {
+      "count": 1
+    }
+  },
+  "packages/ethy/test/helpers/scenarioEthyServe.ts": {
+    "@typescript-eslint/consistent-type-imports": {
+      "count": 1
+    }
+  },
+  "packages/ethy/test/helpers/scenarioWorld.ts": {
+    "@typescript-eslint/consistent-type-imports": {
+      "count": 1
+    },
+    "@typescript-eslint/strict-boolean-expressions": {
+      "count": 3
+    }
+  },
+  "packages/ethy/test/machineOrchestrator.spec.ts": {
+    "no-restricted-properties": {
+      "count": 1
+    }
+  },
+  "packages/ethy/test/managedModel.spec.ts": {
+    "no-restricted-globals": {
+      "count": 3
+    }
+  },
+  "packages/ethy/test/minterLiveness.spec.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "packages/ethy/test/multiPeerSwarm.spec.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    },
+    "no-restricted-globals": {
+      "count": 2
+    }
+  },
+  "packages/ethy/test/net.spec.ts": {
+    "import/first": {
+      "count": 4
+    }
+  },
+  "packages/ethy/test/notices.spec.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 2
+    }
+  },
+  "packages/ethy/test/p2pReliability.spec.ts": {
+    "no-restricted-properties": {
+      "count": 1
+    }
+  },
+  "packages/ethy/test/perfInvariants.spec.ts": {
+    "@typescript-eslint/consistent-type-imports": {
+      "count": 1
+    },
+    "import/no-duplicates": {
+      "count": 2
+    },
+    "no-restricted-globals": {
+      "count": 5
+    }
+  },
+  "packages/ethy/test/pivotHeader.spec.ts": {
+    "no-restricted-properties": {
+      "count": 6
+    }
+  },
+  "packages/ethy/test/proofSidecar.spec.ts": {
+    "no-restricted-globals": {
+      "count": 1
+    }
+  },
+  "packages/ethy/test/securityPromptInjection.spec.ts": {
+    "@typescript-eslint/strict-boolean-expressions": {
+      "count": 1
+    },
+    "no-restricted-properties": {
+      "count": 20
+    }
+  },
+  "packages/ethy/test/securityProofBind.spec.ts": {
+    "no-restricted-properties": {
+      "count": 5
+    }
+  },
+  "packages/ethy/test/securityRpc.spec.ts": {
+    "@typescript-eslint/consistent-type-imports": {
+      "count": 11
+    },
+    "no-restricted-properties": {
+      "count": 1
+    }
+  },
+  "packages/ethy/test/securitySupplyChain.spec.ts": {
+    "@typescript-eslint/strict-boolean-expressions": {
+      "count": 1
+    },
+    "no-restricted-properties": {
+      "count": 4
+    }
+  },
+  "packages/ethy/test/securityTerminalSanitize.spec.ts": {
+    "no-restricted-properties": {
+      "count": 4
+    }
+  },
+  "packages/ethy/test/snapPersist.spec.ts": {
+    "no-restricted-globals": {
+      "count": 3
+    }
+  },
+  "packages/ethy/test/statyCryptoCore.spec.ts": {
+    "@typescript-eslint/consistent-type-imports": {
+      "count": 2
+    }
+  },
+  "packages/ethy/test/swarmRuntime.spec.ts": {
+    "no-restricted-globals": {
+      "count": 2
+    }
+  },
+  "packages/ethy/test/syncScaling.spec.ts": {
+    "import/first": {
+      "count": 5
+    }
+  },
+  "packages/ethy/test/tui.spec.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 2
+    },
+    "import/no-duplicates": {
+      "count": 2
+    },
+    "prefer-const": {
+      "count": 1
+    }
+  },
+  "packages/ethy/test/txBroadcast.spec.ts": {
+    "import/no-duplicates": {
+      "count": 2
+    }
+  },
+  "packages/ethy/test/viewHistoryStory.spec.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "packages/ethy/test/wasmCrypto.spec.ts": {
+    "no-restricted-properties": {
+      "count": 3
+    }
+  },
+  "packages/evm/src/eip8037.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "packages/evm/src/interpreter.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "packages/evm/src/opcodes/EIP7928.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 2
+    }
+  },
+  "packages/evm/src/opcodes/eips/apply.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "packages/evm/src/opcodes/eips/eip5656.ts": {
+    "object-shorthand": {
+      "count": 1
+    }
+  },
+  "packages/evm/src/opcodes/functions.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 2
+    },
+    "prefer-const": {
+      "count": 2
+    }
+  },
+  "packages/evm/src/opcodes/gas.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 2
+    }
+  },
+  "packages/evm/test/eips/eip-8024.spec.ts": {
+    "no-restricted-properties": {
+      "count": 2
+    }
+  },
+  "packages/evm/test/opcodes/arithmetic.spec.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "packages/evm/test/opcodes/comparison.spec.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "packages/evm/test/precompiles/bls12-msm-noble.spec.ts": {
+    "no-restricted-properties": {
+      "count": 2
+    }
+  },
+  "packages/mpt/src/binaryPath/binaryPathMPT.ts": {
+    "no-restricted-syntax": {
+      "count": 2
+    }
+  },
+  "packages/mpt/src/binaryPath/nodeCodec.ts": {
+    "no-restricted-syntax": {
+      "count": 10
+    }
+  },
+  "packages/mpt/src/binaryPath/pathKey.ts": {
+    "no-restricted-syntax": {
+      "count": 2
+    }
+  },
+  "packages/mpt/src/binaryPath/proofs.ts": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "packages/mpt/src/mpt.ts": {
+    "import/first": {
+      "count": 12
+    }
+  },
+  "packages/mpt/src/sortedRoot.ts": {
+    "no-restricted-syntax": {
+      "count": 4
+    }
+  },
+  "packages/mpt/test/binaryPath/nodeCodec.spec.ts": {
+    "@typescript-eslint/consistent-type-imports": {
+      "count": 1
+    }
+  },
+  "packages/mpt/test/proof/range.spec.ts": {
+    "no-restricted-properties": {
+      "count": 6
+    }
+  },
+  "packages/rlp/test/stream.spec.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "packages/statemanager/src/flatStateManager.ts": {
+    "@typescript-eslint/no-this-alias": {
+      "count": 3
+    },
+    "@typescript-eslint/no-unused-vars": {
+      "count": 4
+    },
+    "import/no-duplicates": {
+      "count": 3
+    }
+  },
+  "packages/statemanager/src/merkleStateManager.ts": {
+    "@typescript-eslint/consistent-type-imports": {
+      "count": 2
+    }
+  },
+  "packages/statemanager/src/rpcStateManager.ts": {
+    "@typescript-eslint/consistent-type-imports": {
+      "count": 2
+    }
+  },
+  "packages/statemanager/src/simpleStateManager.ts": {
+    "@typescript-eslint/consistent-type-imports": {
+      "count": 2
+    }
+  },
+  "packages/statemanager/src/statefulBinaryTreeStateManager.ts": {
+    "@typescript-eslint/consistent-type-imports": {
+      "count": 2
+    }
+  },
+  "packages/statemanager/src/types.ts": {
+    "@typescript-eslint/consistent-type-imports": {
+      "count": 7
+    }
+  },
+  "packages/statemanager/test/flatStateManager.spec.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 3
+    }
+  },
+  "packages/tx/src/capabilities/legacy.ts": {
+    "import/first": {
+      "count": 2
+    }
+  },
+  "packages/tx/test/base.spec.ts": {
+    "import/no-duplicates": {
+      "count": 2
+    }
+  },
+  "packages/tx/test/inputValue.spec.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "packages/util/src/binaryAccount.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "packages/util/test/account/account.spec.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 27
+    }
+  },
+  "packages/util/test/account/body.spec.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 29
+    }
+  },
+  "packages/util/test/account/checksum.spec.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 27
+    }
+  },
+  "packages/util/test/account/create-invalid.spec.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 35
+    }
+  },
+  "packages/util/test/account/generate-address.spec.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 29
+    }
+  },
+  "packages/util/test/account/keys.spec.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 28
+    }
+  },
+  "packages/util/test/account/partial-create.spec.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 32
+    }
+  },
+  "packages/util/test/account/partial-from-rlp.spec.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 30
+    }
+  },
+  "packages/util/test/account/partial-serialize.spec.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 28
+    }
+  },
+  "packages/util/test/bal/binary.spec.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "packages/util/test/bytes/bigint.spec.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 24
+    }
+  },
+  "packages/util/test/bytes/bits.spec.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 28
+    }
+  },
+  "packages/util/test/bytes/hex-parse.spec.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 30
+    }
+  },
+  "packages/util/test/bytes/hex.spec.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 26
+    }
+  },
+  "packages/util/test/bytes/int.spec.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 28
+    }
+  },
+  "packages/util/test/bytes/matching-bytes.spec.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 31
+    }
+  },
+  "packages/util/test/bytes/padding.spec.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 29
+    }
+  },
+  "packages/util/test/bytes/to-bytes.spec.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 28
+    }
+  },
+  "packages/util/test/bytes/unpad.spec.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 26
+    }
+  },
+  "packages/util/test/bytes/zero-address.spec.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 30
+    }
+  },
+  "packages/util/test/signature.spec.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "packages/vm/src/requests.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 2
+    }
+  },
+  "packages/vm/src/runBlock.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 2
+    }
+  },
+  "packages/vm/test/api/eips/eip-7928.spec.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "packages/vm/test/api/eips/eip-8037-create2-collision.spec.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "packages/vm/test/api/opcodes/arithmetic.spec.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "packages/vm/test/consensus/__tests__/exceptionMatch.spec.ts": {
+    "no-restricted-properties": {
+      "count": 5
+    }
+  },
+  "packages/vm/test/consensus/__tests__/stateTx.spec.ts": {
+    "no-restricted-properties": {
+      "count": 3
+    }
+  },
+  "packages/vm/test/consensus/cases/legacyBlockchain.ts": {
+    "@typescript-eslint/consistent-type-imports": {
+      "count": 1
+    },
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "packages/vm/test/consensus/cases/legacyBlockchainRunner.ts": {
+    "no-restricted-properties": {
+      "count": 2
+    }
+  },
+  "packages/vm/test/consensus/cases/runFile.ts": {
+    "@typescript-eslint/consistent-type-imports": {
+      "count": 2
+    }
+  },
+  "packages/vm/test/consensus/cli.ts": {
+    "prefer-const": {
+      "count": 1
+    }
+  },
+  "packages/vm/test/consensus/fetchFixtures.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "packages/vm/test/consensus/forkCommon.ts": {
+    "@typescript-eslint/consistent-type-imports": {
+      "count": 1
+    }
+  },
+  "packages/vm/test/consensus/legacyCommon.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "packages/vm/test/consensus/run.ts": {
+    "prefer-const": {
+      "count": 1
+    }
+  },
+  "packages/vm/test/consensus/select.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
+  "packages/vm/test/tester/util/perDirectoryReporter.ts": {
+    "no-control-regex": {
+      "count": 1
+    }
+  },
+  "packages/vm/test/util.ts": {
+    "@typescript-eslint/strict-boolean-expressions": {
+      "count": 1
+    }
+  }
+}
