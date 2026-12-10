@@ -115,6 +115,24 @@ export class BucketSegmentEngine {
     syncEngineCache.delete(key)
   }
 
+  /** Flush only already-open cached bucket engines for `dataDir` in parallel (never creates fresh dirs on shutdown). */
+  static async flushOpenBuckets(dataDir: string, buckets: readonly number[]): Promise<void> {
+    const tasks: Promise<void>[] = []
+    for (const bucket of buckets) {
+      const key = BucketSegmentEngine.shardsDirForBucket(dataDir, bucket)
+      const syncCached = syncEngineCache.get(key)
+      if (syncCached !== undefined) {
+        tasks.push(syncCached.flushBackground().catch(() => {}))
+        continue
+      }
+      const pending = engineCache.get(key)
+      if (pending !== undefined) {
+        tasks.push(pending.then((eng) => eng.flushBackground()).catch(() => {}))
+      }
+    }
+    await Promise.all(tasks)
+  }
+
   /**
    * Returns `true` only when the bucket has a valid persisted segment layout AND
    * at least one written frame (`payloadTail > DUAL_HEADER_BYTES`), so a fresh

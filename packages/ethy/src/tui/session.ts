@@ -485,6 +485,9 @@ export async function runEthySession(node: EthyNode, opts?: EthySessionOpts): Pr
     const onSignal = () => finish()
     process.once('SIGINT', onSignal)
     process.once('SIGTERM', onSignal)
+    if (process.platform === 'win32') {
+      process.once('SIGBREAK', onSignal)
+    }
 
     const handleAction = (action: KeyAction): boolean => {
       const onboardingStep = reduceOnboardingKey(view, action)
@@ -611,6 +614,9 @@ export async function runEthySession(node: EthyNode, opts?: EthySessionOpts): Pr
       clearEscTimer()
       process.off('SIGINT', onSignal)
       process.off('SIGTERM', onSignal)
+      if (process.platform === 'win32') {
+        process.off('SIGBREAK', onSignal)
+      }
       clearInterval(refreshTimer)
       output.off('resize', onResize)
       input.off('data', onData)
@@ -618,9 +624,17 @@ export async function runEthySession(node: EthyNode, opts?: EthySessionOpts): Pr
       void node.aiRuntime?.stop()
       unsubscribeManagedAi?.()
       node.hybridEngine?.clearMemory()
-      if (input.isTTY) input.setRawMode(false)
-      output.write(CURSOR_SHOW)
-      output.write(ALT_SCREEN_OFF)
+      try {
+        if (input.isTTY) input.setRawMode(false)
+      } catch {
+        // TTY may already be closed
+      }
+      try {
+        output.write(CURSOR_SHOW)
+        output.write(ALT_SCREEN_OFF)
+      } catch {
+        // ignore
+      }
     }
 
     input.on('data', onData)

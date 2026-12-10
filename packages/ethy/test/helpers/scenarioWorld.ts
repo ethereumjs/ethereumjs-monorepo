@@ -618,6 +618,7 @@ export class ScenarioNode {
     this.stopped = true
     this.world.unregisterClient(this.client)
     await this.coordinator.stop()
+    await this.coordinator.flushSubtreeWrites()
     this.dirtyOverlay?.flushJournal()
   }
 

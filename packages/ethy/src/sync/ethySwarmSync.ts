@@ -17,6 +17,7 @@ import {
   hardforkForHeaderRlp,
 } from '../net/chainHardfork.ts'
 import { peerIdToBytes } from '../net/pivotHeader.ts'
+import { diskWritesPaused } from '../persist/diskWatchdog.ts'
 import { computeAccountRangeFraction, syncBucketCursorFields } from '../spine/buckets.ts'
 import { setPhase } from '../spine/createSpine.ts'
 import { recordDiagnostic } from '../spine/diagnostics.ts'
@@ -1049,7 +1050,7 @@ export class EthySwarmSynchronizer {
             proofNodes: proofCopy,
           }
         : undefined
-    if (bucketSlab.length > 0) {
+    if (bucketSlab.length > 0 && !diskWritesPaused(this.opts.spine)) {
       void this.opts.snapStore?.appendVerifiedSlabAsync(
         bucketIndex,
         bucketSlab,

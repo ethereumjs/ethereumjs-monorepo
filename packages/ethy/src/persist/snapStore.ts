@@ -19,6 +19,7 @@ import {
 } from '@ethereumjs/util'
 
 import { ethyKeccak256 } from '../crypto/keccak.ts'
+import { BucketSegmentEngine } from '../custody/bucketSegmentEngine.ts'
 import {
   compareBytes32,
   createSnapBuckets,
@@ -30,6 +31,7 @@ import { pruneFloor } from '../sync/balRetentionPolicy.ts'
 import { incrementKey32 } from '../sync/syntheticPeer.ts'
 import { noteDiskReadMs } from '../telemetry/runtimeTelemetry.ts'
 
+import { writeJSONAtomicDurable } from './atomicFile.ts'
 import {
   type BalTailBatchEntry,
   appendBalTailBatch,
@@ -146,14 +148,8 @@ export type SnapStoreOpenOpts = {
   enabled: boolean
 }
 
-let atomicDocSeq = 0
-
-function writeAtomicDoc(filePath: string, value: unknown): void {
-  const dir = path.dirname(filePath)
-  fs.mkdirSync(dir, { recursive: true })
-  const tmp = `${filePath}.${process.pid}.${++atomicDocSeq}.tmp`
-  fs.writeFileSync(tmp, `${JSON.stringify(value, null, 2)}\n`, 'utf8')
-  fs.renameSync(tmp, filePath)
+function writeAtomicDoc(filePath: string, value: unknown, opts?: { fsync?: boolean }): void {
+  writeJSONAtomicDurable(filePath, value, { fsync: opts?.fsync === true })
 }
 
 function readStoredDoc<T>(filePath: string): T {
@@ -539,6 +535,70 @@ export class SnapPivotStore {
         [key]: source,
       },
     } satisfies ActiveMeta)
+  }
+
+  /** WP-25: drop one bucket's on-disk accounts journal and reset pivot metadata for re-sync. */
+  resetBucketForResync(bucketIndex: number): void {
+    if (!this.enabled) return
+    const root = this.activeStateRoot
+    if (root === undefined) return
+    const nibble = bucketIndex.toString(16)
+    const pivotDir = this.pivotDir(root)
+    const accountsDir = path.join(pivotDir, 'accounts')
+    if (fs.existsSync(accountsDir)) {
+      for (const name of fs.readdirSync(accountsDir)) {
+        if (name === `${nibble}.bin` || (name.startsWith(`${nibble}.`) && name.endsWith('.seg'))) {
+          try {
+            fs.unlinkSync(path.join(accountsDir, name))
+          } catch {
+            // best-effort; quarantine already logged
+          }
+        }
+      }
+    }
+    const bucketsPath = path.join(pivotDir, 'buckets.json')
+    let buckets: SerializedBucket[]
+    if (fs.existsSync(bucketsPath)) {
+      buckets = readStoredDoc<{ buckets: SerializedBucket[] }>(bucketsPath).buckets
+    } else {
+      buckets = serializeBuckets(createSnapBuckets())
+    }
+    const fresh = createSnapBuckets()[bucketIndex]!
+    const reset: SerializedBucket = {
+      index: bucketIndex,
+      prefix: fresh.prefix,
+      status: 'pending',
+      accountsLoaded: 0,
+      currentLastHash: bytesToHex(fresh.currentLastHash),
+      subRanges: undefined,
+    }
+    const idx = buckets.findIndex((b) => b.index === bucketIndex)
+    if (idx >= 0) buckets[idx] = reset
+    else buckets.push(reset)
+    buckets.sort((a, b) => a.index - b.index)
+    writeAtomicDoc(bucketsPath, { buckets }, { fsync: true })
+
+    const active = this.readActive()
+    if (active !== undefined) {
+      const planes: Record<string, { accounts: boolean; code: boolean; storage: boolean }> = {
+        ...(active.custodyPlanes ?? {}),
+      }
+      planes[nibble] = { accounts: false, code: false, storage: false }
+      const source = { ...(active.custodyBucketSource ?? {}) }
+      delete source[nibble]
+      const mask = (active.ethyBucketsBitmask ?? 0) & ~(1 << bucketIndex)
+      writeAtomicDoc(
+        path.join(this.networkDir, 'active.json'),
+        {
+          ...active,
+          custodyPlanes: planes,
+          custodyBucketSource: source,
+          ethyBucketsBitmask: mask,
+        } satisfies ActiveMeta,
+        { fsync: true },
+      )
+    }
+    BucketSegmentEngine.invalidateBucketCache(this.networkDir, bucketIndex)
   }
 
   closedBucketsMaskFromPlanes(): number {
@@ -2736,11 +2796,27 @@ export class SnapPivotStore {
     const payload = `${JSON.stringify({ buckets: serializeBuckets(buckets) }, null, 2)}\n`
     const run = async () => {
       await fs.promises.mkdir(dir, { recursive: true })
-      const tmp = `${filePath}.${process.pid}.${++atomicDocSeq}.tmp`
-      await fs.promises.writeFile(tmp, payload, 'utf8')
+      const tmp = `${filePath}.${process.pid}.${Date.now()}.${Math.random().toString(16).slice(2)}.tmp`
+      let fh: fs.promises.FileHandle | undefined
       try {
+        fh = await fs.promises.open(tmp, 'wx')
+        await fh.writeFile(payload, 'utf8')
+        await fh.close()
+        fh = undefined
         await fs.promises.rename(tmp, filePath)
       } catch (err) {
+        if (fh !== undefined) {
+          try {
+            await fh.close()
+          } catch {
+            // ignore
+          }
+        }
+        try {
+          if (fs.existsSync(tmp)) await fs.promises.unlink(tmp)
+        } catch {
+          // ignore
+        }
         const code = (err as NodeJS.ErrnoException).code
         if (code !== 'ENOENT') throw err
       }

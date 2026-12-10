@@ -7,13 +7,39 @@ import { validateDownloadUrl } from './downloadUrl.ts'
 import type { ModelDownloadProgress } from './modelStore.ts'
 
 let cachedCurlAvailable: boolean | undefined
+let cachedCurlBin: string | undefined
+
+/** Resolve native curl on Windows (`where.exe`) without PowerShell alias confusion. */
+export function resolveCurlBinary(): string {
+  if (cachedCurlBin !== undefined) return cachedCurlBin
+  if (process.platform === 'win32') {
+    try {
+      const out = execFileSync('where.exe', ['curl.exe'], { encoding: 'utf8' })
+      const line = out
+        .split(/\r?\n/u)
+        .map((l) => l.trim())
+        .find((l) => l.length > 0)
+      if (line !== undefined) {
+        cachedCurlBin = line
+        return line
+      }
+    } catch {
+      // fall through
+    }
+    cachedCurlBin = 'curl.exe'
+    return cachedCurlBin
+  }
+  cachedCurlBin = 'curl'
+  return cachedCurlBin
+}
 
 export function isCurlAvailable(): boolean {
   if (process.env.ETHY_DISABLE_CURL === '1') return false
   if (cachedCurlAvailable !== undefined) return cachedCurlAvailable
   try {
-    const cmd = process.platform === 'win32' ? 'where' : 'which'
-    execFileSync(cmd, ['curl'], { stdio: 'ignore' })
+    const cmd = process.platform === 'win32' ? 'where.exe' : 'which'
+    const arg = process.platform === 'win32' ? 'curl.exe' : 'curl'
+    execFileSync(cmd, [arg], { stdio: 'ignore' })
     cachedCurlAvailable = true
   } catch {
     cachedCurlAvailable = false
@@ -144,7 +170,7 @@ function runCurlOnce(
  * preventing Node.js main-thread / `libuv` thread pool contention during SnapSync.
  */
 export async function downloadWithCurl(opts: CurlDownloadOpts): Promise<void> {
-  const curlBin = opts.curlBin ?? 'curl'
+  const curlBin = opts.curlBin ?? resolveCurlBinary()
   const parsedUrl = validateDownloadUrl(opts.url, {
     allowHttpLoopback: opts.allowHttpLoopback === true,
   })

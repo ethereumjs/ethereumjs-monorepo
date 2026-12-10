@@ -29,6 +29,7 @@ import { secp256k1 } from '@noble/curves/secp256k1.js'
 import { DEFAULT_CUSTODY_COUNT } from '../cli/args.ts'
 import { getEthyClientVersion } from '../clientMeta.ts'
 import { ethyKeccak256 } from '../crypto/keccak.ts'
+import { BucketSegmentEngine } from '../custody/bucketSegmentEngine.ts'
 import { noteCustodyPlaneComplete } from '../custody/custodyBucketFlip.ts'
 import { custodyPeersFromSpine, pickRedundantEthyPeerToRotate } from '../custody/custodyCoverage.ts'
 import {
@@ -370,6 +371,7 @@ export type StartPeerCoordinatorOptions = {
 
 export type PeerCoordinatorHandle = {
   stop: () => void
+  flushSubtreeWrites: () => Promise<void>
   refreshPivotHeader: () => void
   disconnectPeer: (peerId: string) => void
   noteChainHead: (blockNumber: bigint) => void
@@ -4384,7 +4386,19 @@ export async function startPeerCoordinator(
     })
   }
 
+  const flushSubtreeWrites = async (): Promise<void> => {
+    try {
+      await snapStore?.drainPendingFlushes()
+    } catch {
+      // best-effort during shutdown
+    }
+    const dir = snapStore?.dataRoot()
+    if (dir === undefined) return
+    await BucketSegmentEngine.flushOpenBuckets(dir, custodyAssign.buckets)
+  }
+
   return {
+    flushSubtreeWrites,
     stop: () => {
       resourceWatchdog.stop()
       snapSync?.stop()
@@ -4394,6 +4408,7 @@ export async function startPeerCoordinator(
       headFollower?.stop()
       devProducer?.stop()
       txPool.stop()
+      snapStore?.flushBufferedWrites()
       snapStore?.flushBuckets(spine.snapBuckets)
       peerBook?.flush()
       if (linkTimer !== undefined) clearInterval(linkTimer)

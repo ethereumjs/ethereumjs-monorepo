@@ -35,7 +35,7 @@
     }
   },
   "bin": {
-    "ethy": "bin/ethy.cjs"
+    "ethy": "bin/ethy.mjs"
   },
   "files": [
     "dist",
@@ -70,6 +70,7 @@
     "perf:soak": "tsx scripts/load-soak.ts",
     "ai:smoke": "tsx scripts/ai-smoke.ts",
     "ai:inspect": "tsx scripts/inspect-ai-runs.ts",
+    "pack:smoke": "npm run build && ETHY_PACK_SMOKE=1 npx vitest run test/packSmoke.spec.ts -c ../../config/vitest.config.mts",
     "test:node": "vitest run test/* -c ../../config/vitest.config.mts",
     "tsc": "../../config/cli/ts-compile.sh"
   },

@@ -3,6 +3,8 @@ import * as path from 'node:path'
 import { genPrivateKey } from '@ethereumjs/devp2p'
 import { bytesToUnprefixedHex, hexToBytes } from '@ethereumjs/util'
 
+import { writeFileAtomicDurable } from './atomicFile.ts'
+
 export function readOrCreateNodeKey(
   dataDir: string | undefined,
   opts?: { persist?: boolean },
@@ -24,7 +26,10 @@ export function readOrCreateNodeKey(
       try {
         const generated = genPrivateKey()
         fs.mkdirSync(dataDir, { recursive: true })
-        fs.writeFileSync(keyPath, `${bytesToUnprefixedHex(generated)}\n`, { mode: 0o600 })
+        writeFileAtomicDurable(keyPath, `${bytesToUnprefixedHex(generated)}\n`, {
+          mode: 0o600,
+          fsyncDir: true,
+        })
         return generated
       } catch {
         return genPrivateKey()

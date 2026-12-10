@@ -1,0 +1,37 @@
+# Example only — not wired into CI. Build from monorepo root:
+# docker build -f packages/ethy/Dockerfile -t ethy:local .
+services:
+  seeder:
+    image: ethy:local
+    user: node
+    command:
+      [
+        'sepolia',
+        '--full',
+        '--headless',
+        '--public',
+        '--metrics',
+        '--min-disk-gb',
+        '2',
+        '--datadir',
+        '/data',
+      ]
+    volumes:
+      - seeder-data:/data
+    ports:
+      - '8545:8545'
+      - '30303:30303'
+      - '30303:30303/udp'
+
+  rendezvous:
+    image: ethy:local
+    user: node
+    command: ['--rendezvous', '--health-port', '8546', '--datadir', '/rendezvous', 'sepolia']
+    volumes:
+      - rendezvous-data:/rendezvous
+    ports:
+      - '8546:8546'
+
+volumes:
+  seeder-data:
+  rendezvous-data:

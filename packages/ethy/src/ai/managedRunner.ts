@@ -13,6 +13,7 @@ import {
   llamaServerAssetForPlatform,
   resolveLlamaServerBin,
   spawnLlamaServerCommand,
+  unsupportedLlamaPlatformHint,
 } from './llamaServerBin.ts'
 import { probeLlmHealth } from './llmClient.ts'
 import { discoverOllamaModels } from './localProviders.ts'
@@ -331,8 +332,7 @@ export function createManagedModelRunner(opts: CreateManagedModelRunnerOpts): Ma
         if (await tryOllamaBridge()) return
         setManagedPhase(opts.spine, {
           phase: 'needs-runner',
-          detail:
-            'No prebuilt runner for this platform — install llama.cpp on PATH or run ollama pull qwen3.5:2b',
+          detail: unsupportedLlamaPlatformHint(process.platform, process.arch),
         })
         opts.onPhase({ phase: 'needs-runner' })
         return
@@ -394,6 +394,7 @@ export function createManagedModelRunner(opts: CreateManagedModelRunnerOpts): Ma
           signal: opts.signal,
           allowUnverifiedDownload: opts.allowUnverifiedDownload,
           rateLimit: isHeavySync ? SYNC_DOWNLOAD_RATE_LIMIT : undefined,
+          spine: opts.spine,
           onProgress: (p) => {
             if (stale()) return
             setManagedPhase(opts.spine, {
