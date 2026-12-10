@@ -1,7 +1,6 @@
 import { assert, describe, it } from 'vitest'
 
-import { Hardfork, Mainnet } from '../src/index.ts'
-import { Common, resolveEIPs } from '../src/index.ts'
+import { Common, Hardfork, Mainnet, resolveEIPs } from '../src/index.ts'
 
 describe('resolveEIPs', () => {
   it('expands requiredEIPs in dependency order', () => {

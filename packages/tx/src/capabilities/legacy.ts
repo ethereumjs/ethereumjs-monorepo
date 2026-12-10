@@ -20,10 +20,10 @@ import {
   getMinimumGasLimit,
 } from '../util/intrinsic.ts'
 
-export { getMinimumGasLimit }
-
 import type { LegacyTx } from '../legacy/tx.ts'
 import type { LegacyTxInterface, Transaction } from '../types.ts'
+
+export { getMinimumGasLimit }
 
 /**
  * Creates an error message with transaction context

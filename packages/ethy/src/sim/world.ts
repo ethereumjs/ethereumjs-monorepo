@@ -239,7 +239,7 @@ export function runSimulation(config: SimConfig): SimMetrics {
   let sample = 0
   const snapCap = p.snapCap ?? 999
   let cliffSnapFired = false
-  let sparseDht = id === 'low-density-dht-bootstrap'
+  const sparseDht = id === 'low-density-dht-bootstrap'
   const generationsSeen = new Set<bigint>([startPivot])
 
   while (virtualMs < virtualMsEnd) {

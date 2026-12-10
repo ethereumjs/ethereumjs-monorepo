@@ -3,6 +3,8 @@ import {
   Address,
   type BALInput,
   BINARY_ACCOUNT_SIZE,
+  type BinaryAccount,
+  type CompactBinaryBAL,
   EthereumJSErrorWithoutCode,
   KECCAK256_NULL,
   KECCAK256_RLP,
@@ -11,15 +13,12 @@ import {
   bytesToBigInt,
   bytesToHex,
   bytesToUnprefixedHex,
-  createAddressFromString,
   decodeBALToBinary,
   equalsBytes,
   getBinaryAccountBalance,
   getBinaryAccountCodeHash,
   getBinaryAccountNonce,
   getBinaryAccountStorageRoot,
-  hexToBigInt,
-  hexToBytes,
   mergeBALsBinary,
   setBinaryAccountBalance,
   setBinaryAccountCodeHash,
@@ -28,7 +27,6 @@ import {
   setLengthLeft,
   unprefixedHexToBytes,
 } from '@ethereumjs/util'
-import type { BinaryAccount, CompactBinaryBAL } from '@ethereumjs/util'
 import { keccak_256 } from '@noble/hashes/sha3.js'
 
 import { BinaryAccountArena } from './binaryAccountArena.ts'
@@ -45,7 +43,6 @@ import type {
   ConsumeBALOptions,
   StateManagerInterface,
 } from '@ethereumjs/common'
-import type { PrefixedHexString } from '@ethereumjs/util'
 import {
   type AccountMissResult,
   type CodeMissResult,

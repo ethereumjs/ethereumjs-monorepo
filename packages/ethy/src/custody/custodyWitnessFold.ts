@@ -1,7 +1,6 @@
 import type { BALInput } from '@ethereumjs/util'
-import { bytesToUnprefixedHex } from '@ethereumjs/util'
+import { bytesToUnprefixedHex, createBlockLevelAccessListFromRLP } from '@ethereumjs/util'
 
-import { createBlockLevelAccessListFromRLP } from '@ethereumjs/util'
 import { ethyKeccak256 } from '../crypto/keccak.ts'
 import { readBalTailBundle } from '../persist/balTailArchive.ts'
 import type { EthySpine } from '../spine/types.ts'

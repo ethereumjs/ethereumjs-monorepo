@@ -1,4 +1,5 @@
-import { Account, BINARY_ACCOUNT_SIZE, createAccountFromRLP } from '@ethereumjs/util'
+import type { Account } from '@ethereumjs/util'
+import { BINARY_ACCOUNT_SIZE, createAccountFromRLP } from '@ethereumjs/util'
 
 import { incrementKey32 } from '../sync/syntheticPeer.ts'
 

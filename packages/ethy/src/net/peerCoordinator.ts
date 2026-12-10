@@ -76,9 +76,9 @@ import {
   discoveryNodeStorePath,
 } from '../persist/peerBook.ts'
 import type { PeerBookStore } from '../persist/peerBook.ts'
-import { SnapPivotStore, snapBucketsUnfinished } from '../persist/snapStore.ts'
-import type { JsonRpcError } from '../rpc/types.ts'
-import type { RpcBundleNote } from '../rpc/types.ts'
+import type { SnapPivotStore } from '../persist/snapStore.ts'
+import { snapBucketsUnfinished } from '../persist/snapStore.ts'
+import type { JsonRpcError, RpcBundleNote } from '../rpc/types.ts'
 import { enqueueProtocol } from '../runtime/lanes.ts'
 import { ResourceBudgetWatchdog } from '../runtime/resourceBudget.ts'
 import {

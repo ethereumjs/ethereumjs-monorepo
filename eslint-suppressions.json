@@ -10,9 +10,6 @@
     }
   },
   "packages/beacon-light/src/client.ts": {
-    "@typescript-eslint/consistent-type-imports": {
-      "count": 1
-    },
     "@typescript-eslint/no-unused-vars": {
       "count": 1
     }
@@ -34,9 +31,6 @@
     "@typescript-eslint/no-unused-vars": {
       "count": 1
     },
-    "import/first": {
-      "count": 4
-    },
     "no-restricted-properties": {
       "count": 3
     }
@@ -54,9 +48,6 @@
   "packages/beacon-light/test/fixtures/syntheticCommittee.ts": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
-    },
-    "import/first": {
-      "count": 3
     }
   },
   "packages/beacon-light/test/merkle.spec.ts": {
@@ -90,9 +81,6 @@
     }
   },
   "packages/common/test/resolveEips.spec.ts": {
-    "import/no-duplicates": {
-      "count": 2
-    },
     "no-restricted-properties": {
       "count": 4
     }
@@ -193,9 +181,6 @@
     }
   },
   "packages/devp2p/src/lab/labDir.ts": {
-    "@typescript-eslint/consistent-type-imports": {
-      "count": 1
-    },
     "@typescript-eslint/strict-boolean-expressions": {
       "count": 5
     },
@@ -214,9 +199,6 @@
     }
   },
   "packages/devp2p/src/lab/nodeFactory.ts": {
-    "import/first": {
-      "count": 3
-    },
     "no-restricted-syntax": {
       "count": 2
     }
@@ -265,7 +247,7 @@
   },
   "packages/devp2p/src/rlpx/rlpx.ts": {
     "@typescript-eslint/consistent-type-imports": {
-      "count": 2
+      "count": 1
     }
   },
   "packages/devp2p/src/serve/balTailDisk.ts": {
@@ -308,9 +290,6 @@
   },
   "packages/devp2p/src/serve/rollingBlockStore.ts": {
     "no-restricted-syntax": {
-      "count": 2
-    },
-    "prefer-const": {
       "count": 2
     }
   },
@@ -361,17 +340,8 @@
     }
   },
   "packages/devp2p/src/worker/host.ts": {
-    "@typescript-eslint/consistent-type-imports": {
-      "count": 5
-    },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    },
     "@typescript-eslint/strict-boolean-expressions": {
       "count": 1
-    },
-    "import/no-duplicates": {
-      "count": 4
     },
     "no-restricted-syntax": {
       "count": 3
@@ -481,9 +451,6 @@
     }
   },
   "packages/devp2p/test/serve/ethyServer.spec.ts": {
-    "import/first": {
-      "count": 8
-    },
     "no-restricted-globals": {
       "count": 1
     }
@@ -522,9 +489,6 @@
     }
   },
   "packages/ethy/src/ai/chainDetective.ts": {
-    "@typescript-eslint/consistent-type-imports": {
-      "count": 1
-    },
     "@typescript-eslint/no-unused-vars": {
       "count": 2
     },
@@ -542,11 +506,6 @@
   },
   "packages/ethy/src/ai/curlDownload.ts": {
     "no-restricted-syntax": {
-      "count": 2
-    }
-  },
-  "packages/ethy/src/ai/deterministicEngine.ts": {
-    "import/no-duplicates": {
       "count": 2
     }
   },
@@ -667,11 +626,6 @@
       "count": 1
     }
   },
-  "packages/ethy/src/custody/custodyWitnessFold.ts": {
-    "import/no-duplicates": {
-      "count": 2
-    }
-  },
   "packages/ethy/src/custody/rootBranchAssembler.ts": {
     "no-restricted-syntax": {
       "count": 2
@@ -710,11 +664,6 @@
       "count": 1
     }
   },
-  "packages/ethy/src/economy/signalDetector.ts": {
-    "import/no-duplicates": {
-      "count": 2
-    }
-  },
   "packages/ethy/src/economy/timeSeries.ts": {
     "no-self-assign": {
       "count": 1
@@ -732,7 +681,7 @@
   },
   "packages/ethy/src/net/peerCoordinator.ts": {
     "@typescript-eslint/consistent-type-imports": {
-      "count": 6
+      "count": 5
     },
     "@typescript-eslint/no-unused-vars": {
       "count": 5
@@ -742,9 +691,6 @@
     },
     "i/no-extraneous-dependencies": {
       "count": 1
-    },
-    "import/no-duplicates": {
-      "count": 2
     },
     "no-restricted-syntax": {
       "count": 1
@@ -766,29 +712,13 @@
       "count": 6
     }
   },
-  "packages/ethy/src/persist/flatStateCustodyHooks.ts": {
-    "@typescript-eslint/consistent-type-imports": {
-      "count": 1
-    }
-  },
-  "packages/ethy/src/persist/journal.ts": {
-    "@typescript-eslint/consistent-type-imports": {
-      "count": 1
-    }
-  },
   "packages/ethy/src/persist/proofSidecar.ts": {
     "no-restricted-globals": {
       "count": 3
     }
   },
   "packages/ethy/src/persist/snapStore.ts": {
-    "@typescript-eslint/consistent-type-imports": {
-      "count": 1
-    },
     "@typescript-eslint/no-unused-vars": {
-      "count": 2
-    },
-    "import/no-duplicates": {
       "count": 2
     },
     "no-restricted-globals": {
@@ -839,14 +769,6 @@
     },
     "@typescript-eslint/strict-boolean-expressions": {
       "count": 1
-    },
-    "prefer-const": {
-      "count": 1
-    }
-  },
-  "packages/ethy/src/spine/createSpine.ts": {
-    "import/first": {
-      "count": 2
     }
   },
   "packages/ethy/src/staty/statyStore.ts": {
@@ -870,14 +792,6 @@
     },
     "@typescript-eslint/strict-boolean-expressions": {
       "count": 2
-    },
-    "import/first": {
-      "count": 7
-    }
-  },
-  "packages/ethy/src/sync/balRetentionPolicy.ts": {
-    "prefer-const": {
-      "count": 1
     }
   },
   "packages/ethy/src/sync/balSync.ts": {
@@ -925,12 +839,6 @@
     },
     "@typescript-eslint/no-unused-vars": {
       "count": 1
-    },
-    "import/no-duplicates": {
-      "count": 2
-    },
-    "prefer-const": {
-      "count": 1
     }
   },
   "packages/ethy/src/sync/seedDemoState.ts": {
@@ -956,11 +864,6 @@
   "packages/ethy/src/sync/swarmGenerationPolicy.ts": {
     "@typescript-eslint/strict-boolean-expressions": {
       "count": 1
-    }
-  },
-  "packages/ethy/src/sync/swarmRuntime.ts": {
-    "import/no-duplicates": {
-      "count": 2
     }
   },
   "packages/ethy/src/sync/syncSourceSelector.ts": {
@@ -994,9 +897,6 @@
   "packages/ethy/src/tools/range.ts": {
     "@typescript-eslint/strict-boolean-expressions": {
       "count": 1
-    },
-    "prefer-const": {
-      "count": 1
     }
   },
   "packages/ethy/src/tools/signalTools.ts": {
@@ -1007,9 +907,6 @@
   "packages/ethy/src/tools/storyTools.ts": {
     "@typescript-eslint/consistent-type-imports": {
       "count": 1
-    },
-    "import/no-duplicates": {
-      "count": 2
     }
   },
   "packages/ethy/src/tui/ansi.ts": {
@@ -1028,9 +925,6 @@
     },
     "@typescript-eslint/strict-boolean-expressions": {
       "count": 1
-    },
-    "prefer-const": {
-      "count": 1
     }
   },
   "packages/ethy/src/tui/components/TableUIComponent.ts": {
@@ -1047,9 +941,6 @@
     },
     "@typescript-eslint/strict-boolean-expressions": {
       "count": 5
-    },
-    "import/no-duplicates": {
-      "count": 3
     }
   },
   "packages/ethy/src/tui/lowerArea.ts": {
@@ -1067,24 +958,11 @@
       "count": 2
     }
   },
-  "packages/ethy/src/tui/widgets.ts": {
-    "prefer-const": {
-      "count": 2
-    }
-  },
   "packages/ethy/test/accountSync.spec.ts": {
-    "import/first": {
-      "count": 2
-    },
     "no-restricted-globals": {
       "count": 3
     },
     "no-restricted-properties": {
-      "count": 2
-    }
-  },
-  "packages/ethy/test/balCatchUp.spec.ts": {
-    "import/no-duplicates": {
       "count": 2
     }
   },
@@ -1093,15 +971,7 @@
       "count": 11
     }
   },
-  "packages/ethy/test/balSync.spec.ts": {
-    "import/no-duplicates": {
-      "count": 2
-    }
-  },
   "packages/ethy/test/compactHash128Set.spec.ts": {
-    "import/no-duplicates": {
-      "count": 2
-    },
     "no-restricted-globals": {
       "count": 5
     }
@@ -1119,19 +989,9 @@
       "count": 8
     }
   },
-  "packages/ethy/test/custodyEthyLoopback.spec.ts": {
-    "@typescript-eslint/consistent-type-imports": {
-      "count": 1
-    }
-  },
   "packages/ethy/test/custodyProbe.spec.ts": {
     "no-restricted-globals": {
       "count": 1
-    }
-  },
-  "packages/ethy/test/custodyStorageKind2.spec.ts": {
-    "import/no-duplicates": {
-      "count": 2
     }
   },
   "packages/ethy/test/custodyUiAndMicroscopes.spec.ts": {
@@ -1163,24 +1023,6 @@
       "count": 6
     }
   },
-  "packages/ethy/test/ethySwarmLoopback.spec.ts": {
-    "@typescript-eslint/consistent-type-imports": {
-      "count": 1
-    }
-  },
-  "packages/ethy/test/fastTrieRoot.spec.ts": {
-    "import/first": {
-      "count": 1
-    },
-    "import/no-duplicates": {
-      "count": 2
-    }
-  },
-  "packages/ethy/test/helpers/custodyLoopbackHarness.ts": {
-    "@typescript-eslint/consistent-type-imports": {
-      "count": 1
-    }
-  },
   "packages/ethy/test/helpers/fakeLlamaServer.mjs": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
@@ -1188,11 +1030,6 @@
   },
   "packages/ethy/test/helpers/mockLlmServer.ts": {
     "no-restricted-globals": {
-      "count": 1
-    }
-  },
-  "packages/ethy/test/helpers/scenarioEthyServe.ts": {
-    "@typescript-eslint/consistent-type-imports": {
       "count": 1
     }
   },
@@ -1227,11 +1064,6 @@
       "count": 2
     }
   },
-  "packages/ethy/test/net.spec.ts": {
-    "import/first": {
-      "count": 4
-    }
-  },
   "packages/ethy/test/notices.spec.ts": {
     "@typescript-eslint/no-unused-vars": {
       "count": 2
@@ -1243,12 +1075,6 @@
     }
   },
   "packages/ethy/test/perfInvariants.spec.ts": {
-    "@typescript-eslint/consistent-type-imports": {
-      "count": 1
-    },
-    "import/no-duplicates": {
-      "count": 2
-    },
     "no-restricted-globals": {
       "count": 5
     }
@@ -1312,24 +1138,8 @@
       "count": 2
     }
   },
-  "packages/ethy/test/syncScaling.spec.ts": {
-    "import/first": {
-      "count": 5
-    }
-  },
   "packages/ethy/test/tui.spec.ts": {
     "@typescript-eslint/no-unused-vars": {
-      "count": 2
-    },
-    "import/no-duplicates": {
-      "count": 2
-    },
-    "prefer-const": {
-      "count": 1
-    }
-  },
-  "packages/ethy/test/txBroadcast.spec.ts": {
-    "import/no-duplicates": {
       "count": 2
     }
   },
@@ -1363,16 +1173,8 @@
       "count": 1
     }
   },
-  "packages/evm/src/opcodes/eips/eip5656.ts": {
-    "object-shorthand": {
-      "count": 1
-    }
-  },
   "packages/evm/src/opcodes/functions.ts": {
     "@typescript-eslint/no-unused-vars": {
-      "count": 2
-    },
-    "prefer-const": {
       "count": 2
     }
   },
@@ -1421,19 +1223,9 @@
       "count": 1
     }
   },
-  "packages/mpt/src/mpt.ts": {
-    "import/first": {
-      "count": 12
-    }
-  },
   "packages/mpt/src/sortedRoot.ts": {
     "no-restricted-syntax": {
       "count": 4
-    }
-  },
-  "packages/mpt/test/binaryPath/nodeCodec.spec.ts": {
-    "@typescript-eslint/consistent-type-imports": {
-      "count": 1
     }
   },
   "packages/mpt/test/proof/range.spec.ts": {
@@ -1448,12 +1240,6 @@
   },
   "packages/statemanager/src/flatStateManager.ts": {
     "@typescript-eslint/no-this-alias": {
-      "count": 3
-    },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 4
-    },
-    "import/no-duplicates": {
       "count": 3
     }
   },
@@ -1487,127 +1273,7 @@
       "count": 3
     }
   },
-  "packages/tx/src/capabilities/legacy.ts": {
-    "import/first": {
-      "count": 2
-    }
-  },
-  "packages/tx/test/base.spec.ts": {
-    "import/no-duplicates": {
-      "count": 2
-    }
-  },
   "packages/tx/test/inputValue.spec.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "packages/util/src/binaryAccount.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "packages/util/test/account/account.spec.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 27
-    }
-  },
-  "packages/util/test/account/body.spec.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 29
-    }
-  },
-  "packages/util/test/account/checksum.spec.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 27
-    }
-  },
-  "packages/util/test/account/create-invalid.spec.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 35
-    }
-  },
-  "packages/util/test/account/generate-address.spec.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 29
-    }
-  },
-  "packages/util/test/account/keys.spec.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 28
-    }
-  },
-  "packages/util/test/account/partial-create.spec.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 32
-    }
-  },
-  "packages/util/test/account/partial-from-rlp.spec.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 30
-    }
-  },
-  "packages/util/test/account/partial-serialize.spec.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 28
-    }
-  },
-  "packages/util/test/bal/binary.spec.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "packages/util/test/bytes/bigint.spec.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 24
-    }
-  },
-  "packages/util/test/bytes/bits.spec.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 28
-    }
-  },
-  "packages/util/test/bytes/hex-parse.spec.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 30
-    }
-  },
-  "packages/util/test/bytes/hex.spec.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 26
-    }
-  },
-  "packages/util/test/bytes/int.spec.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 28
-    }
-  },
-  "packages/util/test/bytes/matching-bytes.spec.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 31
-    }
-  },
-  "packages/util/test/bytes/padding.spec.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 29
-    }
-  },
-  "packages/util/test/bytes/to-bytes.spec.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 28
-    }
-  },
-  "packages/util/test/bytes/unpad.spec.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 26
-    }
-  },
-  "packages/util/test/bytes/zero-address.spec.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 30
-    }
-  },
-  "packages/util/test/signature.spec.ts": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
     }
@@ -1648,9 +1314,6 @@
     }
   },
   "packages/vm/test/consensus/cases/legacyBlockchain.ts": {
-    "@typescript-eslint/consistent-type-imports": {
-      "count": 1
-    },
     "@typescript-eslint/no-unused-vars": {
       "count": 1
     }
@@ -1663,11 +1326,6 @@
   "packages/vm/test/consensus/cases/runFile.ts": {
     "@typescript-eslint/consistent-type-imports": {
       "count": 2
-    }
-  },
-  "packages/vm/test/consensus/cli.ts": {
-    "prefer-const": {
-      "count": 1
     }
   },
   "packages/vm/test/consensus/fetchFixtures.ts": {

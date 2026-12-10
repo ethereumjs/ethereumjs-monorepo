@@ -76,7 +76,7 @@ export class RollingBlockStore {
   /** Gap-free tail from highest block downward. */
   contiguousRange(): ContiguousBlockRange | null {
     if (this._byNumber.size === 0) return null
-    let latest = [...this._byNumber.keys()].reduce((a, b) => (a > b ? a : b))
+    const latest = [...this._byNumber.keys()].reduce((a, b) => (a > b ? a : b))
     const top = this._byNumber.get(latest)!
     let earliest = latest
     while (this._byNumber.has(earliest - 1n)) {
@@ -102,7 +102,7 @@ export class RollingBlockStore {
 
   private _evictLowest(): void {
     while (this._byNumber.size > this._maxBlocks) {
-      let min = [...this._byNumber.keys()].reduce((a, b) => (a < b ? a : b))
+      const min = [...this._byNumber.keys()].reduce((a, b) => (a < b ? a : b))
       const b = this._byNumber.get(min)!
       this._byNumber.delete(min)
       this._byHash.delete(bytesToUnprefixedHex(b.hash))

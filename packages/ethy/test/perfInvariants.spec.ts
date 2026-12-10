@@ -1,11 +1,11 @@
 import * as fs from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
-import { Worker } from 'node:worker_threads'
+import type { Worker } from 'node:worker_threads'
 
 import { EthyChunkStore, EthyMessageCodes, EthyWitnessStore } from '@ethereumjs/devp2p'
 import { RLP } from '@ethereumjs/rlp'
-import { createFlatStateManager } from '@ethereumjs/statemanager'
+import { NegativeLookupBloom, createFlatStateManager } from '@ethereumjs/statemanager'
 import {
   Address,
   bigIntToUnpaddedBytes,
@@ -20,7 +20,6 @@ import {
 import { keccak_256 } from '@noble/hashes/sha3.js'
 import { assert, describe, it } from 'vitest'
 
-import { NegativeLookupBloom } from '@ethereumjs/statemanager'
 import { networkGenesisHash } from '../src/net/genesisStatus.ts'
 import { DirtyOverlayStore } from '../src/persist/dirtyOverlayStore.ts'
 import { buildCustodyFlatStateHooks } from '../src/persist/flatStateCustodyHooks.ts'

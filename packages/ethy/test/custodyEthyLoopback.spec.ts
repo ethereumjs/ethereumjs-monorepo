@@ -4,11 +4,11 @@ import * as path from 'node:path'
 
 import { createBlockHeader } from '@ethereumjs/block'
 import { Common, Mainnet } from '@ethereumjs/common'
+import type { EthyMessageCodes } from '@ethereumjs/devp2p'
 import {
   EthMessageCodes,
   EthyChunkStore,
   EthyMessageCodeNames,
-  EthyMessageCodes,
   EthyStorageStore,
   EthySubtreeRootBook,
   EthyWitnessStore,
