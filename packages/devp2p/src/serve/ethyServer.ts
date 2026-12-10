@@ -9,6 +9,7 @@ import {
 
 import { MAX_ETHY_RESPONSE_BYTES } from '../protocol/ethy/codec.ts'
 import { EthyMessageCodes } from '../protocol/ethy/codes.ts'
+import { isPublicRoutableIp } from '../rlpx/subnet.ts'
 import { type EthyKnownPeerRow, selectEthyPexPeers } from '../worker/ethyPex.ts'
 import type { EthyChunkStore } from './ethyChunkStore.ts'
 import type { EthyStorageStore } from './ethyStorageStore.ts'
@@ -75,6 +76,8 @@ export type TryServeEthyGetOptions = {
   subtreeBook: EthySubtreeRootBook
   remoteBucketsBitmask: number
   witnessThrottle: EthyWitnessServeThrottle
+  allowPrivatePexTargets?: boolean
+  ethyServeChunks?: boolean
 }
 
 export function tryServeEthyGet(
@@ -91,6 +94,10 @@ export function tryServeEthyGet(
 ): EthyServedReply | undefined {
   const reqId = reqIdFromPayload(decoded)
   const reqIdB = bigIntToUnpaddedBytes(reqId)
+  const serveChunks = opts.ethyServeChunks !== false
+  if (!serveChunks && msgName !== 'GET_ETHY_PEERS' && msgName.startsWith('GET_')) {
+    return undefined
+  }
 
   if (msgName === 'GET_BUCKET_MANIFEST') {
     if (!Array.isArray(decoded) || decoded.length < 2) return undefined
@@ -331,7 +338,10 @@ export function tryServeEthyGet(
       if (excludeHex !== undefined && idHex === excludeHex) return false
       return true
     })
-    const selected = selectEthyPexPeers(candidates, maxPeers, desiredBucketsMask)
+    let selected = selectEthyPexPeers(candidates, maxPeers, desiredBucketsMask)
+    if (opts.allowPrivatePexTargets !== true) {
+      selected = selected.filter((p) => isPublicRoutableIp(p.address))
+    }
     const rows: unknown[] = []
     for (const p of selected) {
       rows.push([

@@ -75,9 +75,25 @@ export function peerFieldsFromEnrPairs(obj: Record<string, unknown>): PeerInfo {
   }
 
   const ip = obj.ip
-  if (ip instanceof Uint8Array && (ip.length === 4 || ip.length === 16)) {
+  if (ip instanceof Uint8Array && ip.length === 4) {
     peerInfo.address = ipToString(ip)
   }
+
+  const ip6 = obj.ip6
+  if (ip6 instanceof Uint8Array && ip6.length === 16) {
+    peerInfo.ipv6 = ipToString(ip6)
+    if (peerInfo.address === undefined) {
+      peerInfo.address = peerInfo.ipv6
+    }
+  }
+
+  const tcp6 = obj.tcp6
+  const tcp6Port = portFromEnrBytes(tcp6 instanceof Uint8Array ? tcp6 : undefined)
+  if (tcp6Port !== undefined) peerInfo.tcp6Port = tcp6Port
+
+  const udp6 = obj.udp6
+  const udp6Port = portFromEnrBytes(udp6 instanceof Uint8Array ? udp6 : undefined)
+  if (udp6Port !== undefined) peerInfo.udp6Port = udp6Port
 
   const tcp = obj.tcp
   const tcpPort = portFromEnrBytes(tcp instanceof Uint8Array ? tcp : undefined)

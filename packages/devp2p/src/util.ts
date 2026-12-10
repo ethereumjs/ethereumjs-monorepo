@@ -152,8 +152,9 @@ export const ipToString = (bytes: Uint8Array, offset?: number, length?: number):
     result = tempArray.join('.')
   } else if (length === 16) {
     // IPv6
+    const view = new DataView(bytes.buffer, bytes.byteOffset + offset, length)
     for (let i = 0; i < length; i += 2) {
-      tempArray.push(new DataView(bytes.buffer).getUint16(offset + i).toString(16))
+      tempArray.push(view.getUint16(i).toString(16))
     }
     result = tempArray.join(':')
     result = result.replace(/(^|:)0(:0)*:0(:|$)/, '$1::$3')

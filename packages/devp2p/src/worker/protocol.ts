@@ -1,5 +1,7 @@
 import type { ChainConfig } from '@ethereumjs/common'
 
+import type { ExternalNatHint } from '../dpt/externalEndpoint.ts'
+import type { NatConfig, NatReachability } from '../nat/types.ts'
 import type { NetworkProfile, PeerInfo } from '../types.ts'
 
 /** Built-in chain names supported by {@link createThreadedNetwork} worker init (clone-safe). */
@@ -66,6 +68,24 @@ export interface ThreadedNetworkInitOptions {
   maxPeersPerSubnet?: number
   /** Outbound dial ids exempt from subnet deferral (unprefixed hex). */
   subnetExemptPeerIds?: string[]
+  nat?: NatConfig
+  ethyKnownPeerCap?: number
+  ethyRendezvousMode?: boolean
+  ethyServeChunks?: boolean
+  refuseInboundTcp?: boolean
+  extraDnsNetworks?: string[]
+  maxGuestEthyPeers?: number
+}
+
+export type WorkerNatSnapshot = {
+  mode: 'auto' | 'none' | 'igd' | 'pmp' | 'extip'
+  reachability: NatReachability
+  externalIp?: string
+  observedUdpPort?: number
+  mappedTcpPort?: number
+  mappedUdpPort?: number
+  inboundAccepted: number
+  natHint?: ExternalNatHint
 }
 
 /** Remote ETHY/0 STATUS fields exposed on worker telemetry. */
@@ -292,6 +312,7 @@ export interface WorkerTelemetrySnapshot {
   diagnostics: WorkerDiagnosticEntry[]
   discovery?: WorkerDiscoverySnapshot
   serving: WorkerServingSnapshot
+  nat?: WorkerNatSnapshot
 }
 
 export type WorkerEvent =

@@ -209,6 +209,7 @@ export class DPT {
     })
     this._server.events.once('close', () => this.events.emit('close'))
     this._server.events.on('error', (err) => this.events.emit('error', err))
+    this._server.events.on('endpoint:updated', (snap) => this.events.emit('endpoint:updated', snap))
     this._debug = devp2pDebug.extend(DEBUG_BASE_NAME)
     // When not using peer neighbour discovery we don't add peers here
     // because it results in duplicate calls for the same targets
@@ -638,7 +639,21 @@ export class DPT {
 
   /** Refresh discv4 `from` endpoint from the bound UDP socket and TCP listen port. */
   syncEndpointFromSocket(tcpListenPort: number): PeerInfo {
-    return this._server.syncEndpointFromSocket(tcpListenPort)
+    const ep = this._server.syncEndpointFromSocket(tcpListenPort)
+    this._server.noteAdvertisedEndpoint({
+      address: ep.address ?? '0.0.0.0',
+      udpPort: ep.udpPort ?? 0,
+      tcpPort: ep.tcpPort ?? tcpListenPort,
+    })
+    return ep
+  }
+
+  setNatPin(ip: string, udpPort?: number): void {
+    this._server.setNatPin(ip, udpPort)
+  }
+
+  externalEndpointSnapshot(): import('./externalEndpoint.ts').ExternalEndpointSnapshot {
+    return this._server.externalEndpointTracker().snapshot()
   }
 
   async getDnsPeers(): Promise<PeerInfo[]> {
@@ -800,6 +815,8 @@ export class DPT {
         timestamp: update.timestamp,
       })
     }
-    return this.getForkContext()
+    const ctx = this.getForkContext()
+    this._server.noteAdvertisedEndpoint(this._server.advertisedEndpointFields())
+    return ctx
   }
 }

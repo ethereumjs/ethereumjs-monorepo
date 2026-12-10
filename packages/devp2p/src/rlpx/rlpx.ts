@@ -146,6 +146,7 @@ export class RLPx {
   private DEBUG: boolean
   protected _maxPeersPerSubnet: number | undefined
   protected _subnetExemptPeerIds: Set<string>
+  protected _refuseInboundTcp: boolean
 
   constructor(privateKey: Uint8Array, options: RLPxOptions) {
     this.events = new EventEmitter<RLPxEvent>()
@@ -170,6 +171,7 @@ export class RLPx {
     this._subnetExemptPeerIds = new Set(
       (options.subnetExemptPeerIds ?? []).map((id) => id.toLowerCase()),
     )
+    this._refuseInboundTcp = options.refuseInboundTcp === true
 
     this.clientId =
       options.clientId ?? utf8ToBytes(`ethereumjs-devp2p/${os.platform()}-${os.arch()}/nodejs`)
@@ -724,6 +726,10 @@ export class RLPx {
     }
 
     const inbound = peerId === null
+    if (inbound && this._refuseInboundTcp === true) {
+      socket.destroy()
+      return
+    }
     const remoteAddr = socket.remoteAddress ?? ''
     const remoteIp = normalizeRemoteIp(remoteAddr)
     const isLoopback = isLoopbackIp(remoteAddr)

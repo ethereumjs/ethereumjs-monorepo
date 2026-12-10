@@ -9,7 +9,13 @@ import {
   ethForkIdFromDiscv4Record,
   ethyCapableFromDiscv4Record,
 } from '../../src/dns/enrPeerFields.ts'
-import { discv4ENRList, tcpPortFromDiscv4Enr } from '../../src/dpt/discv4Enr.ts'
+import { peerFieldsFromEnrPairs } from '../../src/dns/enrPeerFields.ts'
+import { enrPairsFromKvs } from '../../src/dns/enrPeerFields.ts'
+import {
+  discv4ENRList,
+  tcpPortFromDiscv4Enr,
+  verifyDiscv4EnrRecord,
+} from '../../src/dpt/discv4Enr.ts'
 
 describe('[Devp2p/DPT]: discv4 ENR', () => {
   it('signs a v4 record the node key can verify', () => {
@@ -70,5 +76,42 @@ describe('[Devp2p/DPT]: discv4 ENR', () => {
         { lowS: false, prehash: false },
       ),
     ).toBe(true)
+  })
+
+  it('changes seq when explicit seq option changes', () => {
+    const privateKey = hexToBytes(
+      '0xb71c71a67e1177ad4e901695e1b4b9ee17ae16c6668d313eac2f96dbcda3f291',
+    )
+    const a = discv4ENRList(
+      privateKey,
+      { address: '127.0.0.1', udpPort: 30303, tcpPort: 30303 },
+      { seq: 1n },
+    )
+    const b = discv4ENRList(
+      privateKey,
+      { address: '127.0.0.1', udpPort: 30303, tcpPort: 30303 },
+      { seq: 2n },
+    )
+    expect(a[1]).not.toEqual(b[1])
+  })
+
+  it('encodes ipv6 keys and peerFieldsFromEnrPairs round-trip', () => {
+    const privateKey = hexToBytes(
+      '0xb71c71a67e1177ad4e901695e1b4b9ee17ae16c6668d313eac2f96dbcda3f291',
+    )
+    const record = discv4ENRList(
+      privateKey,
+      { address: '203.0.113.8', udpPort: 30303, tcpPort: 30303 },
+      {
+        seq: 3n,
+        ipv6Endpoint: { address: '2001:db8::1', tcpPort: 30304, udpPort: 30304 },
+      },
+    )
+    expect(verifyDiscv4EnrRecord(record)).toBe(true)
+    const pairs = record.slice(2)
+    const fields = peerFieldsFromEnrPairs(enrPairsFromKvs(pairs as Uint8Array[]))
+    expect(fields.address).toBe('203.0.113.8')
+    expect(fields.ipv6).toBe('2001:db8::1')
+    expect(fields.tcp6Port).toBe(30304)
   })
 })

@@ -12,7 +12,13 @@
         "ubiq",
         "gwhale",
         "prichain",
-        "zfill"
+        "zfill",
+        "extip",
+        "msearch",
+        "upnp",
+        "ssdp",
+        "WANIP",
+        "cooldown"
       ]
     },
     {

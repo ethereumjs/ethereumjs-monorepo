@@ -1,6 +1,11 @@
 import { assert, describe, it } from 'vitest'
 
-import { type EthyKnownPeerRow, selectEthyPexPeers } from '../../src/worker/ethyPex.ts'
+import type { EthyPeerStatus } from '../../src/protocol/ethy/codec.ts'
+import {
+  EthyKnownPeerBook,
+  type EthyKnownPeerRow,
+  selectEthyPexPeers,
+} from '../../src/worker/ethyPex.ts'
 
 function row(
   block: bigint,
@@ -21,6 +26,7 @@ function row(
     codeBucketsBitmask: codeMask,
     trieBucketsBitmask: trieMask,
     lastSeenSec: seen,
+    reachability: 'verified_inbound' as const,
   }
 }
 
@@ -39,6 +45,45 @@ describe('[Devp2p/ETHY]: PEX peer selection', () => {
     const picked = selectEthyPexPeers(rows, 8, 0)
     assert.equal(picked.length, 1)
     assert.equal(picked[0]!.basePivotBlock, 200n)
+  })
+
+  it('selectEthyPexPeers omits unverified and outbound_only rows', () => {
+    const rows = [
+      { ...row(300n, 0xffff, 1), reachability: 'verified_inbound' as const },
+      { ...row(200n, 0xffff, 2), reachability: 'unverified' as const },
+      { ...row(100n, 0xffff, 3), reachability: 'outbound_only' as const },
+    ]
+    const picked = selectEthyPexPeers(rows, 8, 0)
+    assert.equal(picked.length, 1)
+    assert.equal(picked[0]!.basePivotBlock, 300n)
+  })
+
+  it('EthyKnownPeerBook evicts outbound_only before verified custodian', () => {
+    const book = new EthyKnownPeerBook({ maxEntries: 2 })
+    const status = {
+      protocolVersion: 1,
+      chainId: 1n,
+      genesisHash: new Uint8Array(32),
+      basePivotBlock: 1n,
+      basePivotStateRoot: new Uint8Array(32),
+      bucketsBitmask: 0xffff,
+      balEarliestBlock: 0n,
+      balLatestBlock: 0n,
+      latestBlockHash: new Uint8Array(32),
+      storageBucketsBitmask: 0,
+      codeBucketsBitmask: 0,
+      trieBucketsBitmask: 0xffff,
+    } satisfies EthyPeerStatus
+    const idA = new Uint8Array(32).fill(1)
+    const idB = new Uint8Array(32).fill(2)
+    const idC = new Uint8Array(32).fill(3)
+    book.upsertFromStatus(idA, '203.0.113.1', 30303, 30303, status, 'verified_inbound')
+    book.upsertFromStatus(idB, '203.0.113.2', 30303, 30303, status, 'verified_inbound')
+    book.upsertFromStatus(idC, '203.0.113.3', 30303, 30303, status, 'outbound_only')
+    const ids = book.list().map((r) => r.peerId[0])
+    assert.ok(ids.includes(1))
+    assert.ok(ids.includes(2))
+    assert.equal(ids.includes(3), false)
   })
 
   it('selectEthyPexPeers prioritizes desiredBucketsMask and trieBucketsBitmask even across large block/timestamp gaps', () => {

@@ -33,6 +33,7 @@ import { privateKeyToEnode } from '../lab/enode.ts'
 import { ethMessageNameToCode, ethStatusFromFields } from '../lab/messages/eth.ts'
 import type { EthStatusFields } from '../lab/messages/eth.ts'
 import { snapMessageNameToCode } from '../lab/messages/snap.ts'
+import { NatManager } from '../nat/natManager.ts'
 import { EthMessageCodes } from '../protocol/eth/codes.ts'
 import { MAX_ETHY_MESSAGE_BYTES } from '../protocol/ethy/codec.ts'
 import { EthyMessageCodeNames, EthyMessageCodes } from '../protocol/ethy/codes.ts'
@@ -62,6 +63,7 @@ import { pk2id } from '../util.ts'
 import { dptDnsOptionsFromCommon, resolveWorkerBootnodes } from './bootNodes.ts'
 import { EthyKnownPeerBook } from './ethyPex.ts'
 import { deferEthyWitnessToMain } from './ethyServePolicy.ts'
+import { probeTcpReachability } from './probeTcpReachability.ts'
 import type {
   ThreadedNetworkInitOptions,
   WorkerCommand,
@@ -69,6 +71,7 @@ import type {
   WorkerEthyLocalStatus,
   WorkerEthyPeerStatus,
   WorkerEvent,
+  WorkerNatSnapshot,
   WorkerServingSnapshot,
   WorkerTelemetrySnapshot,
 } from './protocol.ts'
@@ -180,6 +183,20 @@ export class Devp2pWorkerHost {
   private _lastBroadcastLatest: bigint | null = null
   private _ethyChunks = new EthyChunkStore()
   private _ethyKnown = new EthyKnownPeerBook()
+  private _ethyServeChunks = true
+  private _ethyRendezvousMode = false
+  private _natManager: NatManager | null = null
+  private _natSnapshot: WorkerNatSnapshot = {
+    mode: 'auto',
+    reachability: 'unknown',
+    inboundAccepted: 0,
+  }
+  private readonly _inboundPublicIps = new Set<string>()
+  private _probesInFlight = 0
+  private readonly _probeCooldownByIp = new Map<string, number>()
+  private readonly _probeQueue: Array<{ peerId: Uint8Array; address: string; tcpPort: number }> = []
+  private _rendezvousRotateTimer: NodeJS.Timeout | null = null
+  private readonly _pexActivityMs = new Map<string, number>()
   private _ethyLocal: WorkerEthyLocalStatus = {}
   private _ethyPexSent = new Set<string>()
   private _ethyPexReqId = 1n
@@ -476,7 +493,18 @@ export class Devp2pWorkerHost {
 
     const shouldFindNeighbours = opts.shouldFindNeighbours ?? false
     const directoryDiscovery = opts.chainDirectoryDiscovery === true || shouldFindNeighbours
-    const dnsOpts = directoryDiscovery ? dptDnsOptionsFromCommon(common) : undefined
+    const dnsOpts = directoryDiscovery
+      ? dptDnsOptionsFromCommon(common, opts.extraDnsNetworks)
+      : undefined
+    this._ethyKnown = new EthyKnownPeerBook({ maxEntries: opts.ethyKnownPeerCap ?? 64 })
+    this._ethyServeChunks = opts.ethyServeChunks !== false
+    this._ethyRendezvousMode = opts.ethyRendezvousMode === true
+    const natConfig = opts.nat ?? { mode: 'auto' }
+    this._natSnapshot = {
+      mode: natConfig.mode === 'extip' ? 'extip' : natConfig.mode,
+      reachability: 'unknown',
+      inboundAccepted: 0,
+    }
 
     this._dpt = new DPT(opts.privateKey, {
       common,
@@ -489,6 +517,14 @@ export class Devp2pWorkerHost {
       discoveryMetrics: this._discoveryMetrics,
       nodeStorePath: opts.nodeStorePath,
       ethyDiscoveryTag: ethyEnabled,
+    })
+    this._dpt.events.on('endpoint:updated', (snap) => {
+      this._natSnapshot = {
+        ...this._natSnapshot,
+        externalIp: snap.address,
+        observedUdpPort: snap.udpPort,
+        natHint: snap.natHint,
+      }
     })
     this._dpt.events.on('error', (err) => {
       const message = err instanceof Error ? err.message : String(err)
@@ -515,6 +551,8 @@ export class Devp2pWorkerHost {
       pingTimeout: 30_000,
       maxPeersPerSubnet: opts.maxPeersPerSubnet,
       subnetExemptPeerIds: opts.subnetExemptPeerIds,
+      refuseInboundTcp: opts.refuseInboundTcp,
+      maxGuestEthyPeers: opts.maxGuestEthyPeers ?? (this._ethyRendezvousMode ? 0 : undefined),
     })
     const initialProfile: NetworkProfile = {
       capabilities: this._rlpx.getWireCapabilityNames(),
@@ -560,6 +598,30 @@ export class Devp2pWorkerHost {
       advertised.address !== '0.0.0.0'
         ? advertised.address
         : '127.0.0.1'
+    this._natManager = new NatManager({
+      config: natConfig,
+      tcpPort: actualTcpPort,
+      udpPort: advertised.udpPort ?? actualTcpPort,
+      localHost: enodeHost,
+      hooks: {
+        onPinExternalIp: (ip, udpPort) => {
+          this._dpt?.setNatPin(ip, udpPort)
+        },
+      },
+    })
+    void this._natManager.start().then((res) => {
+      this._natSnapshot = {
+        ...this._natSnapshot,
+        reachability: res.reachability,
+        externalIp: res.externalIp ?? this._natSnapshot.externalIp,
+        mappedTcpPort: res.mappedTcpPort,
+        mappedUdpPort: res.mappedUdpPort,
+      }
+    })
+    if (this._ethyRendezvousMode) {
+      this._rendezvousRotateTimer = setInterval(() => this._rendezvousIdleRotation(), 10_000)
+      this._rendezvousRotateTimer.unref?.()
+    }
     const tcpForEnode = advertised.tcpPort ?? actualTcpPort
     this._discoveryMetrics.setLocalEnode(
       privateKeyToEnode(
@@ -682,6 +744,19 @@ export class Devp2pWorkerHost {
     const rawId = peer.getId()
     if (!(rawId instanceof Uint8Array)) return
     const peerKey = bytesToUnprefixedHex(rawId)
+    peer.events.on('connect', () => {
+      if (!peer.inbound) return
+      const ep = peer.endpointTcp()
+      const ip = ep?.address
+      if (ip === undefined || isLoopbackNormalized(ip) || !isPublicRoutableIp(ip)) return
+      this._inboundPublicIps.add(ip)
+      if (
+        this._natSnapshot.reachability === 'unknown' ||
+        this._natSnapshot.reachability === 'nat'
+      ) {
+        this._natSnapshot = { ...this._natSnapshot, reachability: 'public' }
+      }
+    })
     peer.events.on('pong', (rttMs) => {
       if (rttMs !== undefined) this._peerRtt.set(peerKey, rttMs)
     })
@@ -1155,7 +1230,11 @@ export class Devp2pWorkerHost {
     const address = tcp?.address ?? '127.0.0.1'
     const tcpPort = tcp?.tcpPort ?? 0
     const udpPort = tcpPort
-    this._ethyKnown.upsertFromStatus(peerId, address, tcpPort, udpPort, remote)
+    const reachability = peer.inbound ? 'unverified' : 'verified_inbound'
+    this._ethyKnown.upsertFromStatus(peerId, address, tcpPort, udpPort, remote, reachability)
+    if (peer.inbound) {
+      this._maybeEnqueueReachabilityProbe(peerId, address, tcpPort)
+    }
     this._rlpx?.enforceEthyPeerPolicy(peer)
     const peerKey = bytesToUnprefixedHex(peerId)
     if (!this._ethyPexSent.has(peerKey)) {
@@ -1278,6 +1357,8 @@ export class Devp2pWorkerHost {
         : this._ethyKnown
             .list()
             .filter((r) => !this._ethyDemotedPeers.has(bytesToUnprefixedHex(r.peerId)))
+    const senderEp = peer.endpointTcp()
+    const allowPrivatePexTargets = senderEp !== undefined && isLoopbackNormalized(senderEp.address)
     const served = tryServeEthyGet(
       this._ethyChunks,
       this._rollingStore,
@@ -1293,9 +1374,14 @@ export class Devp2pWorkerHost {
         subtreeBook: this._ethySubtreeBook,
         remoteBucketsBitmask: effectiveMask,
         witnessThrottle: this._witnessThrottleForPeer(peerKey),
+        allowPrivatePexTargets,
+        ethyServeChunks: this._ethyServeChunks,
       },
     )
     if (served === undefined) return false
+    if (served.metric === 'pex') {
+      this._pexActivityMs.set(peerKey, Date.now())
+    }
     try {
       ethy.sendMessage(served.code, served.rlp as import('@ethereumjs/rlp').Input)
       this._serving.totalRequestsServed++
@@ -1473,13 +1559,90 @@ export class Devp2pWorkerHost {
     if (this._dpt !== null) {
       this._discoveryMetrics.setTablePeers(this._dpt.getPeers().length)
     }
+    const endpointSnap = this._dpt?.externalEndpointSnapshot()
     const snapshot: WorkerTelemetrySnapshot = {
       peers,
       diagnostics: [...this._diagnostics],
       discovery: this._discoveryMetrics.snapshot(),
       serving: this._buildServingTelemetry(),
+      nat: {
+        ...this._natSnapshot,
+        inboundAccepted: this._inboundPublicIps.size,
+        externalIp: this._natSnapshot.externalIp ?? endpointSnap?.address,
+        observedUdpPort: endpointSnap?.udpPort ?? this._natSnapshot.observedUdpPort,
+        natHint: endpointSnap?.natHint,
+      },
     }
     this._post({ type: 'telemetry', snapshot })
+  }
+
+  private _maybeEnqueueReachabilityProbe(
+    peerId: Uint8Array,
+    address: string,
+    tcpPort: number,
+  ): void {
+    if (tcpPort === 0) {
+      this._ethyKnown.noteProbe(peerId, 'outbound_only', Date.now())
+      return
+    }
+    const probeOk = isPublicRoutableIp(address) || isLoopbackNormalized(address)
+    if (!probeOk) {
+      this._ethyKnown.noteProbe(peerId, 'outbound_only', Date.now())
+      return
+    }
+    const now = Date.now()
+    const cooled = this._probeCooldownByIp.get(address) ?? 0
+    if (now < cooled) return
+    this._probeQueue.push({ peerId, address, tcpPort })
+    void this._pumpProbeQueue()
+  }
+
+  private async _pumpProbeQueue(): Promise<void> {
+    while (this._probesInFlight < 4 && this._probeQueue.length > 0) {
+      const job = this._probeQueue.shift()
+      if (job === undefined) break
+      this._probesInFlight++
+      const now = Date.now()
+      this._probeCooldownByIp.set(job.address, now + 600_000)
+      try {
+        const ok = await probeTcpReachability(job.address, job.tcpPort, 2000)
+        this._ethyKnown.noteProbe(job.peerId, ok ? 'verified_inbound' : 'outbound_only', now)
+      } finally {
+        this._probesInFlight--
+      }
+    }
+  }
+
+  private _rendezvousIdleRotation(): void {
+    if (this._rlpx === null || !this._ethyRendezvousMode) return
+    const maxInbound = this._networkProfile?.maxInboundPeers
+    if (maxInbound === undefined || maxInbound <= 0) return
+    let inboundCount = 0
+    for (const p of this._rlpx.getPeers()) {
+      if (p.inbound) inboundCount++
+    }
+    if (inboundCount <= maxInbound * 0.75) return
+    const verifiedCustodians = this._ethyKnown
+      .list()
+      .filter((r) => r.reachability === 'verified_inbound' && r.bucketsBitmask !== 0).length
+    if (verifiedCustodians < 16) return
+    const now = Date.now()
+    let rotated = 0
+    for (const peer of this._rlpx.getPeers()) {
+      if (rotated >= 4) break
+      if (!peer.inbound) continue
+      const pid = peer.getId()
+      if (!(pid instanceof Uint8Array)) continue
+      const key = bytesToUnprefixedHex(pid)
+      const row = this._ethyKnown.list().find((r) => bytesToUnprefixedHex(r.peerId) === key)
+      if (row?.reachability === 'verified_inbound' && row.bucketsBitmask !== 0) continue
+      const lastPex = this._pexActivityMs.get(key) ?? 0
+      const probed = row?.lastProbeMs ?? 0
+      if (probed === 0 || lastPex === 0) continue
+      if (now - lastPex < 30_000) continue
+      peer.disconnect(DISCONNECT_REASON.CLIENT_QUITTING)
+      rotated++
+    }
   }
 
   private _stop(): void {
@@ -1487,6 +1650,12 @@ export class Devp2pWorkerHost {
       clearInterval(this._telemetryTimer)
       this._telemetryTimer = null
     }
+    if (this._rendezvousRotateTimer !== null) {
+      clearInterval(this._rendezvousRotateTimer)
+      this._rendezvousRotateTimer = null
+    }
+    void this._natManager?.stop()
+    this._natManager = null
     this._dpt?.setDiscoveryMode('off')
     this._rlpx?.destroy()
     this._dpt?.destroy()

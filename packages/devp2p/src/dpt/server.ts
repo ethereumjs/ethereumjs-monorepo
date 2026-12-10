@@ -13,6 +13,7 @@ import { ethForkIdFromDiscv4Record, ethyCapableFromDiscv4Record } from '../dns/e
 import { isLoopbackNormalized } from '../rlpx/subnet.ts'
 import { createDeferred, devp2pDebug, formatLogId, pickAdvertisedIPv4, pk2id } from '../util.ts'
 import { discv4ENRList, tcpPortFromDiscv4Enr, verifyDiscv4EnrRecord } from './discv4Enr.ts'
+import { ExternalEndpointTracker } from './externalEndpoint.ts'
 import { discv4ExpirationValid } from './packetExpiry.ts'
 
 import { decode, encode } from './message.ts'
@@ -44,6 +45,10 @@ export class Server {
   protected _common?: Common
   protected _discoveryMetrics: import('../discovery/metrics.ts').DiscoveryMetrics | undefined
   protected _ethyDiscoveryTag: boolean
+  protected readonly _externalTracker = new ExternalEndpointTracker()
+  protected _enrSeq = 1n
+  protected _advertisedForkHash?: string
+  protected _ipv6Endpoint?: { address: string; udpPort?: number; tcpPort?: number }
 
   private DEBUG: boolean
 
@@ -84,6 +89,71 @@ export class Server {
 
   setEthyDiscoveryTag(enabled: boolean): void {
     this._ethyDiscoveryTag = enabled
+  }
+
+  externalEndpointTracker(): ExternalEndpointTracker {
+    return this._externalTracker
+  }
+
+  advertisedEndpointFields(): { address: string; udpPort: number; tcpPort: number } {
+    const udpPort = this._endpoint.udpPort ?? 0
+    return {
+      address: this._advertisedIpv4(),
+      udpPort,
+      tcpPort: this._endpoint.tcpPort ?? udpPort,
+    }
+  }
+
+  setNatPin(ip: string, udpPort?: number): void {
+    this._externalTracker.pin(ip, udpPort)
+    this._noteAdvertisedEndpointChange()
+  }
+
+  noteAdvertisedEndpoint(
+    next: { address: string; udpPort: number; tcpPort: number },
+    opts?: { ipv6Endpoint?: { address: string; udpPort?: number; tcpPort?: number } },
+  ): void {
+    if (opts?.ipv6Endpoint !== undefined) {
+      this._ipv6Endpoint = opts.ipv6Endpoint
+    }
+    const forkHash = this._common?.forkHash()
+    const changed =
+      this._endpoint.address !== next.address ||
+      (this._endpoint.udpPort ?? 0) !== next.udpPort ||
+      (this._endpoint.tcpPort ?? 0) !== next.tcpPort ||
+      this._advertisedForkHash !== forkHash ||
+      (opts?.ipv6Endpoint !== undefined &&
+        (this._ipv6Endpoint?.address !== opts.ipv6Endpoint.address ||
+          (this._ipv6Endpoint?.udpPort ?? 0) !== (opts.ipv6Endpoint.udpPort ?? next.udpPort) ||
+          (this._ipv6Endpoint?.tcpPort ?? 0) !== (opts.ipv6Endpoint.tcpPort ?? next.tcpPort)))
+    this._endpoint = {
+      ...this._endpoint,
+      address: next.address,
+      udpPort: next.udpPort,
+      tcpPort: next.tcpPort,
+    }
+    this._advertisedForkHash = forkHash
+    if (changed) this._enrSeq += 1n
+  }
+
+  private _advertisedIpv4(): string {
+    const confirmed = this._externalTracker.snapshot().address
+    if (confirmed !== undefined && confirmed.length > 0) return confirmed
+    const ep = this._endpoint.address
+    if (ep !== undefined && ep !== '0.0.0.0' && ep !== '') return ep
+    return pickAdvertisedIPv4()
+  }
+
+  private _noteAdvertisedEndpointChange(): void {
+    const snap = this._externalTracker.snapshot()
+    const udp = snap.udpPort ?? this._endpoint.udpPort ?? 0
+    const tcp = this._endpoint.tcpPort ?? udp
+    const address = this._advertisedIpv4()
+    const before = this._enrSeq
+    this.noteAdvertisedEndpoint({ address, udpPort: udp, tcpPort: tcp })
+    if (this._enrSeq !== before || snap.address !== undefined) {
+      this.events.emit('endpoint:updated', this._externalTracker.snapshot())
+    }
   }
 
   syncEndpointFromSocket(tcpListenPort: number): PeerInfo {
@@ -323,6 +393,16 @@ export class Server {
         if (request !== undefined) {
           this._requests.delete(rKey)
           this._noteUdpBond(peerId, rinfo.address)
+          const to = info.data.to as PeerInfo | undefined
+          if (to?.address !== undefined) {
+            const changed = this._externalTracker.observe({
+              remoteIp: rinfo.address,
+              observedAddress: to.address,
+              observedUdpPort: to.udpPort ?? rinfo.port,
+              nowMs: Date.now(),
+            })
+            if (changed) this._noteAdvertisedEndpointChange()
+          }
           request.deferred.resolve({
             id: peerId,
             address: request.peer.address,
@@ -362,12 +442,8 @@ export class Server {
         }
         const bound = this._socket?.address()
         const udpPort = typeof bound === 'object' ? bound.port : (this._endpoint.udpPort ?? 0)
-        const address =
-          this._endpoint.address !== undefined &&
-          this._endpoint.address !== '0.0.0.0' &&
-          this._endpoint.address !== ''
-            ? this._endpoint.address
-            : pickAdvertisedIPv4()
+        const address = this._advertisedIpv4()
+        const tcpPort = this._endpoint.tcpPort ?? udpPort
         this._send(remote, 'enrResponse', {
           requestHash: msg.subarray(0, 32),
           record: discv4ENRList(
@@ -375,9 +451,14 @@ export class Server {
             {
               address,
               udpPort,
-              tcpPort: this._endpoint.tcpPort ?? udpPort,
+              tcpPort,
             },
-            { includeEthyTag: this._ethyDiscoveryTag, common: this._common },
+            {
+              includeEthyTag: this._ethyDiscoveryTag,
+              common: this._common,
+              seq: this._enrSeq,
+              ipv6Endpoint: this._ipv6Endpoint,
+            },
           ),
         })
         break
