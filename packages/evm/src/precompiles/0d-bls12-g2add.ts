@@ -13,7 +13,7 @@ import type { PrecompileInput } from './types.ts'
 
 /** BLS12-381 G2 point addition precompile (0x0d, EIP-2537). */
 export async function precompile0d(opts: PrecompileInput): Promise<ExecResult> {
-  const pName = getPrecompileName('0e')
+  const pName = getPrecompileName('0d')
   const bls = (opts._EVM as EVM)['_bls']!
 
   // note: the gas used is constant; even if the input is incorrect.

@@ -17,7 +17,7 @@ import type { PrecompileInput } from './types.ts'
 
 /** BLS12-381 G1 multi-scalar multiplication precompile (0x0c, EIP-2537). */
 export async function precompile0c(opts: PrecompileInput): Promise<ExecResult> {
-  const pName = getPrecompileName('0d')
+  const pName = getPrecompileName('0c')
   const bls = (opts._EVM as EVM)['_bls']!
 
   const inputData = opts.data
