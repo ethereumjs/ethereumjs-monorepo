@@ -20,7 +20,7 @@ Trust tiers for library code: [security.mdc](security.mdc). CI audit job: [ci.md
 | Language and types | root `devDependencies` | TypeScript for the build. A second TS only when a tool cannot use the primary (TypeDoc). |
 | Lint and format | root `devDependencies` | ESLint, typescript-eslint, Biome. |
 | Test | root `devDependencies` | Vitest, coverage, browser/Playwright, CodSpeed. |
-| Docs and examples | root `devDependencies` | TypeDoc, embedme, snippet highlighting. |
+| Docs and examples | root `devDependencies` | TypeDoc, snippet highlighting. |
 | Repo scripts | root `devDependencies` | tsx, lockfile lint, package.json sort. |
 | CI actions | `.github/workflows/` | Third-party Actions, pinned to a commit SHA. Local actions stay under `.github/actions/`. |
 | Archived | `archive/*/package.json.stale` | Frozen. Not a live manifest. Not an audit or inventory source. |

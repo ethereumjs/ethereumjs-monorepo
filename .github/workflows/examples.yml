@@ -46,6 +46,10 @@ jobs:
         with:
           dep-cache-key: ${{ inputs.dep-cache-key }}
 
+      - name: Check README snippets match examples/
+        if: ${{ inputs.run-examples != false }}
+        run: npm run examples:check
+
       - name: Run examples
         if: ${{ inputs.run-examples != false }}
         env:

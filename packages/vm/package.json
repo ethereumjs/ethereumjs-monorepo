@@ -48,7 +48,7 @@
     "coverage": "DEBUG=ethjs npx vitest run -c ./vitest.config.coverage.ts",
     "docs:build": "../../config/cli/typedoc.sh --options typedoc.mjs",
     "examples": "tsx ../../scripts/examples-runner.ts -- vm",
-    "examples:build": "npx embedme README.md",
+    "examples:build": "node ../../scripts/embed-examples.mjs README.md",
     "formatTest": "node ./scripts/formatTest",
     "lint": "npm run biome && node ../../config/cli/eslint.mjs",
     "lint:fix": "npm run biome:fix && node ../../config/cli/eslint.mjs --fix",

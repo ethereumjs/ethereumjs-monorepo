@@ -31,7 +31,7 @@
 | Monorepo landing, package map | [README.md](./README.md) |
 | Package graph, execution flow | [ARCHITECTURE.md](./ARCHITECTURE.md) |
 | Public API JSDoc | [api-docs.mdc](.cursor/rules/api-docs.mdc) |
-| Examples and embedme | [examples.mdc](.cursor/rules/examples.mdc) |
+| Examples and README snippets | [examples.mdc](.cursor/rules/examples.mdc) |
 | npm releases and CHANGELOG | [release-round skill](.cursor/skills/release-round/SKILL.md), invariants in [releases.mdc](.cursor/rules/releases.mdc) |
 
 ### Code patterns
@@ -263,7 +263,7 @@ VM consensus runners: [packages/vm/DEVELOPER.md](./packages/vm/DEVELOPER.md).
 
 **Documentation** — TypeDoc 0.28 needs the TS 6 API, which is what `typescript` resolves to (see above). Use `npm run docs:build` ([`config/cli/typedoc.sh`](./config/cli/typedoc.sh)). Cross-package `{@link}` → [`typedoc-external-links.mjs`](./config/typedoc-external-links.mjs).
 
-**Examples** — README snippets sync via embedme: `npm run examples:build` in a package after editing `examples/`.
+**Examples** — typechecked by `npm run tsc`. README snippets sync with `npm run examples:build` in a package after editing `examples/`; CI fails on stale snippets (`npm run examples:check`).
 
 **Snippet PNGs** — release/social images from `packages/*/examples/` only (local files, Playwright screenshot). Once: `npm run install-browser-deps`. Example: `npm run snippet:png -- --file=packages/vm/examples/runTxGasDimensions.ts --out=tmp/announce/vm.png`. Output defaults to `tmp/announce/`.
 
@@ -320,7 +320,7 @@ Rules: [`.cursor/rules/`](.cursor/rules/) (plain markdown + YAML front matter �
 | `ci`, `typecheck`, `spellcheck`, `git`, `security`, `dependencies` | Always on | Git rule: explicit ask for commit/push/PR/merge; commit-only ≠ push; PR labels when asked |
 | `code-conventions` | `src/`, `examples/` | No public API renames; no Node built-ins in `src/` (browser-first) |
 | `api-docs` | `src/` | Cross-package `{@link @ethereumjs/pkg!Symbol}` |
-| `examples` | `examples/`, READMEs | Run embedme after README edits |
+| `examples` | `examples/`, READMEs | `examples:build` after editing examples |
 | `api-tests` | active `test/` | VM consensus runners out of scope; tx matrix + stub KZG in rule |
 | `releases` | CHANGELOG, release scripts | Procedure: `release-round` skill; never publish without approval |
 

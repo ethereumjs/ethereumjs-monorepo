@@ -97,6 +97,7 @@ const main = async () => {
   await stateManager.commit()
   await stateManager.flush()
 
+  // Account at address 0xa94f5374fce5edbc8e2a8697c15331677e6ebf0b has balance 1000
   console.log(
     `Account at address ${address.toString()} has balance ${
       (await stateManager.getAccount(address))?.balance
@@ -178,7 +179,7 @@ const main = async () => {
   const storageKey = hexToBytes(
     '0x0000000000000000000000000000000000000000000000000000000000000001',
   )
-  const code = hexToBytes('0x60016001600155')
+  const code = hexToBytes('0x60016001600155') // PUSH1 1 PUSH1 1 PUSH1 1 SSTORE
 
   await sm.putAccount(address, new Account(0n, 0n))
   await sm.putCode(address, code)
@@ -208,6 +209,7 @@ import {
 import { Address, hexToBytes } from '@ethereumjs/util'
 
 const main = async () => {
+  // setup `stateManager` with some existing address
   const stateManager = new MerkleStateManager()
   const contractAddress = new Address(hexToBytes('0xa94f5374fce5edbc8e2a8697c15331677e6ebf0b'))
   const byteCode = hexToBytes('0x67ffffffffffffffff600160006000fb')
@@ -231,14 +233,20 @@ const main = async () => {
   ])
   const partialStateManager = await fromMerkleStateProof(proof)
 
+  // To add more proof data, use `addMerkleStateProofData`
   await addMerkleStateProofData(partialStateManager, proofWithStorage)
-  console.log(await partialStateManager.getCode(contractAddress))
-  console.log(await partialStateManager.getStorage(contractAddress, storageKey1), storageValue1)
-  console.log(await partialStateManager.getStorage(contractAddress, storageKey2), storageValue2)
+  console.log(await partialStateManager.getCode(contractAddress)) // contract bytecode is not included in proof
+  console.log(await partialStateManager.getStorage(contractAddress, storageKey1), storageValue1) // should match
+  console.log(await partialStateManager.getStorage(contractAddress, storageKey2), storageValue2) // should match
 
   const accountFromNewSM = await partialStateManager.getAccount(contractAddress)
   const accountFromOldSM = await stateManager.getAccount(contractAddress)
-  console.log(accountFromNewSM, accountFromOldSM)
+  console.log(accountFromNewSM, accountFromOldSM) // should match
+
+  const slot1FromNewSM = await stateManager.getStorage(contractAddress, storageKey1)
+  const slot2FromNewSM = await stateManager.getStorage(contractAddress, storageKey2)
+  console.log(slot1FromNewSM, storageValue1) // should match
+  console.log(slot2FromNewSM, storageValue2) // should match
 }
 void main()
 ```
@@ -283,7 +291,7 @@ const main = async () => {
     const account = await stateManager.getAccount(vitalikDotEth)
     console.log('Vitalik has a current ETH balance of ', account?.balance)
   } catch (e) {
-    console.log(e.message)
+    console.log((e as Error).message) // fetch fails because provider url is not real. please replace provider with a valid rpc url string.
   }
 }
 void main()

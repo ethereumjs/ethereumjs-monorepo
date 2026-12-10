@@ -1,6 +1,8 @@
 import { createLegacyTx, createLegacyTxFromBytesArray } from '@ethereumjs/tx'
 import { bytesToHex, hexToBytes, randomBytes } from '@ethereumjs/util'
 
+import type { PrefixedHexString } from '@ethereumjs/util'
+
 // Create and sign a contract-creation tx
 const tx = createLegacyTx({
   nonce: 0,
@@ -15,7 +17,7 @@ console.log(`Upfront cost: ${signedTx.getUpfrontCost()} wei`)
 console.log(`Serialized: ${bytesToHex(signedTx.serialize())}`)
 
 // Parse a signed legacy tx from its values array
-const rawTx = [
+const rawTxHex: PrefixedHexString[] = [
   '0x',
   '0x09184e72a000',
   '0x2710',
@@ -25,7 +27,8 @@ const rawTx = [
   '0x1c',
   '0x5e1d3a76fbf824220eafc8c79ad578ad2b67d01b0c2425eb1f1347e8f50882ab',
   '0x5bd428537f05f9830e93792f90ea6a3e2d1ee84952dd96edbae9f658f831ab13',
-].map(hexToBytes)
+]
+const rawTx = rawTxHex.map((hex) => hexToBytes(hex))
 
 const parsed = createLegacyTxFromBytesArray(rawTx)
 console.log(`Sender: ${parsed.getSenderAddress().toString()}`)
