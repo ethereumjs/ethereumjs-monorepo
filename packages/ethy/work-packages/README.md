@@ -486,7 +486,7 @@ Every Work Package delivers a **runnable, observable, and live-testable incremen
                                           ┌─────────────────────────────────────────┐
                                           │ WP-23a: Arbitrary & Preset Networks,    │
                                           │         Genesis → BAL & Local --dev     │
-                                          │         (READY_FOR_PLANNING)            │
+                                          │         (PLANNED)                       │
                                           └───────────────────┬─────────────────────┘
                                                               │
                                                               ▼

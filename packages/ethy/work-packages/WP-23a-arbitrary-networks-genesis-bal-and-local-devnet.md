@@ -1,10 +1,10 @@
 # WP-23a: Arbitrary & Preset Network Discovery, Standalone `Genesis → BAL` Sync, Hoodi Readiness & Local `--dev` Producer
 
-- **Status:** `READY_FOR_PLANNING` *(Coordinator analysis & scope complete — **D-190**; ready for Planner Grok 4.7)*
+- **Status:** `PLANNED` *(Planner **D-191** — Grok 4.7; ready for Implementer)*
 - **Holistic Domain:** `#3 Protocol Evolution & Live Hardforks` + `#7 Real-World Network Topology & Bootstrap` ([`HOLISTIC-MATRIX.md`](../HOLISTIC-MATRIX.md))
 - **Dependencies:** `WP-14` (`DONE`), `WP-16f` (`DONE`), `WP-22` (`DONE`), `WP-23` (`DONE`)
 - **Coordinator:** Gemini 4 Neon
-- **Planner:** *(Grok 4.7 — ready to pick up)*
+- **Planner:** Grok 4.7 (**D-191**)
 - **Implementer:** *(unassigned)*
 
 ---
@@ -170,7 +170,463 @@ Land changes cleanly in atomic dependency order:
 
 ## 2. Concrete Implementation Plan (Planner — Grok 4.7)
 
-*(Ready for Grok 4.7 — inspect current repo state after `WP-23`, fill exact file map, interfaces, edge cases, and test inventory, update `PROGRESS.md` to `PLANNED`, run `npm run spellcheck`, and make the standing local commit.)*
+### Design Refinements (D-191)
+
+- **Four commits, one repo.** Order is `@ethereumjs/common` → `@ethereumjs/block` → `@ethereumjs/devp2p` → `@ethereumjs/ethy`. Each commit is green alone (`tsc`, package `npm test`, Biome, spellcheck, and `node --test scripts/public-api-snapshot.spec.mjs` when that commit changes an export). No `protocols` edit: the wire does not change.
+- **One preset map.** `PRESET_CHAIN_CONFIGS` is the only table. `getPresetChainConfig` stays "unknown → Mainnet" and stays case-sensitive (`'SEPOLIA'` still falls through to Mainnet). `findPresetChainConfig` is the strict, case-insensitive lookup and returns `undefined` on a miss. Adding a preset later is one entry in that map plus the existing `chains.ts` export. Do not scan module exports.
+- **Timestamp-at-genesis normalization already exists.** `parseGethParams` (`utils.ts`, the loop that sets `hf.timestamp = 0` when it equals the genesis timestamp) already covers every timestamp fork. Do not add a second pass. Tests lock `amsterdamTime` and `hegotaTime` on that path.
+- **Empty block-access-list hash is not the header default.** `headerEipHardforkDefaults` fills EIP-7928 with 32 zero bytes. An empty access list is RLP `0xc0`, whose hash is `KECCAK256_RLP` (same value `balPipeline.spec.ts` uses). `createGenesisBlockHeader` must set that hash itself when EIP-7928 is active and `common.genesis()` does not override it.
+- **String worker chains follow `defaultHardfork`.** Today `commonFromInit` forces `'london'` whenever `options.chain` is a string, while the four presets declare `defaultHardfork: 'prague'`. Both branches become `options.hardfork ?? chain.defaultHardfork ?? 'london'`. Tests that needed London pass `hardfork: 'london'`. Do not weaken those assertions.
+- **Genesis → BAL cannot reconstruct pre-Amsterdam history.** It runs only when EIP-7928 is active at block 0. A Hoodi-style wait parks `eth/71` BAL streaming, then wakes the **existing** ETHY/0-then-snap selector. It does not later switch into Genesis → BAL.
+- **`--connect` beats immediate Genesis → BAL.** A joiner that dials a seeder uses the ETHY/0 path (today `explicitConnect` already forces mode `ethy`). Node C in the devnet test is that joiner. `--sync-mode genesis-bal` is the only flag that forces Genesis → BAL while `--connect` is set.
+- **Saved custody does not leak across networks.** `config.json` lives on the data-dir root, not per network. A saved Sepolia `--custody 2` must not override the Genesis → BAL / `--dev` default of 16. Explicit `--full` and `--custody` still win. Implicit 16 is not written back, so a later preset run still sees the saved dial.
+- **Alloc cap.** More than `50_000` genesis accounts refuses Genesis → BAL with a clear error (Mainnet-sized allocations stay on snap / ETHY). The devnet fixture stays far under the cap. File reads refuse above `32 MiB` before `JSON.parse`.
+- **Hoodi timestamps stay untouched.** `packages/common/src/chains.ts` Hoodi `amsterdam` / `hegota` rows keep `block: null` and no invented timestamp. Pre-fork tests use a custom genesis.
+- **No new phase.** Do not extend `EthyPhase`. Materialize pivot `#0` while booting, then enter `BAL_CATCHUP`. Add `SyncTransport` value `'genesis-bal'`. Pre-Amsterdam wait is a spine field, not a phase.
+- **One block-commit path.** The `--dev` producer seals with `buildBlock`, then commits through the same helper the BAL streamer uses after a verified bundle. Do not write a second economy / RPC / spine / serve update.
+- **Unsafe dev keys are a boot warning, not a per-block log.** One `console.error` before the TUI attaches, plus one `NoticeBoard` line. No `console.log` from the producer loop. `EthyCore` still does not import the TUI.
+- **`--dev` does not start a light client.** `clStatus = 'p2p_only'`, `clStatusReason = 'Local --dev single-authority producer (untrusted; testing only)'`. No `@ethereumjs/beacon-light` import from `src/dev/`.
+
+### Design locks
+
+| Topic | Lock |
+| --- | --- |
+| Commit order | `common` → `block` → `devp2p` → `ethy` |
+| Preset miss | `findPresetChainConfig` → `undefined`. `getPresetChainConfig` → `Mainnet`. Case fold only on `find*` |
+| Worker chain type | `WorkerChainId = string`. Unknown name throws `Unsupported worker chain: <name>` |
+| Worker hardfork | `options.hardfork ?? chain.defaultHardfork ?? 'london'` |
+| Custom fork hashes | `setForkHashes(genesisHash)`, then copy `forkHash` onto the `ChainConfig` passed to the worker |
+| Genesis → BAL gate | EIP-7928 active at `{ blockNumber: 0n, timestamp: genesis.timestamp }` |
+| Alloc / file caps | `50_000` accounts, `32 MiB` file |
+| Custody precedence | `--full`, then `--custody`, then saved **only on preset runs**, then `--dev` → 16, then `--genesis` / `genesis-bal` → 16, else `2` |
+| `--dev` partial custody | `--custody` below 16 throws. `--full` is allowed |
+| `--dev` + snap | `--sync-mode snap` and `--snap-bootstrap` throw |
+| Network args | Positional name and `--genesis` together throw. `--dev` plus a positional name throws. `--network-name` without `--genesis` or `--dev` throws |
+| Empty BAL fallback | Two empty `eth/71` replies for block `#1` from every connected ETH peer, then one diagnostic. No spin |
+| Dev chain | `chainId` `313370`, name `dev`, `amsterdamTime` `0`, genesis timestamp `0` |
+| Dev block time | Default `4`. `0` seals only when the pool is non-empty or `sealOnce()` is called. Tests call `sealOnce()` |
+| Diagnostics | `NoticeBoard` / `recordDiagnostic` / one dev-key `console.error`. No per-block console |
+
+### Implementation order
+
+1. **Commit 1 — `@ethereumjs/common`** (Track A registry + Geth genesis fields)
+2. **Commit 2 — `@ethereumjs/block`** (Track A `createGenesisBlockHeader`)
+3. **Commit 3 — `@ethereumjs/devp2p`** (Track B)
+4. **Commit 4 — `@ethereumjs/ethy`** (Tracks C, D, E, and the two `WP-23` residuals)
+
+---
+
+### Commit 1 — `@ethereumjs/common`
+
+**Registry** in [`packages/common/src/utils.ts`](../../common/src/utils.ts):
+
+```ts
+export const PRESET_CHAIN_CONFIGS: Readonly<Record<string, ChainConfig>>
+
+export function findPresetChainConfig(chain: string | number): ChainConfig | undefined
+
+export function listPresetChainNames(): string[]
+```
+
+Build the record from `Mainnet`, `Sepolia`, `Holesky`, `Hoodi` keyed `mainnet`, `sepolia`, `holesky`, `hoodi`. `listPresetChainNames` returns those keys in that order. Numeric lookup matches `chainId` (first hit; the four ids are unique). String lookup lowercases and trims. Empty string → `undefined`.
+
+Replace the body of `getPresetChainConfig` with: exact match on the lowercase key or numeric id, otherwise `Mainnet`. Do not route it through `findPresetChainConfig`, or `'SEPOLIA'` would stop returning `Mainnet`.
+
+**Geth config** [`packages/common/src/gethGenesis.ts`](../../common/src/gethGenesis.ts) `GethGenesisConfig` gains optional `osakaTime`, `bpo1Time`, `bpo2Time`, `bpo3Time`, `bpo4Time`, `bpo5Time`, `amsterdamTime`, `hegotaTime` (`number`). The `forkMap` in `parseGethParams` already has Osaka and the `bpo*` rows. Add:
+
+- `[Hardfork.Amsterdam]: { name: 'amsterdamTime', postMerge: true, isTimestamp: true }`
+- `[Hardfork.Hegota]: { name: 'hegotaTime', postMerge: true, isTimestamp: true }`
+
+**Header fields.** Add optional hex fields, same style as `requestsHash`:
+
+- `GethGenesis`: `blobGasUsed?`, `parentBeaconBlockRoot?`, `blockAccessListHash?`, `slotNumber?`
+- `GenesisBlockConfig` in [`types.ts`](../../common/src/types.ts): the same four, optional
+- `parseGethParams` copies them onto `params.genesis` only when the JSON has them. No invented defaults in `common`.
+
+`createCommonFromGethGenesis` stays as it is. Callers that need fork hashes pass `genesisHash` (Ethy does, after commit 2).
+
+**Changelog** [`packages/common/CHANGELOG.md`](../../common/CHANGELOG.md) `## Unreleased`: one bullet for the registry, one for Amsterdam / Hegota genesis times and the four header fields.
+
+**Snapshot:** regenerate `config/public-api-snapshots/common.json`.
+
+**Tests** (extend `packages/common/test/chains.spec.ts` and the existing geth-genesis spec; do not duplicate fixtures):
+
+| Case | Expect |
+| --- | --- |
+| `findPresetChainConfig('HoOdI')` and `560048` | Hoodi |
+| `findPresetChainConfig('nope')`, `''`, `42` | `undefined` |
+| `listPresetChainNames()` | `mainnet`, `sepolia`, `holesky`, `hoodi` |
+| `getPresetChainConfig('nope')` and `'SEPOLIA'` | Mainnet (unchanged) |
+| `getPresetChainConfig('sepolia')` and `11155111` | Sepolia |
+| Genesis JSON with `amsterdamTime` equal to the genesis timestamp | that row's `timestamp` is `0` after parse; `setHardforkBy({ blockNumber: 0n, timestamp })` selects `amsterdam` |
+| `hegotaTime` later than `amsterdamTime` | both rows kept, Hegota after Amsterdam |
+| `amsterdamTime` in the future, genesis timestamp earlier | genesis hardfork is the previous timestamp fork, not Amsterdam |
+| Existing geth fixtures with no new fields | same parsed hardfork list as today |
+| JSON that includes `blockAccessListHash` and `slotNumber` | both land on `common.genesis()` |
+
+---
+
+### Commit 2 — `@ethereumjs/block`
+
+**New export** in [`packages/block/src/header/constructors.ts`](../../block/src/header/constructors.ts) (re-exported by the header barrel, so `index.ts` needs no extra line):
+
+```ts
+export function createGenesisBlockHeader(common: Common, stateRoot: Uint8Array): BlockHeader
+```
+
+- Throw if `stateRoot.length !== 32`.
+- `const positioned = common.copy()`. Never mutate the caller's `Common`.
+- `positioned.setHardforkBy({ blockNumber: 0n, timestamp: BigInt(positioned.genesis().timestamp ?? 0) })`.
+- Build `HeaderData` from `positioned.genesis()`, `number: 0`, and `stateRoot`.
+- When the EIP is active **and** genesis did not set the field:
+  - EIP-4895 `withdrawalsRoot = KECCAK256_RLP`
+  - EIP-4844 `blobGasUsed = 0n`, `excessBlobGas = 0n`
+  - EIP-4788 `parentBeaconBlockRoot = new Uint8Array(32)`
+  - EIP-7685 `requestsHash = SHA256_NULL`
+  - EIP-7928 `blockAccessListHash = KECCAK256_RLP` (do not use the zero default)
+  - EIP-7843 `slotNumber = 0n`
+- PoA (`consensusType() === 'poa'`): if genesis `extraData` is non-empty, keep it; otherwise `concatBytes(new Uint8Array(32), new Uint8Array(65))` (same bytes as `blockchain.ts` `createGenesisBlock`).
+- Return `createBlockHeader(headerData, { common: positioned })`. Genesis headers for the four presets must validate. Do not pass `skipConsensusFormatValidation` on this helper.
+
+**Changelog** one `## Unreleased` bullet. Regenerate `config/public-api-snapshots/block.json`.
+
+**Tests** `packages/block/test/header/genesisHeader.spec.ts`:
+
+| Case | Expect |
+| --- | --- |
+| Mainnet, Sepolia, Holesky, Hoodi with `ChainGenesis[id].stateRoot` | `bytesToHex(header.hash())` equals the four hashes now hardcoded in `packages/ethy/src/net/genesisStatus.ts` |
+| Caller `Common` hardfork after the call | unchanged |
+| Custom chain, Amsterdam at genesis, empty alloc root `KECCAK256_RLP` | header `blockAccessListHash` equals `KECCAK256_RLP`, `slotNumber` is `0n` when EIP-7843 is active, hash is stable across two calls |
+| Clique chain with empty `extraData` | `extraData.length === 97` |
+| Genesis that already sets `blockAccessListHash` | that value is kept |
+| `stateRoot` of length `31` | throws |
+
+---
+
+### Commit 3 — `@ethereumjs/devp2p`
+
+[`packages/devp2p/src/worker/protocol.ts`](../../devp2p/src/worker/protocol.ts): `export type WorkerChainId = string`.
+
+[`packages/devp2p/src/worker/host.ts`](../../devp2p/src/worker/host.ts) `commonFromInit`:
+
+- Delete the four-entry `chains` map and the direct `Mainnet` / `Sepolia` / `Hoodi` / `Holesky` imports if nothing else in the file uses them.
+- String branch: `const resolved = findPresetChainConfig(options.chain)`. Miss → throw `Unsupported worker chain: ${options.chain}` (same message as today).
+- Object branch: unchanged (`options.chain` is the `ChainConfig`).
+- Both branches: `const hardfork = (options.hardfork ?? chain.defaultHardfork ?? 'london') as Hardfork`.
+- A custom `ChainConfig` that already has `forkHash` on its hardfork rows must survive `new Common({ chain, hardfork })`. Do not recompute hashes inside the worker. Bootstrap nodes on that object stay on the `Common` (`chain.bootstrapNodes`).
+
+Search tests for `chain: 'mainnet' | 'sepolia' | 'hoodi' | 'holesky'` without `hardfork`. If a test asserted London-era behavior only because of the old string default, pass `hardfork: 'london'` at that call. Production Ethy already passes an explicit hardfork.
+
+**Test** `packages/devp2p/test/worker/customChainInit.spec.ts` (`inProcess: true`, no sockets, no timers):
+
+| Case | Expect |
+| --- | --- |
+| `chain: 'hoodi'` | resolves (no throw). `options.hardfork: 'amsterdam'` is the active hardfork |
+| `chain: 'no-such-net'` | throws `Unsupported worker chain` |
+| `parseGethGenesis` chain, `amsterdamTime` at genesis, `setForkHashes(genesisHash)`, `forkHash` copied onto the config, `bootstrapNodes` one entry, `hardfork: 'amsterdam'` | worker telemetry fork hash equals that `forkHash`, next fork matches the schedule, bootstrap node is still present |
+
+Changelog one bullet. Regenerate `config/public-api-snapshots/devp2p.json` because `WorkerChainId` widened.
+
+---
+
+### Commit 4 — `@ethereumjs/ethy`
+
+#### Dependencies — `packages/ethy/package.json`
+
+Add, without reordering the lines already there:
+
+- `"@ethereumjs/genesis": "^10.1.3"` next to the other `@ethereumjs/*` dependencies
+- `"@noble/curves": "^2.4.0"` and `"@noble/hashes": "^2.4.0"` next to `@awasm/noble`
+
+No other new dependency. These match the ranges already used by sibling packages. The imports already exist (`peerCoordinator.ts`, `crypto/keccak.ts`, and others).
+
+#### Resolved network — new [`packages/ethy/src/net/networkConfig.ts`](../src/net/networkConfig.ts)
+
+```ts
+export type CustodyReason =
+  | 'explicit_full'
+  | 'explicit_custody'
+  | 'saved_config'
+  | 'dev_default'
+  | 'genesis_default'
+  | 'default'
+
+export type ResolvedEthyNetwork = {
+  slug: string
+  chain: ChainConfig
+  chainId: bigint
+  hardfork: string
+  genesisHash: string
+  genesisStateRoot: Uint8Array
+  genesisHeaderRlp: Uint8Array
+  genesisAlloc: GenesisState | undefined
+  amsterdamAtGenesis: boolean
+  amsterdamActivateAt: bigint | undefined
+  bootnodes: PeerInfo[]
+  source: 'preset' | 'genesis' | 'dev'
+}
+
+export function isAmsterdamActiveAtGenesis(chain: ChainConfig): boolean
+
+export function resolvePresetNetwork(name: string): ResolvedEthyNetwork
+
+export function resolveGenesisFile(opts: {
+  filePath: string
+  bootnodes: string[]
+  networkName?: string
+  readFile?: (path: string) => Uint8Array
+}): ResolvedEthyNetwork
+
+export function slugFromGenesis(name: string | undefined, chainId: number, genesisHash: string): string
+```
+
+`isAmsterdamActiveAtGenesis`: copy the chain, `setHardforkBy({ blockNumber: 0n, timestamp: genesis timestamp })`, return `isActivatedEIP(7928)`.
+
+`amsterdamActivateAt`: smallest hardfork timestamp whose fork activates EIP-7928, or `undefined` when that row has no timestamp (Hoodi today).
+
+**Preset path.** `findPresetChainConfig(name)`. Miss → throw `Unsupported network for P2P: ${name}` (same text `chainConfigForNetwork` throws today). State root from `ChainGenesis[chainId].stateRoot`. Do not call `genesisMPTStateRoot` for presets. Header from `createGenesisBlockHeader`. `genesisAlloc` is `undefined` on this path (presets do not materialize Mainnet). `hardfork` from `activeHardfork(chain)`. `slug` is the lowercase preset name.
+
+**Genesis file path.** `readFile` defaults to `node:fs` `readFileSync`. This module may import `node:fs` (Ethy is the Node client; `common` / `block` stay browser-safe). Refuse `byteLength > 32 * 1024 * 1024`. `JSON.parse` failure names the path. `parseGethGenesis` + `parseGethGenesisState`. `genesisMPTStateRoot(alloc)` for the state root (standard MPT; do not pass a custom hasher — genesis roots in clients are standard keccak). `createGenesisBlockHeader`, then `common.setForkHashes(header.hash())`, then copy each `forkHash` back onto `chain.hardforks` so the worker clone keeps them. `hardfork` is that positioned hardfork name. Also set `chain.defaultHardfork` to it.
+
+`--bootnodes`: split commas, `parseEnodeUrl` each entry, drop duplicate node ids, append to the `PeerInfo` list. A bad URL throws before P2P starts. Also append a `bootstrapNodes` entry on `chain` when the parsed URL has ip, port, and id, so `Common` discovery sees the same peers.
+
+**Slug.** `networkName` if passed, otherwise genesis `name`, otherwise `custom-<chainId>-<first 8 hex chars of the hash without 0x>`. Sanitize: lowercase, any run of characters outside `a-z`, `0-9`, and `-` becomes one `-`, trim `-`, max 32 characters. Empty after sanitize throws. Preset slugs are not sanitized again.
+
+`chain.json` stays the job of `SnapPivotStore.ensureMeta` (it already throws on genesis-hash or chain-id mismatch). Pass `slug` as `network` and the computed hash as `genesisHash`. Do not add a second guard.
+
+#### CLI — [`packages/ethy/src/cli/args.ts`](../src/cli/args.ts)
+
+`EthySyncMode` gains `'genesis-bal'`.
+
+New fields on `EthyCliArgs`:
+
+```ts
+genesisPath?: string
+bootnodeUrls: string[]
+networkName?: string
+dev: boolean
+devBlockTimeSec: number
+```
+
+Flags:
+
+- `--genesis <path>`
+- `--bootnodes <enode://...[,enode://...]>` (repeatable; comma-separated also accepted)
+- `--network-name <slug>`
+- `--dev`
+- `--dev-block-time <sec>` (integer `>= 0`, default `4`)
+
+Positional token: accept it when `findPresetChainConfig` hits. Remove the help line that lists only four names. Help text lists the new flags in the usage block and says presets come from `@ethereumjs/common`, plus `--genesis` for a Geth file.
+
+Reject:
+
+- positional network together with `--genesis` or `--dev`
+- `--network-name` without `--genesis` or `--dev`
+- `--dev` together with `--sync-mode snap` or `--snap-bootstrap`
+- `--sync-mode genesis-bal` together with `--snap-bootstrap` or `--sync-mode` repeated into snap
+- `--dev-block-time` without `--dev`
+- `--custody` below `16` when `--dev` (after the existing `--full` + `--custody` check)
+
+`parseEthySnapPolicy`: `'genesis-bal'` returns `{ gapFill: false, immediate: false }` (same as `ethy`). Fallback snap is a later, explicit transport flip, not the boot policy.
+
+`parseOllamaModelArg`: replace `KNOWN_NETWORKS` with `findPresetChainConfig(next) !== undefined`, so a future preset is not eaten as an Ollama model name.
+
+#### Custody — [`packages/ethy/src/persist/userConfig.ts`](../src/persist/userConfig.ts)
+
+```ts
+export function resolveEffectiveCustodyCount(
+  saved: EthyUserConfig | undefined,
+  cli: EthyCliArgs,
+): { count: number; persistOnBoot: boolean; reason: CustodyReason }
+```
+
+`savedApplies` is false when `cli.dev`, `cli.genesisPath`, or `cli.syncMode === 'genesis-bal'`. Otherwise a saved `custodyCount` is step 3.
+
+| Input | Result |
+| --- | --- |
+| `--full` | `16`, persist unless `--no-save`, `explicit_full` |
+| `--custody N` (and not `--dev` with `N < 16`, which already threw) | `N`, persist unless `--no-save`, `explicit_custody` |
+| preset + saved `2` | `2`, no persist, `saved_config` |
+| `--genesis` + saved `2` | `16`, no persist, `genesis_default` |
+| `--dev` + saved `2` | `16`, no persist, `dev_default` |
+| `--genesis --custody 4` | `4`, persist, `explicit_custody` |
+| preset, nothing saved | `2`, no persist, `default` |
+
+Update `test/custodyClientLeverage.spec.ts` expectations to include `reason`.
+
+Boot notice, only when `reason` is `genesis_default` or `dev_default`, one `NoticeBoard` line:
+
+`Custody: 16/16 buckets (full — default for --genesis; pass --custody 2 for lightweight partial custody)`
+
+Use `--dev` in that sentence when the reason is `dev_default`. Put `custodyReason` on the spine and on the `/diagnose` summary.
+
+When a **preset** runs with `amsterdamAtGenesis` and `count < 16` and mode is genesis-bal, one notice, no auto-flip:
+
+`Bootstrapping via Genesis → BAL with N/16 custody; seeding a new network? Restart with --full to serve all 16 buckets to ETHY/0 peers`
+
+#### Call-site cleanup
+
+- [`chainHardfork.ts`](../src/net/chainHardfork.ts): delete `CHAINS`. `chainConfigForNetwork` calls `resolvePresetNetwork(name).chain`.
+- [`genesisStatus.ts`](../src/net/genesisStatus.ts): delete `GENESIS_HASH`. `networkGenesisHash` / `genesisStatusFields` / `p2pHandshakeStatusFields` take the hash from `resolvePresetNetwork`. Add `genesisStatusFieldsFor(resolved)` for custom networks (`td: '0x00'`, `bestHash` and `genesisHash` from `resolved.genesisHash`, `latestBlock: '0x00'`). Honest earliest stays in `withHonestEarliest`.
+- [`cli/main.ts`](../src/cli/main.ts) and [`createEthyNode.ts`](../src/core/createEthyNode.ts): resolve once, thread `ResolvedEthyNetwork` into the coordinator, the worker `chain` + `hardfork` + `bootnodes` + status fields, and `SnapPivotStore.open({ network: slug, chainId, genesisHash })`.
+
+#### Genesis → BAL — new [`packages/ethy/src/sync/genesisBalBootstrap.ts`](../src/sync/genesisBalBootstrap.ts)
+
+```ts
+export const MAX_GENESIS_ALLOC_ACCOUNTS = 50_000
+
+export type GenesisBalResult =
+  | { ok: true; stateRoot: Uint8Array }
+  | { ok: false; reason: 'alloc_too_large' | 'state_root_mismatch' | 'no_alloc' }
+
+export async function materializeGenesisPivot(opts: {
+  alloc: GenesisState
+  expectedStateRoot: Uint8Array
+  stateManager: FlatStateManager
+  snapStore: SnapPivotStore
+  registry: SubtreeCustodyRegistry
+  custodyBuckets: readonly number[]
+  fullCustody: boolean
+}): Promise<GenesisBalResult>
+```
+
+Steps, and no `snap/1` send anywhere in this file:
+
+1. Count accounts. Above the cap → `{ ok: false, reason: 'alloc_too_large' }`. Preset `genesisAlloc === undefined` is `{ ok: false, reason: 'no_alloc' }` (caller must not start this mode).
+2. Write every account as a 104-byte `BinaryAccount` through `putSnapBinaryAccountsBatch` (balance, nonce, code hash, storage root). Store code and storage slots the same way the snap ingest path already does. Do not construct `Account` inside the loop.
+3. Pivot record: block `0n`, `stateRoot`, `blockHash` = genesis hash. `closedBucketsMask = 0xffff` when `fullCustody`, otherwise only the assigned buckets. For a small alloc the **bytes** of every account are still stored, so the trie can include them. Closed mask is about serving, not about dropping genesis bytes.
+4. Build the 16 bucket subtree tries from those accounts and `assembleRootBranch`. Compare to `expectedStateRoot`. Mismatch → `{ ok: false, reason: 'state_root_mismatch' }` and do not mark the pivot servable.
+5. On success the caller stores the genesis header in `RollingBlockStore`, sets `spine.pivotBlockNumber = 0n`, `spine.lastVerifiedBlockNumber = 0n`, `spine.phase = 'BAL_CATCHUP'`, `spine.syncTransport = 'genesis-bal'`, and starts `BalChainStreamer` at `#1`.
+
+**When the coordinator starts it** ([`peerCoordinator.ts`](../src/net/peerCoordinator.ts)):
+
+- Not eligible unless `resolved.amsterdamAtGenesis`.
+- Eligible and start immediately when `--sync-mode genesis-bal`, or when `--genesis` / `--dev` is set and there is no `--connect` and no on-disk pivot (or `--fresh`).
+- Eligible on `--sync-mode auto` for a preset only when `genesisAlloc` is present (it is not, for the four presets today) **and** there is no pivot **and** no ETHY/0 seeder. With `genesisAlloc === undefined`, auto keeps today's selector.
+- `--connect` without `--sync-mode genesis-bal` keeps the ETHY/0 path.
+
+**Empty BAL fallback.** In the genesis-bal catch-up, an empty body for block `#1` is a peer fault (Law 1: rest that peer, do not stall the bucket). After every connected `eth/71` peer has failed that request twice, one diagnostic:
+
+`Peer does not retain BALs back to genesis #1 — trying ETHY/0 peers or SNAP/1 gap-fill`
+
+Then set `syncTransport` to `'ethy'` if any ETHY seeder is connected, else to `'snap'` only when snap gap-fill is still allowed (`--ethy-only` was not set). If neither is available, stay in `BAL_CATCHUP` with the notice and do not poll in a tight loop (the existing follower interval is enough). Tests call the streamer tick directly.
+
+**Partial-custody hint** for presets is the notice above. Custom `--genesis` already defaulted to 16.
+
+#### Pre-Amsterdam wait
+
+Spine field (add on [`spine/types.ts`](../src/spine/types.ts)):
+
+```ts
+amsterdamWait?: { hardfork: string; activateAt?: bigint }
+```
+
+When `!resolved.amsterdamAtGenesis` and the tracker hardfork does not activate EIP-7928:
+
+- Stay on `eth/69–71`. Do not construct a BAL catch-up. Do not log per tick.
+- Set `amsterdamWait` from `tracker.snapshot()` (`hardfork`, `activateAt` from `resolved.amsterdamActivateAt`).
+- `/diagnose`, `/p2p`, and one `NoticeBoard` line: `Pre-Amsterdam (<hardfork>): waiting for Amsterdam activation (<decimal timestamp> or unscheduled)`.
+- `HardforkTracker.onChange`: if the new hardfork activates EIP-7928, clear `amsterdamWait` and run the normal auto selector (ETHY/0, then snap gap-fill). Do not call `materializeGenesisPivot`.
+
+Hoodi with `{ name: 'amsterdam', block: null }` takes the `unscheduled` text. A custom genesis with a future `amsterdamTime` prints that timestamp.
+
+#### WP-23 residuals
+
+- [`ethySwarmSync.ts`](../src/sync/ethySwarmSync.ts) `onBalRange` (~line 1225): stop calling `activeHardfork(chain)`. Add `hardforkSource: () => string` to the swarm options (the coordinator passes `() => tracker.currentHardfork()`). For each block with `headerRlp.length > 0`, decode with `hardforkForHeaderRlp(headerRlp, chain, hardforkSource())`. Peek miss uses `hardforkSource()`.
+- [`userConfig.ts`](../src/persist/userConfig.ts): add `loadUserConfig(dataDir): { status: 'missing' | 'current' | 'legacy' | 'incompatible'; config?: EthyUserConfig }`.
+  - No file → `missing`.
+  - `schemaVersion === 1` → `current`.
+  - Object with no `schemaVersion` but a valid `ai` / `custodyCount` shape → `legacy`, config reported as schema `1`.
+  - `schemaVersion > 1` → `incompatible`, no config.
+  - `mergeUserConfig` on `incompatible` writes nothing (already true; keep the warning).
+  - `mergeUserConfig` on `legacy` copies the file to `config.json.bak` once (skip if the bak exists) then writes schema `1`.
+  - `readUserConfig` stays for callers that only need a config: `undefined` on `missing` and `incompatible`.
+
+#### Track D — [`packages/ethy/src/dev/devGenesis.ts`](../src/dev/devGenesis.ts) and [`devBlockProducer.ts`](../src/dev/devBlockProducer.ts)
+
+`devGenesis()` returns a `GethGenesis` object (not a file): `chainId: 313370`, `name: 'dev'`, `timestamp: '0x0'`, `amsterdamTime: 0`, `gasLimit: '0x1c9c380'`, difficulty `0x0`, and two allocations of `1000` ETH (`1000000000000000000000` wei):
+
+| Account | Address | Private key (well-known local-tooling keys; unsafe) |
+| --- | --- | --- |
+| 0 | `0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266` | `0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80` |
+| 1 | `0x70997970c51812dc3a010c7d01b50e0d17dc79c8` | `0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d` |
+
+`--dev` without `--genesis` feeds that object through the same resolver as a file (`source: 'dev'`, slug `dev` unless `--network-name`). `--dev --genesis <path>` uses the file and still runs the producer.
+
+`createDevBlockProducer` is called only from `createEthyNode` / the CLI when `cli.dev` is true. Normal boots do not import the sealing loop.
+
+```ts
+export type DevBlockProducer = {
+  start(): void
+  stop(): void
+  sealOnce(): Promise<void>
+}
+
+export function createDevBlockProducer(opts: {
+  vm: VM
+  pool: EthyTxPool
+  blockTimeSec: number
+  commitBlock: (sealed: {
+    blockRlp: Uint8Array
+    headerRlp: Uint8Array
+    balRlp: Uint8Array
+    receipts: Uint8Array[]
+  }) => Promise<void>
+}): DevBlockProducer
+```
+
+`start`: if `blockTimeSec > 0`, `setInterval` of `blockTimeSec * 1000` (the timer must not keep the process alive) calls `sealOnce`. `blockTimeSec === 0` installs no timer. `sealOnce` is the test entry.
+
+`sealOnce`:
+
+1. `takePendingRaw()` on the pool (new method below). Empty and `blockTimeSec === 0` → return. Empty and timer mode → still seal an empty block (so followers advance).
+2. `buildBlock(vm, { parentBlock, headerData })` with timestamp = parent + `blockTimeSec` (or `+ 1` when block time is `0`), `slotNumber` = parent slot + `1n` when EIP-7843 is active.
+3. `addTransaction` each raw tx. A tx that throws is dropped (diagnostic), not fatal.
+4. `build()`. Require `block.header.blockAccessListHash` equals the builder BAL hash.
+5. `commitBlock` with the sealed bytes. `commitBlock` is the shared helper extracted in [`balSync.ts`](../src/sync/balSync.ts) (name it `commitVerifiedLocalBlock`) that updates `RollingBlockStore`, `FlatStateManager`, `SubtreeCustodyRegistry`, `RpcBlockWindowStore`, `ETHEconomyDataManager`, and spine head fields, then `putServableBlock` + `BLOCK_RANGE_UPDATE`. The streamer uses it too. One implementation.
+
+**Pool** [`packages/ethy/src/txpool/pool.ts`](../src/txpool/pool.ts): add `takePendingRaw(): Uint8Array[]` that returns the raw txs in admission order and clears them (and `dropPooledTx` each hash on the worker). `submitRawTransactionHex` behavior stays.
+
+**CL:** when `dev`, do not construct the beacon runner. Set the two spine CL fields to the locked strings.
+
+#### Tests (Track E)
+
+`test/customNetwork.spec.ts` (under 2 s, no TCP):
+
+| Case | Expect |
+| --- | --- |
+| `--genesis ./g.json --bootnodes enode://... --network-name lab` | args fields set; unknown positional still throws |
+| positional `hoodi` | accepted via `findPresetChainConfig` |
+| positional `nope` | throws |
+| `--genesis` plus positional | throws |
+| `--dev --custody 2` | throws |
+| `--dev --sync-mode snap` | throws |
+| custody matrix in the lock table | exact `{ count, persistOnBoot, reason }` |
+| slug sanitize and `custom-<id>-<8 hex>` fallback | stable |
+| genesis file over `32 MiB` | throws, names the path |
+| `chain.json` hash mismatch on second open | throws (existing store error) |
+| alloc `50_001` accounts | `alloc_too_large` |
+| tiny alloc whose MPT root is wrong on purpose | `state_root_mismatch` |
+| future `amsterdamTime` | `amsterdamWait` set, diagnose text contains the timestamp, no BAL request sent |
+| Hoodi-shaped chain with no Amsterdam timestamp | diagnose text contains `unscheduled` |
+| tracker `evaluate` past that timestamp | `amsterdamWait` cleared, selector runs, still no `materializeGenesisPivot` |
+| two empty `#1` BAL replies | one diagnostic, transport leaves `genesis-bal`, no tight loop |
+| `ethySwarmSync` header on each side of a fork timestamp | `hardforkForHeaderRlp` per header, not the boot string |
+| `config.json` with no `schemaVersion` | `legacy`; first merge writes `config.json.bak` once |
+| `schemaVersion: 2` | `incompatible`; file bytes unchanged |
+
+`test/genesisBalDevnet.spec.ts` (in-process RLPx, same shape as [`test/custodyEthyLoopback.spec.ts`](../test/custodyEthyLoopback.spec.ts), budget under 10 s, no `setTimeout` sleeps — poll or `sealOnce`):
+
+- **Node A** `--dev`, custody 16, `sealOnce` five times. Include one legacy or type-2 value transfer, one contract create, one `SSTORE`, and one log. Assert each sealed header `blockAccessListHash` matches the BAL.
+- **Node B** `--genesis` of A's genesis, `--connect` A is **not** set for the BAL path: B has no ETHY checkpoint and syncs `#0` through `#5` from A's `eth/71` BALs. Assert zero snap message codes on B's session. Assert balance, code, storage, and a local `eth_call`. Assert B advertises ETHY/0 full custody.
+- **Node C** `--genesis` same file, `--custody 2`, `--connect` B. Assert C's transport is `ethy` (not genesis-bal), custody mask is 2 buckets, and an account in a covered bucket matches B.
+- Node A `clStatus === 'p2p_only'` and the reason string matches the lock.
+
+Update usage-text tests if a spec snapshots `printEthyUsage()`.
+
+#### Gates for this commit
+
+`npm run tsc` in `ethy`. `npm test` in `ethy`. `npm run spellcheck` for the touched files. Biome on touched files. No public-API snapshot in `ethy` (the package has no snapshot). Do not edit `packages/common/src/chains.ts` Hoodi rows.
 
 ---
 
