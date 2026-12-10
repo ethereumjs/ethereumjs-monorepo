@@ -35,7 +35,7 @@
     }
   },
   "bin": {
-    "ethy": "bin/ethy.cjs"
+    "ethy": "bin/ethy.mjs"
   },
   "files": [
     "dist",

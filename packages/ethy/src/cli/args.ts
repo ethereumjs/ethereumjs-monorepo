@@ -88,6 +88,13 @@ export interface EthyCliArgs {
   networkName?: string
   dev: boolean
   devBlockTimeSec: number
+  /** Minimum free disk (GiB) before write pause; `0` disables (WP-25). */
+  minDiskGb: number
+  /** Expose Prometheus metrics at `GET /metrics` (WP-25). */
+  metrics: boolean
+  /** Standalone health/metrics port when RPC is off (WP-25). */
+  healthPort?: number
+  healthPortExplicit: boolean
 }
 
 function parseNatFlag(value: string): NatConfig {
@@ -161,6 +168,10 @@ export function parseEthyArgs(argv: string[]): EthyCliArgs {
   let networkName: string | undefined
   let dev = false
   let devBlockTimeSec = 4
+  let minDiskGb = 2
+  let metrics = false
+  let healthPort: number | undefined
+  let healthPortExplicit = false
 
   for (let i = 0; i < args.length; i++) {
     const a = args[i]
@@ -191,6 +202,29 @@ export function parseEthyArgs(argv: string[]): EthyCliArgs {
     }
     if (a === '--demo') {
       demo = true
+      continue
+    }
+    if (a === '--min-disk-gb') {
+      const next = args[++i]
+      if (next === undefined) throw EthereumJSErrorWithoutCode(`${a} requires a number`)
+      minDiskGb = Number(next)
+      if (!Number.isFinite(minDiskGb) || minDiskGb < 0) {
+        throw EthereumJSErrorWithoutCode(`${a} must be a finite number >= 0`)
+      }
+      continue
+    }
+    if (a === '--metrics') {
+      metrics = true
+      continue
+    }
+    if (a === '--health-port') {
+      const next = args[++i]
+      if (next === undefined) throw EthereumJSErrorWithoutCode(`${a} requires a port`)
+      healthPort = Number.parseInt(next, 10)
+      healthPortExplicit = true
+      if (healthPort < 0 || healthPort > 65535) {
+        throw EthereumJSErrorWithoutCode(`${a} out of range`)
+      }
       continue
     }
     if (a === '--no-rpc') {
@@ -603,6 +637,10 @@ export function parseEthyArgs(argv: string[]): EthyCliArgs {
     networkName,
     dev,
     devBlockTimeSec,
+    minDiskGb,
+    metrics,
+    healthPort,
+    healthPortExplicit,
   }
 }
 
@@ -617,7 +655,8 @@ Usage:
         [--rendezvous] [--export-enr PATH] [--ethy-dns URL]
         [--cl-checkpoint 0x…] [--beacon-url URL | --cl-url URL]
         [--no-rpc] [--rpc] [--no-rpc-ws] [--rpc-host HOST] [--rpc-port N]
-        [--datadir PATH] [--port N] [--connect enode://...]
+        [--datadir PATH] [--min-disk-gb N] [--metrics] [--health-port N]
+        [--port N] [--connect enode://...]
         [--no-ai] [--ai default|off|local] [--ollama [model]]
         [--llm-url URL] [--llm-model ID] [--llm-allow-remote]
         [--ai-memory ephemeral|off] [--no-ai-history] [--ai-share-prompts] [--no-shadow-refresh] [--ai-save] [--ai-setup] [--no-save]

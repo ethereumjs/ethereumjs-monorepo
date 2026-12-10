@@ -8,6 +8,7 @@ import type { HardwareSnapshot } from '../ai/hardwareCheck.ts'
 import type { DiscoveredLocalModel } from '../ai/localProviders.ts'
 import type { EconomySnapshot } from '../economy/types.ts'
 import type { CustodyReason } from '../net/networkConfig.ts'
+import type { DiskPressure } from '../persist/diskWatchdog.ts'
 import type { EthyAiMode } from '../persist/userConfig.ts'
 import type { DiskResumeKind } from '../sync/startupStateMachine.ts'
 
@@ -112,7 +113,16 @@ export interface SnapBucket {
   subRanges?: SnapRangeCursor[]
 }
 
-export type DiagnosticSubsystem = 'devp2p' | 'snap' | 'ethy' | 'bal' | 'mpt' | 'cl' | 'ai'
+export type DiagnosticSubsystem =
+  | 'devp2p'
+  | 'snap'
+  | 'ethy'
+  | 'bal'
+  | 'mpt'
+  | 'cl'
+  | 'ai'
+  | 'disk'
+  | 'persist'
 
 export interface DiagnosticEvent {
   timestamp: number
@@ -188,6 +198,8 @@ export interface EthySpine {
   syncTransport?: SyncTransport
   /** Classification of local disk state at startup (`cold` when fresh/empty). */
   diskResumeKind?: DiskResumeKind
+  /** Free-space watchdog (`--min-disk-gb`, WP-25). */
+  diskPressure?: DiskPressure
   /** Local block number peeked from disk before/during hydrate (display only; never a network head). */
   diskResumeBlock?: bigint
   /** False while on-disk journals are still being replayed into memory. */

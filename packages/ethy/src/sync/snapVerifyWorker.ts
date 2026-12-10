@@ -140,6 +140,7 @@ export type SnapVerifyPoolOpts = {
  * ESM, tsx, and vitest accept it. `@ts-ignore` is a no-op for those builds.
  */
 // @ts-ignore TS1343
+// @ts-ignore TS1343 — ESM / vitest; CJS dist must not rely on this constant at module load
 export const SNAP_VERIFY_POOL_MODULE_URL: string = import.meta.url
 
 type WorkerSlot = {

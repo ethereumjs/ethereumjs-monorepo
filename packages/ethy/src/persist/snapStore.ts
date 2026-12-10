@@ -30,6 +30,7 @@ import { pruneFloor } from '../sync/balRetentionPolicy.ts'
 import { incrementKey32 } from '../sync/syntheticPeer.ts'
 import { noteDiskReadMs } from '../telemetry/runtimeTelemetry.ts'
 
+import { writeFileAtomicDurable, writeJsonAtomicDurable } from './atomicFile.ts'
 import {
   type BalTailBatchEntry,
   appendBalTailBatch,
@@ -146,14 +147,8 @@ export type SnapStoreOpenOpts = {
   enabled: boolean
 }
 
-let atomicDocSeq = 0
-
 function writeAtomicDoc(filePath: string, value: unknown): void {
-  const dir = path.dirname(filePath)
-  fs.mkdirSync(dir, { recursive: true })
-  const tmp = `${filePath}.${process.pid}.${++atomicDocSeq}.tmp`
-  fs.writeFileSync(tmp, `${JSON.stringify(value, null, 2)}\n`, 'utf8')
-  fs.renameSync(tmp, filePath)
+  writeJsonAtomicDurable(filePath, value)
 }
 
 function readStoredDoc<T>(filePath: string): T {
@@ -2735,15 +2730,7 @@ export class SnapPivotStore {
     const filePath = path.join(dir, 'buckets.json')
     const payload = `${JSON.stringify({ buckets: serializeBuckets(buckets) }, null, 2)}\n`
     const run = async () => {
-      await fs.promises.mkdir(dir, { recursive: true })
-      const tmp = `${filePath}.${process.pid}.${++atomicDocSeq}.tmp`
-      await fs.promises.writeFile(tmp, payload, 'utf8')
-      try {
-        await fs.promises.rename(tmp, filePath)
-      } catch (err) {
-        const code = (err as NodeJS.ErrnoException).code
-        if (code !== 'ENOENT') throw err
-      }
+      writeFileAtomicDurable(filePath, payload)
     }
     this.bucketsFlushInFlight = (this.bucketsFlushInFlight ?? Promise.resolve()).then(run)
     return this.bucketsFlushInFlight

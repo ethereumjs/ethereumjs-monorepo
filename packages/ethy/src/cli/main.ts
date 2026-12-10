@@ -12,7 +12,15 @@ import {
   resolvePresetNetwork,
 } from '../net/networkConfig.ts'
 import { startPeerCoordinator } from '../net/peerCoordinator.ts'
+import { sweepStaleTempFiles } from '../persist/atomicFile.ts'
 import { readBalTailBundle } from '../persist/balTailArchive.ts'
+import {
+  type DataDirLockHandle,
+  DataDirLockedError,
+  acquireDataDirLock,
+} from '../persist/dataDirLock.ts'
+import { startDiskWatchdog } from '../persist/diskWatchdog.ts'
+import { resolveEthyDataDir } from '../persist/ethyDataRoot.ts'
 import {
   loadUserConfig,
   mergeUserConfig,
@@ -29,6 +37,7 @@ import { runEthySession } from '../tui/session.ts'
 import { parseEthyArgs, printEthyUsage } from './args.ts'
 import { runHeadlessUntilSignal } from './headlessSoak.ts'
 import { runRendezvous } from './rendezvous.ts'
+import { installShutdownSignals, runGracefulShutdown } from './shutdown.ts'
 
 async function main(): Promise<void> {
   let cli
@@ -74,6 +83,30 @@ async function main(): Promise<void> {
   }
   const network = resolved.slug
   const chainId = resolved.chainId
+  const startedAtMs = Date.now()
+  const effectiveDataDir = resolveEthyDataDir(cli.dataDir)
+  let dataDirLock: DataDirLockHandle | undefined
+
+  if (!cli.demo) {
+    const lockMode = cli.dev
+      ? 'dev'
+      : cli.genesisPath !== undefined
+        ? 'genesis'
+        : cli.headless
+          ? 'headless'
+          : 'tui'
+    try {
+      dataDirLock = acquireDataDirLock(effectiveDataDir, { network, mode: lockMode })
+      process.once('exit', () => dataDirLock?.release())
+      sweepStaleTempFiles(effectiveDataDir, { maxAgeMs: 0, modelParts: true })
+    } catch (e: unknown) {
+      if (e instanceof DataDirLockedError) {
+        process.stderr.write(`${e.message}\n`)
+        process.exit(1)
+      }
+      throw e
+    }
+  }
 
   await initEthyKeccak()
 
@@ -99,6 +132,8 @@ async function main(): Promise<void> {
     process.stderr.write('DEV MODE — WELL-KNOWN UNSAFE TEST KEYS; LOCAL TESTING ONLY\n')
   }
 
+  const cliMode = cli.demo ? 'demo' : cli.headless ? 'headless' : cli.dev ? 'dev' : 'tui'
+
   const node = createEthyNode({
     network,
     chainId,
@@ -114,6 +149,17 @@ async function main(): Promise<void> {
     aiMemory: cli.aiMemory,
     recordFixturePath: cli.recordFixturePath,
   })
+  let diskWatchdogStop: (() => void) | undefined
+  if (!cli.demo) {
+    diskWatchdogStop = startDiskWatchdog({
+      dataDir: effectiveDataDir,
+      network,
+      minDiskGb: cli.minDiskGb,
+      spine: node.spine,
+      notices: node.notices,
+    }).stop
+  }
+
   node.spine.custodyDialCount = custodyResolution.count
   node.spine.custodyReason = custodyResolution.reason
   if (
@@ -199,6 +245,14 @@ async function main(): Promise<void> {
       chain,
       hardfork: () => node.hardforkTracker.currentHardfork(),
       demo: cli.demo,
+      metrics: cli.metrics,
+      opsHttp: {
+        spine: node.spine,
+        mode: cliMode,
+        startedAtMs,
+        demo: cli.demo,
+        metrics: cli.metrics,
+      },
       host: cli.rpcHost,
       port: cli.rpcPort,
       portExplicit: cli.rpcPortExplicit,
@@ -344,38 +398,19 @@ async function main(): Promise<void> {
     node.runtimeTelemetry?.start()
   }
 
-  const shutdown = () => {
-    shuttingDown = true
-    void node.aiRuntime?.stop()
-    void rpcHandle?.stop()
-    coordinatorStop?.()
-    consensusStop?.()
-    node.flightRecorder?.stop()
-    node.runtimeTelemetry?.stop()
-    node.dirtyOverlay?.flushJournal()
-  }
-
   const shutdownAndWait = async (): Promise<void> => {
     shuttingDown = true
-    coordinatorStop?.()
-    consensusStop?.()
-    node.flightRecorder?.stop()
-    const stops: Promise<unknown>[] = []
-    if (node.aiRuntime !== undefined) {
-      stops.push(node.aiRuntime.stop().catch(() => {}))
-    }
-    if (rpcHandle !== undefined) {
-      stops.push(rpcHandle.stop().catch(() => {}))
-    }
-    if (stops.length > 0) {
-      await Promise.race([
-        Promise.allSettled(stops),
-        new Promise<void>((resolve) => {
-          const timer = setTimeout(resolve, 2_500)
-          timer.unref?.()
-        }),
-      ])
-    }
+    await runGracefulShutdown({
+      stopRpc: () => rpcHandle?.stop() ?? Promise.resolve(),
+      stopAi: () => node.aiRuntime?.stop() ?? Promise.resolve(),
+      stopCoordinator: () => coordinatorStop?.(),
+      stopConsensus: () => consensusStop?.(),
+      flushDirty: () => node.dirtyOverlay?.flushJournal(),
+      stopFlightRecorder: () => node.flightRecorder?.stop(),
+      stopDiskWatchdog: diskWatchdogStop,
+      stopTelemetry: () => node.runtimeTelemetry?.stop(),
+      releaseLock: () => dataDirLock?.release(),
+    })
   }
 
   if (cli.headless) {
@@ -389,7 +424,7 @@ async function main(): Promise<void> {
       node,
       p2pStarted: cli.demo || coordinatorStop !== undefined,
       p2pError,
-      onShutdown: shutdown,
+      onShutdown: () => shutdownAndWait(),
     })
     return
   }
