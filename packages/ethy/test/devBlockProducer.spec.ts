@@ -34,6 +34,12 @@ describe('[Ethy/WP-23a]: dev block producer', () => {
       takePendingRaw: () => [],
       submitRawTransactionHex: async () => ({ result: '0x00' }),
       flushToPeers: () => {},
+      getPendingTx: () => undefined,
+      pendingTransactionCount: (_s, head) => head,
+      onBlockIncluded: () => {},
+      runMaintenance: () => {},
+      stop: () => {},
+      pendingCount: () => 0,
     }
     const producer = createDevBlockProducer({
       vm,
