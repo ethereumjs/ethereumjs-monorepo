@@ -92,4 +92,35 @@ describe('[Block/Header]: createGenesisBlockHeader', () => {
     )
     assert.strictEqual(bytesToHex(header.blockAccessListHash!), customData.blockAccessListHash)
   })
+
+  it('fills 97-byte vanity+seal extraData for Clique PoA chain when empty', () => {
+    const cliqueGenesis = {
+      config: {
+        chainId: 12345,
+        homesteadBlock: 0,
+        eip150Block: 0,
+        eip155Block: 0,
+        eip158Block: 0,
+        byzantiumBlock: 0,
+        constantinopleBlock: 0,
+        petersburgBlock: 0,
+        istanbulBlock: 0,
+        clique: { period: 15, epoch: 30000 },
+      },
+      nonce: '0x0' as const,
+      timestamp: '0x0' as const,
+      extraData: '0x' as const,
+      gasLimit: '0x47b760' as const,
+      difficulty: '0x1' as const,
+      mixHash: `0x${'00'.repeat(32)}` as const,
+      coinbase: `0x${'00'.repeat(20)}` as const,
+      alloc: {},
+    }
+    const params = parseGethGenesis(cliqueGenesis, 'clique-empty-extra')
+    const header = createGenesisBlockHeader(
+      new Common({ chain: params as any, hardfork: Hardfork.Chainstart }),
+      KECCAK256_RLP,
+    )
+    assert.strictEqual(header.extraData.length, 97)
+  })
 })
