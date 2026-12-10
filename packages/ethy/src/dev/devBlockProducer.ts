@@ -1,17 +1,18 @@
-import type { Block } from '@ethereumjs/block'
 import { createTxFromRLP } from '@ethereumjs/tx'
 import { equalsBytes } from '@ethereumjs/util'
 import { buildBlock } from '@ethereumjs/vm'
 
 import { ethyKeccak256 } from '../crypto/keccak.ts'
-import type { EthyTxPool } from '../txpool/pool.ts'
+
 import {
   blockFromHeaderRlp,
   ethBodyRlpFromBlock,
   receiptsEth69RlpFromReceipts,
 } from './blockWireEncoding.ts'
 
+import type { Block } from '@ethereumjs/block'
 import type { VM } from '@ethereumjs/vm'
+import type { EthyTxPool } from '../txpool/pool.ts'
 
 export type DevSealedBlock = {
   blockRlp: Uint8Array

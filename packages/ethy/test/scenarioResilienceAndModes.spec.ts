@@ -1,4 +1,4 @@
-import { assert, afterEach, describe, it } from 'vitest'
+import { afterEach, assert, describe, it } from 'vitest'
 
 import {
   type ScenarioNode,

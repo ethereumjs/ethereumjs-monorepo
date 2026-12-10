@@ -1,14 +1,12 @@
 import * as fs from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
-
 import { createBlockHeader } from '@ethereumjs/block'
 import { Common, Mainnet } from '@ethereumjs/common'
 import {
   EthMessageCodes,
   EthyChunkStore,
   EthyMessageCodeNames,
-  EthyMessageCodes,
   EthyStorageStore,
   EthySubtreeRootBook,
   EthyWitnessStore,
@@ -32,6 +30,8 @@ import { peerIdToBytes } from '../src/net/pivotHeader.ts'
 import { SnapPivotStore } from '../src/persist/snapStore.ts'
 import { createSpine } from '../src/spine/createSpine.ts'
 import { seedDemoEthyPivot } from '../src/sync/seedDemoState.ts'
+
+import type { EthyMessageCodes } from '@ethereumjs/devp2p'
 
 const MAINNET_STATUS_JSON = {
   td: '0x040000000000',

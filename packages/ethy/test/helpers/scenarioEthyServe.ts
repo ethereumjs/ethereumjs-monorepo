@@ -11,10 +11,12 @@ import {
 } from '@ethereumjs/devp2p'
 import { MerklePatriciaTrie, createMerkleProof } from '@ethereumjs/mpt'
 import { RLP } from '@ethereumjs/rlp'
-import { MapDB, accountToBinaryAccount, setLengthLeft } from '@ethereumjs/util'
+import { accountToBinaryAccount, setLengthLeft } from '@ethereumjs/util'
 
 import { ethyKeccak256 } from '../../src/crypto/keccak.ts'
 import { compareBytes32 } from '../../src/sync/syntheticPeer.ts'
+
+import type { MapDB } from '@ethereumjs/util'
 import type { ScenarioWorld, SyntheticBlock, SyntheticWorldAccount } from './scenarioWorld.ts'
 
 const ACCOUNT_SLAB_STRIDE = 136

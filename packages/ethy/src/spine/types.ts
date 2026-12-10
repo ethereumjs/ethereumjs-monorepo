@@ -4,7 +4,6 @@ import type {
   WorkerServingSnapshot,
 } from '@ethereumjs/devp2p'
 import type { BALJSONBlockAccessList } from '@ethereumjs/util'
-
 import type { HardwareSnapshot } from '../ai/hardwareCheck.ts'
 import type { DiscoveredLocalModel } from '../ai/localProviders.ts'
 import type { EconomySnapshot } from '../economy/types.ts'

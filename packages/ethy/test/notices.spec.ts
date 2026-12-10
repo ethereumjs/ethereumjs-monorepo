@@ -1,4 +1,3 @@
-import type { WorkerDiscoverySnapshot } from '@ethereumjs/devp2p'
 import { assert, describe, it } from 'vitest'
 
 import { NOTICE_MIN_DWELL_MS, NoticeBoard, describeNotice } from '../src/notify/board.ts'
@@ -13,6 +12,8 @@ import {
 } from '../src/notify/p2pLink.ts'
 import { stripAnsi } from '../src/tui/ansi.ts'
 import { renderNoticeLine } from '../src/tui/noticeLine.ts'
+
+import type { WorkerDiscoverySnapshot } from '@ethereumjs/devp2p'
 
 function emptyDiscovery(overrides?: Partial<WorkerDiscoverySnapshot>): WorkerDiscoverySnapshot {
   return {

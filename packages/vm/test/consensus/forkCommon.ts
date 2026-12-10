@@ -14,6 +14,7 @@ import { trustedSetup } from '@paulmillr/trusted-setups/fast-peerdas.js'
 import { KZG as microEthKZG } from 'micro-eth-signer/kzg.js'
 
 import { estForkToCommonHardfork } from './forks.ts'
+
 import type { FixtureConfig } from './types.ts'
 
 function consensusFixtureParams(): ParamsDict {

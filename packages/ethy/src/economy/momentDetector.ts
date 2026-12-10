@@ -1,8 +1,10 @@
-import type { BALJSONBlockAccessList } from '@ethereumjs/util'
 import { hexToBigInt, hexToBytes } from '@ethereumjs/util'
 
 import { lookupFunctionSelector } from '../contracts/signatureCatalog.ts'
+
 import { formatEthFromWei, shortAddress } from './format.ts'
+
+import type { BALJSONBlockAccessList } from '@ethereumjs/util'
 import type { BlockEconomyRecord, BlockMoment, BlockMomentKind } from './types.ts'
 
 const WHALE_WEI = 10n ** 18n

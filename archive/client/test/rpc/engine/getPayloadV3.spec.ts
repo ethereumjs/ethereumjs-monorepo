@@ -17,6 +17,7 @@ import { assert, describe, it } from 'vitest'
 
 import { INVALID_PARAMS } from '../../../src/rpc/error-code.ts'
 import { baseSetup, getRPCClient, setupChain } from '../helpers.ts'
+
 const kzg = new microEthKZG(trustedSetup)
 
 // Since the genesis is copy of withdrawals with just sharding hardfork also started

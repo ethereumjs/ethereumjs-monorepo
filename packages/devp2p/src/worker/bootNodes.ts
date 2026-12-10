@@ -1,6 +1,6 @@
-import type { BootstrapNodeConfig, Common } from '@ethereumjs/common'
 import { type PrefixedHexString, hexToBytes } from '@ethereumjs/util'
 
+import type { BootstrapNodeConfig, Common } from '@ethereumjs/common'
 import type { DPTOptions, PeerInfo } from '../types.ts'
 import type { ThreadedNetworkInitOptions } from './protocol.ts'
 

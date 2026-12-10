@@ -1,8 +1,8 @@
 import * as dgram from 'node:dgram'
-
 import { assert, describe, it } from 'vitest'
 
 import { NatPmpMapper } from '../../src/nat/natPmp.ts'
+
 import type { NatPmpSend } from '../../src/nat/natPmp.ts'
 
 /** RFC 6886 §3.2 External Address response: [ver=0, op=128, result(u16), epoch(u32), ip(4B)] */

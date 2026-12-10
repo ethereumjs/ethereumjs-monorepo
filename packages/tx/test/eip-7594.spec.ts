@@ -1,5 +1,6 @@
 import { Common, Hardfork, Mainnet, createCommonFromGethGenesis } from '@ethereumjs/common'
 import { RLP } from '@ethereumjs/rlp'
+import { osakaGethGenesis } from '@ethereumjs/testdata'
 import {
   CELLS_PER_EXT_BLOB,
   blobsToCellProofs,
@@ -28,8 +29,6 @@ import {
   createMinimal4844TxFromNetworkWrapper,
   createTx,
 } from '../src/index.ts'
-
-import { osakaGethGenesis } from '@ethereumjs/testdata'
 
 import type { KZG, PrefixedHexString } from '@ethereumjs/util'
 import type { BlobEIP4844TxData } from '../src/index.ts'

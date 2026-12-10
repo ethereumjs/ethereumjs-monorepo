@@ -19,6 +19,7 @@ import {
 import { keccak_256 } from '@noble/hashes/sha3.js'
 
 import { ethyKeccak256, initEthyKeccak } from '../crypto/keccak.ts'
+
 import { verifyAccountRangeJob } from './snapVerifyJob.ts'
 
 import type { Account, AccountBodyBytes } from '@ethereumjs/util'

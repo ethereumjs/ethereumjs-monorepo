@@ -1,6 +1,5 @@
 import * as fs from 'node:fs'
 import * as path from 'node:path'
-
 import { type PeerInfo, type WorkerPeerSnapshot, subnetKeyForIp } from '@ethereumjs/devp2p'
 
 import { peerIdToBytes } from '../net/pivotHeader.ts'

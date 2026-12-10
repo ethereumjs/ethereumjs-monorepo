@@ -1,4 +1,3 @@
-import { Common } from '@ethereumjs/common'
 import { EthereumJSErrorWithoutCode, equalsBytes, hexToBytes } from '@ethereumjs/util'
 import { sha256 as nobleSha256 } from '@noble/hashes/sha2.js'
 
@@ -21,6 +20,7 @@ import {
   hashTreeRootSyncCommittee,
 } from './ssz.ts'
 
+import type { Common } from '@ethereumjs/common'
 import type { Sha256Fn } from './ssz.ts'
 import type { BeaconLightClientSnapshot } from './stateSnapshot.ts'
 import type {

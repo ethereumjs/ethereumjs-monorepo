@@ -1,4 +1,3 @@
-import type { Devp2pWorkerClient } from '@ethereumjs/devp2p'
 import { createFlatStateManager } from '@ethereumjs/statemanager'
 import { Account, BINARY_ACCOUNT_SIZE } from '@ethereumjs/util'
 import { assert, describe, it, vi } from 'vitest'
@@ -6,6 +5,8 @@ import { assert, describe, it, vi } from 'vitest'
 import { noteCustodyPlaneComplete } from '../src/custody/custodyBucketFlip.ts'
 import { accountMissFromRlpOrBinary } from '../src/custody/custodyStateResolver.ts'
 import { createSpine } from '../src/spine/createSpine.ts'
+
+import type { Devp2pWorkerClient } from '@ethereumjs/devp2p'
 
 describe('custodyBucketFlip', () => {
   it('accountMissFromRlpOrBinary returns 136-byte binary slab', () => {

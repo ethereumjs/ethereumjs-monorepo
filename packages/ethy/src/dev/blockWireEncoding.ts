@@ -1,8 +1,9 @@
 import { type Block, createBlock, createBlockHeaderFromBytesArray } from '@ethereumjs/block'
-import type { Common } from '@ethereumjs/common'
 import { type Input, RLP } from '@ethereumjs/rlp'
-import type { TypedTransaction } from '@ethereumjs/tx'
 import { bigIntToUnpaddedBytes, intToUnpaddedBytes } from '@ethereumjs/util'
+
+import type { Common } from '@ethereumjs/common'
+import type { TypedTransaction } from '@ethereumjs/tx'
 import type { PostByzantiumTxReceipt, PreByzantiumTxReceipt, TxReceipt } from '@ethereumjs/vm'
 
 /**

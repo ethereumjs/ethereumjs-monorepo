@@ -2,11 +2,10 @@ import { type GenesisState, parseGethGenesisState } from '@ethereumjs/common'
 import { getGenesis } from '@ethereumjs/genesis'
 // kiln genesis with deposit contract storage set
 import { kilnGethGenesis } from '@ethereumjs/testdata'
+import { bytesToHex } from '@ethereumjs/util'
 import { assert, describe, it } from 'vitest'
 
 import { genesisMPTStateRoot } from '../../src/util/genesisState.ts'
-
-import { bytesToHex } from '@ethereumjs/util'
 
 describe('[Util/genesisStateRoot]', () => {
   it('generates stateRoot from gethGenesis correctly', async () => {

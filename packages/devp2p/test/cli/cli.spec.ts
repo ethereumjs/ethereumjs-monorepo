@@ -3,7 +3,6 @@ import { access, mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
-
 import { describe, expect, it } from 'vitest'
 
 const execFileAsync = promisify(execFile)

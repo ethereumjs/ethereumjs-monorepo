@@ -18,6 +18,7 @@ import { short } from '../../src/util/index.ts'
 import { wait } from '../integration/util.ts'
 
 import type { Block } from '@ethereumjs/block'
+
 type Subchain = {
   head: bigint
   tail: bigint

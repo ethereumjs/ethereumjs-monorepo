@@ -1,15 +1,13 @@
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-
-import { assert, describe, it } from 'vitest'
-
 import {
   UnsupportedConsensusForkError,
   WeakSubjectivityExpiredError,
   createBeaconLightClient,
 } from '@ethereumjs/beacon-light'
 import { Common, Sepolia } from '@ethereumjs/common'
+import { assert, describe, it } from 'vitest'
 
 import {
   recordConsensusBootstrapFailure,

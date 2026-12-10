@@ -1,6 +1,5 @@
 import * as fs from 'node:fs'
 import * as path from 'node:path'
-
 import { assert, describe, it } from 'vitest'
 
 const FORBIDDEN = ['flatStateManager', 'beacon-light', 'rpc/server', 'llamaServerBin'] as const

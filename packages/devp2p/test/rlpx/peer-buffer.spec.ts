@@ -1,9 +1,9 @@
-import { concatBytes, hexToBytes, intToBytes } from '@ethereumjs/util'
-import { assert, describe, it } from 'vitest'
-
 import { Common, Mainnet } from '@ethereumjs/common'
 import { RLP } from '@ethereumjs/rlp'
+import { concatBytes, hexToBytes, intToBytes } from '@ethereumjs/util'
 import { EventEmitter } from 'eventemitter3'
+import { assert, describe, it } from 'vitest'
+
 import { EthMessageCodes } from '../../src/protocol/eth/codes.ts'
 import { ETH } from '../../src/protocol/index.ts'
 import { Peer } from '../../src/rlpx/peer.ts'

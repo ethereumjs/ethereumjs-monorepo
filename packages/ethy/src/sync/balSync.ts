@@ -1,6 +1,4 @@
 import { peekBlockHeaderRlp } from '@ethereumjs/block'
-import type { ChainConfig } from '@ethereumjs/common'
-import type { Devp2pWorkerClient } from '@ethereumjs/devp2p'
 import { type FlatStateManager, consumeBALBatch } from '@ethereumjs/statemanager'
 import {
   type Address,
@@ -11,16 +9,12 @@ import {
 } from '@ethereumjs/util'
 
 import { ethyKeccak256 } from '../crypto/keccak.ts'
-import type { ETHEconomyDataManager } from '../economy/economyDataManager.ts'
-import type { BalTailBatchEntry } from '../persist/balTailArchive.ts'
 import { compareBytes32 } from '../spine/buckets.ts'
 import { raiseBestPeerHead } from '../spine/chainHead.ts'
 import { setPhase } from '../spine/createSpine.ts'
 import { recordDiagnostic } from '../spine/diagnostics.ts'
-import type { EthySpine, SnapBucket } from '../spine/types.ts'
-import type { StatyWriteIndex } from '../staty/writeIndex.ts'
 import { noteBalApplyMs } from '../telemetry/runtimeTelemetry.ts'
-import type { SnapAccountSynchronizer } from './accountSync.ts'
+
 import {
   type BalBatchMode,
   type InFlightBalBatch,
@@ -57,7 +51,6 @@ import {
   startBlockBundleByNumber,
 } from './blockBundle.ts'
 import { nextCanonicalPivotBlock } from './canonicalPivotGrid.ts'
-import type { SnapCodeAndStorageSynchronizer } from './codeAndStorageSync.ts'
 import { GENESIS_BAL_EMPTY_DIAGNOSTIC } from './genesisBalBootstrap.ts'
 import {
   type ReorgTruncationHooks,
@@ -67,6 +60,15 @@ import {
   truncateAfterRewind,
 } from './reorgCoordinator.ts'
 import { accountHashFromAddress, isAccountHashSynced } from './syncedAccountHash.ts'
+
+import type { ChainConfig } from '@ethereumjs/common'
+import type { Devp2pWorkerClient } from '@ethereumjs/devp2p'
+import type { ETHEconomyDataManager } from '../economy/economyDataManager.ts'
+import type { BalTailBatchEntry } from '../persist/balTailArchive.ts'
+import type { EthySpine, SnapBucket } from '../spine/types.ts'
+import type { StatyWriteIndex } from '../staty/writeIndex.ts'
+import type { SnapAccountSynchronizer } from './accountSync.ts'
+import type { SnapCodeAndStorageSynchronizer } from './codeAndStorageSync.ts'
 
 export const PIVOT_HEAL_BLOCK_GAP = 64n
 export const PIVOT_STEP_BLOCKS = 32n

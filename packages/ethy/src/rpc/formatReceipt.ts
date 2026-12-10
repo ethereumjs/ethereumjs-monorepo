@@ -1,4 +1,3 @@
-import type { ChainConfig } from '@ethereumjs/common'
 import { Common } from '@ethereumjs/common'
 import { RLP } from '@ethereumjs/rlp'
 import { createTxFromBlockBodyData } from '@ethereumjs/tx'
@@ -13,9 +12,12 @@ import { Bloom } from '@ethereumjs/vm'
 
 import { ethyKeccak256 } from '../crypto/keccak.ts'
 import { hardforkForHeaderRlp } from '../net/chainHardfork.ts'
-import type { StoredRpcBlock } from './blockWindowStore.ts'
+
 import { decodeRpcHeader } from './formatBlock.ts'
 import { dataHex, quantityHex } from './quantities.ts'
+
+import type { ChainConfig } from '@ethereumjs/common'
+import type { StoredRpcBlock } from './blockWindowStore.ts'
 
 export type RpcLog = {
   address: string

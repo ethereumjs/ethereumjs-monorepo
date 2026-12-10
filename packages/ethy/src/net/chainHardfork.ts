@@ -1,10 +1,9 @@
 import { peekBlockHeaderRlp } from '@ethereumjs/block'
-import { Common } from '@ethereumjs/common'
-
-import type { ChainConfig } from '@ethereumjs/common'
+import { Common, findPresetChainConfig } from '@ethereumjs/common'
 
 import { ethyKeccak256 } from '../crypto/keccak.ts'
-import { resolvePresetNetwork } from './networkConfig.ts'
+
+import type { ChainConfig } from '@ethereumjs/common'
 
 export const MAX_CLOCK_LEAD_SEC = 60
 
@@ -12,7 +11,11 @@ const COMMON_CACHE_MAX = 8
 const commonCache = new Map<string, Common>()
 
 export function chainConfigForNetwork(network: string): ChainConfig {
-  return resolvePresetNetwork(network).chain
+  const chain = findPresetChainConfig(network)
+  if (chain === undefined) {
+    throw new Error(`Unsupported network for P2P: ${network}`)
+  }
+  return chain
 }
 
 function scheduleIndex(common: Common, hardfork: string): number {

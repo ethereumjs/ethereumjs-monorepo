@@ -1,4 +1,3 @@
-import type { Common, GenesisState } from '@ethereumjs/common'
 import { MerkleStateManager } from '@ethereumjs/statemanager'
 import {
   Account,
@@ -9,6 +8,8 @@ import {
   unpadBytes,
   unprefixedHexToBytes,
 } from '@ethereumjs/util'
+
+import type { Common, GenesisState } from '@ethereumjs/common'
 
 /** Merkle state for `buildBlock` (FlatStateManager has no `getStateRoot`). */
 export async function createDevSealingStateManager(

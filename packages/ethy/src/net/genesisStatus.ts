@@ -1,10 +1,10 @@
-import type { ThreadedEthStatusFields } from '@ethereumjs/devp2p'
-
 import {
   type ResolvedEthyNetwork,
   presetGenesisHash,
   resolvePresetNetwork,
 } from './networkConfig.ts'
+
+import type { ThreadedEthStatusFields } from '@ethereumjs/devp2p'
 
 /** Genesis hash for on-disk chain guard (`networks/<name>/chain.json`). */
 export function networkGenesisHash(network: string): string {

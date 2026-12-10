@@ -4,7 +4,7 @@ import * as net from 'node:net'
 import * as path from 'node:path'
 
 import { deriveCapabilities } from '../spine/createSpine.ts'
-import type { EthySpine, ManagedAiPhase, ManagedAiState } from '../spine/types.ts'
+
 import { llamaServerLogPath } from './aiRunTrace.ts'
 import { FetchLlmTransport, type LlmTransport } from './fixtureEngine.ts'
 import {
@@ -27,6 +27,8 @@ import {
   type TryImportNodeLlamaCpp,
   tryImportNodeLlamaCpp,
 } from './nodeLlamaCppAdapter.ts'
+
+import type { EthySpine, ManagedAiPhase, ManagedAiState } from '../spine/types.ts'
 
 export type ManagedRunnerPhaseUpdate = {
   phase: ManagedAiPhase

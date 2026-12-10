@@ -1,10 +1,10 @@
 import fs from 'node:fs'
 import path from 'node:path'
-
 import { RLP } from '@ethereumjs/rlp'
 import { bytesToBigInt, bytesToUnprefixedHex } from '@ethereumjs/util'
 
 import { STATY_EPOCH_RETENTION } from './constants.ts'
+
 import type { StatyMultiProofGroup } from './multiProofVerify.ts'
 
 export type StatyEpochManifestOnDisk = {

@@ -6,7 +6,6 @@ import { Common, Mainnet, Sepolia } from '@ethereumjs/common'
 import { RLP } from '@ethereumjs/rlp'
 import { FlatStateManager, MerkleStateManager } from '@ethereumjs/statemanager'
 import { balSimpleJSON } from '@ethereumjs/testdata'
-import type { BALJSONBlockAccessList } from '@ethereumjs/util'
 import {
   createAddressFromString,
   createBlockLevelAccessListFromJSON,
@@ -17,8 +16,8 @@ import { assert, describe, it } from 'vitest'
 
 import { activeHardfork, chainConfigForNetwork } from '../src/net/chainHardfork.ts'
 import { networkGenesisHash } from '../src/net/genesisStatus.ts'
-import { EthMessageCodes } from '../src/net/pivotHeader.ts'
 import {
+  EthMessageCodes,
   encodeGetBlockHeadersRangePayload,
   parseBlockAccessListsBatchPayload,
   parseBlockHeadersBatchPayload,
@@ -51,6 +50,8 @@ import { isAccountHashSynced } from '../src/sync/syncedAccountHash.ts'
 import { stripAnsi } from '../src/tui/ansi.ts'
 import { renderCockpit } from '../src/tui/cockpit.ts'
 import { createInitialViewState } from '../src/tui/prompt.ts'
+
+import type { BALJSONBlockAccessList } from '@ethereumjs/util'
 
 const balPayload = balSimpleJSON.filter(
   (entry) =>

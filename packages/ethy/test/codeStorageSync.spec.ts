@@ -18,8 +18,9 @@ import {
   ingestStorageRangesReply,
 } from '../src/sync/codeAndStorageSync.ts'
 import { SnapPeerFlightTracker } from '../src/sync/snapFlight.ts'
-import type { SnapTransport } from '../src/sync/snapTransport.ts'
 import { SyntheticSnapPeer } from '../src/sync/syntheticPeer.ts'
+
+import type { SnapTransport } from '../src/sync/snapTransport.ts'
 
 describe('[Ethy/Sync]: code and storage snap helpers', () => {
   it('encodeGetByteCodes uses canonical zero reqId', () => {

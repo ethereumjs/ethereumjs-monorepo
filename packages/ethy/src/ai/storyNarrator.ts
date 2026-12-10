@@ -1,17 +1,18 @@
+import { selectLoreCards } from './ethereumLore.ts'
+import { inferModelTier, maxLoreCards } from './modelTier.ts'
+import { parseStoryOutput } from './parseStoryOutput.ts'
+import { buildStoryBrief } from './storyBrief.ts'
+import { directStory, parseLensOverride, recentLoreIds } from './storyDirector.ts'
+
 import type { ETHEconomyDataManager } from '../economy/economyDataManager.ts'
 import type { ChainDispatchCard, DebugSectionSpec, EthySpine } from '../spine/types.ts'
-import { selectLoreCards } from './ethereumLore.ts'
 import type { EthereumLoreCard } from './ethereumLore.ts'
 import type { LlmTransport } from './fixtureEngine.ts'
 import type { InvestigationJournal } from './investigationJournal.ts'
-import { inferModelTier, maxLoreCards } from './modelTier.ts'
 import type { ParsedStory } from './parseStoryOutput.ts'
-import { parseStoryOutput } from './parseStoryOutput.ts'
 import type { StoryFormat } from './storyBeats.ts'
 import type { StoryBrief } from './storyBrief.ts'
-import { buildStoryBrief } from './storyBrief.ts'
 import type { StoryLead, StoryLens } from './storyDirector.ts'
-import { directStory, parseLensOverride, recentLoreIds } from './storyDirector.ts'
 
 const HONEST_RULES = `Ground rules:
 1) Write like a warm, sharp Ethereum observer — never robotic or technocratic. Avoid dry log phrasing like "initiated a transaction" or "triggered 34 inbound calls".

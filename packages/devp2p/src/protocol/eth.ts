@@ -24,19 +24,17 @@ import {
 } from './eth/codec.ts'
 import { EthMessageCodeNames, EthMessageCodes as EthMsgCodes } from './eth/codes.ts'
 import { forkValidationHead } from './eth/forkHead.ts'
-import { assertSameGenesis, assertSameNetworkId } from './statusAssert.ts'
-
-import type { EthMessageCodes as EthMessageCodeType } from './eth/codes.ts'
 import { Protocol } from './protocol.ts'
+import { assertSameGenesis, assertSameNetworkId } from './statusAssert.ts'
 
 import type { Input } from '@ethereumjs/rlp'
 import type { Peer } from '../rlpx/peer.ts'
 import type { SendMethod } from '../types.ts'
+import type { EthMessageCodes as EthMessageCodeType } from './eth/codes.ts'
 
-export { EthMessageCodeNames, EthMessageCodes } from './eth/codes.ts'
 export {
-  buildGetBlockHeadersFromJSON,
   type DecodedEthResponse,
+  buildGetBlockHeadersFromJSON,
   encodeGetBlockHeaders,
   ethUsesRequestId,
   getBlockHeadersQueryFromJSON,
@@ -47,6 +45,7 @@ export {
   tryDecodeEthBlockHeaders,
   tryDecodeEthReceipts,
 } from './eth/codec.ts'
+export { EthMessageCodeNames, EthMessageCodes } from './eth/codes.ts'
 
 export interface EthStatusMsg extends Array<Uint8Array | Uint8Array[]> {}
 

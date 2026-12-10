@@ -1,13 +1,6 @@
-import type {
-  AiOverviewSections,
-  CapabilityReadiness,
-  EthySpine,
-  WidgetSpec,
-} from '../spine/types.ts'
-import type { InteractionPage } from '../spine/types.ts'
-import type { CapabilityId, TuiViewState } from '../spine/types.ts'
 import { DOMAIN_ORDER } from '../spine/types.ts'
 import { helpDomainLabel } from '../tools/help.ts'
+
 import { BG, BOLD, DIM, FG, RESET, padVisible, visibleWidth } from './ansi.ts'
 import { capabilityMark } from './capabilityMark.ts'
 import { renderAiOnboardingUIComponent } from './components/AiOnboardingUIComponent.ts'
@@ -22,6 +15,16 @@ import { renderStartPageUIComponent } from './components/StartPageUIComponent.ts
 import { renderStoryUIComponent } from './components/StoryUIComponent.ts'
 import { renderTableUIComponent } from './components/TableUIComponent.ts'
 import { composeFixedRow, fixedLine } from './layout.ts'
+
+import type {
+  AiOverviewSections,
+  CapabilityId,
+  CapabilityReadiness,
+  EthySpine,
+  InteractionPage,
+  TuiViewState,
+  WidgetSpec,
+} from '../spine/types.ts'
 import type { SuggestionMarks } from './widgets.ts'
 
 export function renderInteractionWidgetBody(
@@ -257,10 +260,7 @@ function buildStoryFooterRow(
   return `${pad}${DIM}${' '.repeat(leadPad)}${rightFit}${RESET}`
 }
 
-function angleTagForCard(card: {
-  angleKind?: string
-  lens?: string
-}): string {
+function angleTagForCard(card: { angleKind?: string; lens?: string }): string {
   if (card.angleKind === 'history') return 'Echo'
   if (card.angleKind === 'security') return 'What if'
   return 'Lens'

@@ -1,5 +1,6 @@
 import { ethyKeccak256 } from '../crypto/keccak.ts'
 import { compareBytes32 } from '../spine/buckets.ts'
+
 import type { SnapBucket } from '../spine/types.ts'
 
 /** Whether `accountHash` is already covered by finished snap work (WP-04k). */

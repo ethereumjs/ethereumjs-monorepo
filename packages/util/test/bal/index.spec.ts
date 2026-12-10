@@ -14,6 +14,7 @@ import {
   balSimpleRLP,
 } from '@ethereumjs/testdata'
 import { assert, describe, it } from 'vitest'
+
 import {
   type BALJSONBlockAccessList,
   BlockLevelAccessList,
@@ -23,6 +24,7 @@ import {
 } from '../../src/bal/index.ts'
 import { bytesToHex, hexToBytes } from '../../src/bytes.ts'
 import { KECCAK256_RLP_ARRAY_S, SYSTEM_ADDRESS } from '../../src/constants.ts'
+
 import type { PrefixedHexString } from '../../src/types.ts'
 
 describe('[Util]: basic initialization', () => {

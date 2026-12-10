@@ -1,9 +1,6 @@
 import type { WorkerNatSnapshot } from '@ethereumjs/devp2p'
 
-export function isPublicReachable(opts: {
-  publicNode: boolean
-  nat?: WorkerNatSnapshot
-}): boolean {
+export function isPublicReachable(opts: { publicNode: boolean; nat?: WorkerNatSnapshot }): boolean {
   if (opts.publicNode) return true
   const nat = opts.nat
   if (nat === undefined) return false

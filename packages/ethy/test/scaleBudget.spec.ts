@@ -3,7 +3,6 @@ import * as os from 'node:os'
 import * as path from 'node:path'
 import v8 from 'node:v8'
 import vm from 'node:vm'
-
 import { createFlatStateManager } from '@ethereumjs/statemanager'
 import {
   bytesToHex,
@@ -12,9 +11,7 @@ import {
   setBinaryAccountStorageRoot,
 } from '@ethereumjs/util'
 import { keccak_256 } from '@noble/hashes/sha3.js'
-import { assert, afterEach, describe, it, vi } from 'vitest'
-
-import { ResourceBudgetWatchdog } from '../src/runtime/resourceBudget.ts'
+import { afterEach, assert, describe, it, vi } from 'vitest'
 
 import { networkGenesisHash } from '../src/net/genesisStatus.ts'
 import {
@@ -22,11 +19,13 @@ import {
   BINARY_ACCOUNT_JOURNAL_RECORD_SIZE,
 } from '../src/persist/journal.ts'
 import { SnapPivotStore } from '../src/persist/snapStore.ts'
+import { ResourceBudgetWatchdog } from '../src/runtime/resourceBudget.ts'
 import { createSpine } from '../src/spine/createSpine.ts'
 import { SnapCodeAndStorageSynchronizer } from '../src/sync/codeAndStorageSync.ts'
 import { SnapPeerFlightTracker } from '../src/sync/snapFlight.ts'
-import type { SnapTransport } from '../src/sync/snapTransport.ts'
 import { ingestedMetaFromBinarySlab } from '../src/sync/syntheticPeer.ts'
+
+import type { SnapTransport } from '../src/sync/snapTransport.ts'
 
 function tempDir(): string {
   return fs.mkdtempSync(path.join(os.tmpdir(), 'ethy-scale-'))

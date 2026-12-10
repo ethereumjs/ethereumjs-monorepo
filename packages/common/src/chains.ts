@@ -4,6 +4,7 @@ import {
   mainnetBeaconLightClient,
   sepoliaBeaconLightClient,
 } from './beaconLightClientConfigs.ts'
+
 import type { ChainConfig } from './types.ts'
 
 /** Chain configuration for Ethereum mainnet (chain ID 1). */

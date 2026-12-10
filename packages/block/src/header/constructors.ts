@@ -1,4 +1,3 @@
-import type { Common } from '@ethereumjs/common'
 import { RLP } from '@ethereumjs/rlp'
 import {
   BIGINT_0,
@@ -16,6 +15,7 @@ import { generateCliqueBlockExtraData } from '../consensus/clique.ts'
 import { numberToHex, valuesArrayToHeaderData } from '../helpers.ts'
 import { BlockHeader } from '../index.ts'
 
+import type { Common } from '@ethereumjs/common'
 import type { BlockHeaderBytes, BlockOptions, HeaderData, JSONRPCBlock } from '../types.ts'
 
 /** Resolve fork on a copy of `common` from raw header fields (for RLP length rules). */

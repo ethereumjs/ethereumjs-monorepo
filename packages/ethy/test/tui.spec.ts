@@ -3,12 +3,10 @@ import { assert, describe, it } from 'vitest'
 import { getEthyClientVersion } from '../src/clientMeta.ts'
 import { P2P_REACHABILITY_HINT } from '../src/notify/p2pLink.ts'
 import { createSpine, deriveCapabilities, setPhase } from '../src/spine/createSpine.ts'
-import type { WidgetSpec } from '../src/spine/types.ts'
 import { diagnosticsTableWidget, peersTableWidget } from '../src/tools/diagnose.ts'
 import { stripAnsi, visibleWidth } from '../src/tui/ansi.ts'
 import { CAPABILITY_FG, capabilityMark } from '../src/tui/capabilityMark.ts'
-import { cockpitColumnWidths } from '../src/tui/cockpit.ts'
-import { renderCockpit } from '../src/tui/cockpit.ts'
+import { cockpitColumnWidths, renderCockpit } from '../src/tui/cockpit.ts'
 import { capabilityBarClockLabel } from '../src/tui/headerClock.ts'
 import { measurePage } from '../src/tui/pageLayout.ts'
 import {
@@ -28,6 +26,8 @@ import {
   pushViewHistory,
 } from '../src/tui/viewHistory.ts'
 import { layoutTableColumns, renderWidgetLines } from '../src/tui/widgets.ts'
+
+import type { WidgetSpec } from '../src/spine/types.ts'
 
 function assertFrameFits(lines: string[], cols: number, rows: number) {
   assert.equal(lines.length, rows)
@@ -733,7 +733,11 @@ describe('[Ethy/TUI]: prompt reducer', () => {
         },
       ],
     }
-    let view = { ...createInitialViewState(spine), activeWidget: widget, aiOnboardingActive: true }
+    const view = {
+      ...createInitialViewState(spine),
+      activeWidget: widget,
+      aiOnboardingActive: true,
+    }
     // Up at localIndex 0 escapes back to Option 2 (index 1)
     const up = reduceOnboardingKey(view, { type: 'up' })!
     assert.equal(

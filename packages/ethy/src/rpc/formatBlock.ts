@@ -1,13 +1,15 @@
 import { type BlockHeader, createBlockHeaderFromBytesArray } from '@ethereumjs/block'
-import type { ChainConfig } from '@ethereumjs/common'
 import { Common } from '@ethereumjs/common'
 import { RLP } from '@ethereumjs/rlp'
 import { createTxFromBlockBodyData } from '@ethereumjs/tx'
 import { bytesToBigInt, bytesToUnprefixedHex, createAddressFromString } from '@ethereumjs/util'
 
 import { hardforkForHeaderRlp } from '../net/chainHardfork.ts'
-import type { StoredRpcBlock } from './blockWindowStore.ts'
+
 import { dataHex, quantityHex } from './quantities.ts'
+
+import type { ChainConfig } from '@ethereumjs/common'
+import type { StoredRpcBlock } from './blockWindowStore.ts'
 
 export function decodeRpcHeader(
   headerRlp: Uint8Array,

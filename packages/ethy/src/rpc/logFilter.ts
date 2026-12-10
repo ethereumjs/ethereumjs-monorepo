@@ -1,7 +1,7 @@
-import type { ChainConfig } from '@ethereumjs/common'
-
-import type { StoredRpcBlock } from './blockWindowStore.ts'
 import { type RpcLog, collectLogsFromBlock } from './formatReceipt.ts'
+
+import type { ChainConfig } from '@ethereumjs/common'
+import type { StoredRpcBlock } from './blockWindowStore.ts'
 
 export const MAX_LOG_FILTER_ADDRESSES = 64
 export const MAX_LOG_FILTER_TOPIC_POSITIONS = 4

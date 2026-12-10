@@ -2,8 +2,9 @@ import { assert, describe, it } from 'vitest'
 
 import { createEthyNode } from '../src/core/createEthyNode.ts'
 import { advanceDemo } from '../src/demo/advanceDemo.ts'
-import type { InteractionHistoryEntry } from '../src/spine/types.ts'
 import { activateHistoryEntry } from '../src/tui/viewHistory.ts'
+
+import type { InteractionHistoryEntry } from '../src/spine/types.ts'
 
 describe('[Ethy/WP-08b]: headless tool + frozen history', () => {
   it('executeTool /simulate returns Gas used widget', async () => {

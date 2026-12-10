@@ -1,6 +1,7 @@
 import { bytesToHex, hexToBigInt, hexToBytes } from './bytes.ts'
 import { EthereumJSErrorWithoutCode } from './errors.ts'
 import { isHexString } from './internal.ts'
+
 import type { PrefixedHexString } from './types.ts'
 
 /** Canonical JSON-RPC `QUANTITY` encoding (`0x0` for zero, no leading zero digits). */
@@ -51,11 +52,11 @@ export type ParseRpcDataOpts = {
 }
 
 /**
- * Strict JSON-RPC `DATA` parsing (`0x`-prefixed hex).
+ * Strict JSON-RPC `DATA` parsing (`0x`-prefixed hex with an even number of digits).
  */
 export function parseRpcData(hex: unknown, opts?: ParseRpcDataOpts): Uint8Array | undefined {
   if (typeof hex !== 'string' || !hex.startsWith('0x')) return undefined
-  if (!isHexString(hex)) return undefined
+  if (!isHexString(hex) || hex.length % 2 !== 0) return undefined
   if (
     opts?.exactBytes !== undefined &&
     (!Number.isInteger(opts.exactBytes) || opts.exactBytes < 0)

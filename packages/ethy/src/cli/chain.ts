@@ -1,5 +1,4 @@
-import { findPresetChainConfig } from '@ethereumjs/common'
-import { Common } from '@ethereumjs/common'
+import { Common, findPresetChainConfig } from '@ethereumjs/common'
 
 import type { ChainConfig } from '@ethereumjs/common'
 

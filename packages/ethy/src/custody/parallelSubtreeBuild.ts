@@ -4,7 +4,6 @@ import { availableParallelism } from 'node:os'
 import * as path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { Worker } from 'node:worker_threads'
-
 import {
   type ExternalLeafStore,
   type ShardSubtreeSummary,
@@ -17,7 +16,7 @@ import {
   BINARY_ACCOUNT_JOURNAL_MAGIC,
   BINARY_ACCOUNT_JOURNAL_RECORD_SIZE,
 } from '../persist/journal.ts'
-import type { SnapPivotStore } from '../persist/snapStore.ts'
+
 import { BucketSegmentEngine } from './bucketSegmentEngine.ts'
 import { BucketSubtreeTrie } from './bucketSubtreeTrie.ts'
 import {
@@ -25,6 +24,8 @@ import {
   type ShardBuildResponse,
   executeShardBuildJob,
 } from './subtreeBuildWorkerEntry.ts'
+
+import type { SnapPivotStore } from '../persist/snapStore.ts'
 
 const CHECKPOINT_FILENAME = 'build-checkpoint.json'
 const CHECKPOINT_FLUSH_EVERY = 8

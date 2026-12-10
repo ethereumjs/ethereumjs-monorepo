@@ -1,5 +1,3 @@
-import * as net from 'net'
-import * as os from 'os'
 import {
   EthereumJSErrorWithoutCode,
   bytesToInt,
@@ -12,9 +10,12 @@ import { secp256k1 } from '@noble/curves/secp256k1.js'
 import debugDefault from 'debug'
 import { EventEmitter } from 'eventemitter3'
 import { LRUCache } from 'lru-cache'
+import * as net from 'net'
+import * as os from 'os'
 
 import { cloneCommon, extractDevp2pCrypto } from '../crypto.ts'
 import { isChainDirectoryPeer } from '../discovery/directoryPeer.ts'
+import { capabilityWireNames, resolveCapabilities } from '../lab/capabilities.ts'
 import { DISCONNECT_REASON, DisconnectReasonNames } from '../types.ts'
 import { devp2pDebug, formatLogId, pk2id } from '../util.ts'
 
@@ -24,9 +25,7 @@ import { subnetKeyForIp } from './subnet.ts'
 import type { Common } from '@ethereumjs/common'
 import type { Debugger } from 'debug'
 import type { DPT } from '../dpt/index.ts'
-import { capabilityWireNames, resolveCapabilities } from '../lab/capabilities.ts'
-import { ETHY } from '../protocol/ethy.ts'
-
+import type { ETHY } from '../protocol/ethy.ts'
 import type {
   Capabilities,
   DiscoveryMode,

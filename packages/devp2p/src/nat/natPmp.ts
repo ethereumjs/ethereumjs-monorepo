@@ -1,6 +1,7 @@
 import * as dgram from 'node:dgram'
 
 import { isPublicRoutableIp } from '../rlpx/subnet.ts'
+
 import type { NatMapper, NatMappingResult } from './types.ts'
 
 const LEASE_SEC = 3600

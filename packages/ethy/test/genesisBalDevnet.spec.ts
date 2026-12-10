@@ -1,7 +1,6 @@
 import * as fs from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
-
 import { Common } from '@ethereumjs/common'
 import { genPrivateKey, pk2id } from '@ethereumjs/devp2p'
 import { createFlatStateManager } from '@ethereumjs/statemanager'
@@ -26,6 +25,7 @@ import { peerIdToBytes } from '../src/net/pivotHeader.ts'
 import { SnapPivotStore } from '../src/persist/snapStore.ts'
 import { RpcBlockWindowStore } from '../src/rpc/blockWindowStore.ts'
 import { createSpine } from '../src/spine/createSpine.ts'
+
 import type { EthySpine } from '../src/spine/types.ts'
 
 // Initcode: SSTORE(0, 0x42), LOG0(0, 0), CODECOPY + RETURN 11-byte runtime (SLOAD(0) -> RETURN 32B)

@@ -1,9 +1,11 @@
-import type { ETHEconomyDataManager } from '../economy/economyDataManager.ts'
 import { formatEthFromWei } from '../economy/format.ts'
+
+import { wrapUntrustedData } from './untrustedText.ts'
+
+import type { ETHEconomyDataManager } from '../economy/economyDataManager.ts'
 import type { BlockMomentKind, SignalKind, TopContractRow } from '../economy/types.ts'
 import type { EthySpine } from '../spine/types.ts'
 import type { ModelTier } from './modelTier.ts'
-import { wrapUntrustedData } from './untrustedText.ts'
 
 const MOMENT_PRIORITY: BlockMomentKind[] = [
   'graffiti_note',

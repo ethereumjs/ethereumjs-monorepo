@@ -13,7 +13,6 @@ import {
   machinePlanesOff,
 } from '../sync/machineOrchestrator.ts'
 import { shouldStartShadowRefresh } from '../sync/shadowRefresh.ts'
-import type { NetworkHeadResumeAction } from '../sync/startupStateMachine.ts'
 import { classifySavedDiskState, planNetworkHeadResume } from '../sync/startupStateMachine.ts'
 import {
   SOFT_REFRESH_AGE_BLOCKS,
@@ -33,8 +32,11 @@ import {
   preferCanonicalSnapOverEthy,
   shouldLockSnapAfterGrace,
 } from '../sync/syncSourceSelector.ts'
-import type { PolicyPreset } from './types.ts'
+
 import { LEGACY_SNAP_CLIFF_BLOCKS, RAM_BAL_BLOCKS } from './types.ts'
+
+import type { NetworkHeadResumeAction } from '../sync/startupStateMachine.ts'
+import type { PolicyPreset } from './types.ts'
 
 export type SwarmPolicyAdapter = {
   preset: PolicyPreset

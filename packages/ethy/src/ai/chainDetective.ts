@@ -1,14 +1,7 @@
-import type { ChainConfig } from '@ethereumjs/common'
-import type { FlatStateManager } from '@ethereumjs/statemanager'
-
-import type { ContractDossierStore } from '../contracts/contractDossierStore.ts'
-import type { ETHEconomyDataManager } from '../economy/economyDataManager.ts'
-import type { SignalCandidate } from '../economy/types.ts'
-import type { EthySandbox } from '../evm/sandbox.ts'
 import { deriveCapabilities } from '../spine/createSpine.ts'
 import { recordDiagnostic } from '../spine/diagnostics.ts'
-import type { AiOverviewSections, ChainDispatchCard, EthySpine } from '../spine/types.ts'
 import { sanitizeTerminalText } from '../tui/ansi.ts'
+
 import {
   type AiRunLog,
   type AiRunTraceRecord,
@@ -16,14 +9,12 @@ import {
   createAiRunLog,
 } from './aiRunTrace.ts'
 import { selectLoreCards } from './ethereumLore.ts'
-import type { LlmTransport } from './fixtureEngine.ts'
 import {
   type ForensicDossier,
   buildForensicDossier,
   renderPromptFacts,
   stripInternalDossierFields,
 } from './forensicDossierBuilder.ts'
-import { InvestigationJournal, UserInterestRing } from './investigationJournal.ts'
 import {
   INVESTIGATION_TOOL_NAMES,
   type InvestigationContext,
@@ -34,7 +25,6 @@ import { parseLlmJSONObject } from './llmClient.ts'
 import { LlmWireError, llmErrorKindFromUnknown } from './llmWireError.ts'
 import { type ModelTier, inferModelTier, maxLoreCards, maxStoryTokens } from './modelTier.ts'
 import { parseStoryOutput } from './parseStoryOutput.ts'
-import type { StoryBeatKind } from './storyBeats.ts'
 import { buildStoryBrief } from './storyBrief.ts'
 import {
   type StoryLens,
@@ -45,6 +35,17 @@ import {
 } from './storyDirector.ts'
 import { buildDeterministicFieldNote } from './storyFallback.ts'
 import { buildScoutSystem, buildStorytellerSystem, cardFromProse } from './storyNarrator.ts'
+
+import type { ChainConfig } from '@ethereumjs/common'
+import type { FlatStateManager } from '@ethereumjs/statemanager'
+import type { ContractDossierStore } from '../contracts/contractDossierStore.ts'
+import type { ETHEconomyDataManager } from '../economy/economyDataManager.ts'
+import type { SignalCandidate } from '../economy/types.ts'
+import type { EthySandbox } from '../evm/sandbox.ts'
+import type { AiOverviewSections, ChainDispatchCard, EthySpine } from '../spine/types.ts'
+import type { LlmTransport } from './fixtureEngine.ts'
+import type { InvestigationJournal, UserInterestRing } from './investigationJournal.ts'
+import type { StoryBeatKind } from './storyBeats.ts'
 
 function safeJSON(obj: unknown): string {
   return JSON.stringify(obj, (_key, val) => (typeof val === 'bigint' ? val.toString() : val))

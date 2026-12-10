@@ -13,9 +13,6 @@ import {
 import { sha256 } from '@noble/hashes/sha2.js'
 import { keccak_256 } from '@noble/hashes/sha3.js'
 
-import type { Common } from '@ethereumjs/common'
-import type { FeeMarket1559Tx, LegacyTx, TypedTransaction } from '@ethereumjs/tx'
-import type { Withdrawal } from '@ethereumjs/util'
 /* eslint-disable */
 // This is to allow for a proper and linked collection of constructors for the class header.
 // For tree shaking/code size this should be no problem since types go away on transpilation.
@@ -34,6 +31,10 @@ import {
   genTransactionsTrieRoot,
   genWithdrawalsTrieRoot,
 } from '../index.ts'
+
+import type { Common } from '@ethereumjs/common'
+import type { FeeMarket1559Tx, LegacyTx, TypedTransaction } from '@ethereumjs/tx'
+import type { Withdrawal } from '@ethereumjs/util'
 /* eslint-enable */
 import type { BlockBytes, BlockOptions, ExecutionPayload, JSONBlock } from '../types.ts'
 

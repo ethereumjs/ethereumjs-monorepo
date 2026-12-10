@@ -108,7 +108,7 @@ describe('[BeaconLight]: transport and wire', () => {
     })
     const parsed = await transport.fetchBootstrap('0x' + '11'.repeat(32))
     assert.equal(parsed.header.beacon.slot, bootstrap.header.beacon.slot)
-    assert.ok(calls >= 2)
+    assert.isTrue(calls >= 2)
 
     // Streaming overflow without Content-Length cancels stream mid-read and rotates
     let cancelled = false
@@ -143,7 +143,7 @@ describe('[BeaconLight]: transport and wire', () => {
     const parsedStream = await streamTransport.fetchBootstrap('0x' + '11'.repeat(32))
     assert.equal(parsedStream.header.beacon.slot, bootstrap.header.beacon.slot)
     assert.equal(cancelled, true)
-    assert.ok(streamCalls >= 2)
+    assert.isTrue(streamCalls >= 2)
   })
 
   it('rotates endpoints on HTTP errors', async () => {
@@ -166,8 +166,8 @@ describe('[BeaconLight]: transport and wire', () => {
     })
     const parsed = await transport.fetchBootstrap('0x' + '11'.repeat(32))
     assert.equal(parsed.header.beacon.slot, bootstrap.header.beacon.slot)
-    assert.ok(calls >= 2)
-    assert.ok(transport.activeEndpoint?.includes('chainsafe') || calls >= 2)
+    assert.isTrue(calls >= 2)
+    assert.isTrue(transport.activeEndpoint?.includes('chainsafe') === true || calls >= 2)
   })
 
   it('round-trips bootstrap JSON through wire parser', () => {
@@ -182,42 +182,40 @@ describe('[BeaconLight]: transport and wire', () => {
       beacon: {
         slot: String(bootstrap.header.beacon.slot),
         proposer_index: '0',
-        parent_root: `0x${Buffer.from(bootstrap.header.beacon.parentRoot).toString('hex')}`,
-        state_root: `0x${Buffer.from(bootstrap.header.beacon.stateRoot).toString('hex')}`,
-        body_root: `0x${Buffer.from(bootstrap.header.beacon.bodyRoot).toString('hex')}`,
+        parent_root: bytesToHex(bootstrap.header.beacon.parentRoot),
+        state_root: bytesToHex(bootstrap.header.beacon.stateRoot),
+        body_root: bytesToHex(bootstrap.header.beacon.bodyRoot),
       },
       execution: {
-        parent_hash: `0x${Buffer.from(bootstrap.header.execution!.parentHash).toString('hex')}`,
-        fee_recipient: `0x${Buffer.from(bootstrap.header.execution!.feeRecipient).toString('hex')}`,
-        state_root: `0x${Buffer.from(bootstrap.header.execution!.stateRoot).toString('hex')}`,
-        receipts_root: `0x${Buffer.from(bootstrap.header.execution!.receiptsRoot).toString('hex')}`,
-        logs_bloom: `0x${Buffer.from(bootstrap.header.execution!.logsBloom).toString('hex')}`,
-        prev_randao: `0x${Buffer.from(bootstrap.header.execution!.prevRandao).toString('hex')}`,
+        parent_hash: bytesToHex(bootstrap.header.execution!.parentHash),
+        fee_recipient: bytesToHex(bootstrap.header.execution!.feeRecipient),
+        state_root: bytesToHex(bootstrap.header.execution!.stateRoot),
+        receipts_root: bytesToHex(bootstrap.header.execution!.receiptsRoot),
+        logs_bloom: bytesToHex(bootstrap.header.execution!.logsBloom),
+        prev_randao: bytesToHex(bootstrap.header.execution!.prevRandao),
         block_number: String(bootstrap.header.execution!.blockNumber),
         gas_limit: String(bootstrap.header.execution!.gasLimit),
         gas_used: '0',
         timestamp: String(bootstrap.header.execution!.timestamp),
         extra_data: '0x',
         base_fee_per_gas: '1000000000',
-        block_hash: `0x${Buffer.from(bootstrap.header.execution!.blockHash).toString('hex')}`,
-        transactions_root: `0x${Buffer.from(bootstrap.header.execution!.transactionsRoot).toString('hex')}`,
-        withdrawals_root: `0x${Buffer.from(bootstrap.header.execution!.withdrawalsRoot).toString('hex')}`,
+        block_hash: bytesToHex(bootstrap.header.execution!.blockHash),
+        transactions_root: bytesToHex(bootstrap.header.execution!.transactionsRoot),
+        withdrawals_root: bytesToHex(bootstrap.header.execution!.withdrawalsRoot),
       },
-      execution_branch: bootstrap.header.executionBranch!.map(
-        (b) => `0x${Buffer.from(b).toString('hex')}`,
-      ),
+      execution_branch: bootstrap.header.executionBranch!.map((b) => bytesToHex(b)),
     }
     const parsed = parseLightClientHeaderJson(capellaJson)
     assert.equal(parsed.beacon.slot, bootstrap.header.beacon.slot)
-    assert.ok(parsed.execution !== undefined)
+    assert.isDefined(parsed.execution)
 
     const amsterdamJson = {
       ...capellaJson,
       execution: undefined,
-      execution_block_hash: `0x${Buffer.from(bootstrap.header.execution!.blockHash).toString('hex')}`,
+      execution_block_hash: bytesToHex(bootstrap.header.execution!.blockHash),
     }
     const amsterdam = parseLightClientHeaderJson(amsterdamJson)
-    assert.ok(amsterdam.executionBlockHash !== undefined)
+    assert.isDefined(amsterdam.executionBlockHash)
 
     // Standard Beacon API top-level array of { version, data } envelopes with sync_committee_signature
     const updatesJson = [

@@ -1,11 +1,9 @@
 import * as fs from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
-import { Worker } from 'node:worker_threads'
-
 import { EthyChunkStore, EthyMessageCodes, EthyWitnessStore } from '@ethereumjs/devp2p'
 import { RLP } from '@ethereumjs/rlp'
-import { createFlatStateManager } from '@ethereumjs/statemanager'
+import { NegativeLookupBloom, createFlatStateManager } from '@ethereumjs/statemanager'
 import {
   Address,
   bigIntToUnpaddedBytes,
@@ -20,7 +18,6 @@ import {
 import { keccak_256 } from '@noble/hashes/sha3.js'
 import { assert, describe, it } from 'vitest'
 
-import { NegativeLookupBloom } from '@ethereumjs/statemanager'
 import { networkGenesisHash } from '../src/net/genesisStatus.ts'
 import { DirtyOverlayStore } from '../src/persist/dirtyOverlayStore.ts'
 import { buildCustodyFlatStateHooks } from '../src/persist/flatStateCustodyHooks.ts'
@@ -32,14 +29,16 @@ import { SnapPivotStore } from '../src/persist/snapStore.ts'
 import { createSpine } from '../src/spine/createSpine.ts'
 import { foldWitnessToHead } from '../src/staty/witnessFold.ts'
 import { StatyWriteIndex } from '../src/staty/writeIndex.ts'
-import type { IngestedAccountMeta } from '../src/sync/accountSync.ts'
 import { SnapCodeAndStorageSynchronizer } from '../src/sync/codeAndStorageSync.ts'
 import { EthyCodeStorageSynchronizer } from '../src/sync/ethyCodeStorageSync.ts'
 import { shouldEnsureSnapSync } from '../src/sync/resumePolicy.ts'
 import { SnapPeerFlightTracker } from '../src/sync/snapFlight.ts'
-import type { SnapTransport } from '../src/sync/snapTransport.ts'
 import { SNAP_VERIFY_WORKER_RESOURCE_LIMITS, SnapVerifyPool } from '../src/sync/snapVerifyWorker.ts'
 import { RuntimeTelemetry } from '../src/telemetry/runtimeTelemetry.ts'
+
+import type { Worker } from 'node:worker_threads'
+import type { IngestedAccountMeta } from '../src/sync/accountSync.ts'
+import type { SnapTransport } from '../src/sync/snapTransport.ts'
 
 function tempDir(): string {
   return fs.mkdtempSync(path.join(os.tmpdir(), 'ethy-perf-'))

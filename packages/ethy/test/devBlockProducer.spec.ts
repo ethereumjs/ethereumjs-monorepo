@@ -9,6 +9,7 @@ import { createDevBlockProducer } from '../src/dev/devBlockProducer.ts'
 import { createDevSealingStateManager } from '../src/dev/devVmState.ts'
 import { resolveDevNetwork } from '../src/net/networkConfig.ts'
 import { extractBlockAccessListHashFromHeaderRlp } from '../src/sync/balSync.ts'
+
 import type { EthyTxPool } from '../src/txpool/pool.ts'
 
 describe('[Ethy/WP-23a]: dev block producer', () => {

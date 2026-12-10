@@ -12,11 +12,13 @@ import { Common } from '@ethereumjs/common'
 import { bytesToHex, equalsBytes } from '@ethereumjs/util'
 
 import { chainConfigForNetwork } from '../net/chainHardfork.ts'
-import type { NoticeBoard } from '../notify/board.ts'
 import { raiseBestPeerHead } from '../spine/chainHead.ts'
 import { recordDiagnostic } from '../spine/diagnostics.ts'
-import type { EthySpine } from '../spine/types.ts'
+
 import { classifyClPrivacy, redactUrlCredentials } from './privacy.ts'
+
+import type { NoticeBoard } from '../notify/board.ts'
+import type { EthySpine } from '../spine/types.ts'
 
 export type ConsensusTrackerOpts = {
   spine: EthySpine

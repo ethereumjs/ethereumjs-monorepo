@@ -22,6 +22,7 @@ import { isLoopbackBindHost, parseRpcCorsCsv, parseRpcHostsCsv } from '../rpc/se
 import { type JsonRpcHandle, startJsonRpcServer } from '../rpc/server.ts'
 import { recordDiagnostic } from '../spine/diagnostics.ts'
 import { runEthySession } from '../tui/session.ts'
+
 import { parseEthyArgs, printEthyUsage } from './args.ts'
 import { runHeadlessUntilSignal } from './headlessSoak.ts'
 import { runRendezvous } from './rendezvous.ts'

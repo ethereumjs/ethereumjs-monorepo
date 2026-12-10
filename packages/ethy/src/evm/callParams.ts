@@ -1,7 +1,8 @@
 import { createAddressFromString, createZeroAddress } from '@ethereumjs/util'
-import type { Address } from '@ethereumjs/util'
 
 import { parseData32Hex, parseDataHex, parseQuantityHex } from '../rpc/quantities.ts'
+
+import type { Address } from '@ethereumjs/util'
 import type { JsonRpcError } from '../rpc/types.ts'
 
 export type ParsedRpcCall = {

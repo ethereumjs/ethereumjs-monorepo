@@ -4,7 +4,7 @@ import { keccak_256 } from '@noble/hashes/sha3.js'
 import { bytesToHex, equalsBytes, hexToBytes } from '../bytes.ts'
 import { SYSTEM_ADDRESS } from '../constants.ts'
 import { EthereumJSErrorWithoutCode } from '../errors.ts'
-import type { PrefixedHexString } from '../types.ts'
+
 import { compareStorageSlotKeys } from './compareStorageSlotKeys.ts'
 import {
   type BALJSONAccountChanges,
@@ -12,6 +12,8 @@ import {
   type BlockLevelAccessList,
   createBlockLevelAccessListFromJSON,
 } from './index.ts'
+
+import type { PrefixedHexString } from '../types.ts'
 
 /**
  * EIP-7928 gas cost attributed to each BAL item (one address or one storage key).

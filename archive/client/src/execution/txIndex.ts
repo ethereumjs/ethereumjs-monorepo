@@ -1,5 +1,6 @@
 import { RLP } from '@ethereumjs/rlp'
 import { BIGINT_0, bytesToInt, intToBytes } from '@ethereumjs/util'
+
 import { DBKey, MetaDBManager } from '../util/metaDBManager.ts'
 
 export type TxHashIndex = [blockHash: Uint8Array, txIndex: number]

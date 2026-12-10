@@ -1,30 +1,25 @@
-import type { Devp2pWorkerClient } from '@ethereumjs/devp2p'
 import { EthyMessageCodes } from '@ethereumjs/devp2p'
 import { RLP } from '@ethereumjs/rlp'
-import type { FlatStateManager } from '@ethereumjs/statemanager'
 import {
   bigIntToUnpaddedBytes,
   bytesToBigInt,
   bytesToInt,
   bytesToUnprefixedHex,
+  createBlockLevelAccessListFromRLP,
   equalsBytes,
   intToUnpaddedBytes,
 } from '@ethereumjs/util'
 
-import { createBlockLevelAccessListFromRLP } from '@ethereumjs/util'
-import type { ETHEconomyDataManager } from '../economy/economyDataManager.ts'
 import {
   activeHardfork,
   chainConfigForNetwork,
   hardforkForHeaderRlp,
 } from '../net/chainHardfork.ts'
 import { peerIdToBytes } from '../net/pivotHeader.ts'
-import type { SnapPivotStore } from '../persist/snapStore.ts'
 import { computeAccountRangeFraction, syncBucketCursorFields } from '../spine/buckets.ts'
 import { setPhase } from '../spine/createSpine.ts'
 import { recordDiagnostic } from '../spine/diagnostics.ts'
-import type { EthySpine, SnapBucket } from '../spine/types.ts'
-import type { IngestedAccountMeta } from './accountSync.ts'
+
 import { applyBlockBal, extractBlockAccessListHashFromHeaderRlp, pushBalWindow } from './balSync.ts'
 import { headFieldsFromHeaderRlp, parentHashFromHeaderRlp } from './blockBundle.ts'
 import { primaryCustodyBucket } from './custodyActivation.ts'
@@ -38,8 +33,15 @@ import {
   seederCoversBalRange,
 } from './ethySeederSchedule.ts'
 import { verifyProvenAccountChunkJob } from './snapVerifyJob.ts'
-import type { SnapVerifyPool } from './snapVerifyWorker.ts'
 import { incrementKey32, ingestedMetaFromBinarySlab } from './syntheticPeer.ts'
+
+import type { Devp2pWorkerClient } from '@ethereumjs/devp2p'
+import type { FlatStateManager } from '@ethereumjs/statemanager'
+import type { ETHEconomyDataManager } from '../economy/economyDataManager.ts'
+import type { SnapPivotStore } from '../persist/snapStore.ts'
+import type { EthySpine, SnapBucket } from '../spine/types.ts'
+import type { IngestedAccountMeta } from './accountSync.ts'
+import type { SnapVerifyPool } from './snapVerifyWorker.ts'
 
 const MAX_CHUNK_PIPELINE_SINGLE = 1
 const MAX_CHUNK_PIPELINE_MULTI = 2
@@ -541,7 +543,7 @@ export class EthySwarmSynchronizer {
     const peers = peersOnSnapshot([...this.seeders.values()], a.basePivotBlock, a.basePivotRoot)
     if (peers.length === 0) return a.peerId
     if (peers.length === 1) return peers[0]!.peerId
-    let idx = this.chunkPeerRoundRobin.get(snapshotKey) ?? 0
+    const idx = this.chunkPeerRoundRobin.get(snapshotKey) ?? 0
     const peer = peers[idx % peers.length]!
     this.chunkPeerRoundRobin.set(snapshotKey, (idx + 1) % peers.length)
     return peer.peerId

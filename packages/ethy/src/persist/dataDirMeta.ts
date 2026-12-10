@@ -2,6 +2,7 @@ import * as fs from 'node:fs'
 import * as path from 'node:path'
 
 import { getEthyClientVersion } from '../clientMeta.ts'
+
 import { networkPersistDir } from './peerBook.ts'
 
 export const ETHY_DATA_FORMAT_VERSION = 3

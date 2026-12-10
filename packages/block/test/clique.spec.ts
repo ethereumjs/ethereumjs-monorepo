@@ -1,4 +1,5 @@
 import { Common, Hardfork } from '@ethereumjs/common'
+import { SIGNER_A, goerliChainConfig } from '@ethereumjs/testdata'
 import { createZeroAddress } from '@ethereumjs/util'
 import { assert, describe, it } from 'vitest'
 
@@ -12,8 +13,6 @@ import {
   createBlockHeader,
   createSealedCliqueBlockHeader,
 } from '../src/index.ts'
-
-import { SIGNER_A, goerliChainConfig } from '@ethereumjs/testdata'
 
 describe('[Header]: Clique PoA Functionality', () => {
   const common = new Common({ chain: goerliChainConfig, hardfork: Hardfork.Chainstart })

@@ -6,7 +6,6 @@ import { DISCONNECT_REASON } from '../types.ts'
 
 import { resolveCapabilities } from './capabilities.ts'
 import { LOCALHOST } from './constants.ts'
-import type { EthStatusFields } from './messages/eth.ts'
 import {
   type ChainSpec,
   type LabMeshNode,
@@ -24,6 +23,7 @@ import { rlpxDpt } from './rlpxAccess.ts'
 import type { Common } from '@ethereumjs/common'
 import type { ETH, Peer, RLPx } from '../index.ts'
 import type { Capabilities } from '../types.ts'
+import type { EthStatusFields } from './messages/eth.ts'
 
 export class InProcessMesh {
   nodes = new Map<string, LabMeshNode>()
@@ -141,5 +141,5 @@ export const MAINNET_STATUS_JSON: EthStatusFields = {
   genesisHash: '0xd4e56740f876aef8c010b86a40d5f56745a118d0906a34e69aec8c0db1cb8fa3',
 }
 
-export { EthMessageCodes, SnapMessageCodes, DISCONNECT_REASON }
-export type { ETH, Peer, EthStatusFields }
+export type { ETH, EthStatusFields, Peer }
+export { DISCONNECT_REASON, EthMessageCodes, SnapMessageCodes }

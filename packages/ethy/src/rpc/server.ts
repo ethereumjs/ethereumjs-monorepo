@@ -1,13 +1,8 @@
 import * as http from 'node:http'
 
-import type { ChainConfig } from '@ethereumjs/common'
-import type { FlatStateManager } from '@ethereumjs/statemanager'
-
-import type { ETHEconomyDataManager } from '../economy/economyDataManager.ts'
 import { createEthySandbox } from '../evm/sandbox.ts'
 import { localVerifiedBlock } from '../spine/chainHead.ts'
-import type { EthySpine } from '../spine/types.ts'
-import type { EthyTxPool } from '../txpool/pool.ts'
+
 import { RpcBlockWindowStore } from './blockWindowStore.ts'
 import { createRpcFilterHub } from './filters.ts'
 import { collectLogsFromBlock } from './formatReceipt.ts'
@@ -21,8 +16,14 @@ import {
   rpcCorsResponseHeaders,
 } from './security.ts'
 import { createRpcSubscriptionHub } from './subscriptions.ts'
-import type { JsonRpcResponse, RpcBundleNote } from './types.ts'
 import { attachWebSocketRpc } from './wsServer.ts'
+
+import type { ChainConfig } from '@ethereumjs/common'
+import type { FlatStateManager } from '@ethereumjs/statemanager'
+import type { ETHEconomyDataManager } from '../economy/economyDataManager.ts'
+import type { EthySpine } from '../spine/types.ts'
+import type { EthyTxPool } from '../txpool/pool.ts'
+import type { JsonRpcResponse, RpcBundleNote } from './types.ts'
 
 const BODY_MAX_BYTES = 1_048_576
 const BATCH_MAX = 64

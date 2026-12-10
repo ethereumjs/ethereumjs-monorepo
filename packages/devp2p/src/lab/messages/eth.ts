@@ -6,8 +6,8 @@ import {
   intToUnpaddedBytes,
 } from '@ethereumjs/util'
 
-import { EthMessageCodes } from '../../protocol/eth.ts'
 import { buildGetBlockHeadersFromJSON, ethUsesBlockRangeStatus } from '../../protocol/eth/codec.ts'
+import { EthMessageCodes } from '../../protocol/eth.ts'
 import { jsonToRlpInput } from '../payloadCodec.ts'
 
 import type { Input } from '@ethereumjs/rlp'

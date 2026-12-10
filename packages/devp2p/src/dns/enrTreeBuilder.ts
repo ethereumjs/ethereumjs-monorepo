@@ -1,4 +1,3 @@
-import type { Common } from '@ethereumjs/common'
 import { RLP } from '@ethereumjs/rlp'
 import { utf8ToBytes } from '@ethereumjs/util'
 import { secp256k1 } from '@noble/curves/secp256k1.js'
@@ -6,7 +5,10 @@ import { base32, base64url } from '@scure/base'
 
 import { extractDevp2pCrypto } from '../crypto.ts'
 import { discv4ENRList } from '../dpt/discv4Enr.ts'
+
 import { ENR } from './enr.ts'
+
+import type { Common } from '@ethereumjs/common'
 
 const BRANCH_LIMIT = 255
 const HASH_PREFIX = `${ENR.BRANCH_PREFIX}`

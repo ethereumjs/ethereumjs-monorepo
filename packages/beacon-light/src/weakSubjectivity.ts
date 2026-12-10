@@ -1,5 +1,6 @@
-import type { Common } from '@ethereumjs/common'
 import { EthereumJSErrorWithoutCode } from '@ethereumjs/util'
+
+import type { Common } from '@ethereumjs/common'
 
 /** Conservative PoS weak-subjectivity floor (~14 days at 32 slots × 12 s per epoch). */
 export const DEFAULT_WEAK_SUBJECTIVITY_PERIOD_EPOCHS = 3_150

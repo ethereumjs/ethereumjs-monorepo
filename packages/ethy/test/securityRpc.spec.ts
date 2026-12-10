@@ -1,5 +1,4 @@
 import { EventEmitter } from 'node:events'
-
 import { Mainnet } from '@ethereumjs/common'
 import { FlatStateManager } from '@ethereumjs/statemanager'
 import { assert, describe, it } from 'vitest'

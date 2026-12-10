@@ -1,7 +1,6 @@
 import * as fs from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
-
 import { createBlockHeader } from '@ethereumjs/block'
 import { type ChainConfig, Common, Hardfork, Hoodi, parseGethGenesis } from '@ethereumjs/common'
 import { createFlatStateManager } from '@ethereumjs/statemanager'

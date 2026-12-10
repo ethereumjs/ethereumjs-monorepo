@@ -1,5 +1,4 @@
 import { readFileSync } from 'node:fs'
-
 import { createGenesisBlockHeader } from '@ethereumjs/block'
 import {
   type ChainConfig,
@@ -15,9 +14,9 @@ import { parseEnodeUrl } from '@ethereumjs/devp2p'
 import { genesisMPTStateRoot } from '@ethereumjs/mpt'
 import { bytesToHex } from '@ethereumjs/util'
 
-import type { PeerInfo } from '@ethereumjs/devp2p'
-
 import { activeHardfork } from './chainHardfork.ts'
+
+import type { PeerInfo } from '@ethereumjs/devp2p'
 
 export type CustodyReason =
   | 'explicit_full'

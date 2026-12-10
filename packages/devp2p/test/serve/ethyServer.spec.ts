@@ -1,7 +1,6 @@
 import * as fs from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
-
 import { MerklePatriciaTrie, createMerkleProof, verifyMerkleRangeProof } from '@ethereumjs/mpt'
 import { RLP } from '@ethereumjs/rlp'
 import {
@@ -15,6 +14,15 @@ import {
   intToUnpaddedBytes,
 } from '@ethereumjs/util'
 import { assert, describe, it } from 'vitest'
+
+import { EthyMessageCodes } from '../../src/protocol/ethy/codes.ts'
+import { EthyChunkStore } from '../../src/serve/ethyChunkStore.ts'
+import { tryServeEthyGet } from '../../src/serve/ethyServer.ts'
+import { EthyStorageStore } from '../../src/serve/ethyStorageStore.ts'
+import { EthySubtreeRootBook } from '../../src/serve/ethySubtreeRootBook.ts'
+import { EthyWitnessStore } from '../../src/serve/ethyWitnessStore.ts'
+import { RollingBlockStore } from '../../src/serve/rollingBlockStore.ts'
+import { SharedCodeDisk } from '../../src/serve/sharedCodeDisk.ts'
 
 const ETHY_PROOF_SIDECAR_MAGIC = new Uint8Array([0x45, 0x54, 0x48, 0x59, 0x50, 0x52, 0x46, 0x31])
 
@@ -53,15 +61,6 @@ function appendProofSidecarRecord(
     fs.closeSync(fd)
   }
 }
-
-import { EthyMessageCodes } from '../../src/protocol/ethy/codes.ts'
-import { EthyChunkStore } from '../../src/serve/ethyChunkStore.ts'
-import { tryServeEthyGet } from '../../src/serve/ethyServer.ts'
-import { EthyStorageStore } from '../../src/serve/ethyStorageStore.ts'
-import { EthySubtreeRootBook } from '../../src/serve/ethySubtreeRootBook.ts'
-import { EthyWitnessStore } from '../../src/serve/ethyWitnessStore.ts'
-import { RollingBlockStore } from '../../src/serve/rollingBlockStore.ts'
-import { SharedCodeDisk } from '../../src/serve/sharedCodeDisk.ts'
 
 const emptyCode = new SharedCodeDisk()
 const emptyStorage = new EthyStorageStore()

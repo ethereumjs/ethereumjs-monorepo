@@ -1,4 +1,3 @@
-import type { Common } from '@ethereumjs/common'
 import {
   EthereumJSErrorWithoutCode,
   bytesToHex,
@@ -8,7 +7,6 @@ import { sha256 as nobleSha256 } from '@noble/hashes/sha2.js'
 
 import { UnsupportedConsensusForkError, assertKnownConsensusForkVersion } from './proofLayout.ts'
 import { hashTreeRootBeaconBlockHeader, hashTreeRootSyncCommittee } from './ssz.ts'
-import type { Sha256Fn } from './ssz.ts'
 import {
   parseLightClientBootstrapJson,
   parseLightClientFinalityUpdateJson,
@@ -17,6 +15,8 @@ import {
   parseLightClientUpdatesJson,
 } from './wire.ts'
 
+import type { Common } from '@ethereumjs/common'
+import type { Sha256Fn } from './ssz.ts'
 import type {
   LightClientBootstrap,
   LightClientFinalityUpdate,

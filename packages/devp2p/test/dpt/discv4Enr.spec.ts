@@ -6,11 +6,11 @@ import { keccak_256 } from '@noble/hashes/sha3.js'
 import { describe, expect, it } from 'vitest'
 
 import {
+  enrPairsFromKvs,
   ethForkIdFromDiscv4Record,
   ethyCapableFromDiscv4Record,
+  peerFieldsFromEnrPairs,
 } from '../../src/dns/enrPeerFields.ts'
-import { peerFieldsFromEnrPairs } from '../../src/dns/enrPeerFields.ts'
-import { enrPairsFromKvs } from '../../src/dns/enrPeerFields.ts'
 import {
   discv4ENRList,
   tcpPortFromDiscv4Enr,

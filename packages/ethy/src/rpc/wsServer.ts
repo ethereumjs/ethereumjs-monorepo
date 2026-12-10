@@ -1,9 +1,4 @@
-import type * as http from 'node:http'
-import type { Duplex } from 'node:stream'
-
 import { type RpcSecurityConfig, corsOriginAllowed, hostAllowed } from './security.ts'
-import type { RpcSubscriptionHub } from './subscriptions.ts'
-import type { JsonRpcResponse } from './types.ts'
 import {
   type WsParserState,
   createWsParserState,
@@ -14,6 +9,11 @@ import {
   pushWsBytes,
   secWebSocketAccept,
 } from './wsCodec.ts'
+
+import type * as http from 'node:http'
+import type { Duplex } from 'node:stream'
+import type { RpcSubscriptionHub } from './subscriptions.ts'
+import type { JsonRpcResponse } from './types.ts'
 
 export const MAX_WS_CLIENTS = 32
 export const MAX_WS_QUEUE_BYTES = 1_048_576

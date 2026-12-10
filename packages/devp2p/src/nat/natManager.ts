@@ -1,8 +1,10 @@
 import { isPublicRoutableIp } from '../rlpx/subnet.ts'
 import { pickAdvertisedIPv4 } from '../util.ts'
+
 import { resolveNatPmpGateway } from './gateway.ts'
 import { IgdMapper } from './igdMapper.ts'
 import { NatPmpMapper } from './natPmp.ts'
+
 import type { NatConfig, NatMapper, NatMappingResult } from './types.ts'
 
 const AUTO_START_MS = 1500

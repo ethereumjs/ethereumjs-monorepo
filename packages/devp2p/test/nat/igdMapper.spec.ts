@@ -1,6 +1,5 @@
 import * as dgram from 'node:dgram'
 import * as http from 'node:http'
-
 import { assert, describe, it } from 'vitest'
 
 import { IgdMapper } from '../../src/nat/igdMapper.ts'

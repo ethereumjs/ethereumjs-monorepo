@@ -1,8 +1,6 @@
-import type { ChainConfig, GenesisState } from '@ethereumjs/common'
 import { Common } from '@ethereumjs/common'
 import { MerklePatriciaTrie, createMerkleProof } from '@ethereumjs/mpt'
 import { RLP } from '@ethereumjs/rlp'
-import type { FlatStateManager } from '@ethereumjs/statemanager'
 import {
   KECCAK256_NULL,
   KECCAK256_RLP,
@@ -15,12 +13,15 @@ import {
   unprefixedHexToBytes,
 } from '@ethereumjs/util'
 
-import type { EthySyncMode } from '../cli/args.ts'
 import { ethyKeccak256 } from '../crypto/keccak.ts'
+import { createSnapBuckets, syncBucketCursorFields } from '../spine/buckets.ts'
+
+import type { ChainConfig, GenesisState } from '@ethereumjs/common'
+import type { FlatStateManager } from '@ethereumjs/statemanager'
+import type { EthySyncMode } from '../cli/args.ts'
 import type { SubtreeCustodyRegistry } from '../custody/subtreeCustodyRegistry.ts'
 import type { ResolvedEthyNetwork } from '../net/networkConfig.ts'
 import type { SnapPivotStore } from '../persist/snapStore.ts'
-import { createSnapBuckets, syncBucketCursorFields } from '../spine/buckets.ts'
 import type { EthySpine } from '../spine/types.ts'
 
 export const MAX_GENESIS_ALLOC_ACCOUNTS = 50_000
@@ -32,10 +33,7 @@ export type GenesisBalResult =
   | { ok: true; stateRoot: Uint8Array; closedMask: number }
   | { ok: false; reason: 'alloc_too_large' | 'state_root_mismatch' | 'no_alloc' }
 
-export function formatAmsterdamWaitNotice(wait: {
-  hardfork: string
-  activateAt?: bigint
-}): string {
+export function formatAmsterdamWaitNotice(wait: { hardfork: string; activateAt?: bigint }): string {
   const when = wait.activateAt !== undefined ? wait.activateAt.toString() : 'unscheduled'
   return `Pre-Amsterdam (${wait.hardfork}): waiting for Amsterdam activation (${when})`
 }

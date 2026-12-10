@@ -6,12 +6,12 @@ import {
 import { Common, Mainnet } from '@ethereumjs/common'
 import { MerklePatriciaTrie } from '@ethereumjs/mpt'
 import { type Input, RLP } from '@ethereumjs/rlp'
+import { FlatStateManager } from '@ethereumjs/statemanager'
 import { createFeeMarket1559Tx, createLegacyTx } from '@ethereumjs/tx'
 import { KECCAK256_RLP, concatBytes, createWithdrawal, intToUnpaddedBytes } from '@ethereumjs/util'
 import { keccak_256 } from '@noble/hashes/sha3.js'
 import { assert, describe, it } from 'vitest'
 
-import { FlatStateManager } from '@ethereumjs/statemanager'
 import { assertLlmBaseUrl } from '../src/ai/llmClient.ts'
 import { assembleRootBranch } from '../src/custody/rootBranchAssembler.ts'
 import { SandboxQueueSaturatedError, enqueueSandbox } from '../src/evm/queue.ts'

@@ -1,6 +1,5 @@
 import * as fs from 'node:fs'
 import * as path from 'node:path'
-
 import { bytesToUnprefixedHex, compareBytes, equalsBytes } from '@ethereumjs/util'
 
 /** Framed storage shard batch v2 (WP-18) — fixed 64-byte slot rows (left-padded 32B values). */

@@ -1,8 +1,10 @@
 import { bytesToBigInt, bytesToHex } from '@ethereumjs/util'
 
 import { shortAddress } from '../economy/format.ts'
-import type { CatalogParam, EventCatalogEntry, FunctionCatalogEntry } from './signatureCatalog.ts'
+
 import { lookupEventTopic0, lookupFunctionSelector } from './signatureCatalog.ts'
+
+import type { CatalogParam, EventCatalogEntry, FunctionCatalogEntry } from './signatureCatalog.ts'
 
 export type AbiScalarType =
   | 'address'

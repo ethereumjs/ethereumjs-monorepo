@@ -1,7 +1,3 @@
-import type { ChainConfig } from '@ethereumjs/common'
-
-import type { StoredRpcBlock } from './blockWindowStore.ts'
-import type { RpcLog } from './formatReceipt.ts'
 import {
   type LogFilterSpec,
   matchingLogsFromBlock,
@@ -9,6 +5,10 @@ import {
   validateLogFilterObject,
 } from './logFilter.ts'
 import { dataHex } from './quantities.ts'
+
+import type { ChainConfig } from '@ethereumjs/common'
+import type { StoredRpcBlock } from './blockWindowStore.ts'
+import type { RpcLog } from './formatReceipt.ts'
 import type { JsonRpcError } from './types.ts'
 
 export const MAX_FILTERS = 128

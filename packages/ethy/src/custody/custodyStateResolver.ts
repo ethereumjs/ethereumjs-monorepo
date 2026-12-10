@@ -4,12 +4,6 @@ import {
   type WorkerPeerSnapshot,
 } from '@ethereumjs/devp2p'
 import { RLP } from '@ethereumjs/rlp'
-import type {
-  AccountMissResult,
-  CodeMissResult,
-  StateResolutionPolicy,
-  StorageMissResult,
-} from '@ethereumjs/statemanager'
 import {
   BINARY_ACCOUNT_SIZE,
   KECCAK256_RLP,
@@ -27,19 +21,27 @@ import {
 
 import { ethyKeccak256 } from '../crypto/keccak.ts'
 import { peerIdToBytes } from '../net/pivotHeader.ts'
-import type { SnapPivotStore } from '../persist/snapStore.ts'
-import type { EthySpine } from '../spine/types.ts'
 import { type StatyMultiProofGroup, verifyStatyMultiProof } from '../staty/multiProofVerify.ts'
 import { foldWitnessToHead } from '../staty/witnessFold.ts'
-import type { WitnessFoldContext } from '../staty/witnessFold.ts'
-import type { StatyWriteIndex } from '../staty/writeIndex.ts'
 import { verifyProvenAccountChunkJob, verifyProvenStorageKind1Job } from '../sync/snapVerifyJob.ts'
-import type { SnapVerifyPool } from '../sync/snapVerifyWorker.ts'
 import { noteColdMissMs } from '../telemetry/runtimeTelemetry.ts'
+
 import { pickEthyCodeCustodians, pickEthyCustodiansForBucket } from './custodyPeerPick.ts'
 import { ethyWireKind, findSlotInKind1Slab, parseProvenCodePairs } from './custodyStorageCodec.ts'
 import { accountHashHex, buildWitnessFoldContext } from './custodyWitnessFold.ts'
 import { type ProvenanceLabel, noteAccountProvenance } from './provenance.ts'
+
+import type {
+  AccountMissResult,
+  CodeMissResult,
+  StateResolutionPolicy,
+  StorageMissResult,
+} from '@ethereumjs/statemanager'
+import type { SnapPivotStore } from '../persist/snapStore.ts'
+import type { EthySpine } from '../spine/types.ts'
+import type { WitnessFoldContext } from '../staty/witnessFold.ts'
+import type { StatyWriteIndex } from '../staty/writeIndex.ts'
+import type { SnapVerifyPool } from '../sync/snapVerifyWorker.ts'
 
 const RESOLVER_TIMEOUT_MS = 12_000
 const ACCOUNT_SLAB_STRIDE = 136

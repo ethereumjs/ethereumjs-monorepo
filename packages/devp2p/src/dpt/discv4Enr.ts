@@ -1,4 +1,3 @@
-import type { Common } from '@ethereumjs/common'
 import { type Input, RLP } from '@ethereumjs/rlp'
 import { bigIntToUnpaddedBytes, concatBytes, hexToBytes, utf8ToBytes } from '@ethereumjs/util'
 import { secp256k1 } from '@noble/curves/secp256k1.js'
@@ -6,6 +5,8 @@ import { secp256k1 } from '@noble/curves/secp256k1.js'
 import { extractDevp2pCrypto } from '../crypto.ts'
 import { isLoopbackNormalized, isPublicRoutableIp } from '../rlpx/subnet.ts'
 import { ipToBytes, pk2id } from '../util.ts'
+
+import type { Common } from '@ethereumjs/common'
 
 /** EIP-778 node record as an RLP list, for a discv4 ENRResponse (packet type 0x06). */
 export function discv4ENRList(

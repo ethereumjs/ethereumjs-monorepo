@@ -1,11 +1,12 @@
 import { type Block, createBlock } from '@ethereumjs/block'
-import type { ChainConfig } from '@ethereumjs/common'
 import { Common } from '@ethereumjs/common'
 
 import { ethyKeccak256 } from '../crypto/keccak.ts'
-import type { RpcBlockWindowStore } from '../rpc/blockWindowStore.ts'
 import { headBlockNumber } from '../rpc/executionContext.ts'
 import { decodeRpcHeader } from '../rpc/formatBlock.ts'
+
+import type { ChainConfig } from '@ethereumjs/common'
+import type { RpcBlockWindowStore } from '../rpc/blockWindowStore.ts'
 import type { EthySpine } from '../spine/types.ts'
 
 export const SANDBOX_GAS_CAP_NO_HEADER = 50_000_000n

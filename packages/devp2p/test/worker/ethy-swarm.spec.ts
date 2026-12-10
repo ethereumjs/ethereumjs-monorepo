@@ -1,5 +1,4 @@
 import { RLP } from '@ethereumjs/rlp'
-import type { Input } from '@ethereumjs/rlp'
 import { bigIntToUnpaddedBytes, hexToBytes, intToUnpaddedBytes } from '@ethereumjs/util'
 import { secp256k1 } from '@noble/curves/secp256k1.js'
 import { keccak_256 } from '@noble/hashes/sha3.js'
@@ -13,6 +12,8 @@ import {
 import { MAINNET_STATUS_JSON } from '../../src/lab/inProcessMesh.ts'
 import { EthyMessageCodes } from '../../src/protocol/ethy/codes.ts'
 import { pk2id } from '../../src/util.ts'
+
+import type { Input } from '@ethereumjs/rlp'
 import type { WorkerTelemetrySnapshot } from '../../src/worker/protocol.ts'
 
 const workerModuleUrl = resolveThreadedNetworkModuleUrl(import.meta.url)

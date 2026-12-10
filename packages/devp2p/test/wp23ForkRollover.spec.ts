@@ -1,8 +1,8 @@
 import { Common, Hardfork, Sepolia } from '@ethereumjs/common'
+import { secp256k1 } from '@noble/curves/secp256k1.js'
 import { EventEmitter } from 'eventemitter3'
 import { assert, describe, it } from 'vitest'
 
-import { secp256k1 } from '@noble/curves/secp256k1.js'
 import {
   DPT,
   ETHY,
@@ -12,6 +12,7 @@ import {
   pk2id,
   resolveThreadedNetworkModuleUrl,
 } from '../src/index.ts'
+
 import type { Peer } from '../src/rlpx/peer.ts'
 import type { Capabilities } from '../src/types.ts'
 import type { WorkerTelemetrySnapshot } from '../src/worker/protocol.ts'

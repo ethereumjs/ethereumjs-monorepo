@@ -1,13 +1,8 @@
 import { createBlockHeaderFromBytesArray, peekBlockHeaderRlp } from '@ethereumjs/block'
-import type { FlatStateManager } from '@ethereumjs/statemanager'
-
-import type { ChainConfig } from '@ethereumjs/common'
 import { Common } from '@ethereumjs/common'
-import type { Devp2pWorkerClient } from '@ethereumjs/devp2p'
 import { RLP } from '@ethereumjs/rlp'
-
-import type { BALJSONBlockAccessList } from '@ethereumjs/util'
 import { equalsBytes, intToUnpaddedBytes } from '@ethereumjs/util'
+
 import { hardforkForHeaderRlp } from '../net/chainHardfork.ts'
 import {
   EthMessageCodes,
@@ -24,13 +19,18 @@ import {
   parseReceiptsReplyPayload,
   peerIdToBytes,
 } from '../net/pivotHeader.ts'
-import type { EthySpine, SnapBucket } from '../spine/types.ts'
-import type { VerifiedBalBlock } from './balSync.ts'
 
-import type { ETHEconomyDataManager } from '../economy/economyDataManager.ts'
-import type { RpcBundleNote } from '../rpc/types.ts'
 import { applyBlockBal, pushBalWindow } from './balSync.ts'
 import { verifyBundleRoots } from './verifyBundleRoots.ts'
+
+import type { ChainConfig } from '@ethereumjs/common'
+import type { Devp2pWorkerClient } from '@ethereumjs/devp2p'
+import type { FlatStateManager } from '@ethereumjs/statemanager'
+import type { BALJSONBlockAccessList } from '@ethereumjs/util'
+import type { ETHEconomyDataManager } from '../economy/economyDataManager.ts'
+import type { RpcBundleNote } from '../rpc/types.ts'
+import type { EthySpine, SnapBucket } from '../spine/types.ts'
+import type { VerifiedBalBlock } from './balSync.ts'
 
 export type BlockBundleStage = 'headers' | 'bodies' | 'receipts' | 'bal'
 

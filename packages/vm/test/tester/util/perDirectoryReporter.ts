@@ -43,6 +43,7 @@
 
 import fs from 'fs'
 import path from 'path'
+
 import type { Reporter, TestCase } from 'vitest/node'
 
 interface DirStats {
@@ -236,7 +237,7 @@ export function annotateFixture(
  * Note: vitest's CLI `--reporter=<path>` loader requires a default export, so
  * we keep one here despite the project-wide `import/no-default-export` rule.
  */
-// eslint-disable-next-line import/no-default-export
+// biome-ignore lint/style/noDefaultExport: Vitest loads reporters through their default export
 export default class PerDirectoryReporter implements Reporter {
   private stats = new Map<string, DirStats>()
   private label = 'tests'

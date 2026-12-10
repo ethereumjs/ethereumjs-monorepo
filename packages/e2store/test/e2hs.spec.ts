@@ -1,6 +1,7 @@
-import { readFileSync } from 'fs'
 import { createBlockHeaderFromRLP } from '@ethereumjs/block'
+import { readFileSync } from 'fs'
 import { assert, beforeAll, describe, it } from 'vitest'
+
 import {
   CommonTypes,
   decompressE2HSTuple,

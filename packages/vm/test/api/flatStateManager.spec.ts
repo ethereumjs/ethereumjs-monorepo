@@ -2,7 +2,6 @@ import { Common, Hardfork, Mainnet } from '@ethereumjs/common'
 import { createFlatStateManager } from '@ethereumjs/statemanager'
 import { balSimpleJSON } from '@ethereumjs/testdata'
 import { createLegacyTx } from '@ethereumjs/tx'
-import type { BALJSONBlockAccessList } from '@ethereumjs/util'
 import {
   createAccount,
   createAddressFromPrivateKey,
@@ -15,6 +14,8 @@ import { keccak_256 } from '@noble/hashes/sha3.js'
 import { assert, describe, it } from 'vitest'
 
 import { createVM, runTx } from '../../src/index.ts'
+
+import type { BALJSONBlockAccessList } from '@ethereumjs/util'
 
 describe('[VM/FlatStateManager]: runTx and consumeBAL', () => {
   it('runTx() transfers value between snap-seeded accounts', async () => {

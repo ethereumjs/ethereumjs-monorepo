@@ -2,6 +2,7 @@ import { EthereumJSErrorWithoutCode, hexToBytes } from '@ethereumjs/util'
 
 import { emptyLightClientHeader, emptySyncCommittee } from './client.ts'
 import { assertKnownConsensusForkVersion } from './proofLayout.ts'
+
 import type {
   LightClientBootstrap,
   LightClientFinalityUpdate,

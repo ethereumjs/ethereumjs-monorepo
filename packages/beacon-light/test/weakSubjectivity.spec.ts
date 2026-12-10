@@ -1,7 +1,6 @@
 import * as fs from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
-
 import { Common, Hoodi } from '@ethereumjs/common'
 import { bytesToHex } from '@ethereumjs/util'
 import { assert, describe, it } from 'vitest'
@@ -11,7 +10,6 @@ import { LightClientRunner } from '../src/runner.ts'
 import { hashTreeRootBeaconBlockHeader } from '../src/ssz.ts'
 import { BeaconLightStore } from '../src/store.ts'
 import { BeaconLightTransport, BootstrapQuorumError } from '../src/transport.ts'
-import type { LightClientBootstrap } from '../src/types.ts'
 import {
   DEFAULT_WEAK_SUBJECTIVITY_PERIOD_EPOCHS,
   WeakSubjectivityExpiredError,
@@ -19,6 +17,8 @@ import {
 } from '../src/weakSubjectivity.ts'
 
 import { buildBootstrap, sha256 } from './fixtures/syntheticCommittee.ts'
+
+import type { LightClientBootstrap } from '../src/types.ts'
 
 function serializeHeader(h: LightClientBootstrap['header']) {
   const ex = h.execution!

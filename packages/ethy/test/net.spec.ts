@@ -2,21 +2,22 @@ import { createBlockHeader } from '@ethereumjs/block'
 import { Common, Mainnet } from '@ethereumjs/common'
 import { EthMessageCodes, createThreadedNetwork, genPrivateKey, pk2id } from '@ethereumjs/devp2p'
 import { RLP } from '@ethereumjs/rlp'
+import { createFlatStateManager } from '@ethereumjs/statemanager'
 import { bytesToHex, intToUnpaddedBytes } from '@ethereumjs/util'
 import { secp256k1 } from '@noble/curves/secp256k1.js'
 import { assert, describe, it } from 'vitest'
+
+import { encodeBlockHeadersReply, startPeerCoordinator } from '../src/net/peerCoordinator.ts'
+import { peerIdToBytes } from '../src/net/pivotHeader.ts'
+import { createSpine } from '../src/spine/createSpine.ts'
 
 const MAINNET_STATUS_JSON = {
   td: '0x040000000000',
   bestHash: '0xd4e56740f876aef8c010b86a40d5f56745a118d0906a34e69aec8c0db1cb8fa3',
   genesisHash: '0xd4e56740f876aef8c010b86a40d5f56745a118d0906a34e69aec8c0db1cb8fa3',
 } as const
-import { createFlatStateManager } from '@ethereumjs/statemanager'
-import { activeHardfork } from '../src/net/chainHardfork.ts'
-import { encodeBlockHeadersReply, startPeerCoordinator } from '../src/net/peerCoordinator.ts'
-import { peerIdToBytes } from '../src/net/pivotHeader.ts'
 
-import { createSpine } from '../src/spine/createSpine.ts'
+import { activeHardfork } from '../src/net/chainHardfork.ts'
 
 function nodeIdFromPrivateKey(privateKey: Uint8Array): Uint8Array {
   return pk2id(secp256k1.getPublicKey(privateKey, false))

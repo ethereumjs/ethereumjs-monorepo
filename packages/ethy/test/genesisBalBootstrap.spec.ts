@@ -1,7 +1,6 @@
 import * as fs from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
-
 import { Common, type GenesisState } from '@ethereumjs/common'
 import { createFlatStateManager } from '@ethereumjs/statemanager'
 import { assert, describe, it } from 'vitest'

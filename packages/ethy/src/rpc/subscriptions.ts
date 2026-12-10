@@ -1,9 +1,5 @@
 import { randomBytes } from 'node:crypto'
 
-import type { ChainConfig } from '@ethereumjs/common'
-
-import type { EthyPhase } from '../spine/types.ts'
-import type { StoredRpcBlock } from './blockWindowStore.ts'
 import { formatRpcBlock } from './formatBlock.ts'
 import {
   type LogFilterSpec,
@@ -12,6 +8,10 @@ import {
   validateLogFilterObject,
 } from './logFilter.ts'
 import { quantityHex } from './quantities.ts'
+
+import type { ChainConfig } from '@ethereumjs/common'
+import type { EthyPhase } from '../spine/types.ts'
+import type { StoredRpcBlock } from './blockWindowStore.ts'
 import type { JsonRpcError } from './types.ts'
 
 export const MAX_SUBS_PER_CLIENT = 16

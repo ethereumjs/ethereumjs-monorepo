@@ -1,6 +1,6 @@
 import * as fs from 'node:fs'
 import * as path from 'node:path'
-
+import { Common } from '@ethereumjs/common'
 import {
   type Devp2pWorkerClient,
   EthyMessageCodes,
@@ -10,11 +10,11 @@ import {
   type WorkerTelemetrySnapshot,
   createThreadedNetwork,
   networkProfilesEqual,
+  parseEnodeUrl,
   pk2id,
   resolveThreadedNetworkModuleUrl,
 } from '@ethereumjs/devp2p'
 import { RLP } from '@ethereumjs/rlp'
-import type { FlatStateManager } from '@ethereumjs/statemanager'
 import {
   type BALJSONBlockAccessList,
   bytesToUnprefixedHex,
@@ -23,17 +23,14 @@ import {
   intToUnpaddedBytes,
   utf8ToBytes,
 } from '@ethereumjs/util'
+import { createVM } from '@ethereumjs/vm'
 import { secp256k1 } from '@noble/curves/secp256k1.js'
 
-import { Common } from '@ethereumjs/common'
-import { parseEnodeUrl } from '@ethereumjs/devp2p'
-import { createVM } from '@ethereumjs/vm'
 import { DEFAULT_CUSTODY_COUNT } from '../cli/args.ts'
 import { getEthyClientVersion } from '../clientMeta.ts'
 import { ethyKeccak256 } from '../crypto/keccak.ts'
 import { noteCustodyPlaneComplete } from '../custody/custodyBucketFlip.ts'
 import { custodyPeersFromSpine, pickRedundantEthyPeerToRotate } from '../custody/custodyCoverage.ts'
-import type { CustodyMissDelegate } from '../custody/custodyMissDelegate.ts'
 import {
   beginCustodyBalOnboarding,
   custodyFastPathEnabled,
@@ -64,16 +61,12 @@ import {
 import { blockFromHeaderRlp } from '../dev/blockWireEncoding.ts'
 import { type DevBlockProducer, createDevBlockProducer } from '../dev/devBlockProducer.ts'
 import { createDevSealingStateManager } from '../dev/devVmState.ts'
-import type { ETHEconomyDataManager } from '../economy/economyDataManager.ts'
-import type { NoticeBoard } from '../notify/board.ts'
 import {
   discoveryLooksBlocked,
   initialP2pLinkState,
   syncP2pLinkNotices,
 } from '../notify/p2pLink.ts'
 import { copyBalTailRange, truncateBalTailFrom } from '../persist/balTailArchive.ts'
-import type { BalTailBatchEntry } from '../persist/balTailArchive.ts'
-import type { DirtyOverlayStore } from '../persist/dirtyOverlayStore.ts'
 import { resolveEthyDataDir } from '../persist/ethyDataRoot.ts'
 import { readOrCreateNodeKey } from '../persist/nodeKey.ts'
 import {
@@ -81,10 +74,7 @@ import {
   clientFamilyFromClientId,
   discoveryNodeStorePath,
 } from '../persist/peerBook.ts'
-import type { PeerBookStore } from '../persist/peerBook.ts'
-import { SnapPivotStore, snapBucketsUnfinished } from '../persist/snapStore.ts'
-import type { JsonRpcError } from '../rpc/types.ts'
-import type { RpcBundleNote } from '../rpc/types.ts'
+import { snapBucketsUnfinished } from '../persist/snapStore.ts'
 import { enqueueProtocol } from '../runtime/lanes.ts'
 import { ResourceBudgetWatchdog } from '../runtime/resourceBudget.ts'
 import {
@@ -95,7 +85,6 @@ import {
 import { localVerifiedBlock, raiseBestPeerHead } from '../spine/chainHead.ts'
 import { deriveCapabilities, evaluateP2pCitizenship, setPhase } from '../spine/createSpine.ts'
 import { recordDiagnostic } from '../spine/diagnostics.ts'
-import type { EthySpine, PeerTelemetry } from '../spine/types.ts'
 import { StatyWriteIndex } from '../staty/writeIndex.ts'
 import { SnapAccountSynchronizer } from '../sync/accountSync.ts'
 import {
@@ -236,6 +225,7 @@ import {
 import { livePlazaWidget } from '../tools/livePlaza.ts'
 import { sanitizeTerminalText } from '../tui/ansi.ts'
 import { createEthyTxPool } from '../txpool/pool.ts'
+
 import { HardforkTracker, advertisedForkHash, chainConfigForNetwork } from './chainHardfork.ts'
 import {
   VIP_SNAP_PEER_TARGET,
@@ -267,6 +257,17 @@ import {
   peerIdToBytes,
 } from './pivotHeader.ts'
 import { ethyCallerModuleUrl } from './workerModuleUrl.ts'
+
+import type { FlatStateManager } from '@ethereumjs/statemanager'
+import type { CustodyMissDelegate } from '../custody/custodyMissDelegate.ts'
+import type { ETHEconomyDataManager } from '../economy/economyDataManager.ts'
+import type { NoticeBoard } from '../notify/board.ts'
+import type { BalTailBatchEntry } from '../persist/balTailArchive.ts'
+import type { DirtyOverlayStore } from '../persist/dirtyOverlayStore.ts'
+import type { PeerBookStore } from '../persist/peerBook.ts'
+import type { SnapPivotStore } from '../persist/snapStore.ts'
+import type { JsonRpcError, RpcBundleNote } from '../rpc/types.ts'
+import type { EthySpine, PeerTelemetry } from '../spine/types.ts'
 
 const PIVOT_IN_FLIGHT_TIMEOUT_MS = 15_000
 const SHADOW_MINT_HEADER_TIMEOUT_MS = 20_000

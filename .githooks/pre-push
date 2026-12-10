@@ -1,5 +1,5 @@
 #!/usr/bin/env sh
 
-# TODO(typescript-7): typescript-eslint crashes against the TS 7 compiler API.
-# Match .github/workflows/lint.yml (continue-on-error) until upstream supports TS 7.
-npm run lint:diff || true
+# ESLint on files changed since the merge-base with master (type-aware, so it
+# is too slow for pre-commit). Skip once with `git push --no-verify`.
+npm run lint:diff

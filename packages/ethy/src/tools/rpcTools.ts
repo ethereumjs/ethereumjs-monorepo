@@ -1,8 +1,9 @@
 import { RPC_BLOCK_WINDOW } from '../rpc/blockWindowStore.ts'
 import { isNodeAtChainHead } from '../spine/chainHead.ts'
-import type { EthySpine, WidgetSpec } from '../spine/types.ts'
 import { DIM, FG, RESET } from '../tui/ansi.ts'
 import { isRpcReady } from '../tui/headerClock.ts'
+
+import type { EthySpine, WidgetSpec } from '../spine/types.ts'
 
 type RpcGroupId =
   | 'chain_net'

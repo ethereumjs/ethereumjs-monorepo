@@ -1,10 +1,11 @@
 import { formatGwei, shortAddress, trendArrow } from '../../economy/format.ts'
-import type { BlockMomentKind, EconomySnapshot, TopContractRow } from '../../economy/types.ts'
-import type { EthySpine } from '../../spine/types.ts'
 import { BOLD, DIM, FG, RESET, sanitizeTerminalText, visibleWidth } from '../ansi.ts'
 import { COCKPIT_COLUMN_GAP } from '../cockpit.ts'
 import { fixedField, fixedLine } from '../layout.ts'
 import { innerRowWidth } from '../roundedBox.ts'
+
+import type { BlockMomentKind, EconomySnapshot, TopContractRow } from '../../economy/types.ts'
+import type { EthySpine } from '../../spine/types.ts'
 import type { DomainHelpColumnMetrics } from './DomainHelpUIComponent.ts'
 
 const GAS_GLYPHS = '▁▂▃▄▅▆▇█'
@@ -219,7 +220,7 @@ function renderHorizon(
 
   const nowSec = Math.floor(Date.now() / 1000)
   const ts = econ.latestBlockTimestamp
-  let elapsed =
+  const elapsed =
     ts !== undefined && ts > 0
       ? Math.min(SLOT_SECONDS, Math.max(0, nowSec - ts))
       : tick % SLOT_SECONDS

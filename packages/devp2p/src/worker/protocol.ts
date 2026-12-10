@@ -1,5 +1,4 @@
 import type { ChainConfig } from '@ethereumjs/common'
-
 import type { ExternalNatHint } from '../dpt/externalEndpoint.ts'
 import type { NatConfig, NatReachability } from '../nat/types.ts'
 import type { NetworkProfile, PeerInfo } from '../types.ts'

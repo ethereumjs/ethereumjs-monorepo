@@ -1,24 +1,23 @@
 import * as fs from 'node:fs'
 import * as path from 'node:path'
-
 import { CODE_SHARD_INDEX_RECORD_BYTES, EthyStorageStore, SharedCodeDisk } from '@ethereumjs/devp2p'
 import { RLP } from '@ethereumjs/rlp'
-import type { FlatStateManager } from '@ethereumjs/statemanager'
+import { CompactHash128Set } from '@ethereumjs/statemanager'
 import {
-  Account,
   KECCAK256_NULL,
   KECCAK256_RLP,
   binaryAccountToAccount,
+  bytesToHex,
+  bytesToUnprefixedHex,
   createBlockLevelAccessListFromRLP,
   equalsBytes,
   getBinaryAccountCodeHash,
   getBinaryAccountStorageRoot,
   isBinaryAccountContract,
   isBinaryAccountEmptyStorage,
+  unprefixedHexToBytes,
 } from '@ethereumjs/util'
-import { bytesToHex, bytesToUnprefixedHex, unprefixedHexToBytes } from '@ethereumjs/util'
 
-import { CompactHash128Set } from '@ethereumjs/statemanager'
 import { ethyKeccak256 } from '../crypto/keccak.ts'
 import {
   compareBytes32,
@@ -27,13 +26,10 @@ import {
   snapBucketCursorExhausted,
   syncBucketCursorFields,
 } from '../spine/buckets.ts'
-import type { EthySpine, SnapBucket, SnapBucketStatus, SnapRangeCursor } from '../spine/types.ts'
-import type { IngestedAccountMeta } from '../sync/accountSync.ts'
 import { pruneFloor } from '../sync/balRetentionPolicy.ts'
-import type { VerifiedBalBlock } from '../sync/balSync.ts'
-import type { SnapResumeSaved } from '../sync/resumePolicy.ts'
 import { incrementKey32 } from '../sync/syntheticPeer.ts'
 import { noteDiskReadMs } from '../telemetry/runtimeTelemetry.ts'
+
 import {
   type BalTailBatchEntry,
   appendBalTailBatch,
@@ -76,6 +72,13 @@ import {
   readEty2ShardIndex,
   storageShardIndexPath,
 } from './storageShardEty2.ts'
+
+import type { FlatStateManager } from '@ethereumjs/statemanager'
+import type { Account } from '@ethereumjs/util'
+import type { EthySpine, SnapBucket, SnapBucketStatus, SnapRangeCursor } from '../spine/types.ts'
+import type { IngestedAccountMeta } from '../sync/accountSync.ts'
+import type { VerifiedBalBlock } from '../sync/balSync.ts'
+import type { SnapResumeSaved } from '../sync/resumePolicy.ts'
 import type { StorageEty2Extent, StorageEty2ShardIndex } from './storageShardEty2.ts'
 
 export const SNAP_STORE_SCHEMA = 2
@@ -2400,11 +2403,7 @@ export class SnapPivotStore {
   }
 
   /** Create or switch active pivot; prune to active + previous only. */
-  activatePivot(meta: {
-    blockNumber: bigint
-    blockHash: Uint8Array
-    stateRoot: Uint8Array
-  }): void {
+  activatePivot(meta: { blockNumber: bigint; blockHash: Uint8Array; stateRoot: Uint8Array }): void {
     if (!this.enabled) return
     const stateRootHex = bytesToHex(meta.stateRoot)
     const prior = this.readActive()

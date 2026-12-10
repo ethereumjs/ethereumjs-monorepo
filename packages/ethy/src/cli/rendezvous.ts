@@ -1,8 +1,6 @@
 import * as fs from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
-
-import type { Devp2pWorkerClient } from '@ethereumjs/devp2p'
 import { createThreadedNetwork, pk2id } from '@ethereumjs/devp2p'
 import { bytesToUnprefixedHex } from '@ethereumjs/util'
 import { secp256k1 } from '@noble/curves/secp256k1.js'
@@ -11,8 +9,11 @@ import { HardforkTracker, chainConfigForNetwork } from '../net/chainHardfork.ts'
 import { p2pHandshakeStatusFields } from '../net/genesisStatus.ts'
 import { ethyCallerModuleUrl } from '../net/workerModuleUrl.ts'
 import { readOrCreateNodeKey } from '../persist/nodeKey.ts'
-import type { EthyCliArgs } from './args.ts'
+
 import { resolveNetwork } from './chain.ts'
+
+import type { Devp2pWorkerClient } from '@ethereumjs/devp2p'
+import type { EthyCliArgs } from './args.ts'
 
 function countUnionBucketBits(endpoints: Array<{ bucketsBitmask: number }>): number {
   let mask = 0

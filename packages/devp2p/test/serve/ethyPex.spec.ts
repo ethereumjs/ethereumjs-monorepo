@@ -1,11 +1,12 @@
 import { assert, describe, it } from 'vitest'
 
-import type { EthyPeerStatus } from '../../src/protocol/ethy/codec.ts'
 import {
   EthyKnownPeerBook,
   type EthyKnownPeerRow,
   selectEthyPexPeers,
 } from '../../src/worker/ethyPex.ts'
+
+import type { EthyPeerStatus } from '../../src/protocol/ethy/codec.ts'
 
 function row(
   block: bigint,

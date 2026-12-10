@@ -3,6 +3,8 @@ import {
   Address,
   type BALInput,
   BINARY_ACCOUNT_SIZE,
+  type BinaryAccount,
+  type CompactBinaryBAL,
   EthereumJSErrorWithoutCode,
   KECCAK256_NULL,
   KECCAK256_RLP,
@@ -11,15 +13,12 @@ import {
   bytesToBigInt,
   bytesToHex,
   bytesToUnprefixedHex,
-  createAddressFromString,
   decodeBALToBinary,
   equalsBytes,
   getBinaryAccountBalance,
   getBinaryAccountCodeHash,
   getBinaryAccountNonce,
   getBinaryAccountStorageRoot,
-  hexToBigInt,
-  hexToBytes,
   mergeBALsBinary,
   setBinaryAccountBalance,
   setBinaryAccountCodeHash,
@@ -28,7 +27,6 @@ import {
   setLengthLeft,
   unprefixedHexToBytes,
 } from '@ethereumjs/util'
-import type { BinaryAccount, CompactBinaryBAL } from '@ethereumjs/util'
 import { keccak_256 } from '@noble/hashes/sha3.js'
 
 import { BinaryAccountArena } from './binaryAccountArena.ts'
@@ -37,6 +35,13 @@ import {
   consumeBALBatch as consumeBALBatchUtil,
   consumeBAL as consumeBALUtil,
 } from './consumeBAL.ts'
+import {
+  type AccountMissResult,
+  type CodeMissResult,
+  StateMissUnavailableError,
+  type StateResolutionPolicy,
+  type StorageMissResult,
+} from './stateMiss.ts'
 import { modifyAccountFields } from './util.ts'
 
 import type {
@@ -45,14 +50,6 @@ import type {
   ConsumeBALOptions,
   StateManagerInterface,
 } from '@ethereumjs/common'
-import type { PrefixedHexString } from '@ethereumjs/util'
-import {
-  type AccountMissResult,
-  type CodeMissResult,
-  StateMissUnavailableError,
-  type StateResolutionPolicy,
-  type StorageMissResult,
-} from './stateMiss.ts'
 import type { FlatStateManagerOpts } from './types.ts'
 
 const DEFAULT_CLOSED_BUCKETS_MASK = 0xffff

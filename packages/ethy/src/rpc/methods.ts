@@ -1,4 +1,3 @@
-import type { ChainConfig } from '@ethereumjs/common'
 import { Common } from '@ethereumjs/common'
 import { RLP } from '@ethereumjs/rlp'
 import { type FlatStateManager, StateMissUnavailableError } from '@ethereumjs/statemanager'
@@ -14,18 +13,12 @@ import {
 
 import { getEthyClientVersion } from '../clientMeta.ts'
 import { ethyKeccak256 } from '../crypto/keccak.ts'
-import type { CustodyStateResolver } from '../custody/custodyStateResolver.ts'
-import type { SubtreeCustodyRegistry } from '../custody/subtreeCustodyRegistry.ts'
-import type { ETHEconomyDataManager } from '../economy/economyDataManager.ts'
-import type { EthySandbox } from '../evm/sandbox.ts'
 import { hardforkForHeaderRlp } from '../net/chainHardfork.ts'
 import { isNodeAtChainHead, localVerifiedBlock, resolveChainHeadClock } from '../spine/chainHead.ts'
-import type { EthySpine } from '../spine/types.ts'
-import type { RpcBlockWindowStore, StoredRpcBlock } from './blockWindowStore.ts'
-import { RPC_BLOCK_WINDOW } from './blockWindowStore.ts'
+
+import { RPC_BLOCK_WINDOW, type StoredRpcBlock } from './blockWindowStore.ts'
 import { custodyStatusPayload } from './custodyStatus.ts'
 import { headBlockNumber } from './executionContext.ts'
-import type { RpcFilterHub } from './filters.ts'
 import {
   decodeRpcHeader,
   formatPendingRpcTransaction,
@@ -45,6 +38,15 @@ import {
   extractEip1186ProofFromNodes,
 } from './proofRpc.ts'
 import { data32Hex, dataHex, parseData32Hex, parseQuantityHex, quantityHex } from './quantities.ts'
+
+import type { ChainConfig } from '@ethereumjs/common'
+import type { CustodyStateResolver } from '../custody/custodyStateResolver.ts'
+import type { SubtreeCustodyRegistry } from '../custody/subtreeCustodyRegistry.ts'
+import type { ETHEconomyDataManager } from '../economy/economyDataManager.ts'
+import type { EthySandbox } from '../evm/sandbox.ts'
+import type { EthySpine } from '../spine/types.ts'
+import type { RpcBlockWindowStore } from './blockWindowStore.ts'
+import type { RpcFilterHub } from './filters.ts'
 import type { JsonRpcError } from './types.ts'
 
 export type RpcHandlerContext = {

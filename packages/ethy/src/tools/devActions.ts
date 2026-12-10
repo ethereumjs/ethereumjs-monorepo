@@ -1,8 +1,9 @@
 import { getCommandAvailability } from '../domains/commandAvailability.ts'
 import { findBucketByPrefix } from '../spine/buckets.ts'
 import { deriveCapabilities } from '../spine/createSpine.ts'
-import type { EthySpine, WidgetSpec } from '../spine/types.ts'
 import { renderCommandUnavailableWidget } from '../tui/components/CommandUnavailableUIComponent.ts'
+
+import type { EthySpine, WidgetSpec } from '../spine/types.ts'
 
 export function pauseSnapSync(spine: EthySpine): WidgetSpec {
   const avail = getCommandAvailability('/pause', spine)

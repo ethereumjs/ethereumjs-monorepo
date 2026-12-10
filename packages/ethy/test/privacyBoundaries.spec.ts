@@ -1,6 +1,5 @@
 import { BeaconLightTransport } from '@ethereumjs/beacon-light'
 import { Common } from '@ethereumjs/common'
-import type { WorkerPeerSnapshot } from '@ethereumjs/devp2p'
 import { createFlatStateManager } from '@ethereumjs/statemanager'
 import { createLegacyTx } from '@ethereumjs/tx'
 import {
@@ -10,8 +9,8 @@ import {
   createAccount,
   createAddressFromString,
   hexToBytes,
+  privateToAddress,
 } from '@ethereumjs/util'
-import { privateToAddress } from '@ethereumjs/util'
 import { keccak_256 } from '@noble/hashes/sha3.js'
 import { assert, describe, it } from 'vitest'
 
@@ -24,6 +23,8 @@ import { activeHardfork, chainConfigForNetwork } from '../src/net/chainHardfork.
 import { createSpine } from '../src/spine/createSpine.ts'
 import { ETH_NEW_POOLED, ETH_TX } from '../src/txpool/gossip.ts'
 import { createEthyTxPool, fullTxRecipientCount } from '../src/txpool/pool.ts'
+
+import type { WorkerPeerSnapshot } from '@ethereumjs/devp2p'
 
 function mockEthyPeer(id: string, bucket: number, pivot: bigint): WorkerPeerSnapshot {
   const mask = (1 << bucket).toString(16)

@@ -7,8 +7,8 @@ import {
   createAccount,
   createAddressFromString,
   hexToBytes,
+  privateToAddress,
 } from '@ethereumjs/util'
-import { privateToAddress } from '@ethereumjs/util'
 import { keccak_256 } from '@noble/hashes/sha3.js'
 import { assert, describe, it } from 'vitest'
 

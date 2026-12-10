@@ -1,14 +1,13 @@
-import type { BALInput } from '@ethereumjs/util'
 import { equalsBytes } from '@ethereumjs/util'
 
 import { ethyKeccak256 } from '../crypto/keccak.ts'
-import type { SnapPivotStore } from '../persist/snapStore.ts'
 import { enqueueProtocol } from '../runtime/lanes.ts'
 import {
   CANONICAL_PIVOT_GRID_BLOCKS,
   FINALITY_SAFETY_DEPTH_BLOCKS,
   REORG_SAFETY_LAG_BLOCKS,
 } from '../sync/blockCalendar.ts'
+
 import { applyBalToBucketSubtree } from './balSubtreeApply.ts'
 import { BucketSegmentEngine, removeLegacyTrieLayout } from './bucketSegmentEngine.ts'
 import { BucketSubtreeTrie } from './bucketSubtreeTrie.ts'
@@ -22,6 +21,9 @@ import {
   verifyRootBranch,
 } from './rootBranchAssembler.ts'
 import { streamSortedSubtreeSlabRows } from './subtreeSlabBuild.ts'
+
+import type { BALInput } from '@ethereumjs/util'
+import type { SnapPivotStore } from '../persist/snapStore.ts'
 
 const MAX_TRACKED_ANCHORS = 16
 const MAX_PENDING_BAL_QUEUE = 128

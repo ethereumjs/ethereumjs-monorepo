@@ -11,10 +11,12 @@ import {
 } from '@ethereumjs/util'
 
 import { ethyKeccak256 } from '../crypto/keccak.ts'
+
+import { dataHex, quantityHex } from './quantities.ts'
+
 import type { BucketSubtreeTrie } from '../custody/bucketSubtreeTrie.ts'
 import type { SubtreeCustodyRegistry, VerifiedAnchor } from '../custody/subtreeCustodyRegistry.ts'
 import type { StatyMultiProofGroup } from '../staty/multiProofVerify.ts'
-import { dataHex, quantityHex } from './quantities.ts'
 
 export const MAX_PROOF_STORAGE_KEYS = 256
 

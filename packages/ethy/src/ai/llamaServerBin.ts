@@ -4,15 +4,17 @@ import * as fs from 'node:fs'
 import * as path from 'node:path'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
-import type { ReadableStream as NodeWebReadableStream } from 'node:stream/web'
 
 import { resolveEthyDataDir } from '../persist/ethyDataRoot.ts'
+
 import { downloadWithCurl, isCurlAvailable, sha256FileHexAsync } from './curlDownload.ts'
 import {
   assertCustomDownloadDigestPolicy,
   resolveSha256OrAllowUnverified,
   validateDownloadUrl,
 } from './downloadUrl.ts'
+
+import type { ReadableStream as NodeWebReadableStream } from 'node:stream/web'
 import type { ModelDownloadProgress } from './modelStore.ts'
 
 export const LLAMA_CPP_RELEASE_TAG = 'b13098'

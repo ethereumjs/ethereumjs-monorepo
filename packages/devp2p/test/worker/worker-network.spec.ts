@@ -11,6 +11,7 @@ import {
 import { MAINNET_STATUS_JSON } from '../../src/lab/inProcessMesh.ts'
 import { SnapMessageCodes } from '../../src/protocol/snap.ts'
 import { pk2id } from '../../src/util.ts'
+
 import type { WorkerTelemetrySnapshot } from '../../src/worker/protocol.ts'
 
 const workerModuleUrl = resolveThreadedNetworkModuleUrl(import.meta.url)

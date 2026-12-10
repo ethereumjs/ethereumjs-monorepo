@@ -1,16 +1,17 @@
+import { Common, Hoodi } from '@ethereumjs/common'
 import { assert, describe, it } from 'vitest'
 
-import { Common, Hoodi } from '@ethereumjs/common'
 import { parseBeaconLightArgs } from '../src/cli/args.ts'
 import { createBeaconLightClient } from '../src/client.ts'
 import { LightClientRunner } from '../src/runner.ts'
-import type { BeaconLightTransport } from '../src/transport.ts'
 
 import {
   buildBootstrap,
   buildTestSyncCommittee,
   signAttestedHeader,
 } from './fixtures/syntheticCommittee.ts'
+
+import type { BeaconLightTransport } from '../src/transport.ts'
 
 describe('[BeaconLight]: CLI args and demo path', () => {
   it('parses network and flags', () => {

@@ -1,6 +1,7 @@
 import { bytesToHex } from '@ethereumjs/util'
 
 import { ethyKeccak256 } from '../crypto/keccak.ts'
+
 import { type BytecodeFingerprint, fingerprintBytecode } from './bytecodeFingerprint.ts'
 import { lookupFunctionSelector } from './signatureCatalog.ts'
 

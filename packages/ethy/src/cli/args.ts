@@ -1,6 +1,5 @@
 import { validateBeaconEndpoint } from '@ethereumjs/beacon-light'
 import { findPresetChainConfig } from '@ethereumjs/common'
-import type { NatConfig } from '@ethereumjs/devp2p'
 import { isPublicRoutableIp } from '@ethereumjs/devp2p'
 
 import { parseOllamaModelArg } from '../persist/userConfig.ts'
@@ -10,6 +9,8 @@ import {
   parseEthySnapPolicy,
   validateSnapPolicyFlags,
 } from '../sync/custodyGapFill.ts'
+
+import type { NatConfig } from '@ethereumjs/devp2p'
 
 export type EthySyncMode = 'auto' | 'ethy' | 'snap' | 'genesis-bal'
 

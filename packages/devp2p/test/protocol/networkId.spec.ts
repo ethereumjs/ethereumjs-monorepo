@@ -3,8 +3,8 @@ import { RLP } from '@ethereumjs/rlp'
 import { hexToBytes, intToBytes } from '@ethereumjs/util'
 import { assert, describe, it } from 'vitest'
 
-import { ETH } from '../../src/protocol/eth.ts'
 import { EthMessageCodes } from '../../src/protocol/eth/codes.ts'
+import { ETH } from '../../src/protocol/eth.ts'
 import { assertSameGenesis, assertSameNetworkId } from '../../src/protocol/statusAssert.ts'
 
 import type { Peer } from '../../src/rlpx/peer.ts'

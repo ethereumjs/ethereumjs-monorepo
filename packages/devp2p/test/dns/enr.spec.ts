@@ -1,8 +1,7 @@
+import { devp2pTestData } from '@ethereumjs/testdata'
 import { assert, describe, it } from 'vitest'
 
 import { ENR } from '../../src/dns/index.ts'
-
-import { devp2pTestData } from '@ethereumjs/testdata'
 
 const dns = devp2pTestData.dns
 

@@ -1,6 +1,7 @@
+import { discoverAllLocalModels } from '../ai/localProviders.ts'
+
 import type { AiRuntimeController } from '../ai/aiRuntime.ts'
 import type { HardwareSnapshot } from '../ai/hardwareCheck.ts'
-import { discoverAllLocalModels } from '../ai/localProviders.ts'
 import type { EthyAiConfig } from '../persist/userConfig.ts'
 import type { TuiViewState, WidgetSpec } from '../spine/types.ts'
 import type { KeyAction } from './prompt.ts'

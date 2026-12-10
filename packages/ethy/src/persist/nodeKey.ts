@@ -1,6 +1,5 @@
 import * as fs from 'node:fs'
 import * as path from 'node:path'
-
 import { genPrivateKey } from '@ethereumjs/devp2p'
 import { bytesToUnprefixedHex, hexToBytes } from '@ethereumjs/util'
 

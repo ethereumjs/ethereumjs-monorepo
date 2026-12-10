@@ -1,16 +1,17 @@
-import type { Common } from '@ethereumjs/common'
 import { EthereumJSErrorWithoutCode, hexToBytes } from '@ethereumjs/util'
 
-import type { BeaconLightClient } from './client.ts'
 import { wallClockSlot } from './clock.ts'
 import { UnsupportedConsensusForkError } from './proofLayout.ts'
-import type { BeaconLightStore } from './store.ts'
-import type { BeaconLightTransport } from './transport.ts'
 import {
   WeakSubjectivityExpiredError,
   type WeakSubjectivityStatus,
   checkWeakSubjectivity,
 } from './weakSubjectivity.ts'
+
+import type { Common } from '@ethereumjs/common'
+import type { BeaconLightClient } from './client.ts'
+import type { BeaconLightStore } from './store.ts'
+import type { BeaconLightTransport } from './transport.ts'
 
 export type LightClientPollResult = {
   optimisticApplied: boolean

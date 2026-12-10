@@ -1,6 +1,6 @@
-import type { WorkerDiscoverySnapshot } from '@ethereumjs/devp2p'
-
 import { type NoticeBoard } from './board.ts'
+
+import type { WorkerDiscoverySnapshot } from '@ethereumjs/devp2p'
 
 /** Quiet search window before the reachability hint. Normal discovery is faster than this. */
 export const P2P_QUIET_GRACE_MS = 12_000

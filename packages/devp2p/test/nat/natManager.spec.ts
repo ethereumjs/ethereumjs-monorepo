@@ -1,6 +1,7 @@
 import { assert, describe, it, vi } from 'vitest'
 
 import { NatManager } from '../../src/nat/natManager.ts'
+
 import type { NatMapper, NatMappingResult } from '../../src/nat/types.ts'
 
 class HangingMapper implements NatMapper {

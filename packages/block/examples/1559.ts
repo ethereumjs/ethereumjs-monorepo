@@ -1,6 +1,7 @@
 import { createBlock } from '@ethereumjs/block'
 import { Common, Mainnet } from '@ethereumjs/common'
 import { createTx } from '@ethereumjs/tx'
+
 const common = new Common({ chain: Mainnet })
 
 const block = createBlock(

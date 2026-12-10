@@ -1,6 +1,5 @@
 import fs from 'node:fs'
 import path from 'node:path'
-
 import { bytesToUnprefixedHex } from '@ethereumjs/util'
 
 const MAX_MEM_CODES = 512

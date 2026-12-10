@@ -1,5 +1,6 @@
-import { Transform } from 'stream'
 import { compress } from 'snappyjs'
+import { Transform } from 'stream'
+
 import { checksum } from './checksum.ts'
 
 /**

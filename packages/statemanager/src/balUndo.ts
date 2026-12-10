@@ -7,6 +7,8 @@ import {
   setLengthLeft,
 } from '@ethereumjs/util'
 
+import { StateMissUnavailableError } from './stateMiss.ts'
+
 export type BalAccountUndo = {
   address: Address
   prev: Account | undefined
@@ -18,9 +20,21 @@ export type BalStorageUndo = {
   prev: Uint8Array
 }
 
+/** Keys whose pre-state the state manager reported as unavailable (open-world misses). */
+export type BalUnresolvedUndo = {
+  accounts: Address[]
+  storage: Array<{ address: Address; slot: Uint8Array }>
+}
+
 export type BalUndoFrame = {
   accounts: BalAccountUndo[]
   storage: BalStorageUndo[]
+  /**
+   * Keys that could not be snapshotted because the read threw `StateMissUnavailableError`.
+   * {@link revertBalUndo} leaves them at their current value; callers tracking partial
+   * state should evict them after a revert.
+   */
+  unresolved?: BalUnresolvedUndo
 }
 
 /** Minimal state manager surface for BAL undo (accounts + storage only). */
@@ -46,6 +60,13 @@ function cloneAccount(account: Account): Account {
  *
  * Contract code is content-addressed by `codeHash`, so restoring `prev.codeHash`
  * restores prior bytecode without copying code blobs into the undo frame.
+ *
+ * A failed read is never recorded as "account absent" or "slot empty", since reverting
+ * such a frame would delete the account or zero the slot. A `StateMissUnavailableError`
+ * (pre-state not held locally) puts the key in `frame.unresolved`; any other read error
+ * propagates to the caller.
+ *
+ * @param _keccak256 Unused; accepted for call-site compatibility.
  */
 export async function captureBalUndo(
   bal: BALInput,
@@ -57,41 +78,61 @@ export async function captureBalUndo(
   const storage: BalStorageUndo[] = []
   const seenAcc = new Set<string>()
   const seenSlot = new Set<string>()
+  const unresolved: BalUnresolvedUndo = { accounts: [], storage: [] }
 
   for (const row of compact) {
     const addr = new Address(row.address.slice())
     const accKey = bytesToUnprefixedHex(row.address)
     if (!seenAcc.has(accKey)) {
       seenAcc.add(accKey)
-      let prev: Account | undefined
-      try {
-        const fetched = await stateManager.getAccount(addr)
-        prev = fetched !== undefined ? cloneAccount(fetched) : undefined
-      } catch {
-        prev = undefined
+      const fetched = await readOrMiss(() => stateManager.getAccount(addr))
+      if (fetched === MISS) {
+        unresolved.accounts.push(addr)
+      } else {
+        accounts.push({
+          address: addr,
+          prev: fetched !== undefined ? cloneAccount(fetched) : undefined,
+        })
       }
-      accounts.push({ address: addr, prev })
     }
     for (const [slotRaw] of row.storageChanges) {
       const slot32 = setLengthLeft(slotRaw, 32)
       const sk = `${accKey}:${bytesToUnprefixedHex(slot32)}`
       if (seenSlot.has(sk)) continue
       seenSlot.add(sk)
-      let prevVal: Uint8Array = new Uint8Array(0)
-      try {
-        const fetched = await stateManager.getStorage(addr, slot32)
-        prevVal = fetched.length > 0 ? fetched.slice() : new Uint8Array(0)
-      } catch {
-        prevVal = new Uint8Array(0)
+      const fetched = await readOrMiss(() => stateManager.getStorage(addr, slot32))
+      if (fetched === MISS) {
+        unresolved.storage.push({ address: addr, slot: slot32 })
+      } else {
+        storage.push({ address: addr, slot: slot32, prev: fetched.slice() })
       }
-      storage.push({ address: addr, slot: slot32, prev: prevVal })
     }
   }
 
-  return { accounts, storage }
+  const frame: BalUndoFrame = { accounts, storage }
+  if (unresolved.accounts.length > 0 || unresolved.storage.length > 0) {
+    frame.unresolved = unresolved
+  }
+  return frame
 }
 
-/** Restore a frame produced by {@link captureBalUndo}. */
+const MISS = Symbol('StateMissUnavailable')
+
+async function readOrMiss<T>(read: () => Promise<T>): Promise<T | typeof MISS> {
+  try {
+    return await read()
+  } catch (error) {
+    if (error instanceof StateMissUnavailableError) return MISS
+    throw error
+  }
+}
+
+/**
+ * Restore a frame produced by {@link captureBalUndo}.
+ *
+ * Keys in `frame.unresolved` are left untouched. State manager errors propagate; a
+ * partially applied revert must be treated as failed.
+ */
 export async function revertBalUndo(
   frame: BalUndoFrame,
   stateManager: BalUndoStateManager,
@@ -102,7 +143,7 @@ export async function revertBalUndo(
     }
   }
   for (const st of frame.storage) {
-    const exists = await stateManager.getAccount(st.address).catch(() => undefined)
+    const exists = await stateManager.getAccount(st.address)
     if (exists !== undefined) {
       await stateManager.putStorage(st.address, st.slot, st.prev)
     }

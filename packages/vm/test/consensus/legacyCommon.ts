@@ -10,8 +10,9 @@
  * PLEASE DO NOT COPY LARGER PARTS OF THE CODE TO THE NEW RUNNER BUT RE-IMPLEMENT
  * (USE COMMON SENSE).
  */
-import * as path from 'path'
+
 import { Common, Hardfork, Mainnet, createCustomCommon } from '@ethereumjs/common'
+import * as path from 'path'
 
 import { legacyTestsTreeRoot } from './legacyTestsPaths.ts'
 

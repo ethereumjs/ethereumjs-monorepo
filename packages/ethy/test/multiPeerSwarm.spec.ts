@@ -17,12 +17,13 @@ import {
   newPrefixCursor,
 } from '../src/spine/buckets.ts'
 import { createSpine } from '../src/spine/createSpine.ts'
-import type { PeerTelemetry } from '../src/spine/types.ts'
 import { SnapAccountSynchronizer, encodeGetAccountRange } from '../src/sync/accountSync.ts'
 import { SnapPeerFlightTracker } from '../src/sync/snapFlight.ts'
-import type { SnapTransport } from '../src/sync/snapTransport.ts'
 import { SnapVerifyPool } from '../src/sync/snapVerifyWorker.ts'
 import { SyntheticSnapPeer } from '../src/sync/syntheticPeer.ts'
+
+import type { PeerTelemetry } from '../src/spine/types.ts'
+import type { SnapTransport } from '../src/sync/snapTransport.ts'
 
 function mockSnapTransport(overrides: Partial<SnapTransport> = {}): SnapTransport {
   return {

@@ -1,6 +1,5 @@
 import * as fs from 'node:fs/promises'
 import * as path from 'node:path'
-
 import { verifyMerkleRangeProof } from '@ethereumjs/mpt'
 import { RLP } from '@ethereumjs/rlp'
 import {
@@ -14,13 +13,15 @@ import {
 
 import { ethyKeccak256 } from '../crypto/keccak.ts'
 import { appendProofRecordSync, proofSidecarPathForJournal } from '../persist/proofSidecar.ts'
-import type { StatyMultiProofGroup } from '../staty/multiProofVerify.ts'
 import {
   FINALITY_SAFETY_DEPTH_BLOCKS,
   MACRO_GENERATION_GRID_BLOCKS,
 } from '../sync/blockCalendar.ts'
-import type { BucketSubtreeTrie } from './bucketSubtreeTrie.ts'
+
 import { encodeRootBranch } from './rootBranchAssembler.ts'
+
+import type { StatyMultiProofGroup } from '../staty/multiProofVerify.ts'
+import type { BucketSubtreeTrie } from './bucketSubtreeTrie.ts'
 
 function compareBytes32(a: Uint8Array, b: Uint8Array): number {
   const len = Math.min(a.length, b.length)

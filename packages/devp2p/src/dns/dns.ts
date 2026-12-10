@@ -1,6 +1,6 @@
-import * as dns from 'dns'
 import { EthereumJSErrorWithoutCode } from '@ethereumjs/util'
 import debugDefault from 'debug'
+import * as dns from 'dns'
 
 import { ENR } from './enr.ts'
 
