@@ -493,7 +493,7 @@ Every Work Package delivers a **runnable, observable, and live-testable incremen
                                           ┌─────────────────────────────────────────┐
                                           │ WP-24: Wallet/Dapp/Dev RPC Ecosystem &  │
                                           │        Privacy Boundaries               │
-                                          │        (READY_FOR_PLANNING)             │
+                                          │        (PLANNED)                        │
                                           └───────────────────┬─────────────────────┘
                                                               │
                                                               ▼
