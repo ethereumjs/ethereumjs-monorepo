@@ -1,8 +1,10 @@
 import { EthereumJSErrorWithoutCode } from '@ethereumjs/util'
 
 import { runTx } from './runTx.ts'
+import { withTxOverrides } from './txOverride.ts'
 
 import type { AccessList } from '@ethereumjs/tx'
+import type { Address } from '@ethereumjs/util'
 import type { RunTxOpts } from './types.ts'
 import type { VM } from './vm.ts'
 
@@ -14,18 +16,27 @@ export type CreateAccessListResult = {
   returnValue?: Uint8Array
 }
 
+/** Options for {@link createAccessList}. */
+export type CreateAccessListOpts = Omit<RunTxOpts, 'reportAccessList'> & {
+  /** Sender to simulate from. Required for unsigned transactions. */
+  sender?: Address
+}
+
 /**
  * Execute a transaction with warm-access reporting and return its EIP-2930 access list.
  *
- * Execution is reverted after reporting, so the VM state is unchanged.
+ * Execution is reverted after reporting, so the VM state is unchanged. The list comes from
+ * a single run; unlike Geth, this does not re-run until the list is stable.
  */
 export async function createAccessList(
   vm: VM,
-  opts: Omit<RunTxOpts, 'reportAccessList'>,
+  opts: CreateAccessListOpts,
 ): Promise<CreateAccessListResult> {
   await vm.stateManager.checkpoint()
   try {
-    const result = await runTx(vm, { ...opts, reportAccessList: true })
+    const { sender, ...runOpts } = opts
+    const tx = sender === undefined ? opts.tx : withTxOverrides(opts.tx, { sender })
+    const result = await runTx(vm, { ...runOpts, tx, reportAccessList: true })
     const exception = result.execResult.exceptionError
     const output: CreateAccessListResult = {
       accessList: result.accessList ?? [],

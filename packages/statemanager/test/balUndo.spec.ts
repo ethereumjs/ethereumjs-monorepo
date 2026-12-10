@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest'
 
 import { BalUndoRing, captureBalUndo, revertBalUndo } from '../src/balUndo.ts'
 import { SimpleStateManager } from '../src/simpleStateManager.ts'
+import { StateMissUnavailableError } from '../src/stateMiss.ts'
 
 const ADDR_EXISTING = createAddressFromString('0x00000000000000000000000000000000000000aa')
 const ADDR_CREATED = createAddressFromString('0x00000000000000000000000000000000000000bb')
@@ -95,5 +96,79 @@ describe('BAL undo (captureBalUndo / revertBalUndo / BalUndoRing)', () => {
     await ring.revertToDepth(0, sm)
     expect(ring.depth).toBe(0)
     expect((await sm.getAccount(ADDR_EXISTING))?.balance).toBe(20n)
+  })
+
+  it('propagates state read errors instead of recording absent accounts or empty slots', async () => {
+    const sm = new SimpleStateManager()
+    await sm.putAccount(ADDR_EXISTING, createAccount({ nonce: 2n, balance: 500n }))
+    const bal: BALJSONBlockAccessList = [
+      {
+        address: ADDR_EXISTING.toString(),
+        storageChanges: [
+          {
+            slot: SLOT_1_HEX,
+            slotChanges: [{ blockAccessIndex: '0x1', postValue: `0x${'00'.repeat(31)}99` }],
+          },
+        ],
+        storageReads: [],
+        balanceChanges: [],
+        nonceChanges: [],
+        codeChanges: [],
+      },
+    ]
+
+    const accountMiss = Object.create(sm) as SimpleStateManager
+    accountMiss.getAccount = async () => {
+      throw new Error('account miss')
+    }
+    await expect(captureBalUndo(bal, accountMiss)).rejects.toThrow('account miss')
+
+    const storageMiss = Object.create(sm) as SimpleStateManager
+    storageMiss.getStorage = async () => {
+      throw new Error('storage miss')
+    }
+    await expect(captureBalUndo(bal, storageMiss)).rejects.toThrow('storage miss')
+
+    const frame = await captureBalUndo(bal, sm)
+    await expect(revertBalUndo(frame, accountMiss)).rejects.toThrow('account miss')
+  })
+
+  it('records StateMissUnavailableError keys as unresolved and leaves them alone on revert', async () => {
+    const sm = new SimpleStateManager()
+    const bal: BALJSONBlockAccessList = [
+      {
+        address: ADDR_CREATED.toString(),
+        storageChanges: [
+          {
+            slot: SLOT_1_HEX,
+            slotChanges: [{ blockAccessIndex: '0x1', postValue: `0x${'00'.repeat(31)}99` }],
+          },
+        ],
+        storageReads: [],
+        balanceChanges: [{ blockAccessIndex: '0x1', postBalance: '0x1' }],
+        nonceChanges: [],
+        codeChanges: [],
+      },
+    ]
+    const openWorld = Object.create(sm) as SimpleStateManager
+    openWorld.getAccount = async () => {
+      throw new StateMissUnavailableError('account', new Uint8Array(32))
+    }
+    openWorld.getStorage = async () => {
+      throw new StateMissUnavailableError('storage', new Uint8Array(32))
+    }
+
+    const frame = await captureBalUndo(bal, openWorld)
+    expect(frame.accounts).toHaveLength(0)
+    expect(frame.storage).toHaveLength(0)
+    expect(frame.unresolved?.accounts.map((a) => a.toString())).toEqual([ADDR_CREATED.toString()])
+    expect(frame.unresolved?.storage[0]?.slot).toEqual(SLOT_1)
+
+    // Block applied: the key is now held locally with its post value.
+    await sm.putAccount(ADDR_CREATED, createAccount({ nonce: 0n, balance: 1n }))
+    await sm.putStorage(ADDR_CREATED, SLOT_1, Uint8Array.from([0x99]))
+    await revertBalUndo(frame, sm)
+    expect((await sm.getAccount(ADDR_CREATED))?.balance).toBe(1n)
+    expect(await sm.getStorage(ADDR_CREATED, SLOT_1)).toEqual(Uint8Array.from([0x99]))
   })
 })
