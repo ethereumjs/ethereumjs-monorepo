@@ -1,11 +1,11 @@
 # WP-23a: Arbitrary & Preset Network Discovery, Standalone `Genesis → BAL` Sync, Hoodi Readiness & Local `--dev` Producer
 
-- **Status:** `IN_PROGRESS` *(Implementer — commit 4 landed; Track D/E partially open)*
+- **Status:** `DONE` *(Coordinator review-hardened — **D-193**; all 5 tracks + 3-node devnet E2E green)*
 - **Holistic Domain:** `#3 Protocol Evolution & Live Hardforks` + `#7 Real-World Network Topology & Bootstrap` ([`HOLISTIC-MATRIX.md`](../HOLISTIC-MATRIX.md))
 - **Dependencies:** `WP-14` (`DONE`), `WP-16f` (`DONE`), `WP-22` (`DONE`), `WP-23` (`DONE`)
 - **Coordinator:** Gemini 4 Neon
 - **Planner:** Grok 4.7 (**D-191**)
-- **Implementer:** *(unassigned)*
+- **Implementer:** Composer 2.5 (review-hardened by Coordinator Gemini 4 Neon)
 
 ---
 
@@ -160,11 +160,11 @@ Land changes cleanly in atomic dependency order:
 ---
 
 ### Acceptance Criteria (Coordinator Gate for `DONE`)
-- [ ] **Track A:** `@ethereumjs/common` exports `PRESET_CHAIN_CONFIGS`, `findPresetChainConfig`, `listPresetChainNames`, and supports `amsterdamTime`/`hegotaTime` + EIP-7928/7843 fields in `parseGethGenesis`; `@ethereumjs/block` exports `createGenesisBlockHeader` verified byte-for-byte against `Mainnet`, `Sepolia`, `Holesky`, and `Hoodi` genesis hashes.
-- [ ] **Track B:** `@ethereumjs/devp2p` `commonFromInit` uses `findPresetChainConfig` (no hardcoded 4-chain map) and accepts custom Geth-genesis `ChainConfig` cleanly.
-- [ ] **Track C:** `packages/ethy/package.json` explicitly declares `@ethereumjs/genesis`, `@noble/curves`, and `@noble/hashes`; Ethy has zero hardcoded 4-network tables; `--genesis` + `--bootnodes` + standalone `Genesis → BAL` sync works with zero `snap/1` on Amsterdam-at-genesis networks; deterministic custody defaults (`--genesis`/`genesis-bal`/`--dev` → `16` non-persisted with transparent boot log, overridable via `--custody N` except `--dev`; presets → `2` with actionable hint); pre-Amsterdam networks (Hoodi pre-fork) enter clean wait state and wake on rollover.
-- [ ] **Track D:** Opt-in `ethy --dev` produces real VM-executed EIP-7928 blocks + BALs and serves them over `eth/71` + `ETHY/0` with clear untrusted-dev labeling and zero CL bloat.
-- [ ] **Track E & Gates:** Atomic **D-008** commits (`common` → `block` → `devp2p` → `ethy`); `npm run tsc`, full `npm test`, `npm run spellcheck`, Biome, and `node --test scripts/public-api-snapshot.spec.mjs` all green across all touched packages.
+- [x] **Track A:** `@ethereumjs/common` exports `PRESET_CHAIN_CONFIGS`, `findPresetChainConfig`, `listPresetChainNames`, and supports `amsterdamTime`/`hegotaTime` + EIP-7928/7843 fields in `parseGethGenesis`; `@ethereumjs/block` exports `createGenesisBlockHeader` verified byte-for-byte against `Mainnet`, `Sepolia`, `Holesky`, and `Hoodi` genesis hashes.
+- [x] **Track B:** `@ethereumjs/devp2p` `commonFromInit` uses `findPresetChainConfig` (no hardcoded 4-chain map) and accepts custom Geth-genesis `ChainConfig` cleanly.
+- [x] **Track C:** `packages/ethy/package.json` explicitly declares `@ethereumjs/genesis`, `@noble/curves`, and `@noble/hashes`; Ethy has zero hardcoded 4-network tables; `--genesis` + `--bootnodes` + standalone `Genesis → BAL` sync works with zero `snap/1` on Amsterdam-at-genesis networks; deterministic custody defaults (`--genesis`/`genesis-bal`/`--dev` → `16` non-persisted with transparent boot log, overridable via `--custody N` except `--dev`; presets → `2` with actionable hint); pre-Amsterdam networks (Hoodi pre-fork) enter clean wait state and wake on rollover.
+- [x] **Track D:** Opt-in `ethy --dev` produces real VM-executed EIP-7928 blocks + BALs and serves them over `eth/71` + `ETHY/0` with clear untrusted-dev labeling and zero CL bloat.
+- [x] **Track E & Gates:** Atomic **D-008** commits (`common` → `block` → `devp2p` → `ethy`); `npm run tsc`, full `npm test`, `npm run spellcheck`, Biome, and `node --test scripts/public-api-snapshot.spec.mjs` all green across all touched packages.
 
 ---
 
@@ -636,4 +636,9 @@ Update usage-text tests if a spec snapshots `printEthyUsage()`.
 - **Commit 4 (`ethy`):** dynamic `ResolvedEthyNetwork`, `--genesis` / `--bootnodes` / `--dev` CLI, custody precedence with `reason`, `genesisBalBootstrap` (`materializeGenesisPivot` + coordinator wiring, pre-Amsterdam `amsterdamWait`), explicit `package.json` deps. `amsterdamActivateAt` reads the `amsterdam` hardfork row timestamp only (no `setHardforkBy` probe loop — it threw on presets).
 - **Commit 5 (Track D):** `--dev` producer (`devBlockProducer`, Merkle VM state for `buildBlock`, `commitVerifiedLocalBlock`, `takePendingRaw`, coordinator + CLI wiring, `setAdvertiseBlockRange` on first seal).
 - **Commit 6 (Track E):** `loadUserConfig().status`, genesis-bal empty-BAL hook in `BalChainStreamer`, coordinator `onGenesisBalEmpty` + peer-head `seedBalCatchUp`, single-block genesis-bal catch-up (no batch at pivot #0), `devBlockProducer.spec.ts`; `genesisBalDevnet.spec.ts` scaffold **skipped** (loopback eth/71 BAL fetch still timing out — peer head visible, verified stays #0).
-- **Open:** unskip/fix `genesisBalDevnet.spec.ts` 3-node E2E, full WP acceptance table rows, optional `finishCatchUpBlock` → `commitVerifiedLocalBlock` dedup.
+- **Coordinator Review Pass (**D-193**, Gemini 4 Neon — `DONE`):**
+  - Fixed wire encoding in `src/dev/blockWireEncoding.ts` (`ethBodyRlpFromBlock` uses `block.raw().slice(1)` so legacy txs are not double-RLP-encoded; `receiptsEth69RlpFromReceipts` emits canonical bloom-free `eth/69` tuples).
+  - Fixed `createDevSealingStateManager` (`src/dev/devVmState.ts`) ordering (`putAccount` → `putCode` → `putStorage` → `flush`) so genesis storage roots survive; added `osakaTime: 0` to `devGethGenesisObject` (`src/net/networkConfig.ts`) for EIP-7825 `maxTransactionGasLimit`.
+  - Upgraded `materializeGenesisPivot` (`src/sync/genesisBalBootstrap.ts`) to emit real `createMerkleProof` left/right proof sidecars + `closedMask` so `ETHY/0` peers can sync directly from genesis-bal nodes without `snap/1`.
+  - Fixed `--bootnodes` vs `--connect` shadowing in `src/cli/args.ts`, `--dev --genesis` precedence & Amsterdam-at-genesis guard in `src/cli/main.ts`, custom `ChainConfig` threading across `createEthyNode` / `tui/session` / `ConsensusTracker` / `EthySwarmSynchronizer`, `custodyFastOnboard` + `ETHY/0` seeder deadlock in `tryLockSyncTransport`, `replayAppliedBalBlocksForSlab` + `ethySwarmSync` async slab replay ordering (fixing BAL clobber on custody bucket close), `parsePivotHeaderFromBlockHeadersPayload` DoS `try/catch`, pre-Amsterdam `amsterdamWait` scoping + `/p2p` + `/diagnose` telemetry + rollover wake, and `@noble/hashes/sha3.js` ESM specifiers.
+  - Added Clique PoA `createGenesisBlockHeader` test in `@ethereumjs/block`, unskipped and completed the full 3-node loopback E2E in `test/genesisBalDevnet.spec.ts` (real legacy transfer + EIP-1559 contract deploy + `SSTORE` + `LOG0` + `eth_call` + zero `snap/1` + Node C `2/16` `ETHY/0` closure), and expanded `test/customNetwork.spec.ts` (`92` common / `120` block / `303` devp2p / `810` ethy tests, `17/17` public API snapshots, `tsc`, Biome, and `spellcheck` all green).

@@ -154,7 +154,12 @@ export function parsePivotHeaderFromBlockHeadersPayload(
   if (headersRaw === undefined || headersRaw.length === 0) return null
 
   const first = headersRaw[0]
-  const header = headerFromRaw(first, chain)
+  let header: ReturnType<typeof headerFromRaw>
+  try {
+    header = headerFromRaw(first, chain)
+  } catch {
+    return null
+  }
   const hash = header.hash()
   if (expectedHashHex !== undefined) {
     const expected = hexToBytes(

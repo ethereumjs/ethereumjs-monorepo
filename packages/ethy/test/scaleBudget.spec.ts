@@ -11,7 +11,7 @@ import {
   setBinaryAccountCodeHash,
   setBinaryAccountStorageRoot,
 } from '@ethereumjs/util'
-import { keccak_256 } from '@noble/hashes/sha3'
+import { keccak_256 } from '@noble/hashes/sha3.js'
 import { assert, afterEach, describe, it, vi } from 'vitest'
 
 import { ResourceBudgetWatchdog } from '../src/runtime/resourceBudget.ts'

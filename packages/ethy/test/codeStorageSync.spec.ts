@@ -7,7 +7,7 @@ import {
   bigIntToUnpaddedBytes,
   bytesToUnprefixedHex,
 } from '@ethereumjs/util'
-import { keccak_256 } from '@noble/hashes/sha3'
+import { keccak_256 } from '@noble/hashes/sha3.js'
 import { assert, describe, it } from 'vitest'
 
 import { createSpine } from '../src/spine/createSpine.ts'

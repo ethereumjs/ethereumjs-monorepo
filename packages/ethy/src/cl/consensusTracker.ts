@@ -20,6 +20,7 @@ import type { EthySpine } from '../spine/types.ts'
 export type ConsensusTrackerOpts = {
   spine: EthySpine
   network: string
+  chain?: import('@ethereumjs/common').ChainConfig
   dataDir?: string
   notices?: NoticeBoard
   fetchImpl?: typeof fetch
@@ -198,7 +199,7 @@ export function startConsensusTracker(opts: ConsensusTrackerOpts): ConsensusTrac
     }
   }
 
-  const chain = chainConfigForNetwork(opts.network)
+  const chain = opts.chain ?? chainConfigForNetwork(opts.network)
   if (chain.beaconLightClient === undefined) {
     opts.spine.clStatus = 'p2p_only'
     return {

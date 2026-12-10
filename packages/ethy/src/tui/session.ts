@@ -12,7 +12,6 @@ import {
 import type { EthyNode } from '../core/createEthyNode.ts'
 import { advanceDemo } from '../demo/advanceDemo.ts'
 import { readDomainSnapshots } from '../domains/domainManagers.ts'
-import { chainConfigForNetwork } from '../net/chainHardfork.ts'
 import { describeNotice } from '../notify/board.ts'
 import { deriveCapabilities } from '../spine/createSpine.ts'
 import type { AiOverviewSections, InteractionHistoryEntry, TuiViewState } from '../spine/types.ts'
@@ -100,7 +99,7 @@ export async function runEthySession(node: EthyNode, opts?: EthySessionOpts): Pr
     snapStore: node.snapStore,
     disconnectPeer: node.disconnectPeer,
     economy: node.economy,
-    chain: chainConfigForNetwork(node.spine.network),
+    chain: node.chain,
     journal: node.investigationJournal,
     dataDir: node.dataDir,
     dossierStore: node.dossierStore,
@@ -413,7 +412,7 @@ export async function runEthySession(node: EthyNode, opts?: EthySessionOpts): Pr
     if (node.demo || node.headless) return
     if (node.spine.aiMode === 'off' || node.llm === undefined) return
     detectiveNarrator?.stop()
-    const chain = chainConfigForNetwork(node.spine.network)
+    const chain = node.chain
     detectiveNarrator = new ChainDetectiveNarrator({
       transport: node.llm.transport,
       economy: node.economy,

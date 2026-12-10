@@ -12,6 +12,7 @@ const MAINNET_STATUS_JSON = {
   genesisHash: '0xd4e56740f876aef8c010b86a40d5f56745a118d0906a34e69aec8c0db1cb8fa3',
 } as const
 import { createFlatStateManager } from '@ethereumjs/statemanager'
+import { activeHardfork } from '../src/net/chainHardfork.ts'
 import { encodeBlockHeadersReply, startPeerCoordinator } from '../src/net/peerCoordinator.ts'
 import { peerIdToBytes } from '../src/net/pivotHeader.ts'
 
@@ -46,6 +47,7 @@ describe('[Ethy/Net]: PeerCoordinator pivot', () => {
       inProcess: true,
       privateKey: keyB,
       chain: 'mainnet',
+      hardfork: activeHardfork(Mainnet),
       maxPeers: 2,
       capabilities: ['eth71'],
       endpoint: { address: '127.0.0.1', udpPort: BASE + 1, tcpPort: BASE + 1 },

@@ -3,7 +3,6 @@ import { startConsensusTracker } from '../cl/consensusTracker.ts'
 import { createEthyNode } from '../core/createEthyNode.ts'
 import { initEthyKeccak } from '../crypto/keccak.ts'
 import { advanceDemo } from '../demo/advanceDemo.ts'
-import { chainConfigForNetwork } from '../net/chainHardfork.ts'
 import {
   type ResolvedEthyNetwork,
   resolveDevNetwork,
@@ -48,14 +47,18 @@ async function main(): Promise<void> {
 
   let resolved: ResolvedEthyNetwork
   try {
-    if (cli.dev) {
-      resolved = await resolveDevNetwork(cli.networkName)
-    } else if (cli.genesisPath !== undefined) {
+    if (cli.genesisPath !== undefined) {
       resolved = await resolveGenesisFile({
         filePath: cli.genesisPath,
         bootnodes: cli.bootnodeUrls,
         networkName: cli.networkName,
+        sourceOverride: cli.dev ? 'dev' : 'genesis',
       })
+      if (cli.dev && !resolved.amsterdamAtGenesis) {
+        throw new Error('--dev requires an Amsterdam-at-genesis chain (EIP-7928 active at block 0)')
+      }
+    } else if (cli.dev) {
+      resolved = await resolveDevNetwork(cli.networkName)
     } else {
       resolved = resolvePresetNetwork(cli.network)
     }
@@ -239,6 +242,7 @@ async function main(): Promise<void> {
       : startConsensusTracker({
           spine: node.spine,
           network,
+          chain: resolved.chain,
           dataDir: cli.dataDir,
           notices: node.notices,
           checkpointRootHex: cli.clCheckpoint,

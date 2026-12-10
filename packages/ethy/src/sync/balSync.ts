@@ -121,7 +121,7 @@ function balJsonForBlock(block: VerifiedBalBlock): BALJSONBlockAccessList | unde
 export async function replayAppliedBalBlocksForSlab(
   blocks: VerifiedBalBlock[],
   stateManager: FlatStateManager,
-  buckets: SnapBucket[],
+  _buckets: SnapBucket[],
   origin: Uint8Array,
   lastKey: Uint8Array,
 ): Promise<void> {
@@ -132,7 +132,6 @@ export async function replayAppliedBalBlocksForSlab(
     if (balJson === undefined) continue
     await stateManager.consumeBAL(balJson, {
       shouldApplyAccount: (address) => {
-        if (!shouldApplySyncedAccount(address, buckets)) return false
         const hash = accountHashFromAddress(address.toString())
         return inRange(hash)
       },
@@ -1112,13 +1111,19 @@ export class BalChainStreamer {
       bundle.hasBalHash === true &&
       balMissing
     ) {
+      restBalCatchUpPeer(this.peerRestUntil, bundle.peerId, Date.now(), this.peerFailureStreak)
       const outcome = this.opts.onGenesisBalEmpty?.(bundle.peerId, bundle.blockNumber) ?? 'continue'
       seq.inFlight = undefined
       if (outcome === 'exhausted') {
-        spine.syncTransport = 'unset'
+        if (spine.syncTransport === 'genesis-bal') {
+          spine.syncTransport = 'unset'
+        }
         this.opts.onDiagnostic?.('warn', GENESIS_BAL_EMPTY_DIAGNOSTIC, bundle.peerId)
+        return
       }
-      queueMicrotask(() => this.tick())
+      if (pickBalCatchUpPeer(spine, this.peerRestUntil, 1n) !== undefined) {
+        queueMicrotask(() => this.tick())
+      }
       return
     }
     const snapStreaming = spine.phase === 'SNAP_SYNCING'

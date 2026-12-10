@@ -78,7 +78,11 @@ export type EthySwarmSyncOpts = {
    */
   writeLiveState?: boolean
   /** Optional hook after a verified live chunk is written (e.g., replay applied BAL blocks). */
-  onSlabCommitted?: (chunkBlockNumber: bigint, rangeOrigin: Uint8Array, lastKey: Uint8Array) => void
+  onSlabCommitted?: (
+    chunkBlockNumber: bigint,
+    rangeOrigin: Uint8Array,
+    lastKey: Uint8Array,
+  ) => void | Promise<void>
   skipBalCatchUp?: boolean
   persistBuckets?: SnapBucket[]
   backgroundMaxChunksInFlight?: number
@@ -86,6 +90,8 @@ export type EthySwarmSyncOpts = {
   custodyBuckets?: number[]
   /** Live EL hardfork name (WP-23a); defaults to spine.activeHardfork. */
   hardforkSource?: () => string
+  /** Optional ChainConfig for custom/dev networks (WP-23a). */
+  chain?: import('@ethereumjs/common').ChainConfig
 }
 
 type ManifestEntry = {
@@ -965,9 +971,6 @@ export class EthySwarmSynchronizer {
         this.opts.stateManager.putSnapBinaryAccountsFromSlab(bucketSlab)
       }
       this.opts.onAccountsIngested?.(ingestedMetaFromBinarySlab(bucketSlab))
-      if (rangeOrigin instanceof Uint8Array && lastKey instanceof Uint8Array) {
-        this.opts.onSlabCommitted?.(chunkBlockNumber, rangeOrigin, lastKey)
-      }
     }
     const buckets = this.persistBuckets()
     const bucket = buckets[bucketIndex]
@@ -990,6 +993,13 @@ export class EthySwarmSynchronizer {
         }
       }
     }
+    const slabReplay =
+      bucketSlab.length > 0 &&
+      ingestLive &&
+      rangeOrigin instanceof Uint8Array &&
+      lastKey instanceof Uint8Array
+        ? this.opts.onSlabCommitted?.(chunkBlockNumber, rangeOrigin, lastKey)
+        : undefined
     const now = Date.now()
     const dt = (now - this.lastRateAt) / 1000
     if (ingestLive && dt >= 0.5) {
@@ -1054,21 +1064,29 @@ export class EthySwarmSynchronizer {
     const bucketFinished = allDone || (hasRight && pending.length === 0)
     if (bucketFinished && !this.bucketsDone.has(bucketIndex)) {
       this.bucketsDone.add(bucketIndex)
-      if (bucket !== undefined) {
-        bucket.status = 'done'
-        bucket.subRanges = []
-        syncBucketCursorFields(bucket)
+      const finishBucket = () => {
+        if (this.stopped) return
+        if (bucket !== undefined) {
+          bucket.status = 'done'
+          bucket.subRanges = []
+          syncBucketCursorFields(bucket)
+        }
+        recordDiagnostic(this.opts.spine, {
+          subsystem: 'ethy',
+          severity: 'info',
+          peerId,
+          bucketIndex,
+          message: `ETHY bucket 0x${bucketIndex.toString(16)} complete (${(bucket?.accountsLoaded ?? 0).toLocaleString('en-US')} accounts, ${this.bucketsDone.size}/16 buckets)`,
+        })
+        this.opts.onBucketDone?.(bucketIndex)
+        const pb = this.bucketPivotBlocks[bucketIndex]
+        if (pb > 0n) this.opts.onBucketPivot?.(bucketIndex, pb)
       }
-      recordDiagnostic(this.opts.spine, {
-        subsystem: 'ethy',
-        severity: 'info',
-        peerId,
-        bucketIndex,
-        message: `ETHY bucket 0x${bucketIndex.toString(16)} complete (${(bucket?.accountsLoaded ?? 0).toLocaleString('en-US')} accounts, ${this.bucketsDone.size}/16 buckets)`,
-      })
-      this.opts.onBucketDone?.(bucketIndex)
-      const pb = this.bucketPivotBlocks[bucketIndex]
-      if (pb > 0n) this.opts.onBucketPivot?.(bucketIndex, pb)
+      if (slabReplay instanceof Promise) {
+        void slabReplay.then(finishBucket, finishBucket)
+      } else {
+        finishBucket()
+      }
     }
   }
 
@@ -1227,7 +1245,7 @@ export class EthySwarmSynchronizer {
       return
     }
     const blocks = parsed.blocks
-    const chain = chainConfigForNetwork(this.opts.spine.network)
+    const chain = this.opts.chain ?? chainConfigForNetwork(this.opts.spine.network)
     const fallbackHardfork =
       this.opts.hardforkSource?.() ?? this.opts.spine.activeHardfork ?? activeHardfork(chain)
     const verifiedRows: Array<{

@@ -77,7 +77,7 @@ function genesisTimestampBigInt(common: Common): bigint {
   return BigInt(raw)
 }
 
-function amsterdamActivateAtForChain(chain: ChainConfig): bigint | undefined {
+export function amsterdamActivateAtForChain(chain: ChainConfig): bigint | undefined {
   const common = new Common({ chain, hardfork: Hardfork.Chainstart })
   const row = common.hardforks().find((r) => r.name === Hardfork.Amsterdam)
   if (row?.timestamp === undefined || row.timestamp === null) return undefined
@@ -123,8 +123,9 @@ export function resolvePresetNetwork(name: string): ResolvedEthyNetwork {
 
 export async function resolveGenesisFile(opts: {
   filePath: string
-  bootnodes: string[]
+  bootnodes?: string[]
   networkName?: string
+  sourceOverride?: 'genesis' | 'dev'
   readFile?: (path: string) => Uint8Array
 }): Promise<ResolvedEthyNetwork> {
   const readFile = opts.readFile ?? ((p: string) => readFileSync(p))
@@ -159,7 +160,7 @@ export async function resolveGenesisFile(opts: {
 
   const bootnodes: PeerInfo[] = []
   const seen = new Set<string>()
-  for (const url of opts.bootnodes) {
+  for (const url of opts.bootnodes ?? []) {
     for (const part of url.split(',')) {
       const trimmed = part.trim()
       if (trimmed.length === 0) continue
@@ -191,7 +192,7 @@ export async function resolveGenesisFile(opts: {
     amsterdamAtGenesis: isAmsterdamActiveAtGenesis(chain),
     amsterdamActivateAt: amsterdamActivateAtForChain(chain),
     bootnodes,
-    source: 'genesis',
+    source: opts.sourceOverride ?? 'genesis',
   }
 }
 
@@ -216,6 +217,7 @@ export function devGethGenesisObject(): Record<string, unknown> {
       shanghaiTime: 0,
       cancunTime: 0,
       pragueTime: 0,
+      osakaTime: 0,
       amsterdamTime: 0,
     },
     nonce: '0x0000000000000000',

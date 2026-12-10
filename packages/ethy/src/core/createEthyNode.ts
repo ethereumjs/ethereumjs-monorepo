@@ -1,4 +1,4 @@
-import { Common } from '@ethereumjs/common'
+import { type ChainConfig, Common } from '@ethereumjs/common'
 import { createFlatStateManager } from '@ethereumjs/statemanager'
 
 import type { FlatStateManager } from '@ethereumjs/statemanager'
@@ -64,6 +64,7 @@ export interface CreateEthyNodeOptions {
 
 export interface EthyNode {
   spine: EthySpine
+  chain: ChainConfig
   stateManager: FlatStateManager
   /** Network, fork, and runtime events for the lower-right notice box. */
   notices: NoticeBoard
@@ -307,6 +308,7 @@ export function createEthyNode(opts: CreateEthyNodeOptions): EthyNode {
 
   const node: EthyNode = {
     spine,
+    chain,
     investigationJournal,
     userInterest,
     sandbox,

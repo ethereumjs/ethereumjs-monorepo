@@ -250,6 +250,7 @@ import {
 } from './ethyAdvertise.ts'
 import { genesisStatusFieldsFor, p2pHandshakeStatusFields } from './genesisStatus.ts'
 import { isPublicReachable } from './natReachability.ts'
+import { amsterdamActivateAtForChain } from './networkConfig.ts'
 import {
   EthMessageCodes,
   encodeGetBlockAccessListsPayload,
@@ -973,6 +974,7 @@ export async function startPeerCoordinator(
     const pivotBlock = shadowPivotSession.targetPivotBlock
     shadowEthySwarm = new EthySwarmSynchronizer({
       spine,
+      chain,
       hardforkSource: swarmHardforkSource,
       stateManager,
       client: clientRef,
@@ -1132,6 +1134,7 @@ export async function startPeerCoordinator(
   }
 
   const ensureHeadFollower = (clientRef: Devp2pWorkerClient) => {
+    if (spine.amsterdamWait !== undefined) return
     if (spine.pivotStateRoot === undefined) return
     if (handoffCatchup && ethySwarm !== undefined && ethySwarm.isActive()) {
       return
@@ -1279,7 +1282,18 @@ export async function startPeerCoordinator(
           const ethPeerIds = lastTelemetryPeers
             .filter((p) => p.bestHash !== undefined && p.bestHash.length > 2)
             .map((p) => p.id)
-          return noteEmptyGenesisBalPeer(genesisBalEmptyTracker, peerId, ethPeerIds)
+          const outcome = noteEmptyGenesisBalPeer(genesisBalEmptyTracker, peerId, ethPeerIds)
+          if (outcome === 'exhausted') {
+            const seeders = ethySeederRows(lastTelemetryPeers)
+            if (seeders.length > 0) {
+              spine.syncTransport = 'ethy'
+            } else if (snapPolicy.gapFill) {
+              spine.syncTransport = 'snap'
+            } else {
+              spine.syncTransport = 'unset'
+            }
+          }
+          return outcome
         },
       })
     }
@@ -2666,10 +2680,13 @@ export async function startPeerCoordinator(
   let genesisBalMaterialized =
     spine.pivotBlockNumber === 0n && spine.syncTransport === 'genesis-bal'
 
-  if (resolvedNet !== undefined && !resolvedNet.amsterdamAtGenesis) {
+  if (
+    resolvedNet !== undefined &&
+    !eip7928ActiveAtHardfork(chain, hardforkTracker.currentHardfork())
+  ) {
     spine.amsterdamWait = {
       hardfork: hardforkTracker.currentHardfork(),
-      activateAt: resolvedNet.amsterdamActivateAt,
+      activateAt: resolvedNet.amsterdamActivateAt ?? amsterdamActivateAtForChain(chain),
     }
     const waitText = formatAmsterdamWaitNotice(spine.amsterdamWait)
     opts.notices?.post({ key: 'pre-amsterdam', level: 'info', text: waitText }, Date.now())
@@ -2721,9 +2738,8 @@ export async function startPeerCoordinator(
         message: `Genesis → BAL bootstrap failed (${materialize.reason})`,
       })
     } else {
-      const closedMask = custodyCount === 16 ? 0xffff : spine.closedBucketsMask
-      applyGenesisBalSpine(spine, materialize.stateRoot, closedMask)
-      stateManager.setClosedBucketsMask(closedMask)
+      applyGenesisBalSpine(spine, materialize.stateRoot, materialize.closedMask)
+      stateManager.setClosedBucketsMask(materialize.closedMask)
       syncEthyPivotServeDir(client, snapStore.activePivotAccountsDir())
       refreshEthyWorkerAdvertisement(client, spine, subtreeRegistry)
       if (resolvedNet.genesisHeaderRlp.length > 0) {
@@ -2731,7 +2747,7 @@ export async function startPeerCoordinator(
           number: 0n,
           hash: genesisHashBytes,
           headerRlp: resolvedNet.genesisHeaderRlp,
-          bodyRlp: RLP.encode([]),
+          bodyRlp: RLP.encode([[], [], []]),
           receiptsEth69Rlp: RLP.encode([]),
         })
       }
@@ -2749,7 +2765,9 @@ export async function startPeerCoordinator(
 
   let hardforkClockTimer: ReturnType<typeof setInterval> | undefined
   const unsubscribeHardfork = hardforkTracker.onChange((prev, next) => {
-    if (spine.amsterdamWait !== undefined && eip7928ActiveAtHardfork(chain, next.hardfork)) {
+    const wokeFromAmsterdamWait =
+      spine.amsterdamWait !== undefined && eip7928ActiveAtHardfork(chain, next.hardfork)
+    if (wokeFromAmsterdamWait) {
       spine.amsterdamWait = undefined
     }
     spine.activeHardfork = next.hardfork
@@ -2771,6 +2789,12 @@ export async function startPeerCoordinator(
     const message = `Hardfork rollover: ${prev.hardfork} → ${next.hardfork} (${next.forkHash})`
     opts.notices?.post({ key: 'hardfork-rollover', level: 'info', text: message }, Date.now())
     recordDiagnostic(spine, { subsystem: 'devp2p', severity: 'info', message })
+    if (wokeFromAmsterdamWait) {
+      tryLockSyncTransport(lastTelemetryPeers)
+      if (custodyFastOnboard && spine.pivotBlockNumber === undefined) {
+        maybeRequestCustodyOnboardingPivot(lastTelemetryPeers)
+      }
+    }
   })
   hardforkClockTimer = setInterval(() => {
     hardforkTracker.evaluate({ nowSec: BigInt(Math.floor(Date.now() / 1000)) })
@@ -2887,6 +2911,7 @@ export async function startPeerCoordinator(
           putServableBlock: (b) => client.putServableBlock(b),
           economy: opts.economy,
           onRpcBundle: opts.onRpcBundle,
+          onBalApplied: bundleBalHooks.onBalApplied,
           appendHealBal: bundleBalHooks.appendHealBal,
           appendHealBundle: bundleBalHooks.appendHealBundle,
           subtreeRegistry,
@@ -2956,6 +2981,7 @@ export async function startPeerCoordinator(
     ethySwarm?.stop()
     ethySwarm = new EthySwarmSynchronizer({
       spine,
+      chain,
       hardforkSource: swarmHardforkSource,
       stateManager,
       client,
@@ -2971,7 +2997,7 @@ export async function startPeerCoordinator(
       skipBalCatchUp: true,
       onSlabCommitted: (chunkBlockNumber, rangeOrigin, lastKey) => {
         const blocks = headFollower?.appliedBlocksSince(chunkBlockNumber) ?? []
-        void replayAppliedBalBlocksForSlab(
+        return replayAppliedBalBlocksForSlab(
           blocks,
           stateManager,
           spine.snapBuckets,
@@ -3237,6 +3263,7 @@ export async function startPeerCoordinator(
     ethySwarm?.stop()
     ethySwarm = new EthySwarmSynchronizer({
       spine,
+      chain,
       hardforkSource: swarmHardforkSource,
       stateManager,
       client,
@@ -3372,11 +3399,13 @@ export async function startPeerCoordinator(
   const explicitConnectPeerIds = new Set(explicitConnectPeers.map((p) => p.idHex))
 
   const tryLockSyncTransport = (peers: WorkerPeerSnapshot[]) => {
+    if (spine.amsterdamWait !== undefined) return
     if (handoffCatchup) {
       if (spine.syncTransport === 'unset') {
         spine.syncTransport = (spine.ethyBucketsBitmask ?? 0) > 0 ? 'ethy' : 'snap'
       }
       if (
+        !custodyFastOnboard &&
         ethySwarm === undefined &&
         spine.phase !== 'HEAD_FOLLOWING' &&
         spine.pivotBlockNumber !== undefined &&
@@ -4072,7 +4101,11 @@ export async function startPeerCoordinator(
         }
       }
     }
-    if (isPivotIdle(pivotAcq) && spine.pivotBlockNumber === undefined) {
+    if (
+      spine.amsterdamWait === undefined &&
+      isPivotIdle(pivotAcq) &&
+      spine.pivotBlockNumber === undefined
+    ) {
       if (spine.syncTransport === 'unset' && syncMode === 'ethy' && !custodyFastOnboard) {
         // Wait for a usable ETHY STATUS (selector locks transport).
       } else if (custodyFastOnboard && bestPeer !== undefined) {

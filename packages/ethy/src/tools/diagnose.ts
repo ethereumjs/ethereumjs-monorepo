@@ -2,6 +2,7 @@ import { reachabilityDiagnoseLine } from '../net/reachabilityFormat.ts'
 import { ensureBucketSubRanges } from '../spine/buckets.ts'
 import { DIAGNOSTIC_RING_CAPACITY } from '../spine/diagnostics.ts'
 import type { DebugSectionSpec, EthySpine, PeerTelemetry, WidgetSpec } from '../spine/types.ts'
+import { formatAmsterdamWaitNotice } from '../sync/genesisBalBootstrap.ts'
 
 function countSeedBits16(mask: number): number {
   let n = 0
@@ -313,6 +314,9 @@ export function peersTableWidget(spine: EthySpine): WidgetSpec {
   const preface: { key: string; value: string }[] = []
   if (reachLine !== undefined) preface.push({ key: 'Reachability', value: reachLine })
   if (localEnode !== undefined) preface.push({ key: 'Local enode', value: localEnode })
+  if (spine.amsterdamWait !== undefined) {
+    preface.push({ key: 'Amsterdam', value: formatAmsterdamWaitNotice(spine.amsterdamWait) })
+  }
   return {
     kind: 'table',
     title: 'Peer health',
@@ -407,6 +411,9 @@ function peersDebugSections(spine: EthySpine): DebugSectionSpec[] {
     entries: [
       { key: 'Hardfork', value: hardforkLabel },
       { key: 'Next fork', value: nextForkLabel },
+      ...(spine.amsterdamWait !== undefined
+        ? [{ key: 'Amsterdam wait', value: formatAmsterdamWaitNotice(spine.amsterdamWait) }]
+        : []),
       {
         key: 'Rollovers',
         value: spine.forkRolloverCount !== undefined ? String(spine.forkRolloverCount) : '0',
@@ -541,6 +548,21 @@ export function diagnosticsTableWidget(spine: EthySpine): WidgetSpec {
     debugPage: [
       { title: 'Discovery', entries: discoveryEntries },
       { title: 'Runtime health (WP-19)', entries: runtimeEntries },
+      {
+        title: 'Network & Custody',
+        entries: [
+          {
+            key: 'Custody',
+            value:
+              spine.custodyReason !== undefined
+                ? `${spine.custodyDialCount ?? spine.custodyBuckets?.length ?? 2}/16 (${spine.custodyReason})`
+                : `${spine.custodyDialCount ?? spine.custodyBuckets?.length ?? 2}/16`,
+          },
+          ...(spine.amsterdamWait !== undefined
+            ? [{ key: 'Amsterdam wait', value: formatAmsterdamWaitNotice(spine.amsterdamWait) }]
+            : []),
+        ],
+      },
       {
         title: 'Flight recorder',
         entries: [

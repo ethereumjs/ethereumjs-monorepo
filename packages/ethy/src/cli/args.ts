@@ -171,7 +171,7 @@ export function parseEthyArgs(argv: string[]): EthyCliArgs {
       if (listenPort < 1 || listenPort > 65535) throw new Error('--port out of range')
       continue
     }
-    if (a === '--connect' || a === '--bootnodes') {
+    if (a === '--connect') {
       const next = args[++i]
       if (next === undefined) throw new Error(`${a} requires an enode URL`)
       if (!next.startsWith('enode://')) {
