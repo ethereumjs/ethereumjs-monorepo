@@ -41,7 +41,7 @@
     "*.{js,json,md,ts}": "npx @biomejs/biome check --write --no-errors-on-unmatched"
   },
   "devDependencies": {
-    "@biomejs/biome": "1.9.4",
+    "@biomejs/biome": "2.6.10",
     "@codspeed/vitest-plugin": "^5.7.1",
     "@eslint/js": "^9.22.0",
     "@ethereumjs/testdata": "1.0.0",

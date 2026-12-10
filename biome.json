@@ -1,5 +1,5 @@
 {
-  "$schema": "https://biomejs.dev/schemas/1.9.4/schema.json",
+  "$schema": "https://biomejs.dev/schemas/2.6.10/schema.json",
   "vcs": {
     "enabled": true,
     "clientKind": "git",
@@ -8,20 +8,16 @@
   "files": {
     "ignoreUnknown": true,
     "maxSize": 15000000,
-    "ignore": [
-      "**/node_modules/**",
-      "**/dist/**",
-      "**/coverage/**",
-      "**/ethereum-tests/**",
-      "**/execution-spec-tests/**",
-      "**/config/**",
-      "**/4844-interop/**",
-      "**/scripts/**",
-      "**/rlp/bin/**",
-      "**/benchmarks/fixture/**",
-      "eslint-suppressions.json",
-      "packages/vm/benchmarks/*.js",
-      "packages/vm/test/t8n/testdata/output/*TEST.json"
+    "includes": [
+      "**",
+      "!**/ethereum-tests",
+      "!**/execution-spec-tests",
+      "!**/config",
+      "!**/4844-interop",
+      "!**/scripts",
+      "!**/rlp/bin",
+      "!**/benchmarks/fixture",
+      "!eslint-suppressions.json"
     ]
   },
   "formatter": {
@@ -30,19 +26,72 @@
     "indentWidth": 2,
     "lineWidth": 100
   },
-  "organizeImports": {
-    "enabled": true
+  "assist": {
+    "actions": {
+      "source": {
+        "organizeImports": {
+          "level": "on",
+          "options": {
+            "identifierOrder": "lexicographic",
+            "groups": [
+              {
+                "type": false,
+                "source": "!:PATH:"
+              },
+              ":BLANK_LINE:",
+              {
+                "type": false,
+                "source": "../**"
+              },
+              ":BLANK_LINE:",
+              {
+                "type": false,
+                "source": "./**"
+              },
+              ":BLANK_LINE:",
+              {
+                "type": true
+              }
+            ]
+          }
+        }
+      }
+    }
   },
   "linter": {
-    "enabled": false,
-    "rules": {
-      "recommended": true
-    }
+    "enabled": false
   },
   "javascript": {
     "formatter": {
       "quoteStyle": "single",
       "semicolons": "asNeeded"
     }
-  }
+  },
+  "markdown": {
+    "formatter": {
+      "enabled": false
+    }
+  },
+  "yaml": {
+    "formatter": {
+      "enabled": false
+    }
+  },
+  "html": {
+    "assist": {
+      "enabled": false
+    }
+  },
+  "overrides": [
+    {
+      "includes": ["**/index.ts"],
+      "assist": {
+        "actions": {
+          "source": {
+            "organizeImports": "off"
+          }
+        }
+      }
+    }
+  ]
 }
