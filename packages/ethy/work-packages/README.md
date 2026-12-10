@@ -479,7 +479,14 @@ Every Work Package delivers a **runnable, observable, and live-testable incremen
                                           ┌─────────────────────────────────────────┐
                                           │ WP-23: Live Hardfork Rollover, CL Weak  │
                                           │        Subjectivity & Schema Versioning │
-                                          │        (PLANNED)                        │
+                                          │        (DONE)                           │
+                                          └───────────────────┬─────────────────────┘
+                                                              │
+                                                              ▼
+                                          ┌─────────────────────────────────────────┐
+                                          │ WP-23a: Arbitrary & Preset Networks,    │
+                                          │         Genesis → BAL & Local --dev     │
+                                          │         (READY_FOR_PLANNING)            │
                                           └───────────────────┬─────────────────────┘
                                                               │
                                                               ▼
