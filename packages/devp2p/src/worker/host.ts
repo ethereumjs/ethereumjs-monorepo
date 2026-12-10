@@ -434,6 +434,23 @@ export class Devp2pWorkerHost {
           }
           break
         }
+        case 'exportVerifiedEndpoints': {
+          const endpoints = this._ethyKnown
+            .list()
+            .filter((r) => r.reachability === 'verified_inbound')
+            .map((r) => ({
+              address: r.address,
+              tcpPort: r.tcpPort,
+              udpPort: r.udpPort,
+              bucketsBitmask: r.bucketsBitmask,
+            }))
+          this._post({
+            type: 'verifiedEndpoints',
+            requestId: cmd.requestId,
+            endpoints,
+          })
+          break
+        }
         case 'updateForkContext': {
           const update = {
             ...(cmd.update.blockNumber !== undefined

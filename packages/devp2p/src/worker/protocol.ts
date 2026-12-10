@@ -195,6 +195,14 @@ export type WorkerCommand =
         proofNodes: Uint8Array[]
       }
     }
+  | { type: 'exportVerifiedEndpoints'; requestId: number }
+
+export type WorkerVerifiedEndpoint = {
+  address: string
+  tcpPort: number
+  udpPort: number
+  bucketsBitmask: number
+}
 
 export interface WorkerServingSnapshot {
   earliestBlock?: string
@@ -325,5 +333,10 @@ export type WorkerEvent =
       payload: Uint8Array
     }
   | { type: 'telemetry'; snapshot: WorkerTelemetrySnapshot }
+  | {
+      type: 'verifiedEndpoints'
+      requestId: number
+      endpoints: WorkerVerifiedEndpoint[]
+    }
   | { type: 'error'; message: string }
   | { type: 'stopped' }

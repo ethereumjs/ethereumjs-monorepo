@@ -29,6 +29,8 @@ export type {
   WorkerPeerSnapshot,
   WorkerServingSnapshot,
   WorkerTelemetrySnapshot,
+  WorkerNatSnapshot,
+  WorkerVerifiedEndpoint,
 } from './protocol.ts'
 export type { ServableBlockBundle } from '../serve/rollingBlockStore.ts'
 
