@@ -108,16 +108,20 @@ function buildUnsignedTx(
     maxPriorityFeePerGas: maxPrio,
     type: 2,
   }
+  if (parsed.accessList !== undefined && parsed.accessList.length > 0) {
+    txData.accessList = parsed.accessList.map((row) => ({
+      address: row.address.toString(),
+      storageKeys: row.storageKeys.map((k) => bytesToHex(k)),
+    }))
+  }
   if (parsed.gasPrice !== undefined && parsed.maxFeePerGas === undefined) {
-    txData.type = 0
+    txData.type = parsed.accessList !== undefined && parsed.accessList.length > 0 ? 1 : 0
     txData.gasPrice = parsed.gasPrice
     delete txData.maxFeePerGas
     delete txData.maxPriorityFeePerGas
   }
   try {
-    const tx = createTx(txData as never, { common, freeze: false })
-    const sender = parsed.from
-    tx.getSenderAddress = () => sender
+    const tx = createTx(txData as never, { common })
     return { tx }
   } catch (e: unknown) {
     return err(-32602, (e as Error).message)
@@ -128,10 +132,12 @@ export function createEthySandbox(opts: {
   spine: EthySpine
   stateManager: FlatStateManager
   chain: ChainConfig
-  hardfork: string
+  hardfork: string | (() => string)
   blockWindow: RpcBlockWindowStore
 }): EthySandbox {
-  const { spine, stateManager, chain, hardfork, blockWindow } = opts
+  const { spine, stateManager, chain, blockWindow } = opts
+  const currentHardfork =
+    typeof opts.hardfork === 'function' ? opts.hardfork : () => opts.hardfork as string
 
   const catchSandboxError = (e: unknown): ExecutionOutcome => {
     const mapped = mapThrownToRpc(e)
@@ -147,15 +153,24 @@ export function createEthySandbox(opts: {
           if ('error' in parsed) return parsed
           const prep = await prepareOverlay(stateManager, stateOverride, laneOpts)
           if ('error' in prep) return prep
-          const { block, common, baseFee } = buildExecutionBlock(
-            spine,
-            chain,
-            hardfork,
-            blockWindow,
-          )
-          const gasLimit = gasCapForContext(blockWindow, chain, hardfork, parsed.parsed.gasLimit)
-          const gasPrice = parsed.parsed.gasPrice ?? baseFee
+          const liveHf = currentHardfork()
+          const { block, common, baseFee } = buildExecutionBlock(spine, chain, liveHf, blockWindow)
+          const gasLimit = gasCapForContext(blockWindow, chain, liveHf, parsed.parsed.gasLimit)
+          let gasPrice = parsed.parsed.gasPrice ?? baseFee
+          if (parsed.parsed.gasPrice === undefined && parsed.parsed.maxFeePerGas !== undefined) {
+            const maxPrio = parsed.parsed.maxPriorityFeePerGas ?? 0n
+            const cap = baseFee + maxPrio
+            gasPrice = parsed.parsed.maxFeePerGas < cap ? parsed.parsed.maxFeePerGas : cap
+          }
           const evm = await createEVM({ common, stateManager: prep.overlay })
+          if (parsed.parsed.accessList !== undefined) {
+            for (const row of parsed.parsed.accessList) {
+              evm.journal.addAlwaysWarmAddress(row.address.toString())
+              for (const slot of row.storageKeys) {
+                evm.journal.addAlwaysWarmSlot(row.address.toString(), bytesToHex(slot))
+              }
+            }
+          }
           const result = await evm.runCall({
             caller: parsed.parsed.from,
             to: parsed.parsed.to,
@@ -188,18 +203,15 @@ export function createEthySandbox(opts: {
           if ('error' in parsed) return parsed
           const prep = await prepareOverlay(stateManager, stateOverride, laneOpts)
           if ('error' in prep) return prep
-          const { block, common, baseFee } = buildExecutionBlock(
-            spine,
-            chain,
-            hardfork,
-            blockWindow,
-          )
-          const cap = gasCapForContext(blockWindow, chain, hardfork, parsed.parsed.gasLimit)
+          const liveHf = currentHardfork()
+          const { block, common, baseFee } = buildExecutionBlock(spine, chain, liveHf, blockWindow)
+          const cap = gasCapForContext(blockWindow, chain, liveHf, parsed.parsed.gasLimit)
           const built = buildUnsignedTx(parsed.parsed, common, baseFee, cap)
           if ('error' in built) return built
           const vm = await createVM({ common, stateManager: prep.overlay })
           const gas = await estimateGas(vm, {
             tx: built.tx,
+            sender: parsed.parsed.from,
             block,
             gasCap: cap,
             skipNonce: true,
@@ -225,18 +237,15 @@ export function createEthySandbox(opts: {
           if ('error' in parsed) return parsed
           const prep = await prepareOverlay(stateManager, stateOverride, laneOpts)
           if ('error' in prep) return prep
-          const { block, common, baseFee } = buildExecutionBlock(
-            spine,
-            chain,
-            hardfork,
-            blockWindow,
-          )
-          const cap = gasCapForContext(blockWindow, chain, hardfork, parsed.parsed.gasLimit)
+          const liveHf = currentHardfork()
+          const { block, common, baseFee } = buildExecutionBlock(spine, chain, liveHf, blockWindow)
+          const cap = gasCapForContext(blockWindow, chain, liveHf, parsed.parsed.gasLimit)
           const built = buildUnsignedTx(parsed.parsed, common, baseFee, cap)
           if ('error' in built) return built
           const vm = await createVM({ common, stateManager: prep.overlay })
           const generated = await createAccessList(vm, {
             tx: built.tx,
+            sender: parsed.parsed.from,
             block,
             skipNonce: true,
             skipBalance: true,
@@ -283,13 +292,9 @@ export function createEthySandbox(opts: {
               execError: prep.error,
             }
           }
-          const { block, common, baseFee } = buildExecutionBlock(
-            spine,
-            chain,
-            hardfork,
-            blockWindow,
-          )
-          const gasLimit = gasCapForContext(blockWindow, chain, hardfork)
+          const liveHf = currentHardfork()
+          const { block, common, baseFee } = buildExecutionBlock(spine, chain, liveHf, blockWindow)
+          const gasLimit = gasCapForContext(blockWindow, chain, liveHf)
           const gasPrice = baseFee
           const evm = await createEVM({ common, stateManager: prep.overlay })
           const result = await evm.runCall({

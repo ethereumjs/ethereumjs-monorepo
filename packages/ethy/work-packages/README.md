@@ -471,21 +471,29 @@ Every Work Package delivers a **runnable, observable, and live-testable incremen
                                                               ▼
                                           ┌─────────────────────────────────────────┐
                                           │ WP-22: Home-Router NAT Topology &       │
-                                          │        Day-0 Mainnet Bootstrap (SKETCH, │
-                                          │        absorbs WP-09)                   │
+                                          │        Day-0 Mainnet Bootstrap          │
+                                          │        (DONE, + WP-09)                  │
                                           └───────────────────┬─────────────────────┘
                                                               │
                                                               ▼
                                           ┌─────────────────────────────────────────┐
                                           │ WP-23: Live Hardfork Rollover, CL Weak  │
                                           │        Subjectivity & Schema Versioning │
-                                          │        (SKETCH)                         │
+                                          │        (DONE)                           │
+                                          └───────────────────┬─────────────────────┘
+                                                              │
+                                                              ▼
+                                          ┌─────────────────────────────────────────┐
+                                          │ WP-23a: Arbitrary & Preset Networks,    │
+                                          │         Genesis → BAL & Local --dev     │
+                                          │         (DONE)                          │
                                           └───────────────────┬─────────────────────┘
                                                               │
                                                               ▼
                                           ┌─────────────────────────────────────────┐
                                           │ WP-24: Wallet/Dapp/Dev RPC Ecosystem &  │
-                                          │        Privacy Boundaries (SKETCH)      │
+                                          │        Privacy Boundaries               │
+                                          │        (DONE)                           │
                                           └───────────────────┬─────────────────────┘
                                                               │
                                                               ▼

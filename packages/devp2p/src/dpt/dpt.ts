@@ -20,6 +20,7 @@ import { Server as DPTServer } from './server.ts'
 
 import type { Common } from '@ethereumjs/common'
 import type { Debugger } from 'debug'
+import type { DiscoveryMetrics } from '../discovery/metrics.ts'
 import type {
   DPTEvent,
   DPTOptions,
@@ -28,6 +29,7 @@ import type {
   ForkContextUpdate,
   PeerInfo,
 } from '../types.ts'
+import type { ExternalEndpointSnapshot } from './externalEndpoint.ts'
 import type { NodeStore } from './nodeStore.ts'
 
 const DEBUG_BASE_NAME = 'dpt'
@@ -97,7 +99,7 @@ export class DPT {
   protected _discoveryMode: DiscoveryMode = 'active'
   protected _peerBatchQueue: PeerInfo[] = []
   protected _inFlightPings = 0
-  protected _discoveryMetrics: import('../discovery/metrics.ts').DiscoveryMetrics | undefined
+  protected _discoveryMetrics: DiscoveryMetrics | undefined
   protected _common: Common | undefined
 
   private DEBUG: boolean
@@ -209,6 +211,7 @@ export class DPT {
     })
     this._server.events.once('close', () => this.events.emit('close'))
     this._server.events.on('error', (err) => this.events.emit('error', err))
+    this._server.events.on('endpoint:updated', (snap) => this.events.emit('endpoint:updated', snap))
     this._debug = devp2pDebug.extend(DEBUG_BASE_NAME)
     // When not using peer neighbour discovery we don't add peers here
     // because it results in duplicate calls for the same targets
@@ -638,7 +641,21 @@ export class DPT {
 
   /** Refresh discv4 `from` endpoint from the bound UDP socket and TCP listen port. */
   syncEndpointFromSocket(tcpListenPort: number): PeerInfo {
-    return this._server.syncEndpointFromSocket(tcpListenPort)
+    const ep = this._server.syncEndpointFromSocket(tcpListenPort)
+    this._server.noteAdvertisedEndpoint({
+      address: ep.address ?? '0.0.0.0',
+      udpPort: ep.udpPort ?? 0,
+      tcpPort: ep.tcpPort ?? tcpListenPort,
+    })
+    return ep
+  }
+
+  setNatPin(ip: string, udpPort?: number): void {
+    this._server.setNatPin(ip, udpPort)
+  }
+
+  externalEndpointSnapshot(): ExternalEndpointSnapshot {
+    return this._server.externalEndpointTracker().snapshot()
   }
 
   async getDnsPeers(): Promise<PeerInfo[]> {
@@ -800,6 +817,8 @@ export class DPT {
         timestamp: update.timestamp,
       })
     }
-    return this.getForkContext()
+    const ctx = this.getForkContext()
+    this._server.noteAdvertisedEndpoint(this._server.advertisedEndpointFields())
+    return ctx
   }
 }

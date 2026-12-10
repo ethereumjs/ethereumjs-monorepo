@@ -337,8 +337,10 @@ export class SnapPivotStore {
     if (!fs.existsSync(metaPath)) {
       writeAtomicDoc(metaPath, { schema: SNAP_STORE_SCHEMA })
     } else {
-      const meta = readStoredDoc<{ schema: number }>(metaPath)
-      if (meta.schema !== SNAP_STORE_SCHEMA && meta.schema !== 1) {
+      const meta = readStoredDoc<{ schema: number; formatVersion?: number }>(metaPath)
+      if (meta.formatVersion !== undefined) {
+        // Unified manifest from ensureDataDirSchema — do not clobber.
+      } else if (meta.schema !== SNAP_STORE_SCHEMA && meta.schema !== 1) {
         throw new Error(`Unsupported snap store schema ${meta.schema}`)
       }
     }

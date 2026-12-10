@@ -1,5 +1,7 @@
+import { reachabilityDiagnoseLine } from '../net/reachabilityFormat.ts'
 import { ensureBucketSubRanges } from '../spine/buckets.ts'
 import { DIAGNOSTIC_RING_CAPACITY } from '../spine/diagnostics.ts'
+import { formatAmsterdamWaitNotice } from '../sync/genesisBalBootstrap.ts'
 
 import type { DebugSectionSpec, EthySpine, PeerTelemetry, WidgetSpec } from '../spine/types.ts'
 
@@ -152,8 +154,12 @@ export function ethyOverviewWidget(spine: EthySpine): WidgetSpec {
     swarm?.shadowRefresh?.mintBucket !== undefined
       ? `0x${swarm.shadowRefresh.mintBucket.toString(16)}`
       : '—'
+  const { hardfork: hardforkLabel, nextFork: nextForkLabel } = forkDiagnoseLabels(spine)
   const summaryRows: string[][] = [
     ['Transport', transport],
+    ['Hardfork', hardforkLabel],
+    ['Next fork', nextForkLabel],
+    ...(spine.dataFormatLabel !== undefined ? [['Data format', spine.dataFormatLabel]] : []),
     ['Local seed buckets', `${localBits}/16`],
     ['ETHY sessions', String(ethyPeers)],
     ['Pivot', pivot],
@@ -305,25 +311,57 @@ export function peersTableWidget(spine: EthySpine): WidgetSpec {
     rows.push(['—', '—', '—', '—', '—', 'No peers yet'])
   }
   const localEnode = spine.discovery?.localEnode
+  const reachLine = reachabilityDiagnoseLine(spine.nat)
+  const preface: { key: string; value: string }[] = []
+  if (reachLine !== undefined) preface.push({ key: 'Reachability', value: reachLine })
+  if (localEnode !== undefined) preface.push({ key: 'Local enode', value: localEnode })
+  if (spine.amsterdamWait !== undefined) {
+    preface.push({ key: 'Amsterdam', value: formatAmsterdamWaitNotice(spine.amsterdamWait) })
+  }
   return {
     kind: 'table',
     title: 'Peer health',
-    preface: localEnode !== undefined ? [{ key: 'Local enode', value: localEnode }] : undefined,
+    preface: preface.length > 0 ? preface : undefined,
     headers: ['Peer', 'Client', 'Caps', 'Ethy', 'Avg ms', 'Last issue'],
     rows,
     debugPage: peersDebugSections(spine),
   }
 }
 
+function forkDiagnoseLabels(spine: EthySpine): { hardfork: string; nextFork: string } {
+  const hardfork =
+    spine.activeHardfork !== undefined && spine.activeForkHash !== undefined
+      ? `${spine.activeHardfork} (${spine.activeForkHash})`
+      : '—'
+  const nextFork =
+    spine.nextHardforkName !== undefined && spine.nextHardforkTimestamp !== undefined
+      ? `${spine.nextHardforkName} @ ${new Date(Number(spine.nextHardforkTimestamp) * 1000).toISOString()}`
+      : '—'
+  return { hardfork, nextFork }
+}
+
 function peersDebugSections(spine: EthySpine): DebugSectionSpec[] {
+  const { hardfork: hardforkLabel, nextFork: nextForkLabel } = forkDiagnoseLabels(spine)
   const d = spine.discovery
   const s = spine.serving
+  const reachEntries: { key: string; value: string }[] = []
+  const reach = reachabilityDiagnoseLine(spine.nat)
+  if (reach !== undefined) reachEntries.push({ key: 'Reachability', value: reach })
+  if (spine.nat?.externalIp !== undefined) {
+    reachEntries.push({ key: 'External IP', value: spine.nat.externalIp })
+  }
+  if (spine.nat?.mappedTcpPort !== undefined) {
+    reachEntries.push({ key: 'Mapped TCP', value: String(spine.nat.mappedTcpPort) })
+  }
   const discovery: DebugSectionSpec = {
     title: 'Discovery funnel',
     entries:
       d === undefined
-        ? [{ key: 'Status', value: 'Metrics unavailable' }]
+        ? reachEntries.length > 0
+          ? reachEntries
+          : [{ key: 'Status', value: 'Metrics unavailable' }]
         : [
+            ...reachEntries,
             { key: 'DPT table', value: String(d.tablePeers) },
             { key: 'RLPx dials', value: String(d.rlpx.dials) },
             { key: 'Connected', value: String(d.rlpx.connected) },
@@ -369,7 +407,21 @@ function peersDebugSections(spine: EthySpine): DebugSectionSpec[] {
       },
     ],
   }
-  return [discovery, serving, identity]
+  const fork: DebugSectionSpec = {
+    title: 'Fork',
+    entries: [
+      { key: 'Hardfork', value: hardforkLabel },
+      { key: 'Next fork', value: nextForkLabel },
+      ...(spine.amsterdamWait !== undefined
+        ? [{ key: 'Amsterdam wait', value: formatAmsterdamWaitNotice(spine.amsterdamWait) }]
+        : []),
+      {
+        key: 'Rollovers',
+        value: spine.forkRolloverCount !== undefined ? String(spine.forkRolloverCount) : '0',
+      },
+    ],
+  }
+  return [discovery, serving, identity, fork]
 }
 
 export function bucketsTableWidget(spine: EthySpine): WidgetSpec {
@@ -497,6 +549,21 @@ export function diagnosticsTableWidget(spine: EthySpine): WidgetSpec {
     debugPage: [
       { title: 'Discovery', entries: discoveryEntries },
       { title: 'Runtime health (WP-19)', entries: runtimeEntries },
+      {
+        title: 'Network & Custody',
+        entries: [
+          {
+            key: 'Custody',
+            value:
+              spine.custodyReason !== undefined
+                ? `${spine.custodyDialCount ?? spine.custodyBuckets?.length ?? 2}/16 (${spine.custodyReason})`
+                : `${spine.custodyDialCount ?? spine.custodyBuckets?.length ?? 2}/16`,
+          },
+          ...(spine.amsterdamWait !== undefined
+            ? [{ key: 'Amsterdam wait', value: formatAmsterdamWaitNotice(spine.amsterdamWait) }]
+            : []),
+        ],
+      },
       {
         title: 'Flight recorder',
         entries: [

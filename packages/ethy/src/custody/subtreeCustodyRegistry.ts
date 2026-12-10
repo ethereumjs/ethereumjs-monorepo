@@ -18,6 +18,7 @@ import {
   assembleRootBranch,
   encodeRootBranch,
   noteSubtreeRootCandidate,
+  verifyRootBranch,
 } from './rootBranchAssembler.ts'
 import { streamSortedSubtreeSlabRows } from './subtreeSlabBuild.ts'
 
@@ -450,6 +451,38 @@ export class SubtreeCustodyRegistry {
 
   verifiedAnchor(anchorBlock: bigint): VerifiedAnchor | undefined {
     return this._verified.get(anchorBlock.toString())
+  }
+
+  latestVerifiedAnchor(): VerifiedAnchor | undefined {
+    return this.latestVerifiedAnchorAtOrAbove(0n)
+  }
+
+  proofRootAt(
+    blockNumber: bigint,
+    stateRoot: Uint8Array,
+  ): { rootNodeRlp: Uint8Array; anchorId?: bigint } | undefined {
+    const grid = this.verifiedAnchor(blockNumber)
+    if (grid !== undefined && equalsBytes(grid.stateRoot, stateRoot)) {
+      return { rootNodeRlp: grid.rootNodeRlp, anchorId: grid.anchorBlock }
+    }
+    if (this._tries.size !== 16) return undefined
+    if (this._lastAppliedBlock === undefined || this._lastAppliedBlock !== blockNumber) {
+      return undefined
+    }
+    const subtrees: BucketSubtreeTrie[] = []
+    for (let b = 0; b < 16; b++) {
+      const trie = this._tries.get(b)
+      if (trie === undefined) return undefined
+      subtrees.push(trie)
+    }
+    const slots = SubtreeCustodyRegistry.slotsFromClassicSubtrees(subtrees)
+    if (!verifyRootBranch(slots, stateRoot, ethyKeccak256)) return undefined
+    return { rootNodeRlp: SubtreeCustodyRegistry.rootRlpFromSlots(slots) }
+  }
+
+  /** Test-only: inject a verified anchor without running full verifyAnchor. */
+  noteVerifiedAnchorForTests(anchor: VerifiedAnchor): void {
+    this._verified.set(anchor.anchorBlock.toString(), anchor)
   }
 
   /** Return the newest verified anchor with `anchorBlock >= minAnchor`. */

@@ -10,6 +10,7 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/)
 
 ### `@ethereumjs/block`
 
+- Export `createGenesisBlockHeader` to build a canonical genesis `BlockHeader` from a `Common` and state root (EIP-gated defaults including empty BAL `KECCAK256_RLP`).
 - Export `verifyBlockBundleRoots` and `peekBlockHeaderRlp` for wire bundle root checks and fast header field peek without full validation.
 
 ## 10.1.3 - 2026-08-21

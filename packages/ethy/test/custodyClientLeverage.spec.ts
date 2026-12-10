@@ -328,18 +328,24 @@ describe('WP-16h client-wide custody leverage', () => {
       { schemaVersion: 1, updatedAt: '', custodyCount: 8 },
       cliExplicit,
     )
-    expect(resolvedExplicit).toEqual({ count: 4, persistOnBoot: true })
+    expect(resolvedExplicit).toEqual({
+      count: 4,
+      persistOnBoot: true,
+      reason: 'explicit_custody',
+    })
 
     const cliFull = parseEthyArgs(['node', 'sepolia', '--full'])
     expect(resolveEffectiveCustodyCount(undefined, cliFull)).toEqual({
       count: 16,
       persistOnBoot: true,
+      reason: 'explicit_full',
     })
 
     const cliFullNoSave = parseEthyArgs(['node', 'sepolia', '--full', '--no-save'])
     expect(resolveEffectiveCustodyCount(undefined, cliFullNoSave)).toEqual({
       count: 16,
       persistOnBoot: false,
+      reason: 'explicit_full',
     })
 
     const cliDefault = parseEthyArgs(['node', 'sepolia'])
@@ -348,7 +354,7 @@ describe('WP-16h client-wide custody leverage', () => {
         { schemaVersion: 1, updatedAt: '', custodyCount: 6 },
         cliDefault,
       ),
-    ).toEqual({ count: 6, persistOnBoot: false })
+    ).toEqual({ count: 6, persistOnBoot: false, reason: 'saved_config' })
 
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ethy-cfg-'))
     try {

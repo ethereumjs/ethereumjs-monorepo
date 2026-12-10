@@ -2,8 +2,11 @@ import { RLP } from '@ethereumjs/rlp'
 import {
   BIGINT_0,
   EthereumJSErrorWithoutCode,
+  KECCAK256_RLP,
+  SHA256_NULL,
   TypeOutput,
   bigIntToBytes,
+  concatBytes,
   equalsBytes,
   toType,
 } from '@ethereumjs/util'
@@ -76,6 +79,73 @@ function reconcileHeaderDataFromRlpLength(
  */
 export function createBlockHeader(headerData: HeaderData = {}, opts: BlockOptions = {}) {
   return new BlockHeader(headerData, opts)
+}
+
+function genesisTimestampBigInt(common: Common): bigint {
+  const raw = common.genesis().timestamp
+  if (raw === undefined) {
+    return BIGINT_0
+  }
+  if (typeof raw === 'string') {
+    return BigInt(raw)
+  }
+  return BigInt(raw)
+}
+
+/**
+ * Build a genesis {@link BlockHeader} for `common` with the given state root.
+ *
+ * Applies EIP-gated defaults when the genesis block config does not override them
+ * (empty BAL hash is {@link KECCAK256_RLP}, not 32 zero bytes).
+ */
+export function createGenesisBlockHeader(common: Common, stateRoot: Uint8Array): BlockHeader {
+  if (stateRoot.length !== 32) {
+    throw EthereumJSErrorWithoutCode('createGenesisBlockHeader: stateRoot must be 32 bytes')
+  }
+  const positioned = common.copy()
+  const genesisTs = genesisTimestampBigInt(positioned)
+  positioned.setHardforkBy({ blockNumber: BIGINT_0, timestamp: genesisTs })
+  const genesis = positioned.genesis()
+
+  const headerData: HeaderData = {
+    ...genesis,
+    number: 0,
+    stateRoot,
+  }
+
+  if (positioned.isActivatedEIP(4895) && headerData.withdrawalsRoot === undefined) {
+    headerData.withdrawalsRoot = KECCAK256_RLP
+  }
+  if (positioned.isActivatedEIP(4844)) {
+    if (genesis.blobGasUsed === undefined) {
+      headerData.blobGasUsed = BIGINT_0
+    }
+    if (genesis.excessBlobGas === undefined) {
+      headerData.excessBlobGas = BIGINT_0
+    }
+  }
+  if (positioned.isActivatedEIP(4788) && genesis.parentBeaconBlockRoot === undefined) {
+    headerData.parentBeaconBlockRoot = new Uint8Array(32)
+  }
+  if (positioned.isActivatedEIP(7685) && genesis.requestsHash === undefined) {
+    headerData.requestsHash = SHA256_NULL
+  }
+  if (positioned.isActivatedEIP(7928) && genesis.blockAccessListHash === undefined) {
+    headerData.blockAccessListHash = KECCAK256_RLP
+  }
+  if (positioned.isActivatedEIP(7843) && genesis.slotNumber === undefined) {
+    headerData.slotNumber = BIGINT_0
+  }
+
+  if (positioned.consensusType() === 'poa') {
+    if (genesis.extraData && genesis.extraData !== '0x' && genesis.extraData.length > 2) {
+      headerData.extraData = genesis.extraData
+    } else {
+      headerData.extraData = concatBytes(new Uint8Array(32), new Uint8Array(65))
+    }
+  }
+
+  return createBlockHeader(headerData, { common: positioned })
 }
 
 /**

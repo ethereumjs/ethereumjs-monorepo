@@ -5,10 +5,17 @@ import {
   kilnGethGenesis,
   postMergeGethGenesis,
 } from '@ethereumjs/testdata'
+import { intToHex } from '@ethereumjs/util'
 import { assert, describe, it } from 'vitest'
 
 import { parseGethGenesisState } from '../src/gethGenesis.ts'
-import { Hardfork, Mainnet, createCommonFromGethGenesis, parseGethGenesis } from '../src/index.ts'
+import {
+  Common,
+  Hardfork,
+  Mainnet,
+  createCommonFromGethGenesis,
+  parseGethGenesis,
+} from '../src/index.ts'
 
 describe('[Common/genesis]', () => {
   it('generates stateRoot from gethGenesis correctly', () => {
@@ -302,5 +309,67 @@ describe('[Common/GethGenesis]: parse', () => {
       customData.config.blobSchedule = schedule
       assert.throws(() => createCommonFromGethGenesis(customData, {}))
     }
+  })
+
+  it('normalizes amsterdamTime at genesis timestamp to zero', () => {
+    const genesisTs = 1_700_000_000
+    const customData = JSON.parse(
+      JSON.stringify(postMergeGethGenesis),
+    ) as typeof postMergeGethGenesis
+    customData.timestamp = intToHex(genesisTs)
+    customData.config.pragueTime = genesisTs - 100
+    customData.config.amsterdamTime = genesisTs
+    const params = parseGethGenesis(customData, 'amsterdam-at-genesis')
+    const amsterdamRow = params.hardforks.find((hf) => hf.name === Hardfork.Amsterdam)
+    assert.exists(amsterdamRow)
+    assert.strictEqual(amsterdamRow.timestamp, 0)
+    const common = new Common({ chain: params as any, hardfork: Hardfork.Chainstart })
+    common.setHardforkBy({ blockNumber: 0n, timestamp: BigInt(genesisTs) })
+    assert.strictEqual(common.hardfork(), Hardfork.Amsterdam)
+  })
+
+  it('keeps hegota after amsterdam when hegotaTime is later', () => {
+    const genesisTs = 1_700_000_000
+    const customData = JSON.parse(
+      JSON.stringify(postMergeGethGenesis),
+    ) as typeof postMergeGethGenesis
+    customData.timestamp = intToHex(genesisTs)
+    customData.config.pragueTime = genesisTs - 100
+    customData.config.amsterdamTime = genesisTs
+    customData.config.hegotaTime = genesisTs + 3600
+    const params = parseGethGenesis(customData, 'amsterdam-hegota')
+    const names = params.hardforks
+      .filter((hf) => hf.name === Hardfork.Amsterdam || hf.name === Hardfork.Hegota)
+      .map((hf) => hf.name)
+    assert.deepEqual(names, [Hardfork.Amsterdam, Hardfork.Hegota])
+  })
+
+  it('does not select amsterdam at genesis when amsterdamTime is in the future', () => {
+    const genesisTs = 1_700_000_000
+    const customData = JSON.parse(
+      JSON.stringify(postMergeGethGenesis),
+    ) as typeof postMergeGethGenesis
+    customData.timestamp = intToHex(genesisTs)
+    customData.config.pragueTime = genesisTs - 100
+    customData.config.amsterdamTime = genesisTs + 99_999
+    const params = parseGethGenesis(customData, 'future-amsterdam')
+    const common = new Common({ chain: params as any, hardfork: Hardfork.Chainstart })
+    common.setHardforkBy({ blockNumber: 0n, timestamp: BigInt(genesisTs) })
+    assert.notStrictEqual(common.hardfork(), Hardfork.Amsterdam)
+  })
+
+  it('copies Amsterdam-era optional genesis header fields onto params.genesis', () => {
+    const customData = JSON.parse(
+      JSON.stringify(postMergeGethGenesis),
+    ) as typeof postMergeGethGenesis
+    customData.blockAccessListHash = `0x${'11'.repeat(32)}` as const satisfies `0x${string}`
+    customData.slotNumber = '0x2a'
+    customData.parentBeaconBlockRoot = `0x${'22'.repeat(32)}` as const satisfies `0x${string}`
+    customData.blobGasUsed = '0x0'
+    const params = parseGethGenesis(customData, 'amsterdam-fields')
+    assert.strictEqual(params.genesis.blockAccessListHash, customData.blockAccessListHash)
+    assert.strictEqual(params.genesis.slotNumber, customData.slotNumber)
+    assert.strictEqual(params.genesis.parentBeaconBlockRoot, customData.parentBeaconBlockRoot)
+    assert.strictEqual(params.genesis.blobGasUsed, customData.blobGasUsed)
   })
 })
