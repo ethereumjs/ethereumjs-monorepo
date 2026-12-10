@@ -324,8 +324,17 @@ export interface EthySpine {
   /** When true, deriveCapabilities shows AI pill as Local LLM (WP-07c pulse). */
   llmPulseReady?: boolean
   diagnosticRingBuffer: DiagnosticEvent[]
+  /** Live EL hardfork identity (WP-23). */
+  activeHardfork?: string
+  activeForkHash?: string
+  nextHardforkName?: string
+  nextHardforkTimestamp?: bigint
+  forkRolloverCount?: number
+  dataFormatLabel?: string
   /** Consensus light client witness (WP-05b). */
-  clStatus?: 'verified' | 'syncing' | 'p2p_only' | 'mismatch'
+  clStatus?: 'verified' | 'syncing' | 'p2p_only' | 'mismatch' | 'ws_expired' | 'unsupported_fork'
+  clBootstrapSource?: 'restored' | 'checkpoint' | 'quorum' | 'single_endpoint'
+  clStatusReason?: string
   clFinalizedBlockNumber?: bigint
   clOptimisticBlockNumber?: bigint
   clFinalizedSlot?: number

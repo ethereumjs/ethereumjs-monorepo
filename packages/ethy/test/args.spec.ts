@@ -124,4 +124,20 @@ describe('[Ethy/CLI]: args', () => {
       /enrtree:\/\//,
     )
   })
+
+  it('parseEthyArgs() reads CL checkpoint and beacon URLs', () => {
+    const root = `0x${'ab'.repeat(32)}`
+    const a = parseEthyArgs([
+      'node',
+      'ethy',
+      '--cl-checkpoint',
+      root,
+      '--beacon-url',
+      'https://lodestar-sepolia.chainsafe.io,https://ethereum-sepolia-beacon-api.publicnode.com',
+    ])
+    assert.equal(a.clCheckpoint, root)
+    assert.equal(a.beaconUrls.length, 2)
+    assert.throws(() => parseEthyArgs(['node', 'ethy', '--cl-checkpoint', '0x1234']), /64 hex/)
+    assert.throws(() => parseEthyArgs(['node', 'ethy', '--beacon-url', '']), /requires a URL/)
+  })
 })

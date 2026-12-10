@@ -219,7 +219,7 @@ import {
 import { livePlazaWidget } from '../tools/livePlaza.ts'
 import { sanitizeTerminalText } from '../tui/ansi.ts'
 import { createEthyTxPool } from '../txpool/pool.ts'
-import { activeHardfork, advertisedForkHash, chainConfigForNetwork } from './chainHardfork.ts'
+import { HardforkTracker, advertisedForkHash, chainConfigForNetwork } from './chainHardfork.ts'
 import {
   VIP_SNAP_PEER_TARGET,
   countSnapPeersTowardVipTarget,
@@ -329,6 +329,8 @@ export type StartPeerCoordinatorOptions = {
   dirtyOverlay?: DirtyOverlayStore
   /** Test seam: inject a prebuilt/simulated Devp2pWorkerClient instead of booting RLPx/DPT. */
   client?: Devp2pWorkerClient
+  /** Monotonic EL hardfork tracker from createEthyNode (WP-23). */
+  hardforkTracker?: HardforkTracker
   /** Test seam: override custody ETHY-first grace window before SNAP gap-fill arms (default 30s). */
   custodyEthyGraceMs?: number
   /** Test seam: override rolling BAL onboarding window in blocks (default 4,096). */
@@ -691,7 +693,8 @@ export async function startPeerCoordinator(
   }
 
   const chain = chainConfigForNetwork(network)
-  const hardfork = activeHardfork(chain)
+  const hardforkTracker = opts.hardforkTracker ?? new HardforkTracker({ chain })
+  const hardfork = hardforkTracker.currentHardfork()
   const privateKey = readOrCreateNodeKey(dataDir, {
     persist: opts.inProcess !== true && snapStore !== undefined && snapStore.enabled,
   })
@@ -2202,6 +2205,9 @@ export async function startPeerCoordinator(
       ...bundleBalHooks,
       economy: opts.economy,
       onRpcBundle: opts.onRpcBundle,
+      onVerifiedHeader: (blockNumber, timestamp) => {
+        hardforkTracker.observeVerifiedHeader(blockNumber, timestamp)
+      },
     }).then((result) => {
       if (!result.ok) {
         recordDiagnostic(spine, {
@@ -2329,6 +2335,9 @@ export async function startPeerCoordinator(
       ...bundleBalHooks,
       economy: opts.economy,
       onRpcBundle: opts.onRpcBundle,
+      onVerifiedHeader: (blockNumber, timestamp) => {
+        hardforkTracker.observeVerifiedHeader(blockNumber, timestamp)
+      },
     }).then(() => {
       if (healSeq === undefined) return
       healSeq.nextBlock += 1n
@@ -2614,6 +2623,34 @@ export async function startPeerCoordinator(
       workerModuleUrl,
     ))
   client.setNetworkProfile(lastAppliedProfile)
+
+  let hardforkClockTimer: ReturnType<typeof setInterval> | undefined
+  const unsubscribeHardfork = hardforkTracker.onChange((prev, next) => {
+    spine.activeHardfork = next.hardfork
+    spine.activeForkHash = next.forkHash
+    spine.nextHardforkName = next.next?.name
+    spine.nextHardforkTimestamp = next.next?.timestamp
+    spine.forkRolloverCount = next.rolloverCount
+    stateManager.common?.setHardfork(next.hardfork)
+    peerBook?.updateExpectedForkHash(next.forkHash)
+    opts.economy?.setHardfork(next.hardfork)
+    try {
+      client.updateForkContext({
+        hardfork: next.hardfork,
+        ...(next.triggeredAt !== undefined ? { timestamp: next.triggeredAt } : {}),
+      })
+    } catch {
+      // keep spine / peer book aligned even if worker rollover fails
+    }
+    const message = `Hardfork rollover: ${prev.hardfork} → ${next.hardfork} (${next.forkHash})`
+    opts.notices?.post({ key: 'hardfork-rollover', level: 'info', text: message }, Date.now())
+    recordDiagnostic(spine, { subsystem: 'devp2p', severity: 'info', message })
+  })
+  hardforkClockTimer = setInterval(() => {
+    hardforkTracker.evaluate({ nowSec: BigInt(Math.floor(Date.now() / 1000)) })
+  }, 12_000)
+  hardforkClockTimer.unref?.()
+
   if (snapStore !== undefined) {
     client.setSharedCodeDir(snapStore.sharedCodeDir())
     const storageChunksDir = snapStore.activePivotStorageChunksDir()
@@ -4073,6 +4110,8 @@ export async function startPeerCoordinator(
       snapStore?.flushBuckets(spine.snapBuckets)
       peerBook?.flush()
       if (linkTimer !== undefined) clearInterval(linkTimer)
+      if (hardforkClockTimer !== undefined) clearInterval(hardforkClockTimer)
+      unsubscribeHardfork()
       clearInterval(vipTimer)
       clearPendingSubtreePullTimers()
       for (const timer of macroExportTimers) clearTimeout(timer)

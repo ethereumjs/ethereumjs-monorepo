@@ -4,6 +4,7 @@ import { RLP } from '@ethereumjs/rlp'
 import { createTxFromBlockBodyData } from '@ethereumjs/tx'
 import type { BALJSONBlockAccessList } from '@ethereumjs/util'
 
+import { hardforkForHeaderRlp } from '../net/chainHardfork.ts'
 import { decodeRpcHeader } from './formatBlock.ts'
 import { dataHex } from './quantities.ts'
 import type { RpcBundleNote } from './types.ts'
@@ -34,11 +35,12 @@ export class RpcBlockWindowStore {
   >()
 
   private readonly chain: ChainConfig
-  private readonly hardfork: string
+  private readonly hardforkSource: () => string
 
-  constructor(chain: ChainConfig, hardfork: string) {
+  constructor(chain: ChainConfig, hardforkOrSource: string | (() => string)) {
     this.chain = chain
-    this.hardfork = hardfork
+    this.hardforkSource =
+      typeof hardforkOrSource === 'function' ? hardforkOrSource : () => hardforkOrSource
   }
 
   earliest(): bigint | undefined {
@@ -74,10 +76,11 @@ export class RpcBlockWindowStore {
   }
 
   noteBundle(input: RpcBundleNote): void {
-    const common = new Common({ chain: this.chain, hardfork: this.hardfork })
+    const hf = hardforkForHeaderRlp(input.headerRlp, this.chain, this.hardforkSource())
+    const common = new Common({ chain: this.chain, hardfork: hf })
     let blockHash: Uint8Array
     try {
-      const header = decodeRpcHeader(input.headerRlp, this.chain, this.hardfork, input.blockNumber)
+      const header = decodeRpcHeader(input.headerRlp, this.chain, hf, input.blockNumber)
       if (header.number !== input.blockNumber) return
       blockHash = header.hash()
     } catch {

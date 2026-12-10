@@ -152,8 +152,12 @@ export function ethyOverviewWidget(spine: EthySpine): WidgetSpec {
     swarm?.shadowRefresh?.mintBucket !== undefined
       ? `0x${swarm.shadowRefresh.mintBucket.toString(16)}`
       : '—'
+  const { hardfork: hardforkLabel, nextFork: nextForkLabel } = forkDiagnoseLabels(spine)
   const summaryRows: string[][] = [
     ['Transport', transport],
+    ['Hardfork', hardforkLabel],
+    ['Next fork', nextForkLabel],
+    ...(spine.dataFormatLabel !== undefined ? [['Data format', spine.dataFormatLabel]] : []),
     ['Local seed buckets', `${localBits}/16`],
     ['ETHY sessions', String(ethyPeers)],
     ['Pivot', pivot],
@@ -319,7 +323,20 @@ export function peersTableWidget(spine: EthySpine): WidgetSpec {
   }
 }
 
+function forkDiagnoseLabels(spine: EthySpine): { hardfork: string; nextFork: string } {
+  const hardfork =
+    spine.activeHardfork !== undefined && spine.activeForkHash !== undefined
+      ? `${spine.activeHardfork} (${spine.activeForkHash})`
+      : '—'
+  const nextFork =
+    spine.nextHardforkName !== undefined && spine.nextHardforkTimestamp !== undefined
+      ? `${spine.nextHardforkName} @ ${new Date(Number(spine.nextHardforkTimestamp) * 1000).toISOString()}`
+      : '—'
+  return { hardfork, nextFork }
+}
+
 function peersDebugSections(spine: EthySpine): DebugSectionSpec[] {
+  const { hardfork: hardforkLabel, nextFork: nextForkLabel } = forkDiagnoseLabels(spine)
   const d = spine.discovery
   const s = spine.serving
   const reachEntries: { key: string; value: string }[] = []
@@ -385,7 +402,18 @@ function peersDebugSections(spine: EthySpine): DebugSectionSpec[] {
       },
     ],
   }
-  return [discovery, serving, identity]
+  const fork: DebugSectionSpec = {
+    title: 'Fork',
+    entries: [
+      { key: 'Hardfork', value: hardforkLabel },
+      { key: 'Next fork', value: nextForkLabel },
+      {
+        key: 'Rollovers',
+        value: spine.forkRolloverCount !== undefined ? String(spine.forkRolloverCount) : '0',
+      },
+    ],
+  }
+  return [discovery, serving, identity, fork]
 }
 
 export function bucketsTableWidget(spine: EthySpine): WidgetSpec {

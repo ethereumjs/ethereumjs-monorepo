@@ -22,9 +22,10 @@ import {
 } from '../custody/custodyMissDelegate.ts'
 import { ETHEconomyDataManager } from '../economy/economyDataManager.ts'
 import { type EthySandbox, createEthySandbox } from '../evm/sandbox.ts'
-import { activeHardfork, advertisedForkHash, chainConfigForNetwork } from '../net/chainHardfork.ts'
+import { HardforkTracker, advertisedForkHash, chainConfigForNetwork } from '../net/chainHardfork.ts'
 import { networkGenesisHash } from '../net/genesisStatus.ts'
 import { NoticeBoard } from '../notify/board.ts'
+import { ensureDataDirSchema } from '../persist/dataDirMeta.ts'
 import { DirtyOverlayStore } from '../persist/dirtyOverlayStore.ts'
 import { resolveEthyDataDir } from '../persist/ethyDataRoot.ts'
 import { buildCustodyFlatStateHooks } from '../persist/flatStateCustodyHooks.ts'
@@ -93,6 +94,8 @@ export interface EthyNode {
   investigationJournal: InvestigationJournal
   userInterest: UserInterestRing
   sandbox: EthySandbox
+  hardforkTracker: HardforkTracker
+  dataFormatLabel?: string
   /** Late-bound WP-16d open-world miss hooks (filled by peer coordinator). */
   custodyMissDelegate?: CustodyMissDelegate
   runtimeTelemetry?: RuntimeTelemetry
@@ -105,7 +108,28 @@ export function createEthyNode(opts: CreateEthyNodeOptions): EthyNode {
   if (demo) spine.demoClock = true
   const dataDir = opts.dataDir ?? resolveEthyDataDir()
   const chain = chainConfigForNetwork(opts.network)
-  const hardfork = activeHardfork(chain)
+  let dataFormatLabel: string | undefined
+  if (!demo) {
+    const meta = ensureDataDirSchema(dataDir, {
+      network: opts.network,
+      fresh: opts.fresh === true,
+      enabled: true,
+    })
+    if (meta.action !== 'unchanged' && meta.action !== 'created') {
+      dataFormatLabel = `v3 (${meta.action}${meta.rebuiltSubsystems.length > 0 ? `: ${meta.rebuiltSubsystems.join(',')}` : ''})`
+    } else if (meta.action === 'created') {
+      dataFormatLabel = 'v3'
+    }
+  }
+  const hardforkTracker = new HardforkTracker({ chain })
+  const hardfork = hardforkTracker.currentHardfork()
+  const forkSnap = hardforkTracker.snapshot()
+  spine.activeHardfork = forkSnap.hardfork
+  spine.activeForkHash = forkSnap.forkHash
+  spine.nextHardforkName = forkSnap.next?.name
+  spine.nextHardforkTimestamp = forkSnap.next?.timestamp
+  spine.forkRolloverCount = forkSnap.rolloverCount
+  spine.dataFormatLabel = dataFormatLabel
   const snapStore = SnapPivotStore.open({
     dataDir,
     network: opts.network,
@@ -172,7 +196,7 @@ export function createEthyNode(opts: CreateEthyNodeOptions): EthyNode {
     spine.onDiagnosticRecorded = (entry) => flightRecorder.recordDiagnostic(entry)
     flightRecorder.start()
   }
-  const blockWindow = new RpcBlockWindowStore(chain, hardfork)
+  const blockWindow = new RpcBlockWindowStore(chain, () => hardforkTracker.currentHardfork())
   const sandbox = createEthySandbox({
     spine,
     stateManager,
@@ -331,6 +355,8 @@ export function createEthyNode(opts: CreateEthyNodeOptions): EthyNode {
         ),
     },
     custodyMissDelegate: custodyMiss?.delegate,
+    hardforkTracker,
+    dataFormatLabel,
   }
   return node
 }

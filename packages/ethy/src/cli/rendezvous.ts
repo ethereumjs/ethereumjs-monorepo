@@ -7,7 +7,7 @@ import { createThreadedNetwork, pk2id } from '@ethereumjs/devp2p'
 import { bytesToUnprefixedHex } from '@ethereumjs/util'
 import { secp256k1 } from '@noble/curves/secp256k1.js'
 
-import { activeHardfork, chainConfigForNetwork } from '../net/chainHardfork.ts'
+import { HardforkTracker, chainConfigForNetwork } from '../net/chainHardfork.ts'
 import { p2pHandshakeStatusFields } from '../net/genesisStatus.ts'
 import { ethyCallerModuleUrl } from '../net/workerModuleUrl.ts'
 import { readOrCreateNodeKey } from '../persist/nodeKey.ts'
@@ -38,7 +38,9 @@ export async function runRendezvous(cli: EthyCliArgs): Promise<void> {
     cli.dataDir ?? path.join(os.homedir(), '.ethy', 'rendezvous', network.toLowerCase())
   const privateKey = readOrCreateNodeKey(dataDir, { persist: true })
   const nodeId = pk2id(secp256k1.getPublicKey(privateKey, false))
-  const hardfork = activeHardfork(chainConfigForNetwork(network))
+  const chain = chainConfigForNetwork(network)
+  const hardforkTracker = new HardforkTracker({ chain, trustWallClock: true })
+  const hardfork = hardforkTracker.currentHardfork()
   const port = cli.listenPort ?? 30303
   const maxPeers = cli.maxPeers ?? 128
   const maxInbound = cli.maxInbound ?? 96
@@ -79,9 +81,22 @@ export async function runRendezvous(cli: EthyCliArgs): Promise<void> {
   let lastPexServed = 0
   let stopping = false
 
+  const unsubscribe = hardforkTracker.onChange((snap) => {
+    void client.updateForkContext({
+      hardfork: snap.hardfork,
+      timestamp: snap.triggeredAt,
+    })
+  })
+  const forkTimer = setInterval(() => {
+    hardforkTracker.evaluate({ nowSec: BigInt(Math.floor(Date.now() / 1000)) })
+  }, 12_000)
+  forkTimer.unref?.()
+
   const shutdown = () => {
     if (stopping) return
     stopping = true
+    clearInterval(forkTimer)
+    unsubscribe()
     client.stop()
   }
   process.on('SIGINT', shutdown)

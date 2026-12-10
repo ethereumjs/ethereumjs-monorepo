@@ -265,7 +265,10 @@ export type PeerBookOpenOptions = {
 }
 
 export class PeerBookStore {
-  readonly expectedForkHash: string
+  private _expectedForkHash: string
+  get expectedForkHash(): string {
+    return this._expectedForkHash
+  }
   private readonly _path: string
   private readonly _enabled: boolean
   private readonly _rows = new Map<string, PeerBookRow>()
@@ -275,7 +278,7 @@ export class PeerBookStore {
   private _persistTimer: ReturnType<typeof setTimeout> | undefined
 
   private constructor(opts: PeerBookOpenOptions, rows: Map<string, PeerBookRow>) {
-    this.expectedForkHash = opts.expectedForkHash
+    this._expectedForkHash = opts.expectedForkHash
     this._path = peerBookFilePath(opts.dataDir, opts.network)
     this._enabled = opts.enabled
     this._rows = rows
@@ -299,6 +302,20 @@ export class PeerBookStore {
 
   discoveryNodeStorePath(dataDir: string, network: string): string {
     return discoveryNodeStorePath(dataDir, network)
+  }
+
+  /** Rewrite stored fork hashes after a live hardfork rollover (WP-23). */
+  updateExpectedForkHash(forkHash: string): void {
+    if (forkHash === this._expectedForkHash) return
+    const prev = this._expectedForkHash
+    this._expectedForkHash = forkHash
+    for (const row of this._rows.values()) {
+      if (row.forkHash === prev) {
+        row.forkHash = forkHash
+        this._dirty = true
+      }
+    }
+    this.schedulePersist()
   }
 
   /** Drop stale, alien-chain, or fork-mismatched rows before redial. */

@@ -375,7 +375,11 @@ function nodePulsePairs(spine: EthySpine): TwoColumnPair[] {
         ? 'CL verified'
         : spine.clStatus === 'p2p_only'
           ? 'p2p only'
-          : undefined
+          : spine.clStatus === 'ws_expired'
+            ? 'CL expired'
+            : spine.clStatus === 'unsupported_fork'
+              ? 'CL upgrade'
+              : undefined
     const headParts: string[] = []
     if (head !== undefined) headParts.push(formatBlockNum(head))
     if (lag >= 2n) headParts.push(`-${lag.toString()} blk`)

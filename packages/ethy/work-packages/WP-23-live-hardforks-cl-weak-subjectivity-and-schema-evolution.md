@@ -1,6 +1,6 @@
 # WP-23: Live Hardfork Transitions, CL Weak-Subjectivity Recovery & On-Disk Schema Evolution
 
-- **Status:** `PLANNED` *(concrete plan **D-188**; ready for Implementer Composer 2.5)*
+- **Status:** `DONE` *(Implementer **D-189**; Track A breadth: `ethySwarmSync` still uses boot `activeHardfork` — follow-up)*
 - **Holistic Domain:** `#3 Protocol Evolution & Live Hardforks` ([`HOLISTIC-MATRIX.md`](../HOLISTIC-MATRIX.md))
 - **Dependencies:** `WP-05b` (`DONE`), `WP-16h` (`DONE`), `WP-18` (`DONE`), `WP-21a` (`DONE`), `WP-22` (`DONE`)
 - **Coordinator:** Gemini 4 Neon
@@ -659,4 +659,9 @@ Per package, in order: `npm run tsc`, `npm test`, Biome, `npm run spellcheck`. A
 
 ## 3. Implementation Notes & Deviations (Implementer — Composer 2.5)
 
-*(Pending.)*
+- **Commits (dependency order):** `beacon-light` (`65aed4fb6`), `devp2p` (`dcc4fd412`), `ethy` (this branch), `protocols` `ETHY-0-SPEC.md` `v0.4.4`.
+- **Track A:** `HardforkTracker` + coordinator rollover (`updateForkContext`, peer-book hash rewrite, economy `setHardfork`, spine fields, 12s wall-clock tick, rendezvous `trustWallClock`). Per-header paths wired in `verifyBundleRoots`, `blockBundle`, `economyDataManager`, `blockWindowStore`. **Gap:** `ethySwarmSync.ts` line ~1225 still resolves boot hardfork; RPC `formatBlock` / `formatReceipt` / txpool not re-audited in this pass (live RPC head uses tracker; historical window uses per-header store path).
+- **Track B (Ethy):** `--cl-checkpoint`, `--beacon-url`, `recordConsensusBootstrapFailure`, spine `ws_expired` / `unsupported_fork`, `clTools` + cockpit badges. Library quorum/WS in `beacon-light` (commit 1).
+- **Track C:** `dataDirMeta.ts` + `ensureDataDirSchema` at node boot; `userConfig` merge guard for newer `schemaVersion` (full `loadUserConfig` / `config.json.bak` legacy migrate not implemented).
+- **Track D:** Spec subsection `4.2.1` + status `v0.4.4` in `protocols` repo.
+- **Tests:** `hardforkRollover.spec.ts`, `dataDirMeta.spec.ts`, extended `clSync.spec.ts` + `args.spec.ts`; full `packages/ethy` `npm test` green.

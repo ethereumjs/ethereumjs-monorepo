@@ -87,6 +87,7 @@ export type FinalizeBlockBundleOpts = {
   /** Pre-decoded BAL JSON when caller already verified and applied the batch (WP-07e). */
   preDecodedBalJson?: BALJSONBlockAccessList
   onRpcBundle?: (note: RpcBundleNote) => void
+  onVerifiedHeader?: (blockNumber: bigint, timestamp: bigint) => void
 }
 
 /** Register servable bundle and apply BAL when present. */
@@ -111,6 +112,10 @@ export async function finalizeBlockBundle(
   })
   if (!roots.ok) {
     return { ok: false, reason: roots.reason }
+  }
+  const peeked = peekBlockHeaderRlp(bundle.headerRlp)
+  if (peeked !== undefined) {
+    opts.onVerifiedHeader?.(peeked.number, peeked.timestamp)
   }
   let economyBalJson: BALJSONBlockAccessList | undefined = opts.preDecodedBalJson
   if (opts.deferStateApply !== true) {

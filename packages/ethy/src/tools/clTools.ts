@@ -18,6 +18,10 @@ export function clMicroscopeWidget(spine: EthySpine): WidgetSpec {
         : '—'
   const entries = [
     { key: 'Status', value: status },
+    ...(spine.clStatusReason !== undefined ? [{ key: 'Reason', value: spine.clStatusReason }] : []),
+    ...(spine.clBootstrapSource !== undefined
+      ? [{ key: 'Bootstrap', value: spine.clBootstrapSource }]
+      : []),
     { key: 'Period', value: spine.clPeriod !== undefined ? String(spine.clPeriod) : '—' },
     {
       key: 'BLS participation',
@@ -42,8 +46,13 @@ export function clMicroscopeWidget(spine: EthySpine): WidgetSpec {
     title: 'Consensus light client',
     entries,
     assistantComment:
-      status === 'p2p_only'
-        ? 'Beacon REST unreachable — EL sync continues on devp2p only.'
-        : 'Validator-signed execution head from sync committee BLS verification.',
+      status === 'ws_expired'
+        ? 'Persisted CL checkpoint expired (>14d). Pass --cl-checkpoint <root> or reconnect >=2 Beacon endpoints to re-bootstrap.'
+        : status === 'unsupported_fork'
+          ? (spine.clStatusReason ??
+            'Consensus fork not supported by this Ethy build — upgrade Ethy.')
+          : status === 'p2p_only'
+            ? 'Beacon REST unreachable — EL sync continues on devp2p only.'
+            : 'Validator-signed execution head from sync committee BLS verification.',
   }
 }

@@ -1,3 +1,4 @@
+import { validateBeaconEndpoint } from '@ethereumjs/beacon-light'
 import type { NatConfig } from '@ethereumjs/devp2p'
 import { isPublicRoutableIp } from '@ethereumjs/devp2p'
 
@@ -74,6 +75,10 @@ export interface EthyCliArgs {
   rendezvous: boolean
   exportEnrPath?: string
   ethyDnsUrls: string[]
+  /** Trusted weak-subjectivity checkpoint root (`0x` + 64 hex). */
+  clCheckpoint?: string
+  /** Beacon REST overrides (repeatable or comma-separated). */
+  beaconUrls: string[]
 }
 
 function parseNatFlag(value: string): NatConfig {
@@ -136,6 +141,8 @@ export function parseEthyArgs(argv: string[]): EthyCliArgs {
   let rendezvous = false
   let exportEnrPath: string | undefined
   const ethyDnsUrls: string[] = []
+  let clCheckpoint: string | undefined
+  const beaconUrls: string[] = []
 
   for (let i = 0; i < args.length; i++) {
     const a = args[i]
@@ -383,6 +390,29 @@ export function parseEthyArgs(argv: string[]): EthyCliArgs {
       ethyDnsUrls.push(next)
       continue
     }
+    if (a === '--cl-checkpoint') {
+      const next = args[++i]
+      if (next === undefined || !/^0x[0-9a-fA-F]{64}$/.test(next)) {
+        throw new Error('--cl-checkpoint requires 0x followed by 64 hex characters')
+      }
+      clCheckpoint = next
+      continue
+    }
+    if (a === '--beacon-url') {
+      const next = args[++i]
+      if (next === undefined || next.trim().length === 0) {
+        throw new Error('--beacon-url requires a URL')
+      }
+      for (const part of next.split(',')) {
+        const trimmed = part.trim()
+        if (trimmed.length === 0) continue
+        beaconUrls.push(validateBeaconEndpoint(trimmed))
+      }
+      if (beaconUrls.length === 0) {
+        throw new Error('--beacon-url requires a URL')
+      }
+      continue
+    }
     if (a === '--help' || a === '-h') {
       throw new Error('HELP')
     }
@@ -459,6 +489,8 @@ export function parseEthyArgs(argv: string[]): EthyCliArgs {
     rendezvous,
     exportEnrPath,
     ethyDnsUrls,
+    clCheckpoint,
+    beaconUrls,
   }
 }
 
@@ -470,6 +502,7 @@ Usage:
         [--custody 1..16] [--full] [--ethy-only] [--snap-bootstrap]
         [--nat auto|none|igd|pmp|extip:<ip>] [--public] [--max-inbound N] [--max-peers N]
         [--rendezvous] [--export-enr PATH] [--ethy-dns URL]
+        [--cl-checkpoint 0x…] [--beacon-url URL]
         [--no-rpc] [--rpc] [--rpc-host HOST] [--rpc-port N]
         [--datadir PATH] [--port N] [--connect enode://...]
         [--no-ai] [--ai default|off|local] [--ollama [model]]

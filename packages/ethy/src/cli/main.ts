@@ -3,7 +3,7 @@ import { startConsensusTracker } from '../cl/consensusTracker.ts'
 import { createEthyNode } from '../core/createEthyNode.ts'
 import { initEthyKeccak } from '../crypto/keccak.ts'
 import { advanceDemo } from '../demo/advanceDemo.ts'
-import { activeHardfork, chainConfigForNetwork } from '../net/chainHardfork.ts'
+import { chainConfigForNetwork } from '../net/chainHardfork.ts'
 import { startPeerCoordinator } from '../net/peerCoordinator.ts'
 import {
   mergeUserConfig,
@@ -132,7 +132,7 @@ async function main(): Promise<void> {
     )
   }
   const chain = chainConfigForNetwork(network)
-  const hardfork = activeHardfork(chain)
+  const hardfork = node.hardforkTracker.currentHardfork()
   if (cli.rpcEnabled) {
     if (!isLoopbackBindHost(cli.rpcHost) && !cli.rpcAllowRemote) {
       throw new Error(
@@ -189,6 +189,8 @@ async function main(): Promise<void> {
       network,
       dataDir: cli.dataDir,
       notices: node.notices,
+      checkpointRootHex: cli.clCheckpoint,
+      beaconEndpoints: cli.beaconUrls.length > 0 ? cli.beaconUrls : undefined,
       onOptimisticHead: (blockNumber) => {
         noteChainHead?.(blockNumber)
       },
@@ -223,6 +225,7 @@ async function main(): Promise<void> {
       witnessExecutionHeader,
       setConsensusPollInterval: consensus.setPollIntervalMs,
       economy: node.economy,
+      hardforkTracker: node.hardforkTracker,
       onRpcBundle: (note) => rpcHandle?.noteBundle(note),
       onRpcBlockWindowRewind: (keepThrough) => node.blockWindow.truncateAbove(BigInt(keepThrough)),
     })

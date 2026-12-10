@@ -85,7 +85,12 @@ export function readUserConfig(dataDir?: string): EthyUserConfig | undefined {
   try {
     const parsed = JSON.parse(fs.readFileSync(file, 'utf8')) as unknown
     if (!isRecord(parsed)) return undefined
-    if (parsed.schemaVersion !== 1) return { schemaVersion: 1, updatedAt: '', ai: undefined }
+    if (typeof parsed.schemaVersion === 'number' && parsed.schemaVersion > 1) {
+      return undefined
+    }
+    if (parsed.schemaVersion !== undefined && parsed.schemaVersion !== 1) {
+      return undefined
+    }
     const ai = parsed.ai !== undefined ? parseAiBlock(parsed.ai) : undefined
     const custodyRaw = parsed.custodyCount
     const custodyCount =
@@ -114,11 +119,27 @@ export function writeUserConfig(dataDir: string | undefined, ai: EthyAiConfig): 
 export function mergeUserConfig(
   dataDir: string | undefined,
   patch: { ai?: EthyAiConfig; custodyCount?: number },
-): void {
+): { written: boolean; warning?: string } {
   const file = userConfigFilePath(dataDir)
   const dir = path.dirname(file)
   fs.mkdirSync(dir, { recursive: true })
   const existing = readUserConfig(dataDir)
+  if (existing === undefined) {
+    const file = userConfigFilePath(dataDir)
+    if (fs.existsSync(file)) {
+      try {
+        const parsed = JSON.parse(fs.readFileSync(file, 'utf8')) as Record<string, unknown>
+        if (typeof parsed.schemaVersion === 'number' && parsed.schemaVersion > 1) {
+          return {
+            written: false,
+            warning: `config.json schemaVersion ${parsed.schemaVersion} is newer than supported (1); not overwriting`,
+          }
+        }
+      } catch {
+        // fall through
+      }
+    }
+  }
   const payload: EthyUserConfig = {
     schemaVersion: 1,
     updatedAt: new Date().toISOString(),
@@ -128,6 +149,7 @@ export function mergeUserConfig(
   const tmp = `${file}.tmp`
   fs.writeFileSync(tmp, `${JSON.stringify(payload, null, 2)}\n`, 'utf8')
   fs.renameSync(tmp, file)
+  return { written: true }
 }
 
 export function resolveEffectiveCustodyCount(
