@@ -218,7 +218,7 @@ const precompileEntries: PrecompileEntry[] = [
       param: 2537,
     },
     precompile: precompile11,
-    name: 'BLS12_MAP_FP_TO_G2 (0x11)',
+    name: 'BLS12_MAP_FP2_TO_G2 (0x11)',
   },
   {
     address: '0000000000000000000000000000000000000100',
