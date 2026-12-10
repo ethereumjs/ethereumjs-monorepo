@@ -17,7 +17,9 @@ import {
 } from '../src/sim/runSim.ts'
 import { assertV2ScenarioGates } from '../src/sim/v2Gates.ts'
 
-describe('[Ethy/Sim]: ethy-sim swarm harness', () => {
+// Each scenario sweep is CPU-bound (about 1-2.5s locally); shared CI runners can be 2x slower
+// than the 5s default timeout allows.
+describe('[Ethy/Sim]: ethy-sim swarm harness', { timeout: 30_000 }, () => {
   it('Mulberry32 is stable for a fixed seed', () => {
     const a = createSeededRng(42)
     const b = createSeededRng(42)

@@ -11,6 +11,11 @@ export type TxAdmissionCtx = {
   balance: bigint
   /** Optional block base fee; when provided, rejects transactions whose fee cap is below `baseFee`. */
   baseFee?: bigint
+  /** Optional blob base fee; when provided, rejects blob transactions whose `maxFeePerBlobGas` is below it. */
+  blobBaseFee?: bigint
+  /** Reject legacy transactions without EIP-155 replay protection (default: `false`). */
+  requireReplayProtection?: boolean
+  /** Raw transaction size in bytes; defaults to `tx.serialize().length` (blob tx: without blobs). */
   rawByteLength?: number
   rawMaxBytes?: number
   nonceWindow?: bigint
@@ -19,9 +24,11 @@ export type TxAdmissionCtx = {
 export type TxAdmissionResult = { ok: true } | { ok: false; reason: string }
 
 /**
- * Pure pool admission checks (signature, chain id, nonce window, gas, balance).
+ * Pure pool admission checks (size, signature, chain id, nonce window, gas, fees, balance).
  *
  * Caller supplies account nonce and balance; this helper does not read state.
+ * Legacy transactions without EIP-155 replay protection are accepted unless
+ * `ctx.requireReplayProtection` is set (Geth rejects them over RPC by default).
  */
 export function validateTxAdmission(tx: TypedTransaction, ctx: TxAdmissionCtx): TxAdmissionResult {
   const rawMax = ctx.rawMaxBytes ?? DEFAULT_RAW_MAX_BYTES
@@ -34,17 +41,22 @@ export function validateTxAdmission(tx: TypedTransaction, ctx: TxAdmissionCtx): 
     ctx.nonce < 0n ||
     ctx.balance < 0n ||
     (ctx.baseFee !== undefined && ctx.baseFee < 0n) ||
+    (ctx.blobBaseFee !== undefined && ctx.blobBaseFee < 0n) ||
     (ctx.nonceWindow !== undefined && ctx.nonceWindow < 0n)
   ) {
     return { ok: false, reason: 'invalid admission context' }
   }
-  if (ctx.rawByteLength !== undefined && ctx.rawByteLength > rawMax) {
+  const rawByteLength = ctx.rawByteLength ?? tx.serialize().length
+  if (rawByteLength > rawMax) {
     return { ok: false, reason: `transaction exceeds ${rawMax} byte cap` }
   }
   if (!tx.isSigned() || !tx.verifySignature()) {
     return { ok: false, reason: 'invalid transaction signature' }
   }
   const effective = getEffectiveChainId(tx)
+  if (effective === undefined && ctx.requireReplayProtection === true) {
+    return { ok: false, reason: 'transaction not replay protected' }
+  }
   if (effective !== undefined && effective !== ctx.chainId) {
     return { ok: false, reason: 'transaction chain id mismatch' }
   }
@@ -70,6 +82,9 @@ export function validateTxAdmission(tx: TypedTransaction, ctx: TxAdmissionCtx): 
         : 0n
   if (ctx.baseFee !== undefined && feeCap < ctx.baseFee) {
     return { ok: false, reason: 'transaction fee cap below block base fee' }
+  }
+  if (isBlob4844Tx(tx) && ctx.blobBaseFee !== undefined && tx.maxFeePerBlobGas < ctx.blobBaseFee) {
+    return { ok: false, reason: 'transaction blob fee cap below blob base fee' }
   }
   let maxCost = tx.value + tx.gasLimit * feeCap
   if (isBlob4844Tx(tx)) {

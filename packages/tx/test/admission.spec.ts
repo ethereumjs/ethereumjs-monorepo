@@ -141,6 +141,38 @@ describe('[Tx/Admission]: validateTxAdmission', () => {
       validateTxAdmission(tx, { ...baseCtx, balance: execCostOnly + expectedBlobCost }),
       { ok: true },
     )
+    assert.deepEqual(validateTxAdmission(tx, { ...baseCtx, blobBaseFee: 100n }), { ok: true })
+    const lowBlobFee = validateTxAdmission(tx, { ...baseCtx, blobBaseFee: 101n })
+    assert.isFalse(lowBlobFee.ok)
+    if (!lowBlobFee.ok) assert.match(lowBlobFee.reason, /blob base fee/)
+  })
+
+  it('applies the raw byte cap without rawByteLength and can require replay protection', () => {
+    const big = createFeeMarket1559Tx(
+      {
+        chainId: 1n,
+        to,
+        data: new Uint8Array(2_000),
+        gasLimit: 1_000_000n,
+        maxFeePerGas: 1n,
+        maxPriorityFeePerGas: 1n,
+      },
+      { common: london },
+    ).sign(pk)
+    assert.isTrue(validateTxAdmission(big, baseCtx).ok)
+    const capped = validateTxAdmission(big, { ...baseCtx, rawMaxBytes: 1_000 })
+    assert.isFalse(capped.ok)
+    if (!capped.ok) assert.match(capped.reason, /byte cap/)
+
+    const homestead = new Common({ chain: Mainnet, hardfork: Hardfork.Homestead })
+    const unprotected = createLegacyTx(
+      { to, gasLimit: 21_000n, gasPrice: 1n },
+      { common: homestead },
+    ).sign(pk)
+    assert.deepEqual(validateTxAdmission(unprotected, baseCtx), { ok: true })
+    const strict = validateTxAdmission(unprotected, { ...baseCtx, requireReplayProtection: true })
+    assert.isFalse(strict.ok)
+    if (!strict.ok) assert.match(strict.reason, /replay protected/)
   })
 })
 

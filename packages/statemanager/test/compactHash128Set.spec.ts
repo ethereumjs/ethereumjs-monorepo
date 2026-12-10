@@ -22,8 +22,36 @@ describe('CompactHash128Set', () => {
     expect(set.size).toBe(0)
     expect(set.hasBytes(zero)).toBe(false)
 
+    expect(set.byteLength()).toBe(16 * 16)
+
     expect(() => new CompactHash128Set(-1)).toThrow(RangeError)
     expect(() => new CompactHash128Set(Number.POSITIVE_INFINITY)).toThrow(RangeError)
+  })
+})
+
+describe('CompactHash128Set growth', () => {
+  it('keeps keys sharing the low 32 bits distinct across growth and shrinks back on clear', () => {
+    const set = new CompactHash128Set(16)
+    const keys: Uint8Array[] = []
+    for (let i = 1; i <= 2_000; i++) {
+      const key = new Uint8Array(32)
+      key[3] = 0x07 // identical first word for every key
+      key[4] = i >> 8
+      key[5] = i & 0xff
+      keys.push(key)
+      expect(set.addBytes(key)).toBe(true)
+    }
+    expect(set.size).toBe(2_000)
+    for (const key of keys) expect(set.hasBytes(key)).toBe(true)
+    const absent = new Uint8Array(32)
+    absent[3] = 0x07
+    absent[4] = 0xff
+    absent[5] = 0xff
+    expect(set.hasBytes(absent)).toBe(false)
+
+    set.clear()
+    expect(set.size).toBe(0)
+    expect(set.byteLength()).toBe(16 * 16)
   })
 })
 

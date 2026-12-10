@@ -11,6 +11,8 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/)
 ### `@ethereumjs/devp2p`
 
 - Add IPv4 and IPv6 `enode://` parsing/formatting, public IP checks, and non-throwing ETH/SNAP response decoders.
+- **Behavior change:** `RLPx` and `DPT` now work on a copy of the `Common` passed in. Calling `setHardforkBy()` / `setHardfork()` on your own `Common` no longer moves the advertised EIP-2124 fork ID or discovery fork filtering; call `rlpx.updateForkContext({ blockNumber, timestamp })` (or `{ hardfork }`) at fork transitions instead. It also updates an attached `DPT` and active `ETH` sessions. `getForkContext()` returns the current hardfork, fork hash, and next fork.
+- `extractDevp2pCrypto(common?)` returns the `keccak256` / `ecsign` / `ecdsaRecover` hooks DevP2P uses, falling back to `@noble` implementations.
 - Worker `setDiscoveryPaused`, `RLPx.setSyncDiscoveryHold`, and `discoveryPaused` on discovery telemetry.
 - RLPx `MAC` reuses one `aes-256-ecb` cipher per connection instead of allocating a cipher on every header/body frame.
 - Inbound `BLOCK_RANGE_UPDATE` on eth/69+ updates `peerStatusHead()`; worker emits telemetry on `blockRangeUpdate`.

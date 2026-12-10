@@ -18,6 +18,25 @@ function parseHexWord32(hex: string, offset: number): number {
   return acc >>> 0
 }
 
+/** MurmurHash3 32-bit finalizer. */
+function mix32(h: number): number {
+  let x = h ^ (h >>> 16)
+  x = Math.imul(x, 0x85ebca6b)
+  x ^= x >>> 13
+  x = Math.imul(x, 0xc2b2ae35)
+  x ^= x >>> 16
+  return x >>> 0
+}
+
+function randomSeed(): number {
+  const buf = new Uint32Array(1)
+  if (typeof globalThis.crypto?.getRandomValues === 'function') {
+    globalThis.crypto.getRandomValues(buf)
+    return buf[0]!
+  }
+  return (Math.random() * 0x100000000) >>> 0
+}
+
 /**
  * Zero-GC open-addressed 128-bit hash set backed by a single flat `Uint32Array`.
  *
@@ -25,8 +44,13 @@ function parseHexWord32(hex: string, offset: number): number {
  * hashes) with zero JS heap objects and zero per-lookup allocations. At 2.6M Sepolia entries
  * the table occupies a flat 64 MiB `ArrayBuffer` (4,194,304 slots x 16 bytes, ~62% load),
  * eliminating V8 Map GC churn and shard-index disk thrashing on resume scans.
+ *
+ * Slots are chosen from the first two key words mixed with a random per-instance seed, so
+ * keys ground to share low hash bits cannot be aimed at one probe chain.
  */
 export class CompactHash128Set {
+  private readonly initialCapacity: number
+  private readonly seed = randomSeed()
   private capacity: number
   private table: Uint32Array
   private tableCount = 0
@@ -45,8 +69,13 @@ export class CompactHash128Set {
     }
     let cap = 16
     while (cap < initialCapacity) cap *= 2
+    this.initialCapacity = cap
     this.capacity = cap
     this.table = new Uint32Array(cap * 4)
+  }
+
+  private slotFor(w0: number, w1: number, mask: number): number {
+    return mix32(mix32((w0 ^ this.seed) >>> 0) ^ w1) & mask
   }
 
   get size(): number {
@@ -58,9 +87,9 @@ export class CompactHash128Set {
   }
 
   clear(): void {
-    if (this.capacity !== INITIAL_CAPACITY) {
-      this.capacity = INITIAL_CAPACITY
-      this.table = new Uint32Array(INITIAL_CAPACITY * 4)
+    if (this.capacity !== this.initialCapacity) {
+      this.capacity = this.initialCapacity
+      this.table = new Uint32Array(this.initialCapacity * 4)
     } else if (this.tableCount > 0) {
       this.table.fill(0)
     }
@@ -162,7 +191,7 @@ export class CompactHash128Set {
     }
     const table = this.table
     const mask = this.capacity - 1
-    let slot = w0 & mask
+    let slot = this.slotFor(w0, w1, mask)
     while (true) {
       const base = slot * 4
       const t0 = table[base]!
@@ -189,7 +218,7 @@ export class CompactHash128Set {
     if ((w0 | w1 | w2 | w3) === 0) return this.hasZero
     const table = this.table
     const mask = this.capacity - 1
-    let slot = w0 & mask
+    let slot = this.slotFor(w0, w1, mask)
     while (true) {
       const base = slot * 4
       const t0 = table[base]!
@@ -215,7 +244,7 @@ export class CompactHash128Set {
       const w2 = oldTable[oldBase + 2]!
       const w3 = oldTable[oldBase + 3]!
       if ((w0 | w1 | w2 | w3) === 0) continue
-      let slot = w0 & mask
+      let slot = this.slotFor(w0, w1, mask)
       while (true) {
         const base = slot * 4
         if (

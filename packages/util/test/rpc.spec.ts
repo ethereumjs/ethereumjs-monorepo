@@ -26,4 +26,11 @@ describe('[Util/Rpc]: JSON-RPC quantity and data', () => {
     assert.isUndefined(parseRpcData(twenty, { maxBytes: 19 }))
     assert.isUndefined(parseRpcData(twenty, { maxBytes: -1 }))
   })
+
+  it('parseRpcData rejects odd-length hex instead of left-padding it', () => {
+    assert.isUndefined(parseRpcData('0x123'))
+    assert.isUndefined(parseRpcData(`0x${'1'.repeat(63)}`, { exactBytes: 32 }))
+    assert.deepEqual(parseRpcData('0x'), new Uint8Array(0))
+    assert.deepEqual(parseRpcData('0x0123'), Uint8Array.from([0x01, 0x23]))
+  })
 })
