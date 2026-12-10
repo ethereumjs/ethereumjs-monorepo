@@ -279,6 +279,8 @@ async function main(): Promise<void> {
       economy: node.economy,
       hardforkTracker: node.hardforkTracker,
       resolvedNetwork: resolved,
+      devMode: cli.dev,
+      devBlockTimeSec: cli.devBlockTimeSec,
       onRpcBundle: (note) => rpcHandle?.noteBundle(note),
       onRpcBlockWindowRewind: (keepThrough) => node.blockWindow.truncateAbove(BigInt(keepThrough)),
     })

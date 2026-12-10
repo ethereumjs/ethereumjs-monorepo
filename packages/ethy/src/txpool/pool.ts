@@ -17,6 +17,7 @@ const POOL_CAP = 256
 
 export type EthyTxPool = {
   submitRawTransactionHex: (hex: string) => Promise<{ result: string } | { error: JsonRpcError }>
+  takePendingRaw: () => Uint8Array[]
   flushToPeers: (
     peerIds: string[],
     sendEth: (peerId: string, code: number, payload: Uint8Array) => void,
@@ -60,6 +61,20 @@ export function createEthyTxPool(opts: {
   }
 
   return {
+    takePendingRaw() {
+      if (order.length === 0) return []
+      const raw: Uint8Array[] = []
+      for (const hash of order) {
+        const tx = byHash.get(hash)
+        if (tx !== undefined) {
+          raw.push(tx)
+          opts.worker?.dropPooledTx(hash)
+        }
+      }
+      byHash.clear()
+      order.length = 0
+      return raw
+    },
     async submitRawTransactionHex(hex) {
       const decoded = decodeRawTxHex(hex)
       if ('error' in decoded) return decoded

@@ -25,7 +25,9 @@ import {
 } from '@ethereumjs/util'
 import { secp256k1 } from '@noble/curves/secp256k1.js'
 
+import { Common } from '@ethereumjs/common'
 import { parseEnodeUrl } from '@ethereumjs/devp2p'
+import { createVM } from '@ethereumjs/vm'
 import { DEFAULT_CUSTODY_COUNT } from '../cli/args.ts'
 import { getEthyClientVersion } from '../clientMeta.ts'
 import { ethyKeccak256 } from '../crypto/keccak.ts'
@@ -59,6 +61,8 @@ import {
   macroPivotExportAllowed,
   shouldExportMacroGenerationForNode,
 } from '../custody/subtreeProofServer.ts'
+import { blockFromHeaderRlp } from '../dev/blockWireEncoding.ts'
+import { type DevBlockProducer, createDevBlockProducer } from '../dev/devBlockProducer.ts'
 import type { ETHEconomyDataManager } from '../economy/economyDataManager.ts'
 import type { NoticeBoard } from '../notify/board.ts'
 import {
@@ -97,15 +101,18 @@ import {
   BalChainStreamer,
   LAPTOP_WAKE_BLOCK_GAP,
   type VerifiedBalBlock,
+  commitVerifiedLocalBlock,
   growBalCatchUpTarget,
   replayAppliedBalBlocksForSlab,
   seedBalCatchUp,
   tryEnterBalCatchUp,
 } from '../sync/balSync.ts'
 import {
+  type InFlightBlockBundle,
   type PivotHealSequence,
   advanceBlockBundleEthMessage,
   finalizeBlockBundle,
+  headFieldsFromHeaderRlp,
   startBlockBundleByNumber,
 } from '../sync/blockBundle.ts'
 import {
@@ -355,6 +362,9 @@ export type StartPeerCoordinatorOptions = {
   ethyKnownPeerCap?: number
   ethyServeChunks?: boolean
   maxGuestEthyPeers?: number
+  /** WP-23a local single-authority block producer (`--dev`). */
+  devMode?: boolean
+  devBlockTimeSec?: number
 }
 
 export type PeerCoordinatorHandle = {
@@ -364,6 +374,7 @@ export type PeerCoordinatorHandle = {
   noteChainHead: (blockNumber: bigint) => void
   handleClMismatch: (blockNumber: bigint) => void
   submitRawTransaction: (hex: string) => Promise<{ result: string } | { error: JsonRpcError }>
+  sealDevBlock?: () => Promise<void>
 }
 
 function workerChainId(network: string): WorkerChainId {
@@ -2801,6 +2812,88 @@ export async function startPeerCoordinator(
     sendEth: sendEthToPeer,
   })
 
+  let devProducer: DevBlockProducer | undefined
+  let devParentHeaderRlp =
+    resolvedNet?.genesisHeaderRlp.length !== undefined && resolvedNet.genesisHeaderRlp.length > 0
+      ? resolvedNet.genesisHeaderRlp
+      : new Uint8Array(0)
+  if (opts.devMode === true && txPool !== undefined && resolvedNet !== undefined) {
+    const devCommon = new Common({
+      chain,
+      hardfork: hardforkTracker.currentHardfork(),
+      customCrypto: { keccak256: ethyKeccak256 },
+    })
+    const vm = await createVM({
+      common: devCommon,
+      stateManager,
+      preinstallSystemContracts: true,
+    })
+    devProducer = createDevBlockProducer({
+      vm,
+      pool: txPool,
+      blockTimeSec: opts.devBlockTimeSec ?? 4,
+      getParentBlock: async () => {
+        if (devParentHeaderRlp.length === 0) {
+          throw new Error('dev: missing parent header (expected genesis pivot #0)')
+        }
+        return blockFromHeaderRlp(devParentHeaderRlp, devCommon)
+      },
+      onDropTx: (message) => {
+        recordDiagnostic(spine, {
+          subsystem: 'bal',
+          severity: 'warn',
+          message: `dev tx dropped: ${message}`,
+        })
+      },
+      commitBlock: async (sealed) => {
+        const hf = hardforkTracker.currentHardfork()
+        const headerFields = headFieldsFromHeaderRlp(sealed.headerRlp, chain, hf)
+        if (headerFields === null) {
+          throw new Error('dev: could not parse sealed header')
+        }
+        const bundle: InFlightBlockBundle = {
+          peerId: localPeerIdHex,
+          ethVersion: 71,
+          blockNumber: headerFields.number,
+          hash: headerFields.blockHash,
+          headerRlp: sealed.headerRlp,
+          bodyRlp: sealed.bodyRlp,
+          receiptsEth69Rlp: sealed.receiptsEth69Rlp,
+          balRlp: sealed.balRlp,
+          stage: 'bal',
+          startedAt: Date.now(),
+        }
+        const committed = await commitVerifiedLocalBlock({
+          spine,
+          stateManager,
+          chain,
+          hardfork: () => hardforkTracker.currentHardfork(),
+          bundle,
+          putServableBlock: (b) => client.putServableBlock(b),
+          economy: opts.economy,
+          onRpcBundle: opts.onRpcBundle,
+          appendHealBal: bundleBalHooks.appendHealBal,
+          appendHealBundle: bundleBalHooks.appendHealBundle,
+          subtreeRegistry,
+          onVerifiedHeader: (blockNumber, timestamp) => {
+            hardforkTracker.observeVerifiedHeader(blockNumber, timestamp)
+          },
+        })
+        if (!committed.ok) {
+          throw new Error(committed.reason ?? 'dev block commit rejected')
+        }
+        devParentHeaderRlp = sealed.headerRlp
+        refreshEthyWorkerAdvertisement(client, spine, subtreeRegistry)
+        raiseBestPeerHead(spine, headerFields.number)
+        growBalCatchUpTarget(spine, headerFields.number)
+        deriveCapabilities(spine)
+      },
+    })
+    if (spine.pivotBlockNumber !== undefined || genesisBalMaterialized) {
+      devProducer.start()
+    }
+  }
+
   const syncEthySeedersFromPeers = (peers: WorkerPeerSnapshot[]) => {
     if (spine.syncTransport !== 'ethy' || ethySwarm === undefined) return
     const head = spine.bestPeerHead ?? 0n
@@ -4214,6 +4307,7 @@ export async function startPeerCoordinator(
       shadowEthySwarm?.stop()
       codeSync?.stop()
       headFollower?.stop()
+      devProducer?.stop()
       snapStore?.flushBuckets(spine.snapBuckets)
       peerBook?.flush()
       if (linkTimer !== undefined) clearInterval(linkTimer)
@@ -4303,6 +4397,7 @@ export async function startPeerCoordinator(
       }
       return txPool.submitRawTransactionHex(hex)
     },
+    ...(devProducer !== undefined ? { sealDevBlock: () => devProducer!.sealOnce() } : {}),
   }
 }
 

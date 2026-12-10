@@ -1627,6 +1627,69 @@ export function growBalCatchUpTarget(spine: EthySpine, liveHead: bigint): void {
 }
 
 /** Re-seed catch-up after laptop wake or handoff gap. Requires a network-observed head (> 0n). */
+export type CommitVerifiedLocalBlockOpts = {
+  spine: EthySpine
+  stateManager: FlatStateManager
+  chain: ChainConfig
+  hardfork: string | (() => string)
+  bundle: InFlightBlockBundle
+  putServableBlock: HeadFollowerOpts['putServableBlock']
+  economy?: ETHEconomyDataManager
+  onRpcBundle?: HeadFollowerOpts['onRpcBundle']
+  onBalApplied?: HeadFollowerOpts['onBalApplied']
+  appendHealBal?: HeadFollowerOpts['appendHealBal']
+  appendHealBundle?: HeadFollowerOpts['appendHealBundle']
+  syncBuckets?: SnapBucket[]
+  subtreeRegistry?: import('../custody/subtreeCustodyRegistry.ts').SubtreeCustodyRegistry
+  onVerifiedHeader?: HeadFollowerOpts['onVerifiedHeader']
+}
+
+/** Single-path commit for dev sealing and verified BAL bundles (WP-23a). */
+export async function commitVerifiedLocalBlock(
+  opts: CommitVerifiedLocalBlockOpts,
+): Promise<{ ok: boolean; reason?: string }> {
+  const liveHardfork = typeof opts.hardfork === 'function' ? opts.hardfork() : opts.hardfork
+  const finalized = await finalizeBlockBundle({
+    spine: opts.spine,
+    stateManager: opts.stateManager,
+    chain: opts.chain,
+    hardfork: liveHardfork,
+    bundle: opts.bundle,
+    putServableBlock: opts.putServableBlock,
+    onBalApplied: opts.onBalApplied,
+    appendHealBal: opts.appendHealBal,
+    appendHealBundle: opts.appendHealBundle,
+    syncBuckets: opts.syncBuckets,
+    economy: opts.economy,
+    onRpcBundle: opts.onRpcBundle,
+    onVerifiedHeader: opts.onVerifiedHeader,
+  })
+  if (!finalized.ok) return finalized
+  if (opts.bundle.headerRlp === undefined) return { ok: true }
+  const fields = headFieldsFromHeaderRlp(opts.bundle.headerRlp, opts.chain, liveHardfork)
+  if (fields === null) return { ok: true }
+  opts.spine.lastVerifiedBlockNumber = fields.number
+  opts.spine.headBlockNumber = fields.number
+  opts.spine.headStateRoot = fields.stateRoot
+  raiseBestPeerHead(opts.spine, fields.number)
+  opts.subtreeRegistry?.noteChainHead(fields.number)
+  if (opts.spine.balCatchUp !== undefined) {
+    const base = opts.spine.balCatchUp.fromBlock - 1n
+    const applied = Number(fields.number - base)
+    if (applied > opts.spine.balCatchUp.applied) {
+      opts.spine.balCatchUp.applied = applied
+    }
+  }
+  const peerHead = opts.spine.bestPeerHead ?? fields.number
+  if (fields.number >= peerHead) {
+    setPhase(opts.spine, 'HEAD_FOLLOWING')
+    opts.spine.balCatchUp = undefined
+  } else {
+    setPhase(opts.spine, 'BAL_CATCHUP')
+  }
+  return { ok: true }
+}
+
 export function seedBalCatchUp(spine: EthySpine, bestPeerHead: bigint): void {
   if (bestPeerHead <= 0n) return
   const last = spine.lastVerifiedBlockNumber ?? spine.pivotBlockNumber

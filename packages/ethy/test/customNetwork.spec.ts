@@ -2,7 +2,7 @@ import { postMergeGethGenesis } from '@ethereumjs/testdata'
 import { intToHex } from '@ethereumjs/util'
 import { assert, describe, it } from 'vitest'
 
-import { parseGethGenesis } from '@ethereumjs/common'
+import { type ChainConfig, parseGethGenesis } from '@ethereumjs/common'
 import { parseEthyArgs } from '../src/cli/args.ts'
 import {
   isAmsterdamActiveAtGenesis,
@@ -77,9 +77,7 @@ describe('[Ethy/WP-23a]: custom network CLI & custody', () => {
     customData.timestamp = intToHex(genesisTs)
     customData.config.pragueTime = genesisTs - 100
     customData.config.amsterdamTime = genesisTs + 99_999
-    const chain = parseGethGenesis(customData, 'future-amsterdam') as import(
-      '@ethereumjs/common',
-    ).ChainConfig
+    const chain = parseGethGenesis(customData, 'future-amsterdam') as ChainConfig
     assert.strictEqual(isAmsterdamActiveAtGenesis(chain), false)
   })
 })
