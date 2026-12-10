@@ -107,7 +107,9 @@ import { Common, Hardfork, Mainnet } from '@ethereumjs/common'
 const common = new Common({ chain: Mainnet })
 
 // Pre-merge: block number alone determines the active hardfork
-console.log(`HF at block 12_965_000 (London): ${common.getHardforkBy({ blockNumber: 12_965_000n })}`)
+console.log(
+  `HF at block 12_965_000 (London): ${common.getHardforkBy({ blockNumber: 12_965_000n })}`,
+)
 common.setHardforkBy({ blockNumber: 12_965_000n })
 console.log(`After setHardforkBy: ${common.hardfork()}`)
 
@@ -117,7 +119,9 @@ console.log(`HF at Cancun timestamp: ${common.hardfork()}`)
 
 common.setHardforkBy({ blockNumber: 19_000_000n, timestamp: 1_746_612_311n })
 console.log(`HF at Prague timestamp: ${common.hardfork()}`)
-console.log(`Prague active on block 19M: ${common.hardforkIsActiveOnBlock(Hardfork.Prague, 19_000_000n)}`)
+console.log(
+  `Prague active on block 19M: ${common.hardforkIsActiveOnBlock(Hardfork.Prague, 19_000_000n)}`,
+)
 ```
 
 This mirrors what `@ethereumjs/vm` does when executing a block.
@@ -369,11 +373,13 @@ import { postMergeGethGenesis } from '@ethereumjs/testdata'
 import { hexToBytes } from '@ethereumjs/util'
 
 const genesisHash = hexToBytes('0x3b8fb240d288781d4aac94d3fd16809ee413bc99294a085798a589dae51ddd4a')
+// Load geth genesis JSON file into lets say `genesisJSON` and optional `chain` and `genesisHash`
 const common = createCommonFromGethGenesis(postMergeGethGenesis, {
   chain: 'customChain',
   genesisHash,
 })
-// Defer genesisHash when unknown at init time — set later after computing the genesis block hash
+// If you don't have `genesisHash` while initiating common, you can later configure common (for e.g.
+// after calculating it via `blockchain`)
 common.setForkHashes(genesisHash)
 
 console.log(`Hardfork is ${common.hardfork()} chainId=${common.chainId()}`)
@@ -396,12 +402,14 @@ import { Common, Mainnet } from '@ethereumjs/common'
 import { keccak256, waitReady } from '@polkadot/wasm-crypto'
 
 const main = async () => {
+  // @polkadot/wasm-crypto specific initialization
   await waitReady()
 
   const common = new Common({ chain: Mainnet, customCrypto: { keccak256 } })
   const block = createBlock({}, { common })
 
-  // Downstream calls on objects sharing this `common` use the custom hash
+  // Method invocations within EthereumJS library instantiations where the common
+  // instance above is passed will now use the custom keccak_256 implementation
   console.log(block.hash())
 }
 

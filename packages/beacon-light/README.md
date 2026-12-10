@@ -18,12 +18,19 @@ npm i @ethereumjs/beacon-light
 ```ts
 // ./examples/verifyUpdate.ts
 
-import { Common, Sepolia } from '@ethereumjs/common'
+import { Common, Mainnet } from '@ethereumjs/common'
 
-import { createBeaconLightClient } from '@ethereumjs/beacon-light'
+import { createBeaconLightClient } from '../src/index.ts'
+import { buildBootstrap } from '../test/fixtures/syntheticCommittee.ts'
 
-const client = createBeaconLightClient({ common: new Common({ chain: Sepolia }) })
-// Bootstrap and apply updates from untrusted Light Client REST JSON (WP-05b transport).
+const common = new Common({ chain: Mainnet })
+const client = createBeaconLightClient({ common })
+const bootstrap = buildBootstrap(6_500_000, Mainnet)
+client.bootstrap(bootstrap)
+const head = client.getHeadExecution()
+console.log(
+  `Verified execution block hash (demo): 0x${Buffer.from(head?.blockHash ?? new Uint8Array(32)).toString('hex')}`,
+)
 ```
 
 ## EthereumJS

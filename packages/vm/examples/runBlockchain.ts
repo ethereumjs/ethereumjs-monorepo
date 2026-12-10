@@ -20,12 +20,12 @@ async function setupPreConditions(vm: VM, data: any) {
   for (const [addr, acct] of Object.entries(data.pre)) {
     const { nonce, balance, storage, code } = acct as any
 
-    const address = new Address(hexToBytes(addr))
+    const address = new Address(hexToBytes(addr as PrefixedHexString))
     const account = createAccount({ nonce, balance })
     await vm.stateManager.putAccount(address, account)
 
     for (const [key, val] of Object.entries(storage)) {
-      const storageKey = setLengthLeft(hexToBytes(key), 32)
+      const storageKey = setLengthLeft(hexToBytes(key as PrefixedHexString), 32)
       const storageVal = hexToBytes(val as PrefixedHexString)
       await vm.stateManager.putStorage(address, storageKey, storageVal)
     }
@@ -78,7 +78,7 @@ async function main() {
     await runBlock(vm, { block, root: parentState, skipHardForkValidation: true })
   })
 
-  const blockchainHead = await vm.blockchain['getIteratorHead']()
+  const blockchainHead = await blockchain.getIteratorHead()
 
   console.log('--- Finished processing the Blockchain ---')
   console.log('New head:', bytesToHex(blockchainHead.hash()))

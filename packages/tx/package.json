@@ -51,7 +51,7 @@
     "coverage": "npx vitest run -c ../../config/vitest.config.coverage.mts --exclude='./test/transactionRunner.spec.ts' --exclude='./test/t9n.spec.ts'",
     "docs:build": "../../config/cli/typedoc.sh --options typedoc.mjs",
     "examples": "tsx ../../scripts/examples-runner.ts -- tx",
-    "examples:build": "npx embedme README.md",
+    "examples:build": "node ../../scripts/embed-examples.mjs README.md",
     "lint": "npm run biome && node ../../config/cli/eslint.mjs",
     "lint:fix": "npm run biome:fix && node ../../config/cli/eslint.mjs --fix",
     "prepublishOnly": "../../config/cli/prepublish.sh",

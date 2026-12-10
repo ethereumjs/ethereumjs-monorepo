@@ -98,7 +98,9 @@ import { bytesToHex, createAddressFromString, hexToBytes } from '@ethereumjs/uti
 
 const main = async () => {
   const common = new Common({ chain: Mainnet })
-  const privateKey = hexToBytes('0xe331b6d69882b4cb4ea581d88e0b604039a3de5967688d3dcffdd2270c0fd109')
+  const privateKey = hexToBytes(
+    '0xe331b6d69882b4cb4ea581d88e0b604039a3de5967688d3dcffdd2270c0fd109',
+  )
 
   const tx = createFeeMarket1559Tx(
     {
@@ -163,6 +165,7 @@ Blocks created with default Mainnet `Common` are [EIP-1559](https://eips.ethereu
 import { createBlock } from '@ethereumjs/block'
 import { Common, Mainnet } from '@ethereumjs/common'
 import { createTx } from '@ethereumjs/tx'
+
 const common = new Common({ chain: Mainnet })
 
 const block = createBlock(
@@ -370,10 +373,12 @@ import { createBlock } from '@ethereumjs/block'
 import { Common, Hardfork, Mainnet } from '@ethereumjs/common'
 import { bytesToHex, createBlockLevelAccessListFromJSON } from '@ethereumjs/util'
 
+import type { BALJSONBlockAccessList } from '@ethereumjs/util'
+
 const main = () => {
   const common = new Common({ chain: Mainnet, hardfork: Hardfork.Amsterdam })
 
-  const balJson = [
+  const balJson: BALJSONBlockAccessList = [
     {
       address: '0x0000000000000000000000000000000000000001',
       storageChanges: [],

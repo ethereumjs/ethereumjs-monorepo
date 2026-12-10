@@ -44,7 +44,7 @@ npm install @ethereumjs/wallet
 import { Wallet } from '@ethereumjs/wallet'
 
 const wallet = Wallet.generate()
-console.log(wallet.getAddressString())
+console.log(wallet.getAddressString()) // should output an Ethereum address
 ```
 
 ## Private Key and Address
@@ -54,8 +54,8 @@ Import from an existing private key or read keys back for signing:
 ```ts
 // ./examples/fromPrivateKey.ts
 
-import { Wallet } from '@ethereumjs/wallet'
 import { hexToBytes } from '@ethereumjs/util'
+import { Wallet } from '@ethereumjs/wallet'
 
 const wallet = Wallet.fromPrivateKey(
   hexToBytes('0xe331b6d69882b4cb4ea581d88e0b604039a3de5967688d3dcffdd2270c0fd109'),
@@ -137,7 +137,7 @@ import { hdkey } from '@ethereumjs/wallet'
 const wallet = hdkey.EthereumHDKey.fromMnemonic(
   'clown galaxy face oxygen birth round modify fame correct stumble kind excess',
 )
-console.log(wallet.getWallet().getAddressString())
+console.log(wallet.getWallet().getAddressString()) // Should print an Ethereum address
 ```
 
 Derive standard Ethereum paths:
@@ -169,7 +169,7 @@ Import legacy third-party wallet formats:
 import { thirdparty } from '@ethereumjs/wallet'
 
 const wallet = thirdparty.fromQuorumWallet('mySecretQuorumWalletPassphrase', 'myPublicQuorumUserId')
-console.log(wallet.getAddressString())
+console.log(wallet.getAddressString()) // An Ethereum address
 ```
 
 ## Keystore Options
