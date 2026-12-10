@@ -10,6 +10,7 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/)
 
 ### `@ethereumjs/devp2p`
 
+- Worker `commonFromInit` resolves preset chains via `findPresetChainConfig`; string chains use `defaultHardfork` instead of a hardcoded `london`. `WorkerChainId` widens to `string`.
 - WP-22 NAT topology: Discv4 PONG external-endpoint quorum, monotonic ENR `seq`, EIP-778 IPv6 ENR keys, optional NAT-PMP/UPnP (`NatManager`), reachability-aware ETHY PEX, EIP-1459 `buildEip1459Tree`, worker NAT telemetry, and injectable DNS `resolveTxt`.
 - Add IPv4 and IPv6 `enode://` parsing/formatting, public IP checks, and non-throwing ETH/SNAP response decoders.
 - Worker `setDiscoveryPaused`, `RLPx.setSyncDiscoveryHold`, and `discoveryPaused` on discovery telemetry.

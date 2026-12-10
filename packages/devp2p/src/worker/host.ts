@@ -1,12 +1,4 @@
-import {
-  type ChainConfig,
-  Common,
-  Hardfork,
-  Holesky,
-  Hoodi,
-  Mainnet,
-  Sepolia,
-} from '@ethereumjs/common'
+import { type ChainConfig, Common, Hardfork, findPresetChainConfig } from '@ethereumjs/common'
 import { type Input, RLP } from '@ethereumjs/rlp'
 import {
   bigIntToUnpaddedBytes,
@@ -134,13 +126,7 @@ const ETH_CODE_NAMES: Record<number, string> = Object.fromEntries(
 function commonFromInit(options: ThreadedNetworkInitOptions): Common {
   let chain: ChainConfig
   if (typeof options.chain === 'string') {
-    const chains: Record<string, ChainConfig> = {
-      mainnet: Mainnet,
-      sepolia: Sepolia,
-      hoodi: Hoodi,
-      holesky: Holesky,
-    }
-    const resolved = chains[options.chain]
+    const resolved = findPresetChainConfig(options.chain)
     if (!resolved) {
       throw new Error(`Unsupported worker chain: ${options.chain}`)
     }
@@ -148,9 +134,7 @@ function commonFromInit(options: ThreadedNetworkInitOptions): Common {
   } else {
     chain = options.chain
   }
-  const defaultHardfork =
-    typeof options.chain === 'string' ? 'london' : (chain.defaultHardfork ?? 'london')
-  const hardfork = (options.hardfork ?? defaultHardfork) as Hardfork
+  const hardfork = (options.hardfork ?? chain.defaultHardfork ?? 'london') as Hardfork
   return new Common({ chain, hardfork })
 }
 

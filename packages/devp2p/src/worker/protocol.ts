@@ -4,8 +4,8 @@ import type { ExternalNatHint } from '../dpt/externalEndpoint.ts'
 import type { NatConfig, NatReachability } from '../nat/types.ts'
 import type { NetworkProfile, PeerInfo } from '../types.ts'
 
-/** Built-in chain names supported by {@link createThreadedNetwork} worker init (clone-safe). */
-export type WorkerChainId = 'mainnet' | 'sepolia' | 'hoodi' | 'holesky'
+/** Preset or future {@link ChainConfig} network name for worker init (clone-safe). */
+export type WorkerChainId = string
 
 /** Structured-clone-safe fork context update sent over worker MessagePort. */
 export interface WorkerForkContextUpdate {
