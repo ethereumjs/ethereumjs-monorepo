@@ -3,6 +3,7 @@ import { EthereumJSErrorWithoutCode, hexToBytes } from '@ethereumjs/util'
 
 import type { BeaconLightClient } from './client.ts'
 import { wallClockSlot } from './clock.ts'
+import { UnsupportedConsensusForkError } from './proofLayout.ts'
 import type { BeaconLightStore } from './store.ts'
 import type { BeaconLightTransport } from './transport.ts'
 import {
@@ -112,11 +113,14 @@ export class LightClientRunner {
       }
       if (this.weakSubjectivityRecovery === 'quorum_bootstrap') {
         try {
-          const quorum = await this.transport.discoverBootstrapWithQuorum()
+          const quorum = await this.transport.discoverBootstrapWithQuorum({ requireQuorum: true })
           this.store?.clear()
           await this.bootstrapFromRoot(quorum.blockRoot, quorum.quorumMode)
           return
-        } catch {
+        } catch (e) {
+          if (e instanceof UnsupportedConsensusForkError) {
+            throw e
+          }
           // fall through to strict error
         }
       }
@@ -169,11 +173,13 @@ export class LightClientRunner {
           try {
             this.client.applyUpdate(update, { currentSlot })
             appliedThisBatch++
-          } catch {
+          } catch (e) {
+            if (e instanceof UnsupportedConsensusForkError) throw e
             // skip invalid update entries from untrusted REST
           }
         }
-      } catch {
+      } catch (e) {
+        if (e instanceof UnsupportedConsensusForkError) throw e
         break
       }
 
@@ -208,6 +214,7 @@ export class LightClientRunner {
     try {
       opt = await this.transport.fetchOptimisticUpdate()
     } catch (e) {
+      if (e instanceof UnsupportedConsensusForkError) throw e
       return {
         optimisticApplied: false,
         finalityApplied: false,
@@ -222,11 +229,13 @@ export class LightClientRunner {
       const optResult = this.client.applyOptimisticUpdate(opt, { currentSlot })
       optimisticApplied = optResult.optimisticUpdated
     } catch (firstErr) {
+      if (firstErr instanceof UnsupportedConsensusForkError) throw firstErr
       updatesApplied += await this.catchUpUpdates(8)
       try {
         const retryResult = this.client.applyOptimisticUpdate(opt, { currentSlot })
         optimisticApplied = retryResult.optimisticUpdated
       } catch (retryErr) {
+        if (retryErr instanceof UnsupportedConsensusForkError) throw retryErr
         lastApplyError = (retryErr as Error).message ?? (firstErr as Error).message
       }
     }
@@ -242,7 +251,8 @@ export class LightClientRunner {
         const fin = await this.transport.fetchFinalityUpdate()
         const finResult = this.client.applyFinalityUpdate(fin, { currentSlot })
         finalityApplied = finResult.finalizedUpdated || finResult.periodAdvanced
-      } catch {
+      } catch (e) {
+        if (e instanceof UnsupportedConsensusForkError) throw e
         // finality may lag; optimistic still counts
       }
     }

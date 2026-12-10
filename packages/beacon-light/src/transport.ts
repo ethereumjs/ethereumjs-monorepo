@@ -6,7 +6,7 @@ import {
 } from '@ethereumjs/util'
 import { sha256 as nobleSha256 } from '@noble/hashes/sha2.js'
 
-import { assertKnownConsensusForkVersion } from './proofLayout.ts'
+import { UnsupportedConsensusForkError, assertKnownConsensusForkVersion } from './proofLayout.ts'
 import { hashTreeRootBeaconBlockHeader, hashTreeRootSyncCommittee } from './ssz.ts'
 import type { Sha256Fn } from './ssz.ts'
 import {
@@ -139,6 +139,10 @@ export class BeaconLightTransport {
     return this.lastGoodEndpoint
   }
 
+  get endpointCount(): number {
+    return this.endpoints.length
+  }
+
   private async getJsonFrom(
     base: string,
     path: string,
@@ -171,6 +175,9 @@ export class BeaconLightTransport {
         this.lastGoodEndpoint = base
         return json
       } catch (e) {
+        if (e instanceof UnsupportedConsensusForkError) {
+          throw e
+        }
         lastError = e
       }
     }
@@ -212,13 +219,15 @@ export class BeaconLightTransport {
   async discoverBootstrapWithQuorum(opts?: {
     minAgreement?: number
     maxEpochSkew?: number
+    requireQuorum?: boolean
   }): Promise<BootstrapQuorumResult> {
     const maxEpochSkew = opts?.maxEpochSkew ?? 4
     const totalEndpoints = this.endpoints.length
-    const minAgreement = opts?.minAgreement ?? (totalEndpoints >= 2 ? 2 : 1)
+    const requireQuorum = opts?.requireQuorum === true || this.requireQuorum
+    const minAgreement = opts?.minAgreement ?? (totalEndpoints >= 2 || requireQuorum ? 2 : 1)
 
     if (totalEndpoints < 2) {
-      if (this.requireQuorum) {
+      if (requireQuorum || minAgreement > 1) {
         throw new BootstrapQuorumError('bootstrap quorum required but fewer than 2 endpoints', [])
       }
       const base = this.endpoints[0]
@@ -244,6 +253,9 @@ export class BeaconLightTransport {
           quorumMode: 'single_endpoint',
         }
       } catch (e) {
+        if (e instanceof UnsupportedConsensusForkError) {
+          throw e
+        }
         throw new BootstrapQuorumError((e as Error).message, [
           { endpoint: base, message: (e as Error).message },
         ])
@@ -277,12 +289,30 @@ export class BeaconLightTransport {
       if (result.status === 'fulfilled') {
         successes.push(result.value)
       } else {
+        if (result.reason instanceof UnsupportedConsensusForkError) {
+          throw result.reason
+        }
         attempts.push({ endpoint: base, message: (result.reason as Error).message })
       }
     }
 
     if (successes.length === 0) {
       throw new BootstrapQuorumError('all beacon finality endpoints failed', attempts)
+    }
+
+    if (successes.length < minAgreement) {
+      throw new BootstrapQuorumError(
+        `bootstrap quorum not reached: ${successes.length}/${minAgreement} endpoints responded`,
+        [
+          ...successes.map((s) => ({
+            endpoint: s.endpoint,
+            blockRoot: s.blockRoot,
+            slot: s.slot,
+            message: 'insufficient quorum',
+          })),
+          ...attempts,
+        ],
+      )
     }
 
     const bySlot = new Map<number, Map<string, string[]>>()
@@ -367,9 +397,19 @@ export class BeaconLightTransport {
 
     let headerRootHex: string | undefined
     let committeeRootHex: string | undefined
-    for (const result of bootstrapSettled) {
+    let bootstrapAgreed = 0
+    for (let i = 0; i < bootstrapSettled.length; i++) {
+      const result = bootstrapSettled[i]!
+      const ep = successes[i]!.endpoint
       if (result.status !== 'fulfilled') {
-        throw new BootstrapQuorumError('bootstrap cross-check failed', attempts)
+        if (result.reason instanceof UnsupportedConsensusForkError) {
+          throw result.reason
+        }
+        attempts.push({
+          endpoint: ep,
+          message: `bootstrap cross-check failed: ${(result.reason as Error).message}`,
+        })
+        continue
       }
       const { bootstrap } = result.value
       const headerRoot = bytesToHex(
@@ -379,24 +419,35 @@ export class BeaconLightTransport {
         hashTreeRootSyncCommittee(bootstrap.currentSyncCommittee, this.sha256),
       )
       if (headerRoot !== rMin) {
-        throw new BootstrapQuorumError(`bootstrap header root mismatch for ${rMin}`, attempts)
+        throw new BootstrapQuorumError(`bootstrap header root mismatch for ${rMin}`, [
+          ...attempts,
+          { endpoint: ep, blockRoot: headerRoot, message: 'header root mismatch' },
+        ])
       }
       if (headerRootHex === undefined) {
         headerRootHex = headerRoot
         committeeRootHex = committeeRoot
       } else if (committeeRootHex !== committeeRoot) {
-        throw new BootstrapQuorumError(
-          'bootstrap sync committee root mismatch across endpoints',
-          attempts,
-        )
+        throw new BootstrapQuorumError('bootstrap sync committee root mismatch across endpoints', [
+          ...attempts,
+          { endpoint: ep, blockRoot: headerRoot, message: 'committee root mismatch' },
+        ])
       }
+      bootstrapAgreed++
+    }
+
+    if (bootstrapAgreed < minAgreement) {
+      throw new BootstrapQuorumError(
+        `bootstrap cross-check quorum not reached (${bootstrapAgreed}/${minAgreement})`,
+        attempts,
+      )
     }
 
     this.lastGoodEndpoint = rMinEntry.endpoint
     return {
       blockRoot: rMin,
       slot: rMinEntry.slot,
-      agreedEndpoints: successes.length,
+      agreedEndpoints: bootstrapAgreed,
       totalEndpoints,
       quorumMode: 'quorum',
     }

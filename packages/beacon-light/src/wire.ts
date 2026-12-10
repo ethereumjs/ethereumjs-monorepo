@@ -206,12 +206,15 @@ function parseLightClientUpdateData(data: unknown): LightClientUpdate {
   if (data === null || typeof data !== 'object') {
     throw EthereumJSErrorWithoutCode('update data must be an object')
   }
+  const record = data as Record<string, unknown>
+  const version = consensusVersionFromEnvelope(record)
+  if (version !== undefined) {
+    assertKnownConsensusForkVersion(version)
+  }
   const unwrapped =
-    'data' in (data as Record<string, unknown>) &&
-    (data as Record<string, unknown>).data !== undefined &&
-    typeof (data as Record<string, unknown>).data === 'object'
-      ? ((data as Record<string, unknown>).data as Record<string, unknown>)
-      : (data as Record<string, unknown>)
+    'data' in record && record.data !== undefined && typeof record.data === 'object'
+      ? (record.data as Record<string, unknown>)
+      : record
   const nextRaw = unwrapped.next_sync_committee ?? unwrapped.nextSyncCommittee
   const nextBranchRaw = unwrapped.next_sync_committee_branch ?? unwrapped.nextSyncCommitteeBranch
   const finRaw = unwrapped.finalized_header ?? unwrapped.finalizedHeader
