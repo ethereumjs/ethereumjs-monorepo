@@ -58,7 +58,7 @@ export const SKIPPABLE_JOBS = {
   ethy: ['ethy'],
   examples: '*',
   mpt: ['mpt'],
-  static: ['rlp', 'ethash', 'genesis', 'beacon-light', 'wallet'],
+  static: ['rlp', 'ethash', 'genesis', 'beacon-light', 'e2store', 'wallet'],
   statemanager: ['statemanager'],
   tx: ['tx'],
   util: ['util'],
