@@ -2,6 +2,8 @@ import * as fs from 'node:fs'
 import * as path from 'node:path'
 import { bytesToUnprefixedHex, compareBytes, equalsBytes } from '@ethereumjs/util'
 
+import { writeFileAtomicDurable } from './atomicFile.ts'
+
 /** Framed storage shard batch v2 (WP-18) — fixed 64-byte slot rows (left-padded 32B values). */
 export const STORAGE_BATCH_MAGIC_V2 = new Uint8Array([0x45, 0x54, 0x59, 0x32])
 
@@ -214,9 +216,7 @@ export function buildEty2IndexFromBin(binPath: string): void {
     fs.closeSync(fd)
   }
   fs.mkdirSync(path.dirname(idxPath), { recursive: true })
-  const tmp = `${idxPath}.${process.pid}.tmp`
-  fs.writeFileSync(tmp, rows.length > 0 ? Buffer.concat(rows) : Buffer.alloc(0))
-  fs.renameSync(tmp, idxPath)
+  writeFileAtomicDurable(idxPath, rows.length > 0 ? Buffer.concat(rows) : Buffer.alloc(0))
 }
 
 export function ensureEty2ShardIndex(binPath: string): StorageEty2ShardIndex | undefined {

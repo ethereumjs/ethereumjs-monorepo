@@ -2,6 +2,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { bytesToUnprefixedHex } from '@ethereumjs/util'
 
+import { writeFileAtomicDurable } from './atomicFile.ts'
+
 const MAX_MEM_CODES = 512
 
 export type SharedCodeStoreOpts = {
@@ -40,9 +42,7 @@ export class SharedCodeStore {
     const rel = `${hex.slice(0, 2)}/${hex.slice(2)}`
     const target = path.join(this._codeDir, rel)
     fs.mkdirSync(path.dirname(target), { recursive: true })
-    const tmp = `${target}.tmp`
-    fs.writeFileSync(tmp, code)
-    fs.renameSync(tmp, target)
+    writeFileAtomicDurable(target, code)
     this._cachePut(hex, new Uint8Array(code))
   }
 

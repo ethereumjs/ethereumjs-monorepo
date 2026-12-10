@@ -3,6 +3,10 @@ import * as os from 'node:os'
 import * as path from 'node:path'
 import { afterEach, assert, describe, it } from 'vitest'
 
+import {
+  llamaServerAssetForPlatform,
+  unsupportedLlamaPlatformHint,
+} from '../src/ai/llamaServerBin.ts'
 import { parseEthyArgs } from '../src/cli/args.ts'
 import { runGracefulShutdown } from '../src/cli/shutdown.ts'
 import { createEthyNode } from '../src/core/createEthyNode.ts'
@@ -110,6 +114,25 @@ describe('dataLifecycleOps', () => {
       assert.strictEqual(snap.body.status, 'starting')
     })
 
+    it('health returns 503 when disk watchdog is paused', () => {
+      const spine = createEthyNode({ network: 'sepolia', chainId: 11155111n, demo: true }).spine
+      spine.phase = 'HEAD_FOLLOWING'
+      spine.diskPressure = {
+        state: 'paused',
+        freeBytes: 0,
+        minBytes: 2 * 1024 ** 3,
+        reclaimedBytes: 0,
+        lastCheckedAt: Date.now(),
+      }
+      const snap = healthSnapshot(spine, {
+        mode: 'headless',
+        startedAtMs: Date.now() - 60_000,
+        demo: false,
+      })
+      assert.strictEqual(snap.httpStatus, 503)
+      assert.strictEqual(snap.body.diskPressure, 'paused')
+    })
+
     it('GET /metrics returns 404 when metrics disabled', () => {
       const spine = createEthyNode({ network: 'sepolia', chainId: 11155111n, demo: true }).spine
       const chunks: Buffer[] = []
@@ -184,6 +207,15 @@ describe('dataLifecycleOps', () => {
         lastCheckedAt: Date.now(),
       }
       assert.isTrue(diskWritesPaused(spine))
+    })
+  })
+
+  describe('packaging', () => {
+    it('linux-arm64 has no pinned llama asset but emits an operator hint', () => {
+      assert.isUndefined(llamaServerAssetForPlatform('linux', 'arm64'))
+      const hint = unsupportedLlamaPlatformHint('linux', 'arm64')
+      assert.include(hint, 'ETHY_LLAMA_SERVER_BIN')
+      assert.include(hint, '--ai off')
     })
   })
 

@@ -235,6 +235,7 @@ async function main(): Promise<void> {
   await aiRuntime.setAiConfig(aiResolution.effective, { persist: false })
 
   let coordinatorStop: (() => void) | undefined
+  let coordinatorFlushSubtree: (() => Promise<void>) | undefined
   let consensusStop: (() => void) | undefined
   let rpcHandle: JsonRpcHandle | undefined
   let opsHandle: OpsServerHandle | undefined
@@ -246,6 +247,7 @@ async function main(): Promise<void> {
     node.disconnectPeer = handle.disconnectPeer
     node.intentEngine.setDisconnectPeer?.(handle.disconnectPeer)
     coordinatorStop = handle.stop
+    coordinatorFlushSubtree = handle.flushSubtreeWrites
   }
   const reportP2pStartError = (e: unknown) => {
     const message = (e as Error).message
@@ -465,6 +467,7 @@ async function main(): Promise<void> {
       stopCoordinator: () => coordinatorStop?.(),
       stopConsensus: () => consensusStop?.(),
       flushDirty: () => node.dirtyOverlay?.flushJournal(),
+      flushSubtree: () => coordinatorFlushSubtree?.() ?? Promise.resolve(),
       stopFlightRecorder: () => node.flightRecorder?.stop(),
       stopDiskWatchdog: diskWatchdogStop,
       stopTelemetry: () => node.runtimeTelemetry?.stop(),
@@ -478,6 +481,10 @@ async function main(): Promise<void> {
     } else {
       await coordinatorReady
     }
+    installShutdownSignals(
+      () => shutdownAndWait(),
+      () => dataDirLock?.release(),
+    )
     await runHeadlessUntilSignal({
       network,
       node,
@@ -487,6 +494,11 @@ async function main(): Promise<void> {
     })
     return
   }
+
+  installShutdownSignals(
+    () => shutdownAndWait(),
+    () => dataDirLock?.release(),
+  )
 
   try {
     await runEthySession(node, {

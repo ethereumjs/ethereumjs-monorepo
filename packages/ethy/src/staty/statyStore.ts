@@ -3,6 +3,8 @@ import path from 'node:path'
 import { RLP } from '@ethereumjs/rlp'
 import { bytesToBigInt, bytesToUnprefixedHex } from '@ethereumjs/util'
 
+import { writeFileAtomicDurable } from '../persist/atomicFile.ts'
+
 import { STATY_EPOCH_RETENTION } from './constants.ts'
 
 import type { StatyMultiProofGroup } from './multiProofVerify.ts'
@@ -69,11 +71,9 @@ export class EthyStatyStore {
       manifest.dedupBaseEpoch,
       shardRows,
     ] as unknown as Uint8Array[])
-    const tmp = path.join(dir, 'manifest.rlp.tmp')
     const out = path.join(dir, 'manifest.rlp')
     const file = Buffer.concat([MANIFEST_MAGIC, Buffer.from(body)])
-    fs.writeFileSync(tmp, file)
-    fs.renameSync(tmp, out)
+    writeFileAtomicDurable(out, file)
   }
 
   writeEpochPart(
@@ -101,9 +101,7 @@ export class EthyStatyStore {
       Buffer.from(body),
     ])
     const out = path.join(dir, `${shardIndex}-${partIndex}.rlp`)
-    const tmp = `${out}.tmp`
-    fs.writeFileSync(tmp, file)
-    fs.renameSync(tmp, out)
+    writeFileAtomicDurable(out, file)
   }
 
   writeWitness(accountHash: Uint8Array, anchorBlock: bigint, group: StatyMultiProofGroup): void {
@@ -118,9 +116,7 @@ export class EthyStatyStore {
       group.proofNodes,
     ] as unknown as Uint8Array[])
     const out = path.join(dir, `${hex}.rlp`)
-    const tmp = `${out}.tmp`
-    fs.writeFileSync(tmp, Buffer.concat([WITNESS_MAGIC, Buffer.from(body)]))
-    fs.renameSync(tmp, out)
+    writeFileAtomicDurable(out, Buffer.concat([WITNESS_MAGIC, Buffer.from(body)]))
   }
 
   readManifest(epochNumber: bigint): StatyEpochManifestOnDisk | undefined {

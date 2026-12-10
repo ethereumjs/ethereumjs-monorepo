@@ -7,6 +7,8 @@ import {
   segmentStart,
 } from '../sync/balRetentionPolicy.ts'
 
+import { writeFileAtomicDurable } from './atomicFile.ts'
+
 const MANIFEST_MAGIC = Buffer.from('BALT')
 const SEGMENT_MAGIC = Buffer.from([0x42, 0x54, 0x53, 0x47])
 const MANIFEST_VERSION = 1
@@ -49,9 +51,7 @@ function writeManifest(pivotRootDir: string, earliest: bigint, latest: bigint): 
   buf.writeBigUInt64BE(earliest, 12)
   buf.writeBigUInt64BE(latest, 20)
   const target = path.join(dir, 'manifest.bin')
-  const tmp = `${target}.tmp`
-  fs.writeFileSync(tmp, buf)
-  fs.renameSync(tmp, target)
+  writeFileAtomicDurable(target, buf)
 }
 
 type SegmentSlot = { payloadOff: number; headerLen: number; balLen: number }

@@ -41,5 +41,8 @@ export function runHeadlessUntilSignal(opts: HeadlessSoakOpts): Promise<void> {
     }
     process.once('SIGINT', onSignal)
     process.once('SIGTERM', onSignal)
+    if (process.platform === 'win32') {
+      process.once('SIGBREAK', onSignal)
+    }
   })
 }

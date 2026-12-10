@@ -5,6 +5,7 @@ import * as path from 'node:path'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 
+import { writeJsonAtomicDurable } from '../persist/atomicFile.ts'
 import { resolveEthyDataDir } from '../persist/ethyDataRoot.ts'
 
 import { downloadWithCurl, isCurlAvailable, sha256FileHexAsync } from './curlDownload.ts'
@@ -82,6 +83,14 @@ export function llamaServerAssetForPlatform(
     }
   }
   return base
+}
+
+/** Fixed operator hint when no verified managed binary exists for this OS/arch (WP-25). */
+export function unsupportedLlamaPlatformHint(platform: string, arch: string): string {
+  return (
+    `No verified llama-server bundle for ${platform}-${arch} at llama.cpp tag ${LLAMA_CPP_RELEASE_TAG}. ` +
+    'Set ETHY_LLAMA_SERVER_BIN to a local binary, use --ai local (Ollama / OpenAI-compatible loopback), or pass --ai off.'
+  )
 }
 
 export function managedLlamaBinRoot(dataDir?: string): string {
@@ -268,6 +277,8 @@ function extractArchive(archivePath: string, destDir: string, kind: 'tar.gz' | '
     return
   }
   if (process.platform === 'win32') {
+    const verbose = execFileSync('tar', ['-tvf', archivePath], { encoding: 'utf8' })
+    validateTarVerboseLinks(verbose.split(/\r?\n/u), destDir)
     execFileSync('tar', ['-xf', archivePath, '-C', destDir], { stdio: 'ignore' })
     return
   }
@@ -306,7 +317,7 @@ function readVerifiedManifest(dataDir?: string): VerifiedLlamaManifest | undefin
 function writeVerifiedManifest(dataDir: string | undefined, manifest: VerifiedLlamaManifest): void {
   const file = verifiedManifestPath(dataDir)
   fs.mkdirSync(path.dirname(file), { recursive: true })
-  fs.writeFileSync(file, JSON.stringify(manifest, null, 2))
+  writeJsonAtomicDurable(file, manifest)
 }
 
 function verifyManagedLlamaBinary(
@@ -364,7 +375,9 @@ export async function ensureLlamaServerBin(
   const platform = opts.platform ?? process.platform
   const arch = opts.arch ?? process.arch
   const asset = llamaServerAssetForPlatform(platform, arch)
-  if (asset === undefined) return undefined
+  if (asset === undefined) {
+    throw new Error(unsupportedLlamaPlatformHint(platform, arch))
+  }
 
   const officialUrl = RELEASE_ASSETS[`${platform}-${arch}`]?.url ?? asset.url
   const isOfficialUrl = asset.url === officialUrl
