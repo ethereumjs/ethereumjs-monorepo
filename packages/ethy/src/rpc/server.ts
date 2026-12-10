@@ -31,7 +31,7 @@ export type StartJsonRpcOpts = {
   spine: EthySpine
   stateManager: FlatStateManager
   chain: ChainConfig
-  hardfork: string
+  hardfork: string | (() => string)
   demo: boolean
   host?: string
   port?: number

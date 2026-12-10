@@ -126,10 +126,12 @@ export function createEthySandbox(opts: {
   spine: EthySpine
   stateManager: FlatStateManager
   chain: ChainConfig
-  hardfork: string
+  hardfork: string | (() => string)
   blockWindow: RpcBlockWindowStore
 }): EthySandbox {
-  const { spine, stateManager, chain, hardfork, blockWindow } = opts
+  const { spine, stateManager, chain, blockWindow } = opts
+  const currentHardfork =
+    typeof opts.hardfork === 'function' ? opts.hardfork : () => opts.hardfork as string
 
   const catchSandboxError = (e: unknown): ExecutionOutcome => {
     const mapped = mapThrownToRpc(e)
@@ -145,13 +147,9 @@ export function createEthySandbox(opts: {
           if ('error' in parsed) return parsed
           const prep = await prepareOverlay(stateManager, stateOverride, laneOpts)
           if ('error' in prep) return prep
-          const { block, common, baseFee } = buildExecutionBlock(
-            spine,
-            chain,
-            hardfork,
-            blockWindow,
-          )
-          const gasLimit = gasCapForContext(blockWindow, chain, hardfork, parsed.parsed.gasLimit)
+          const liveHf = currentHardfork()
+          const { block, common, baseFee } = buildExecutionBlock(spine, chain, liveHf, blockWindow)
+          const gasLimit = gasCapForContext(blockWindow, chain, liveHf, parsed.parsed.gasLimit)
           const gasPrice = parsed.parsed.gasPrice ?? baseFee
           const evm = await createEVM({ common, stateManager: prep.overlay })
           const result = await evm.runCall({
@@ -186,13 +184,9 @@ export function createEthySandbox(opts: {
           if ('error' in parsed) return parsed
           const prep = await prepareOverlay(stateManager, stateOverride, laneOpts)
           if ('error' in prep) return prep
-          const { block, common, baseFee } = buildExecutionBlock(
-            spine,
-            chain,
-            hardfork,
-            blockWindow,
-          )
-          const cap = gasCapForContext(blockWindow, chain, hardfork, parsed.parsed.gasLimit)
+          const liveHf = currentHardfork()
+          const { block, common, baseFee } = buildExecutionBlock(spine, chain, liveHf, blockWindow)
+          const cap = gasCapForContext(blockWindow, chain, liveHf, parsed.parsed.gasLimit)
           const built = buildUnsignedTx(parsed.parsed, common, baseFee, cap)
           if ('error' in built) return built
           const vm = await createVM({ common, stateManager: prep.overlay })
@@ -223,13 +217,9 @@ export function createEthySandbox(opts: {
           if ('error' in parsed) return parsed
           const prep = await prepareOverlay(stateManager, stateOverride, laneOpts)
           if ('error' in prep) return prep
-          const { block, common, baseFee } = buildExecutionBlock(
-            spine,
-            chain,
-            hardfork,
-            blockWindow,
-          )
-          const cap = gasCapForContext(blockWindow, chain, hardfork, parsed.parsed.gasLimit)
+          const liveHf = currentHardfork()
+          const { block, common, baseFee } = buildExecutionBlock(spine, chain, liveHf, blockWindow)
+          const cap = gasCapForContext(blockWindow, chain, liveHf, parsed.parsed.gasLimit)
           const built = buildUnsignedTx(parsed.parsed, common, baseFee, cap)
           if ('error' in built) return built
           const vm = await createVM({ common, stateManager: prep.overlay })
@@ -281,13 +271,9 @@ export function createEthySandbox(opts: {
               execError: prep.error,
             }
           }
-          const { block, common, baseFee } = buildExecutionBlock(
-            spine,
-            chain,
-            hardfork,
-            blockWindow,
-          )
-          const gasLimit = gasCapForContext(blockWindow, chain, hardfork)
+          const liveHf = currentHardfork()
+          const { block, common, baseFee } = buildExecutionBlock(spine, chain, liveHf, blockWindow)
+          const gasLimit = gasCapForContext(blockWindow, chain, liveHf)
           const gasPrice = baseFee
           const evm = await createEVM({ common, stateManager: prep.overlay })
           const result = await evm.runCall({

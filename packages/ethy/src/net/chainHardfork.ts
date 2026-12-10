@@ -75,8 +75,15 @@ export function commonForBlock(
     return new Common({ chain, hardfork: fallback, customCrypto: crypto })
   }
   const probe = new Common({ chain, hardfork: fallback, customCrypto: crypto })
-  probe.setHardforkBy({ blockNumber, timestamp })
+  try {
+    probe.setHardforkBy({ blockNumber, timestamp })
+  } catch {
+    probe.setHardforkBy({ timestamp })
+  }
   const hf = probe.hardfork()
+  if (opts?.customCrypto !== undefined) {
+    return new Common({ chain, hardfork: hf, customCrypto: crypto })
+  }
   const cacheKey = `${chain.name}:${hf}`
   let cached = commonCache.get(cacheKey)
   if (cached === undefined) {
@@ -160,8 +167,12 @@ export class HardforkTracker {
     if (input?.timestamp !== undefined && input.timestamp > 0n) {
       if (input.blockNumber !== undefined) {
         const common = new Common({ chain: this.chain })
-        common.setHardforkBy({ blockNumber: input.blockNumber, timestamp: input.timestamp })
-        return common.hardfork()
+        try {
+          common.setHardforkBy({ blockNumber: input.blockNumber, timestamp: input.timestamp })
+          return common.hardfork()
+        } catch {
+          return activeHardforkAt(this.chain, input.timestamp)
+        }
       }
       return activeHardforkAt(this.chain, input.timestamp)
     }
@@ -185,11 +196,14 @@ export class HardforkTracker {
     }
     if (name === current.hardfork) return false
     const prev = this.snapshot()
-    const nowSec = input?.nowSec ?? BigInt(Math.floor(Date.now() / 1000))
+    const effectiveSec =
+      input?.timestamp !== undefined && input.timestamp > 0n
+        ? input.timestamp
+        : (input?.nowSec ?? BigInt(Math.floor(Date.now() / 1000)))
     this.snapshotValue = {
       hardfork: name,
       forkHash: advertisedForkHash(this.chain, name),
-      next: nextScheduledHardfork(this.chain, nowSec),
+      next: nextScheduledHardfork(this.chain, effectiveSec),
       rolloverCount: current.rolloverCount + 1,
       triggeredAt: input?.timestamp,
     }
@@ -208,6 +222,6 @@ export class HardforkTracker {
     if (timestamp > this.verifiedHeaderTimestamp) {
       this.verifiedHeaderTimestamp = timestamp
     }
-    return this.evaluate({ timestamp, nowSec })
+    return this.evaluate({ blockNumber, timestamp, nowSec })
   }
 }

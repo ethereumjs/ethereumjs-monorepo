@@ -5,6 +5,7 @@ import { RLP } from '@ethereumjs/rlp'
 import { createTxFromBlockBodyData } from '@ethereumjs/tx'
 import { bytesToBigInt } from '@ethereumjs/util'
 
+import { hardforkForHeaderRlp } from '../net/chainHardfork.ts'
 import type { StoredRpcBlock } from './blockWindowStore.ts'
 import { dataHex, quantityHex } from './quantities.ts'
 
@@ -69,9 +70,10 @@ export function formatRpcBlock(
   hardfork: string,
   fullTx: boolean,
 ): Record<string, unknown> | null {
-  const common = new Common({ chain, hardfork })
+  const blockHardfork = hardforkForHeaderRlp(stored.headerRlp, chain, hardfork)
+  const common = new Common({ chain, hardfork: blockHardfork })
   try {
-    const header = decodeRpcHeader(stored.headerRlp, chain, hardfork, stored.blockNumber)
+    const header = decodeRpcHeader(stored.headerRlp, chain, blockHardfork, stored.blockNumber)
     const blockHash = dataHex(stored.blockHash)
     let transactions: (string | Record<string, unknown>)[] = stored.txHashes
     if (fullTx && stored.bodyRlp !== undefined) {

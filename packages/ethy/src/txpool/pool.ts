@@ -26,7 +26,7 @@ export type EthyTxPool = {
 export function createEthyTxPool(opts: {
   stateManager: FlatStateManager
   chain: ChainConfig
-  hardfork: string
+  hardfork: string | (() => string)
   chainId: bigint
   worker?: Devp2pWorkerClient
   getEthPeerIds: () => string[]
@@ -34,6 +34,8 @@ export function createEthyTxPool(opts: {
 }): EthyTxPool {
   const byHash = new Map<string, Uint8Array>()
   const order: string[] = []
+  const currentHardfork =
+    typeof opts.hardfork === 'function' ? opts.hardfork : () => opts.hardfork as string
 
   const note = (hash: string, raw: Uint8Array) => {
     if (byHash.has(hash)) return false
@@ -65,7 +67,7 @@ export function createEthyTxPool(opts: {
         decoded.raw,
         opts.stateManager,
         opts.chain,
-        opts.hardfork,
+        currentHardfork(),
         opts.chainId,
       )
       if ('error' in valid) return valid

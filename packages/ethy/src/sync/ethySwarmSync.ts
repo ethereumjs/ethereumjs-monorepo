@@ -13,7 +13,11 @@ import {
 
 import { createBlockLevelAccessListFromRLP } from '@ethereumjs/util'
 import type { ETHEconomyDataManager } from '../economy/economyDataManager.ts'
-import { activeHardfork, chainConfigForNetwork } from '../net/chainHardfork.ts'
+import {
+  activeHardfork,
+  chainConfigForNetwork,
+  hardforkForHeaderRlp,
+} from '../net/chainHardfork.ts'
 import { peerIdToBytes } from '../net/pivotHeader.ts'
 import type { SnapPivotStore } from '../persist/snapStore.ts'
 import { computeAccountRangeFraction, syncBucketCursorFields } from '../spine/buckets.ts'
@@ -1222,7 +1226,7 @@ export class EthySwarmSynchronizer {
     }
     const blocks = parsed.blocks
     const chain = chainConfigForNetwork(this.opts.spine.network)
-    const hardfork = activeHardfork(chain)
+    const fallbackHardfork = this.opts.spine.activeHardfork ?? activeHardfork(chain)
     const verifiedRows: Array<{
       block: (typeof blocks)[number]
       fields: ReturnType<typeof headFieldsFromHeaderRlp>
@@ -1242,9 +1246,13 @@ export class EthySwarmSynchronizer {
         return
       }
       expectedNumber += 1n
+      const blockHardfork =
+        block.headerRlp.length > 0
+          ? hardforkForHeaderRlp(block.headerRlp, chain, fallbackHardfork)
+          : fallbackHardfork
       const fields =
         block.headerRlp.length > 0
-          ? headFieldsFromHeaderRlp(block.headerRlp, chain, hardfork)
+          ? headFieldsFromHeaderRlp(block.headerRlp, chain, blockHardfork)
           : null
       if (fields === null || fields.number !== block.blockNumber) {
         recordDiagnostic(this.opts.spine, {
@@ -1289,7 +1297,7 @@ export class EthySwarmSynchronizer {
       const expectedBalHash = extractBlockAccessListHashFromHeaderRlp(
         block.headerRlp,
         chain,
-        hardfork,
+        blockHardfork,
       )
       if (expectedBalHash !== null && block.balRlp.length === 0) {
         recordDiagnostic(this.opts.spine, {

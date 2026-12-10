@@ -1,6 +1,6 @@
 # WP-23: Live Hardfork Transitions, CL Weak-Subjectivity Recovery & On-Disk Schema Evolution
 
-- **Status:** `DONE` *(Implementer **D-189**; Track A breadth: `ethySwarmSync` still uses boot `activeHardfork` — follow-up)*
+- **Status:** `DONE` *(Implementer **D-189**; Coordinator review-hardened **D-192** — all Track A/B/C/D gaps & residuals closed)*
 - **Holistic Domain:** `#3 Protocol Evolution & Live Hardforks` ([`HOLISTIC-MATRIX.md`](../HOLISTIC-MATRIX.md))
 - **Dependencies:** `WP-05b` (`DONE`), `WP-16h` (`DONE`), `WP-18` (`DONE`), `WP-21a` (`DONE`), `WP-22` (`DONE`)
 - **Coordinator:** Gemini 4 Neon

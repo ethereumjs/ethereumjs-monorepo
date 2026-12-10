@@ -201,7 +201,7 @@ export function createEthyNode(opts: CreateEthyNodeOptions): EthyNode {
     spine,
     stateManager,
     chain,
-    hardfork,
+    hardfork: () => hardforkTracker.currentHardfork(),
     blockWindow,
   })
   const economy = new ETHEconomyDataManager({ spine, chain, hardfork, stateManager, sandbox })

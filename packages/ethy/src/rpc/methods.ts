@@ -9,6 +9,7 @@ import { getEthyClientVersion } from '../clientMeta.ts'
 import { ethyKeccak256 } from '../crypto/keccak.ts'
 import type { ETHEconomyDataManager } from '../economy/economyDataManager.ts'
 import type { EthySandbox } from '../evm/sandbox.ts'
+import { hardforkForHeaderRlp } from '../net/chainHardfork.ts'
 import { isNodeAtChainHead, localVerifiedBlock, resolveChainHeadClock } from '../spine/chainHead.ts'
 import type { EthySpine } from '../spine/types.ts'
 import type { RpcBlockWindowStore } from './blockWindowStore.ts'
@@ -23,12 +24,16 @@ export type RpcHandlerContext = {
   spine: EthySpine
   stateManager: FlatStateManager
   chain: ChainConfig
-  hardfork: string
+  hardfork: string | (() => string)
   demo: boolean
   blockWindow: RpcBlockWindowStore
   economy?: ETHEconomyDataManager
   sandbox: EthySandbox
   submitRawTransaction?: (hex: string) => Promise<{ result: string } | { error: JsonRpcError }>
+}
+
+function liveHardfork(ctx: RpcHandlerContext): string {
+  return typeof ctx.hardfork === 'function' ? ctx.hardfork() : ctx.hardfork
 }
 
 const ONE_GWEI = 1_000_000_000n
@@ -184,7 +189,8 @@ function medianTipWei(ctx: RpcHandlerContext): bigint {
   if (latestN === undefined) return ONE_GWEI
   const stored = ctx.blockWindow.getByNumber(latestN)
   if (stored?.bodyRlp === undefined) return ONE_GWEI
-  const common = new Common({ chain: ctx.chain, hardfork: ctx.hardfork })
+  const blockHf = hardforkForHeaderRlp(stored.headerRlp, ctx.chain, liveHardfork(ctx))
+  const common = new Common({ chain: ctx.chain, hardfork: blockHf })
   const tips: bigint[] = []
   try {
     const body = RLP.decode(stored.bodyRlp) as unknown
@@ -194,12 +200,7 @@ function medianTipWei(ctx: RpcHandlerContext): bigint {
         if ('maxPriorityFeePerGas' in tx && tx.maxPriorityFeePerGas !== undefined) {
           tips.push(tx.maxPriorityFeePerGas)
         } else if ('gasPrice' in tx && tx.gasPrice !== undefined && stored.headerRlp) {
-          const header = decodeRpcHeader(
-            stored.headerRlp,
-            ctx.chain,
-            ctx.hardfork,
-            stored.blockNumber,
-          )
+          const header = decodeRpcHeader(stored.headerRlp, ctx.chain, blockHf, stored.blockNumber)
           const base = header.baseFeePerGas ?? 0n
           if (tx.gasPrice > base) tips.push(tx.gasPrice - base)
         }
@@ -219,7 +220,12 @@ function latestBaseFee(ctx: RpcHandlerContext): bigint {
   const stored = ctx.blockWindow.getByNumber(latestN)
   if (stored === undefined) return 0n
   try {
-    const header = decodeRpcHeader(stored.headerRlp, ctx.chain, ctx.hardfork, stored.blockNumber)
+    const header = decodeRpcHeader(
+      stored.headerRlp,
+      ctx.chain,
+      liveHardfork(ctx),
+      stored.blockNumber,
+    )
     return header.baseFeePerGas ?? 0n
   } catch {
     return 0n
@@ -350,7 +356,7 @@ export async function dispatchRpcMethod(
       if ('missing' in resolved) return { result: null }
       const stored = storedFromTag(resolved, ctx)
       if (stored === undefined) return { result: null }
-      return { result: formatRpcBlock(stored, ctx.chain, ctx.hardfork, full) }
+      return { result: formatRpcBlock(stored, ctx.chain, liveHardfork(ctx), full) }
     }
     case 'eth_getBlockByHash': {
       const hash = params[0]
@@ -358,7 +364,7 @@ export async function dispatchRpcMethod(
       if (typeof hash !== 'string') return { error: err(-32602, 'Invalid hash') }
       const stored = ctx.blockWindow.getByHash(hash.replace(/^0x/i, '').toLowerCase())
       if (stored === undefined) return { result: null }
-      return { result: formatRpcBlock(stored, ctx.chain, ctx.hardfork, full) }
+      return { result: formatRpcBlock(stored, ctx.chain, liveHardfork(ctx), full) }
     }
     case 'eth_getBlockTransactionCountByNumber': {
       const resolved = resolveWindowTag(params[0], ctx)
@@ -376,7 +382,8 @@ export async function dispatchRpcMethod(
       if (typeof params[0] !== 'string') return { error: err(-32602, 'Invalid hash') }
       const row = ctx.blockWindow.getTx(params[0])
       if (row === undefined) return { result: null }
-      const common = new Common({ chain: ctx.chain, hardfork: ctx.hardfork })
+      const blockHf = hardforkForHeaderRlp(row.block.headerRlp, ctx.chain, liveHardfork(ctx))
+      const common = new Common({ chain: ctx.chain, hardfork: blockHf })
       const tx = createTxFromBlockBodyData(row.rawTx, { common })
       return {
         result: formatRpcTransaction(
@@ -404,7 +411,8 @@ export async function dispatchRpcMethod(
       if (stored === undefined || index >= BigInt(stored.rawTxs.length)) return { result: null }
       const rawTx = stored.rawTxs[Number(index)]
       if (rawTx === undefined) return { result: null }
-      const common = new Common({ chain: ctx.chain, hardfork: ctx.hardfork })
+      const blockHf = hardforkForHeaderRlp(stored.headerRlp, ctx.chain, liveHardfork(ctx))
+      const common = new Common({ chain: ctx.chain, hardfork: blockHf })
       const tx = createTxFromBlockBodyData(rawTx, { common })
       return {
         result: formatRpcTransaction(
@@ -420,7 +428,7 @@ export async function dispatchRpcMethod(
       const row = ctx.blockWindow.getTx(params[0])
       if (row === undefined) return { result: null }
       return {
-        result: formatRpcReceipt(row.block, row.txIndex, row.rawTx, ctx.chain, ctx.hardfork),
+        result: formatRpcReceipt(row.block, row.txIndex, row.rawTx, ctx.chain, liveHardfork(ctx)),
       }
     }
     case 'eth_getBlockReceipts': {
@@ -434,7 +442,7 @@ export async function dispatchRpcMethod(
       for (let i = 0; i < stored.rawTxs.length; i++) {
         const raw = stored.rawTxs[i]
         if (raw === undefined) continue
-        const rc = formatRpcReceipt(stored, i, raw, ctx.chain, ctx.hardfork, decodedReceipts)
+        const rc = formatRpcReceipt(stored, i, raw, ctx.chain, liveHardfork(ctx), decodedReceipts)
         if (rc !== null) out.push(rc)
       }
       return { result: out }
@@ -452,7 +460,7 @@ export async function dispatchRpcMethod(
         const header = decodeRpcHeader(
           stored.headerRlp,
           ctx.chain,
-          ctx.hardfork,
+          liveHardfork(ctx),
           stored.blockNumber,
         )
         if (header.excessBlobGas !== undefined) {
@@ -497,7 +505,7 @@ export async function dispatchRpcMethod(
           const header = decodeRpcHeader(
             stored.headerRlp,
             ctx.chain,
-            ctx.hardfork,
+            liveHardfork(ctx),
             stored.blockNumber,
           )
           baseFeePerGas.push(quantityHex(header.baseFeePerGas ?? 0n))
@@ -593,7 +601,7 @@ export async function dispatchRpcMethod(
       for (let n = fromN; n <= toN; n++) {
         const stored = ctx.blockWindow.getByNumber(n)
         if (stored === undefined) continue
-        for (const log of collectLogsFromBlock(stored, ctx.chain, ctx.hardfork)) {
+        for (const log of collectLogsFromBlock(stored, ctx.chain, liveHardfork(ctx))) {
           if (wantAddr !== undefined) {
             if (Array.isArray(wantAddr)) {
               if (!wantAddr.includes(log.address.toLowerCase())) continue

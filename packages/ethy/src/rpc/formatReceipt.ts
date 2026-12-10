@@ -10,6 +10,7 @@ import {
   decodeWireReceipt,
 } from '@ethereumjs/util'
 
+import { hardforkForHeaderRlp } from '../net/chainHardfork.ts'
 import type { StoredRpcBlock } from './blockWindowStore.ts'
 import { decodeRpcHeader } from './formatBlock.ts'
 import { dataHex, quantityHex } from './quantities.ts'
@@ -77,9 +78,10 @@ export function formatRpcReceipt(
   decodedReceipts?: unknown,
 ): RpcReceipt | null {
   if (stored.receiptsEth69Rlp === undefined) return null
-  const common = new Common({ chain, hardfork })
+  const blockHardfork = hardforkForHeaderRlp(stored.headerRlp, chain, hardfork)
+  const common = new Common({ chain, hardfork: blockHardfork })
   try {
-    const header = decodeRpcHeader(stored.headerRlp, chain, hardfork, stored.blockNumber)
+    const header = decodeRpcHeader(stored.headerRlp, chain, blockHardfork, stored.blockNumber)
     const tx = createTxFromBlockBodyData(rawTx, { common })
     const decoded = decodedReceipts ?? (RLP.decode(stored.receiptsEth69Rlp) as unknown)
     if (!Array.isArray(decoded) || txIndex >= decoded.length) return null

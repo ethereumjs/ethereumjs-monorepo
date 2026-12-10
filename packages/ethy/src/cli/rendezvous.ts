@@ -81,10 +81,10 @@ export async function runRendezvous(cli: EthyCliArgs): Promise<void> {
   let lastPexServed = 0
   let stopping = false
 
-  const unsubscribe = hardforkTracker.onChange((snap) => {
+  const unsubscribe = hardforkTracker.onChange((_prev, next) => {
     void client.updateForkContext({
-      hardfork: snap.hardfork,
-      timestamp: snap.triggeredAt,
+      hardfork: next.hardfork,
+      ...(next.triggeredAt !== undefined ? { timestamp: next.triggeredAt } : {}),
     })
   })
   const forkTimer = setInterval(() => {

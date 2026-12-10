@@ -53,7 +53,7 @@ export type EnsureDataDirResult = {
   rebuiltSubsystems: Array<'tries' | 'balTail' | 'dirtyOverlay'>
 }
 
-function writeAtomicJson(filePath: string, value: unknown): void {
+function writeAtomicJSON(filePath: string, value: unknown): void {
   const dir = path.dirname(filePath)
   fs.mkdirSync(dir, { recursive: true })
   const tmp = `${filePath}.tmp`
@@ -86,17 +86,27 @@ function rmFileIfExists(file: string): void {
   }
 }
 
-function freshDerivedCaches(dataDir: string, network: string): void {
-  const netDir = networkPersistDir(dataDir, network)
-  rmDirIfExists(path.join(netDir, 'tries'))
-  const netRoot = path.join(dataDir, 'networks', network.toLowerCase())
-  if (fs.existsSync(netRoot)) {
-    for (const name of fs.readdirSync(netRoot)) {
-      if (name.startsWith('bal-tail') || name === 'bal-tail') {
-        rmDirIfExists(path.join(netRoot, name))
+function removeBalTails(netDir: string): void {
+  const pivotsRoot = path.join(netDir, 'pivots')
+  if (fs.existsSync(pivotsRoot)) {
+    for (const pivotName of fs.readdirSync(pivotsRoot)) {
+      rmDirIfExists(path.join(pivotsRoot, pivotName, 'bal-tail'))
+    }
+  }
+  if (fs.existsSync(netDir)) {
+    for (const name of fs.readdirSync(netDir)) {
+      if (name === 'bal-tail' || name.startsWith('bal-tail')) {
+        rmDirIfExists(path.join(netDir, name))
       }
     }
   }
+}
+
+function freshDerivedCaches(dataDir: string, network: string): void {
+  const netDir = networkPersistDir(dataDir, network)
+  rmDirIfExists(path.join(netDir, 'tries'))
+  rmDirIfExists(path.join(netDir, 'pivots'))
+  removeBalTails(netDir)
   rmFileIfExists(path.join(netDir, 'dirty-overlay.jsonl'))
 }
 
@@ -124,30 +134,30 @@ export function ensureDataDirSchema(
   })
 
   if (raw === undefined) {
-    writeAtomicJson(metaPath, makeMeta())
+    writeAtomicJSON(metaPath, makeMeta())
     return { action: 'created', rebuiltSubsystems: [] }
   }
 
   const formatVersion = typeof raw.formatVersion === 'number' ? raw.formatVersion : undefined
   const legacySchema = typeof raw.schema === 'number' ? raw.schema : undefined
 
-  if (formatVersion === undefined && (legacySchema === 1 || legacySchema === 2)) {
-    const createdAt = typeof raw.createdAt === 'string' ? raw.createdAt : now
-    writeAtomicJson(metaPath, makeMeta({ createdAt }))
-    return { action: 'migrated_legacy', rebuiltSubsystems: [] }
-  }
-
-  if (legacySchema !== undefined && legacySchema !== 1 && legacySchema !== 2) {
-    throw new UnsupportedDataDirVersionError(legacySchema, ETHY_DATA_FORMAT_VERSION)
-  }
-
   if (formatVersion !== undefined && formatVersion > ETHY_DATA_FORMAT_VERSION) {
     if (opts.fresh !== true) {
       throw new UnsupportedDataDirVersionError(formatVersion, ETHY_DATA_FORMAT_VERSION)
     }
     freshDerivedCaches(dataDir, network)
-    writeAtomicJson(metaPath, makeMeta())
+    writeAtomicJSON(metaPath, makeMeta())
     return { action: 'fresh_override', rebuiltSubsystems: ['tries', 'balTail', 'dirtyOverlay'] }
+  }
+
+  if (formatVersion === undefined && (legacySchema === 1 || legacySchema === 2)) {
+    const createdAt = typeof raw.createdAt === 'string' ? raw.createdAt : now
+    writeAtomicJSON(metaPath, makeMeta({ createdAt }))
+    return { action: 'migrated_legacy', rebuiltSubsystems: [] }
+  }
+
+  if (formatVersion === undefined && legacySchema !== undefined) {
+    throw new UnsupportedDataDirVersionError(legacySchema, ETHY_DATA_FORMAT_VERSION)
   }
 
   if (formatVersion === ETHY_DATA_FORMAT_VERSION) {
@@ -163,18 +173,11 @@ export function ensureDataDirSchema(
       rebuilt.push('dirtyOverlay')
     }
     if ((sub?.balTail ?? 1) < SUBSYSTEM_BASELINES.balTail) {
-      const netRoot = path.join(dataDir, 'networks', network)
-      if (fs.existsSync(netRoot)) {
-        for (const name of fs.readdirSync(netRoot)) {
-          if (name.includes('bal-tail')) {
-            rmDirIfExists(path.join(netRoot, name))
-          }
-        }
-      }
+      removeBalTails(netDir)
       rebuilt.push('balTail')
     }
     if (rebuilt.length > 0) {
-      writeAtomicJson(
+      writeAtomicJSON(
         metaPath,
         makeMeta({ createdAt: typeof raw.createdAt === 'string' ? raw.createdAt : now }),
       )
@@ -183,6 +186,6 @@ export function ensureDataDirSchema(
     return { action: 'unchanged', rebuiltSubsystems: [] }
   }
 
-  writeAtomicJson(metaPath, makeMeta())
+  writeAtomicJSON(metaPath, makeMeta())
   return { action: 'migrated_legacy', rebuiltSubsystems: [] }
 }

@@ -275,7 +275,7 @@ export type HeadFollowerOpts = {
   spine: EthySpine
   stateManager: FlatStateManager
   chain: ChainConfig
-  hardfork: string
+  hardfork: string | (() => string)
   getClient: () => Devp2pWorkerClient
   sendEthMessage: (peerId: string, code: number, payload: Uint8Array) => void
   pickEthPeer: () => { id: string; ethVersion: number; latestBlock?: number } | undefined
@@ -300,6 +300,8 @@ export type HeadFollowerOpts = {
   onBalBlockBuffered?: (entry: VerifiedBalBlock) => void
   /** WP-05b: cross-check EL block hash against consensus light client. */
   onVerifiedExecutionHeader?: (blockNumber: bigint, blockHash: Uint8Array) => void
+  /** WP-23: advance HardforkTracker on verified head header timestamps. */
+  onVerifiedHeader?: (blockNumber: bigint, timestamp: bigint) => void
   onDiagnostic?: (severity: 'info' | 'warn' | 'error', message: string, peerId?: string) => void
   economy?: ETHEconomyDataManager
   onRpcBundle?: (note: import('../rpc/types.ts').RpcBundleNote) => void
@@ -830,13 +832,18 @@ export class BalChainStreamer {
     blocks: VerifiedBalBatchBlock[],
   ): Promise<void> {
     const { spine } = this.opts
-    const roots = await verifyMaterializedBalBatchBlocks(
-      blocks,
-      this.opts.chain,
-      this.opts.hardfork,
-    )
+    const liveHardfork =
+      typeof this.opts.hardfork === 'function' ? this.opts.hardfork() : this.opts.hardfork
+    const roots = await verifyMaterializedBalBatchBlocks(blocks, this.opts.chain, liveHardfork)
     if (!roots.ok) {
       throw new Error(roots.reason ?? 'batch bundle root verification failed')
+    }
+    const lastBatchBlock = blocks[blocks.length - 1]
+    if (lastBatchBlock !== undefined) {
+      const peek = peekBlockHeaderRlp(lastBatchBlock.header.headerRlp)
+      if (peek !== undefined) {
+        this.opts.onVerifiedHeader?.(peek.number, peek.timestamp)
+      }
     }
     const snapStreaming = spine.phase === 'SNAP_SYNCING'
     const persistHeal = true
@@ -911,7 +918,7 @@ export class BalChainStreamer {
           spine,
           stateManager: this.opts.stateManager,
           chain: this.opts.chain,
-          hardfork: this.opts.hardfork,
+          hardfork: liveHardfork,
           bundle,
           putServableBlock: (b) => this.opts.putServableBlock(b),
           onBalApplied: undefined,
@@ -923,6 +930,7 @@ export class BalChainStreamer {
           economy: this.opts.economy,
           preDecodedBalJson: row.balJson,
           onRpcBundle: this.opts.onRpcBundle,
+          onVerifiedHeader: this.opts.onVerifiedHeader,
         })
         if (!finalized.ok) {
           throw new Error(finalized.reason ?? 'bundle finalize rejected')
@@ -1119,11 +1127,13 @@ export class BalChainStreamer {
         this.opts.statyWriteIndex,
       )
     }
+    const liveHardfork =
+      typeof this.opts.hardfork === 'function' ? this.opts.hardfork() : this.opts.hardfork
     const finalized = await finalizeBlockBundle({
       spine,
       stateManager: this.opts.stateManager,
       chain: this.opts.chain,
-      hardfork: this.opts.hardfork,
+      hardfork: liveHardfork,
       bundle,
       putServableBlock: (b) => this.opts.putServableBlock(b),
       onBalApplied: snapStreaming ? undefined : this.opts.onBalApplied,
@@ -1134,6 +1144,7 @@ export class BalChainStreamer {
       persistHeal: true,
       economy: this.opts.economy,
       onRpcBundle: this.opts.onRpcBundle,
+      onVerifiedHeader: this.opts.onVerifiedHeader,
     })
     if (!finalized.ok) {
       seq.inFlight = undefined
@@ -1150,7 +1161,7 @@ export class BalChainStreamer {
     }
     const fields =
       bundle.headerRlp !== undefined
-        ? headFieldsFromHeaderRlp(bundle.headerRlp, this.opts.chain, this.opts.hardfork)
+        ? headFieldsFromHeaderRlp(bundle.headerRlp, this.opts.chain, liveHardfork)
         : null
     if (fields !== null) {
       spine.headBlockNumber = fields.number

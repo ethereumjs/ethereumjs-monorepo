@@ -6,8 +6,8 @@ import { advanceDemo } from '../demo/advanceDemo.ts'
 import { chainConfigForNetwork } from '../net/chainHardfork.ts'
 import { startPeerCoordinator } from '../net/peerCoordinator.ts'
 import {
+  loadUserConfig,
   mergeUserConfig,
-  readUserConfig,
   resolveEffectiveAiConfig,
   resolveEffectiveCustodyCount,
   writeUserConfig,
@@ -52,14 +52,21 @@ async function main(): Promise<void> {
 
   await initEthyKeccak()
 
-  const saved = readUserConfig(cli.dataDir)
+  const loadedConfig = loadUserConfig(cli.dataDir)
+  if (loadedConfig.warning !== undefined) {
+    process.stderr.write(`ethy: ${loadedConfig.warning}\n`)
+  }
+  const saved = loadedConfig.config
   const aiResolution = resolveEffectiveAiConfig(saved, cli, { isTTY: process.stdin.isTTY === true })
   if (aiResolution.persistOnBoot) {
     writeUserConfig(cli.dataDir, aiResolution.effective)
   }
   const custodyResolution = resolveEffectiveCustodyCount(saved, cli)
   if (custodyResolution.persistOnBoot) {
-    mergeUserConfig(cli.dataDir, { custodyCount: custodyResolution.count })
+    const merged = mergeUserConfig(cli.dataDir, { custodyCount: custodyResolution.count })
+    if (!merged.written && merged.warning !== undefined) {
+      process.stderr.write(`ethy: ${merged.warning}\n`)
+    }
   }
   cli.custodyCount = custodyResolution.count
 
@@ -132,7 +139,6 @@ async function main(): Promise<void> {
     )
   }
   const chain = chainConfigForNetwork(network)
-  const hardfork = node.hardforkTracker.currentHardfork()
   if (cli.rpcEnabled) {
     if (!isLoopbackBindHost(cli.rpcHost) && !cli.rpcAllowRemote) {
       throw new Error(
@@ -146,7 +152,7 @@ async function main(): Promise<void> {
       spine: node.spine,
       stateManager: node.stateManager,
       chain,
-      hardfork,
+      hardfork: () => node.hardforkTracker.currentHardfork(),
       demo: cli.demo,
       host: cli.rpcHost,
       port: cli.rpcPort,

@@ -8,6 +8,7 @@ import { RLP } from '@ethereumjs/rlp'
 
 import type { BALJSONBlockAccessList } from '@ethereumjs/util'
 import { equalsBytes, intToUnpaddedBytes } from '@ethereumjs/util'
+import { hardforkForHeaderRlp } from '../net/chainHardfork.ts'
 import {
   EthMessageCodes,
   type ParsedPivotHeader,
@@ -186,7 +187,8 @@ export function headFieldsFromHeaderRlp(
   chain: ChainConfig,
   hardfork: string,
 ): { number: bigint; stateRoot: Uint8Array; blockHash: Uint8Array } | null {
-  const common = new Common({ chain, hardfork })
+  const blockHardfork = hardforkForHeaderRlp(headerRlp, chain, hardfork)
+  const common = new Common({ chain, hardfork: blockHardfork })
   try {
     const raw = RLP.decode(headerRlp) as never
     const header = createBlockHeaderFromBytesArray(raw, {

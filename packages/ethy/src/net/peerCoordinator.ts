@@ -1122,7 +1122,10 @@ export async function startPeerCoordinator(
         spine,
         stateManager,
         chain,
-        hardfork,
+        hardfork: () => hardforkTracker.currentHardfork(),
+        onVerifiedHeader: (blockNumber, timestamp) => {
+          hardforkTracker.observeVerifiedHeader(blockNumber, timestamp)
+        },
         getClient: () => clientRef,
         sendEthMessage: sendEthToPeer,
         pickEthPeer: () => {
@@ -2199,7 +2202,7 @@ export async function startPeerCoordinator(
       spine,
       stateManager,
       chain,
-      hardfork,
+      hardfork: hardforkTracker.currentHardfork(),
       bundle,
       putServableBlock: (b) => client.putServableBlock(b),
       ...bundleBalHooks,
@@ -2329,7 +2332,7 @@ export async function startPeerCoordinator(
       spine,
       stateManager,
       chain,
-      hardfork,
+      hardfork: hardforkTracker.currentHardfork(),
       bundle,
       putServableBlock: (b) => client.putServableBlock(b),
       ...bundleBalHooks,
@@ -2686,7 +2689,7 @@ export async function startPeerCoordinator(
   txPool = createEthyTxPool({
     stateManager,
     chain,
-    hardfork,
+    hardfork: () => hardforkTracker.currentHardfork(),
     chainId: spine.chainId,
     worker: client,
     getEthPeerIds: () =>

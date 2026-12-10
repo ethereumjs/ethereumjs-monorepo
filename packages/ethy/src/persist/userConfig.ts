@@ -79,17 +79,27 @@ function parseAiBlock(raw: unknown): EthyAiConfig | undefined {
   return out
 }
 
-export function readUserConfig(dataDir?: string): EthyUserConfig | undefined {
+export type LoadedUserConfig = {
+  config?: EthyUserConfig
+  readOnly?: boolean
+  migratedLegacy?: boolean
+  warning?: string
+}
+
+export function loadUserConfig(dataDir?: string): LoadedUserConfig {
   const file = userConfigFilePath(dataDir)
-  if (!fs.existsSync(file)) return undefined
+  if (!fs.existsSync(file)) return {}
   try {
     const parsed = JSON.parse(fs.readFileSync(file, 'utf8')) as unknown
-    if (!isRecord(parsed)) return undefined
+    if (!isRecord(parsed)) return {}
     if (typeof parsed.schemaVersion === 'number' && parsed.schemaVersion > 1) {
-      return undefined
+      return {
+        readOnly: true,
+        warning: `config.json schemaVersion ${parsed.schemaVersion} is newer than supported (1); keeping file untouched`,
+      }
     }
     if (parsed.schemaVersion !== undefined && parsed.schemaVersion !== 1) {
-      return undefined
+      return {}
     }
     const ai = parsed.ai !== undefined ? parseAiBlock(parsed.ai) : undefined
     const custodyRaw = parsed.custodyCount
@@ -101,14 +111,21 @@ export function readUserConfig(dataDir?: string): EthyUserConfig | undefined {
         ? custodyRaw
         : undefined
     return {
-      schemaVersion: 1,
-      updatedAt: typeof parsed.updatedAt === 'string' ? parsed.updatedAt : '',
-      ai,
-      custodyCount,
+      migratedLegacy: parsed.schemaVersion === undefined,
+      config: {
+        schemaVersion: 1,
+        updatedAt: typeof parsed.updatedAt === 'string' ? parsed.updatedAt : '',
+        ai,
+        custodyCount,
+      },
     }
   } catch {
-    return undefined
+    return {}
   }
+}
+
+export function readUserConfig(dataDir?: string): EthyUserConfig | undefined {
+  return loadUserConfig(dataDir).config
 }
 
 export function writeUserConfig(dataDir: string | undefined, ai: EthyAiConfig): void {
@@ -123,23 +140,21 @@ export function mergeUserConfig(
   const file = userConfigFilePath(dataDir)
   const dir = path.dirname(file)
   fs.mkdirSync(dir, { recursive: true })
-  const existing = readUserConfig(dataDir)
-  if (existing === undefined) {
-    const file = userConfigFilePath(dataDir)
-    if (fs.existsSync(file)) {
-      try {
-        const parsed = JSON.parse(fs.readFileSync(file, 'utf8')) as Record<string, unknown>
-        if (typeof parsed.schemaVersion === 'number' && parsed.schemaVersion > 1) {
-          return {
-            written: false,
-            warning: `config.json schemaVersion ${parsed.schemaVersion} is newer than supported (1); not overwriting`,
-          }
-        }
-      } catch {
-        // fall through
-      }
+  const loaded = loadUserConfig(dataDir)
+  if (loaded.readOnly === true) {
+    return {
+      written: false,
+      warning:
+        loaded.warning ?? 'config.json schemaVersion is newer than supported; not overwriting',
     }
   }
+  if (loaded.migratedLegacy === true && fs.existsSync(file)) {
+    const bak = `${file}.bak`
+    if (!fs.existsSync(bak)) {
+      fs.copyFileSync(file, bak)
+    }
+  }
+  const existing = loaded.config
   const payload: EthyUserConfig = {
     schemaVersion: 1,
     updatedAt: new Date().toISOString(),
