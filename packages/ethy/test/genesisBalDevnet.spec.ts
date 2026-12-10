@@ -287,7 +287,8 @@ describe('[Ethy/WP-23a]: genesis-bal devnet loopback', () => {
           spineC.syncTransport === 'ethy' &&
           spineC.custodyBuckets?.length === 2 &&
           (spineC.lastVerifiedBlockNumber ?? 0n) >= 5n &&
-          (spineC.closedBucketsMask ?? 0) !== 0,
+          // Buckets close one at a time; wait for every custody bucket, not just the first
+          spineC.closedBucketsMask === spineC.custodyBuckets.reduce((m, b) => m | (1 << b), 0),
         spineC,
       )
       assert.strictEqual(spineC.syncTransport, 'ethy')
