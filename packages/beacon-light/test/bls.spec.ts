@@ -1,8 +1,6 @@
 import { Common, Mainnet } from '@ethereumjs/common'
 import { hexToBytes } from '@ethereumjs/util'
 import { bls12_381 } from '@noble/curves/bls12-381.js'
-
-const blsLong = bls12_381.longSignatures
 import { sha256 as nobleSha256 } from '@noble/hashes/sha2.js'
 import { assert, beforeAll, describe, it } from 'vitest'
 
@@ -14,6 +12,8 @@ import {
 } from '../src/index.ts'
 
 import { buildTestSyncCommittee, deterministicSecretKey } from './fixtures/syntheticCommittee.ts'
+
+const blsLong = bls12_381.longSignatures
 
 describe('[BeaconLight]: BLS sync committee verification', () => {
   let publicKeys: Uint8Array[]

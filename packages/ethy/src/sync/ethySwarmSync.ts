@@ -7,11 +7,11 @@ import {
   bytesToBigInt,
   bytesToInt,
   bytesToUnprefixedHex,
+  createBlockLevelAccessListFromRLP,
   equalsBytes,
   intToUnpaddedBytes,
 } from '@ethereumjs/util'
 
-import { createBlockLevelAccessListFromRLP } from '@ethereumjs/util'
 import type { ETHEconomyDataManager } from '../economy/economyDataManager.ts'
 import { activeHardfork, chainConfigForNetwork } from '../net/chainHardfork.ts'
 import { peerIdToBytes } from '../net/pivotHeader.ts'
@@ -529,7 +529,7 @@ export class EthySwarmSynchronizer {
     const peers = peersOnSnapshot([...this.seeders.values()], a.basePivotBlock, a.basePivotRoot)
     if (peers.length === 0) return a.peerId
     if (peers.length === 1) return peers[0]!.peerId
-    let idx = this.chunkPeerRoundRobin.get(snapshotKey) ?? 0
+    const idx = this.chunkPeerRoundRobin.get(snapshotKey) ?? 0
     const peer = peers[idx % peers.length]!
     this.chunkPeerRoundRobin.set(snapshotKey, (idx + 1) % peers.length)
     return peer.peerId

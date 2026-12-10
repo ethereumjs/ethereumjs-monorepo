@@ -1,39 +1,6 @@
 import { assert, describe, it } from 'vitest'
 
-import {
-  addHexPrefix,
-  bigIntToAddressBytes,
-  bigIntToBytes,
-  bigIntToHex,
-  bigIntToUnpaddedBytes,
-  bitsToBytes,
-  bytesToBigInt,
-  bytesToBits,
-  bytesToHex,
-  bytesToInt,
-  createAddressFromString,
-  equalsBits,
-  equalsBytes,
-  fromSigned,
-  hexToBytes,
-  intToBytes,
-  intToHex,
-  intToUnpaddedBytes,
-  isZeroAddress,
-  matchingBitsLength,
-  matchingBytesLength,
-  setLengthLeft,
-  setLengthRight,
-  short,
-  toBytes,
-  toUnsigned,
-  unpadArray,
-  unpadBytes,
-  unpadHex,
-  unprefixedHexToBytes,
-  validateNoLeadingZeroes,
-  zeroAddress,
-} from '../../src/index.ts'
+import { bytesToHex, createAddressFromString, equalsBytes, toBytes } from '../../src/index.ts'
 
 describe('[Util/Bytes]: toBytes', () => {
   it('toBytes() coerces supported input types', () => {

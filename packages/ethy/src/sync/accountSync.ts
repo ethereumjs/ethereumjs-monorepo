@@ -27,13 +27,6 @@ import {
 import { setPhase } from '../spine/createSpine.ts'
 import { recordDiagnostic } from '../spine/diagnostics.ts'
 import type { EthySpine, SnapBucket, SnapRangeCursor } from '../spine/types.ts'
-
-function bucketList(opts: {
-  spine: EthySpine
-  accountBuckets?: SnapBucket[]
-}): SnapBucket[] {
-  return opts.accountBuckets ?? opts.spine.snapBuckets
-}
 import type { SnapPeerFlightTracker } from './snapFlight.ts'
 import type { SnapSchedulePeer } from './snapSchedulePolicy.ts'
 import {
@@ -53,6 +46,13 @@ import {
   ingestedMetaFromBinarySlab,
   peekAccountRangeLastKey,
 } from './syntheticPeer.ts'
+
+function bucketList(opts: {
+  spine: EthySpine
+  accountBuckets?: SnapBucket[]
+}): SnapBucket[] {
+  return opts.accountBuckets ?? opts.spine.snapBuckets
+}
 
 const STALL_BASE_MS = 2_000
 const STALL_MAX_MS = 15_000

@@ -1,4 +1,4 @@
-import { Common } from '@ethereumjs/common'
+import type { Common } from '@ethereumjs/common'
 import { EthereumJSErrorWithoutCode, equalsBytes, hexToBytes } from '@ethereumjs/util'
 import { sha256 as nobleSha256 } from '@noble/hashes/sha2.js'
 

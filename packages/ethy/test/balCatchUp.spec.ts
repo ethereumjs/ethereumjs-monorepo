@@ -17,8 +17,8 @@ import { assert, describe, it } from 'vitest'
 
 import { activeHardfork, chainConfigForNetwork } from '../src/net/chainHardfork.ts'
 import { networkGenesisHash } from '../src/net/genesisStatus.ts'
-import { EthMessageCodes } from '../src/net/pivotHeader.ts'
 import {
+  EthMessageCodes,
   encodeGetBlockHeadersRangePayload,
   parseBlockAccessListsBatchPayload,
   parseBlockHeadersBatchPayload,

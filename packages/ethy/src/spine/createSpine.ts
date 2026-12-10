@@ -1,4 +1,6 @@
 import { ETHY_CLIENT_NAME, getEthyClientVersion } from '../clientMeta.ts'
+import { createSnapBuckets, formatSnapCapabilityLabel } from './buckets.ts'
+import type { CapabilityReadiness, EthyPhase, EthySpine } from './types.ts'
 
 function countBits16(mask: number): number {
   let n = 0
@@ -7,8 +9,6 @@ function countBits16(mask: number): number {
   }
   return n
 }
-import { createSnapBuckets, formatSnapCapabilityLabel } from './buckets.ts'
-import type { CapabilityReadiness, EthyPhase, EthySpine } from './types.ts'
 
 export type P2pCitizenshipKind =
   | 'offline'

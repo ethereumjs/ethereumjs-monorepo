@@ -1,10 +1,10 @@
-import { MerklePatriciaTrie, verifyMerkleRangeProof } from '@ethereumjs/mpt'
+import { MerklePatriciaTrie, computeSortedTrieRoot, verifyMerkleRangeProof } from '@ethereumjs/mpt'
 import { RLP } from '@ethereumjs/rlp'
 import { KECCAK256_RLP, bytesToHex, compareBytes } from '@ethereumjs/util'
 import { keccak_256 } from '@noble/hashes/sha3.js'
 import { assert, describe, it } from 'vitest'
 
-import { computeSortedTrieRoot } from '@ethereumjs/mpt'
+import { verifyByteCodesJob, verifyStorageRangeJob } from '../src/sync/snapVerifyJob.ts'
 
 function seededBytes(seed: number, len: number): Uint8Array {
   const out = new Uint8Array(len)
@@ -136,8 +136,6 @@ describe('[Ethy/Sync]: computeSortedTrieRoot (fast synchronous MPT root)', () =>
     assert.throws(() => computeSortedTrieRoot([k1, k2], [v], keccak_256), /invalid keys length/)
   })
 })
-
-import { verifyByteCodesJob, verifyStorageRangeJob } from '../src/sync/snapVerifyJob.ts'
 
 describe('[Ethy/Sync]: off-thread verifyByteCodesJob & worker-packed storage slabs', () => {
   it('verifyByteCodesJob decodes, hashes, matches, and packs bytecodes cleanly', async () => {

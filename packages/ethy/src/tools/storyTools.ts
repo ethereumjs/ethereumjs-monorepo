@@ -1,7 +1,6 @@
 import type { InvestigationJournal } from '../ai/investigationJournal.ts'
 import { type StoryLens, parseBeatOverride, parseLensOverride } from '../ai/storyDirector.ts'
-import type { ChainDispatchCard, WidgetSpec } from '../spine/types.ts'
-import type { DebugSectionSpec } from '../spine/types.ts'
+import type { ChainDispatchCard, DebugSectionSpec, WidgetSpec } from '../spine/types.ts'
 
 export function storyWritingPlaceholderWidget(): WidgetSpec {
   return {

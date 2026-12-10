@@ -25,7 +25,7 @@ function sampleAccountRows(
   opts: { prefixHex?: string; limit: number; sortByBalanceDesc?: boolean },
   spine?: EthySpine,
 ) {
-  let rows = stateManager
+  const rows = stateManager
     .sampleAccounts(opts)
     .filter((row) => rowInClosedCustody(row.accountHash, spine))
   if (rows.length < opts.limit && snapStore !== undefined) {

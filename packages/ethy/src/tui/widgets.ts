@@ -164,10 +164,10 @@ export function layoutTableColumns(
   const budget = Math.max(headers.length, inner - gapTotal)
   const plans = planFor(headers)
   const widths = plans.map((plan) => plan.min)
-  let used = widths.reduce((sum, width) => sum + width, 0)
+  const used = widths.reduce((sum, width) => sum + width, 0)
 
   if (used > budget) {
-    let overflow = shrinkColumns(widths, plans, used - budget, true, 4)
+    const overflow = shrinkColumns(widths, plans, used - budget, true, 4)
     if (overflow > 0) shrinkColumns(widths, plans, overflow, false, 1)
     return widths
   }

@@ -1,5 +1,3 @@
-import { RLP } from '@ethereumjs/rlp'
-
 import {
   Account,
   type AccountBodyBytes,
