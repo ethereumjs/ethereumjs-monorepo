@@ -68,9 +68,11 @@ export function loadOrAssignCustody(
     active.custodyBuckets !== undefined &&
     active.custodyBuckets.length === count
   ) {
-    const saved = [...active.custodyBuckets]
-    const same = saved.length === derived.length && saved.every((b, i) => b === derived[i])
-    return { buckets: same ? saved : derived, count, nodeIdHex }
+    const saved = [...active.custodyBuckets].sort((a, b) => a - b)
+    const derivedSorted = [...derived].sort((a, b) => a - b)
+    const same =
+      saved.length === derivedSorted.length && saved.every((b, i) => b === derivedSorted[i])
+    return { buckets: same ? [...active.custodyBuckets] : derived, count, nodeIdHex }
   }
   return { buckets: derived, count, nodeIdHex }
 }

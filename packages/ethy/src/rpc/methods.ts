@@ -993,6 +993,7 @@ export async function dispatchRpcMethod(
           headBlock: head?.toString(),
           chainHeadBlock: clock?.chainHeadBlock.toString(),
           clStatus: ctx.spine.clStatus,
+          clPrivacy: ctx.spine.clPrivacy,
           clParticipationPct: ctx.spine.clParticipationPct,
           totalAccountsSynced: ctx.spine.totalAccountsSynced,
           codesSynced: ctx.spine.codesSynced,

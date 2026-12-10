@@ -16,6 +16,7 @@ import type { NoticeBoard } from '../notify/board.ts'
 import { raiseBestPeerHead } from '../spine/chainHead.ts'
 import { recordDiagnostic } from '../spine/diagnostics.ts'
 import type { EthySpine } from '../spine/types.ts'
+import { classifyClPrivacy, redactUrlCredentials } from './privacy.ts'
 
 export type ConsensusTrackerOpts = {
   spine: EthySpine
@@ -135,7 +136,7 @@ export function syncSpineFromClient(
   }
   spine.clPeriod = common.syncCommitteePeriodAtSlot(head.slot)
   spine.clHeadBlockHash = new Uint8Array(head.blockHash)
-  spine.clEndpoint = endpoint
+  spine.clEndpoint = endpoint !== undefined ? redactUrlCredentials(endpoint) : spine.clEndpoint
 }
 
 export function witnessPeerExecutionHeader(
@@ -220,6 +221,10 @@ export function startConsensusTracker(opts: ConsensusTrackerOpts): ConsensusTrac
     fetchImpl: opts.fetchImpl,
     endpoints: beaconEndpoints,
   })
+  opts.spine.clPrivacy = classifyClPrivacy(
+    beaconEndpoints ?? [],
+    beaconEndpoints !== undefined && beaconEndpoints.length > 0,
+  )
   const storePath =
     opts.dataDir !== undefined
       ? `${opts.dataDir}/cl/light-client.json`

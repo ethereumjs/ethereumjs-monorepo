@@ -40,6 +40,7 @@ export function clMicroscopeWidget(spine: EthySpine): WidgetSpec {
       value: spine.clHeadBlockHash !== undefined ? bytesToHex(spine.clHeadBlockHash) : '—',
     },
     { key: 'Endpoint', value: spine.clEndpoint ?? '—' },
+    { key: 'Privacy', value: spine.clPrivacy ?? '—' },
   ]
   return {
     kind: 'key_value',

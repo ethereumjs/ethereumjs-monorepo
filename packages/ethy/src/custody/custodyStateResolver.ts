@@ -36,7 +36,7 @@ import type { StatyWriteIndex } from '../staty/writeIndex.ts'
 import { verifyProvenAccountChunkJob, verifyProvenStorageKind1Job } from '../sync/snapVerifyJob.ts'
 import type { SnapVerifyPool } from '../sync/snapVerifyWorker.ts'
 import { noteColdMissMs } from '../telemetry/runtimeTelemetry.ts'
-import { pickEthyCodeCustodians, pickEthyCustodianForBucket } from './custodyPeerPick.ts'
+import { pickEthyCodeCustodians, pickEthyCustodiansForBucket } from './custodyPeerPick.ts'
 import { ethyWireKind, findSlotInKind1Slab, parseProvenCodePairs } from './custodyStorageCodec.ts'
 import { accountHashHex, buildWitnessFoldContext } from './custodyWitnessFold.ts'
 import { type ProvenanceLabel, noteAccountProvenance } from './provenance.ts'
@@ -63,6 +63,79 @@ export type CustodyResolverDeps = {
   witnessBatchWindowMs?: number
   /** Offload ETHY/0 storage proof verification from the main thread (WP-19). */
   verifyPool?: SnapVerifyPool
+  random?: () => number
+  onPrivacy?: (delta: { rotatedQueries?: number; custodianId?: string }) => void
+}
+
+class CustodianRotator {
+  private readonly lastPeerByBucket = new Map<number, string>()
+  private readonly random: () => number
+  private readonly getPeers: () => WorkerPeerSnapshot[]
+  private readonly onPrivacy?: (delta: { rotatedQueries?: number; custodianId?: string }) => void
+
+  constructor(
+    random: () => number,
+    getPeers: () => WorkerPeerSnapshot[],
+    onPrivacy?: (delta: { rotatedQueries?: number; custodianId?: string }) => void,
+  ) {
+    this.random = random
+    this.getPeers = getPeers
+    this.onPrivacy = onPrivacy
+  }
+
+  private noteUsed(
+    peer: WorkerPeerSnapshot,
+    bucket: number,
+    plane: 'accounts' | 'code' | 'storage',
+    opts?: { preferTrie?: boolean },
+  ): void {
+    const list = pickEthyCustodiansForBucket(this.getPeers(), bucket, plane, opts)
+    const pin = list[0]
+    if (list.length >= 2 && pin !== undefined && peer.id.toLowerCase() !== pin.id.toLowerCase()) {
+      this.onPrivacy?.({ rotatedQueries: 1 })
+    }
+    this.onPrivacy?.({ custodianId: peer.id })
+    this.lastPeerByBucket.set(bucket, peer.id)
+  }
+
+  pick(
+    bucket: number,
+    plane: 'accounts' | 'code' | 'storage',
+    opts?: { preferTrie?: boolean },
+  ): WorkerPeerSnapshot | undefined {
+    const list = pickEthyCustodiansForBucket(this.getPeers(), bucket, plane, opts)
+    if (list.length === 0) return undefined
+    const lastId = this.lastPeerByBucket.get(bucket)?.toLowerCase()
+    let idx = 0
+    if (lastId !== undefined) {
+      const pos = list.findIndex((p) => p.id.toLowerCase() === lastId)
+      if (pos >= 0) idx = (pos + 1) % list.length
+      else idx = Math.floor(this.random() * list.length)
+    }
+    const peer = list[idx]!
+    this.noteUsed(peer, bucket, plane, opts)
+    return peer
+  }
+
+  nextPeer(
+    afterPeerId: string,
+    bucket: number,
+    plane: 'accounts' | 'code' | 'storage',
+    opts?: { preferTrie?: boolean },
+  ): WorkerPeerSnapshot | undefined {
+    const list = pickEthyCustodiansForBucket(this.getPeers(), bucket, plane, opts)
+    if (list.length <= 1) return undefined
+    const start = list.findIndex((p) => p.id.toLowerCase() === afterPeerId.toLowerCase())
+    if (start < 0) return undefined
+    for (let i = 1; i < list.length; i++) {
+      const peer = list[(start + i) % list.length]!
+      if (peer.id.toLowerCase() !== afterPeerId.toLowerCase()) {
+        this.noteUsed(peer, bucket, plane, opts)
+        return peer
+      }
+    }
+    return undefined
+  }
 }
 
 type WitnessBatchEntry = {
@@ -166,9 +239,15 @@ export class CustodyStateResolver {
     { root: Uint8Array | 'empty'; verifiedAtBlock: number }
   >()
   private readonly witnessBatchWindowMs: number
+  private readonly rotator: CustodianRotator
 
   constructor(deps: CustodyResolverDeps) {
     this.deps = deps
+    this.rotator = new CustodianRotator(
+      deps.random ?? Math.random,
+      () => deps.getPeers(),
+      deps.onPrivacy,
+    )
     const raw = deps.witnessBatchWindowMs ?? CUSTODY_WITNESS_BATCH_MS_DEFAULT
     if (raw === 0) {
       this.witnessBatchWindowMs = 0
@@ -241,7 +320,7 @@ export class CustodyStateResolver {
     plane: 'accounts' | 'code' | 'storage',
     opts?: { preferTrie?: boolean },
   ): WorkerPeerSnapshot | undefined {
-    return pickEthyCustodianForBucket(this.deps.getPeers(), bucket, plane, opts)
+    return this.rotator.pick(bucket, plane, opts)
   }
 
   private currentHeadBlockNumber(): number {
@@ -664,29 +743,40 @@ export class CustodyStateResolver {
       }
     }
 
-    const reqId = this.allocReqId()
     const minAnchor = this.deps.balEarliestBlock()
     const queries = uniqueHashes.map((h) => [h, []])
-    const responsePromise = this.waitResponse(lane.peer.id, reqId)
-    if (
-      !this.sendEthy(lane.peer.id, EthyMessageCodes.GET_STATE_WITNESS, [
-        bigIntToUnpaddedBytes(reqId),
-        bigIntToUnpaddedBytes(minAnchor),
-        intToUnpaddedBytes(WITNESS_BYTE_BUDGET),
-        queries,
-      ])
-    ) {
-      this.dropPending(lane.peer.id, reqId)
-      settle(new Map())
-      return
+    const runOnce = async (
+      peer: WorkerPeerSnapshot,
+    ): Promise<Map<string, AccountMissResult | undefined> | undefined> => {
+      const reqId = this.allocReqId()
+      const responsePromise = this.waitResponse(peer.id, reqId)
+      if (
+        !this.sendEthy(peer.id, EthyMessageCodes.GET_STATE_WITNESS, [
+          bigIntToUnpaddedBytes(reqId),
+          bigIntToUnpaddedBytes(minAnchor),
+          intToUnpaddedBytes(WITNESS_BYTE_BUDGET),
+          queries,
+        ])
+      ) {
+        this.dropPending(peer.id, reqId)
+        return undefined
+      }
+      try {
+        const raw = await responsePromise
+        return await this.accountResultsFromWitness(uniqueHashes, raw, minAnchor)
+      } catch {
+        return undefined
+      }
     }
-    try {
-      const raw = await responsePromise
-      const results = await this.accountResultsFromWitness(uniqueHashes, raw, minAnchor)
-      settle(results)
-    } catch {
-      settle(new Map())
+
+    let results = await runOnce(lane.peer)
+    if (results === undefined) {
+      const alt = this.rotator.nextPeer(lane.peer.id, lane.bucket, 'accounts', {
+        preferTrie: true,
+      })
+      if (alt !== undefined) results = await runOnce(alt)
     }
+    settle(results ?? new Map())
   }
 
   private async accountResultsFromWitness(
@@ -1074,11 +1164,13 @@ export class CustodyStateResolver {
       return undefined
     }
 
-    let peer = this.pickCustodianForBucket(bucket, 'accounts', { preferTrie: true })
-    let group = await tryPeer(peer)
+    const first = this.pickCustodianForBucket(bucket, 'accounts', { preferTrie: true })
+    let group = await tryPeer(first)
     if (group !== undefined) return group
-    peer = this.pickCustodianForBucket(bucket, 'accounts', { preferTrie: true })
-    return tryPeer(peer)
+    const second = this.rotator.nextPeer(first?.id ?? '', bucket, 'accounts', {
+      preferTrie: true,
+    })
+    return tryPeer(second)
   }
 }
 

@@ -84,7 +84,7 @@ function syncingPayload(
 export function createRpcSubscriptionHub(opts: CreateSubscriptionHubOpts): RpcSubscriptionHub {
   const randomFn = opts.randomBytesFn ?? randomBytes
   const subs = new Map<string, SubRow>()
-  let lastSyncingJson = ''
+  let lastSyncingBody = ''
 
   const notifySubs = (name: string, result: unknown, logMatcher?: (row: SubRow) => boolean) => {
     for (const [id, row] of subs) {
@@ -164,8 +164,8 @@ export function createRpcSubscriptionHub(opts: CreateSubscriptionHubOpts): RpcSu
         opts.pivotBlockFn?.(),
       )
       const json = JSON.stringify(payload)
-      if (json === lastSyncingJson) return
-      lastSyncingJson = json
+      if (json === lastSyncingBody) return
+      lastSyncingBody = json
       notifySubs('syncing', payload)
     },
     activeCount() {

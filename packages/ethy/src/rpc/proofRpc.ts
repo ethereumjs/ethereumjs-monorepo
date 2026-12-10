@@ -18,7 +18,7 @@ import { dataHex, quantityHex } from './quantities.ts'
 
 export const MAX_PROOF_STORAGE_KEYS = 256
 
-export type AccountProofJson = {
+export type AccountProofJSON = {
   address: string
   accountProof: string[]
   balance: string
@@ -99,7 +99,7 @@ export async function extractEip1186ProofFromNodes(
   }
 }
 
-function emptyAccountProofJson(address: string): AccountProofJson {
+function emptyAccountProofJSON(address: string): AccountProofJSON {
   return {
     address,
     accountProof: [],
@@ -118,7 +118,7 @@ export async function buildClosedWorldProof(opts: {
   accountHash: Uint8Array
   slotHashes: readonly Uint8Array[]
   addressHex: string
-}): Promise<AccountProofJson | { error: string }> {
+}): Promise<AccountProofJSON | { error: string }> {
   const bucket = opts.accountHash[0]! >> 4
   const trie = opts.registry.trie(bucket)
   if (trie === undefined) {
@@ -162,7 +162,7 @@ export async function buildClosedWorldProof(opts: {
       proof: [] as string[],
     }))
     return {
-      ...emptyAccountProofJson(opts.addressHex),
+      ...emptyAccountProofJSON(opts.addressHex),
       accountProof: accountProofNodes.map((n) => dataHex(n)),
       storageProof,
     }
@@ -170,7 +170,7 @@ export async function buildClosedWorldProof(opts: {
 
   const acc = createAccountFromRLP(accountVal)
   const storageTrie = await trie.openExistingStorageTrie(opts.accountHash)
-  const storageProofOut: AccountProofJson['storageProof'] = []
+  const storageProofOut: AccountProofJSON['storageProof'] = []
   for (const slotHash of opts.slotHashes) {
     if (storageTrie === undefined && !equalsBytes(acc.storageRoot, KECCAK256_RLP)) {
       return { error: 'Storage trie unavailable for proof' }
@@ -223,7 +223,7 @@ export function accountProofFromWitnessGroup(
   slotHashes: readonly Uint8Array[],
   addressHex: string,
   extracted: Awaited<ReturnType<typeof extractEip1186ProofFromNodes>>,
-): AccountProofJson | { error: string } {
+): AccountProofJSON | { error: string } {
   if (extracted === undefined) {
     return { error: 'Witness proof extraction failed' }
   }
@@ -231,7 +231,7 @@ export function accountProofFromWitnessGroup(
   if (accountHit === undefined) {
     return { error: 'Witness missing account' }
   }
-  const storageProof: AccountProofJson['storageProof'] = []
+  const storageProof: AccountProofJSON['storageProof'] = []
   for (const slotHash of slotHashes) {
     const hit = group.slots.find(
       (s) => equalsBytes(s.accountHash, accountHash) && equalsBytes(s.slotHash, slotHash),
@@ -244,7 +244,7 @@ export function accountProofFromWitnessGroup(
   }
   if (accountHit.accountRlpOrEmpty.length === 0) {
     return {
-      ...emptyAccountProofJson(addressHex),
+      ...emptyAccountProofJSON(addressHex),
       accountProof: extracted.accountProof.map((n) => dataHex(n)),
       storageProof,
     }

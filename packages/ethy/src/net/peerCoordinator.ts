@@ -1225,7 +1225,11 @@ export async function startPeerCoordinator(
           },
         },
         onReorgRewind: (keepThrough) => {
-          void subtreeRegistry.rewindTo(BigInt(keepThrough))
+          void subtreeRegistry.rewindTo(BigInt(keepThrough)).then(() => {
+            const anchor = subtreeRegistry.latestVerifiedAnchorAtOrAbove(0n)
+            spine.latestProofAnchorBlock =
+              anchor !== undefined ? `0x${anchor.anchorBlock.toString(16)}` : undefined
+          })
           opts.onRpcBlockWindowRewind?.(keepThrough)
         },
         clFinalizedBlock: () => spine.clFinalizedBlockNumber,
@@ -2196,6 +2200,7 @@ export async function startPeerCoordinator(
               scheduleSubtreeRootsPull(client, subtreeRegistry, lagAnchor, lastTelemetryPeers)
               return
             }
+            spine.latestProofAnchorBlock = `0x${lagAnchor.toString(16)}`
             spine.custodyLastAssembly = {
               anchorBlock: lagAnchor.toString(),
               assembled: true,
@@ -2813,6 +2818,7 @@ export async function startPeerCoordinator(
     }
   }
 
+  const custodyCustodianIds = new Set<string>()
   custodyResolver = new CustodyStateResolver({
     getClient: () => client,
     getPeers: () => lastTelemetryPeers,
@@ -2832,6 +2838,30 @@ export async function startPeerCoordinator(
         pivotRootDir: snapStore?.activePivotRootDir(),
       }),
     verifyPool,
+    onPrivacy: (delta) => {
+      const row = spine.custodyResolve ?? {
+        local: 0,
+        tombstone: 0,
+        ethyProof: 0,
+        ethyChunk: 0,
+        snap: 0,
+        rotatedQueries: 0,
+        distinctCustodiansQueried: 0,
+      }
+      if (delta.rotatedQueries !== undefined) {
+        row.rotatedQueries = (row.rotatedQueries ?? 0) + delta.rotatedQueries
+      }
+      if (delta.custodianId !== undefined) {
+        custodyCustodianIds.add(delta.custodianId.toLowerCase())
+        if (custodyCustodianIds.size > 64) {
+          const keep = [...custodyCustodianIds].slice(-64)
+          custodyCustodianIds.clear()
+          for (const id of keep) custodyCustodianIds.add(id)
+        }
+        row.distinctCustodiansQueried = custodyCustodianIds.size
+      }
+      spine.custodyResolve = row
+    },
   })
   if (opts.custodyMissDelegate !== undefined) {
     Object.assign(opts.custodyMissDelegate, createCustodyResolverHooks(custodyResolver))
@@ -4419,7 +4449,11 @@ export async function startPeerCoordinator(
           },
         },
         onReorgRewind: (keepThrough) => {
-          void subtreeRegistry.rewindTo(BigInt(keepThrough))
+          void subtreeRegistry.rewindTo(BigInt(keepThrough)).then(() => {
+            const anchor = subtreeRegistry.latestVerifiedAnchorAtOrAbove(0n)
+            spine.latestProofAnchorBlock =
+              anchor !== undefined ? `0x${anchor.anchorBlock.toString(16)}` : undefined
+          })
           opts.onRpcBlockWindowRewind?.(keepThrough)
         },
         onNeedTier2Replay: (commonAncestor) => {

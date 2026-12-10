@@ -1,3 +1,4 @@
+import { RPC_BLOCK_WINDOW } from '../rpc/blockWindowStore.ts'
 import { isNodeAtChainHead } from '../spine/chainHead.ts'
 import type { EthySpine, WidgetSpec } from '../spine/types.ts'
 import { DIM, FG, RESET } from '../tui/ansi.ts'
@@ -6,10 +7,11 @@ import { isRpcReady } from '../tui/headerClock.ts'
 type RpcGroupId =
   | 'chain_net'
   | 'head_state'
-  | 'window_64'
+  | 'window_blocks'
   | 'fee_oracle'
   | 'evm_sandbox'
   | 'tx_broadcast'
+  | 'subs_filters'
   | 'ethy_native'
 
 type RpcGroupDef = {
@@ -38,12 +40,19 @@ const RPC_GROUPS: RpcGroupDef[] = [
   {
     id: 'head_state',
     label: 'Head State',
-    methods: ['eth_getBalance', 'eth_getCode', 'eth_getStorageAt', 'eth_getTransactionCount'],
-    methodSummary: 'eth_getBalance, eth_getCode, eth_getStorageAt, eth_getTransactionCount',
+    methods: [
+      'eth_getBalance',
+      'eth_getCode',
+      'eth_getStorageAt',
+      'eth_getTransactionCount',
+      'eth_getProof',
+    ],
+    methodSummary:
+      'eth_getBalance, eth_getCode, eth_getStorageAt, eth_getTransactionCount, eth_getProof',
   },
   {
-    id: 'window_64',
-    label: '64b Window',
+    id: 'window_blocks',
+    label: `${RPC_BLOCK_WINDOW}b Window`,
     methods: [
       'eth_getBlockByNumber',
       'eth_getBlockByHash',
@@ -75,6 +84,21 @@ const RPC_GROUPS: RpcGroupDef[] = [
     label: 'Tx Broadcast',
     methods: ['eth_sendRawTransaction'],
     methodSummary: 'eth_sendRawTransaction',
+  },
+  {
+    id: 'subs_filters',
+    label: 'Subs & Filters',
+    methods: [
+      'eth_subscribe',
+      'eth_unsubscribe',
+      'eth_newBlockFilter',
+      'eth_newFilter',
+      'eth_newPendingTransactionFilter',
+      'eth_getFilterChanges',
+      'eth_getFilterLogs',
+      'eth_uninstallFilter',
+    ],
+    methodSummary: 'eth_subscribe, eth_unsubscribe, eth_new*Filter, eth_getFilter*',
   },
   {
     id: 'ethy_native',
@@ -131,7 +155,11 @@ function groupStatus(
       return atHeadOrAccounts
         ? { kind: 'active', display: formatGroupStatus('active') }
         : { kind: 'warming', display: formatGroupStatus('warming') }
-    case 'window_64':
+    case 'subs_filters':
+      return listening
+        ? { kind: 'active', display: formatGroupStatus('active') }
+        : { kind: 'off', display: formatGroupStatus('off') }
+    case 'window_blocks':
     case 'fee_oracle':
       return hasBlocks
         ? { kind: 'active', display: formatGroupStatus('active') }
@@ -178,6 +206,17 @@ export function rpcMicroscopeWidget(spine: EthySpine): WidgetSpec {
   const rpc = spine.rpc
   const endpoint = rpc?.url ?? '(not listening)'
   const readiness = isRpcReady(spine) ? 'ready' : rpc?.listening === true ? 'warming' : 'off'
+  const closedN = (() => {
+    let mask = spine.closedBucketsMask ?? 0
+    let n = 0
+    for (let i = 0; i < 16; i++) if ((mask & (1 << i)) !== 0) n++
+    return n
+  })()
+  const rotated = spine.custodyResolve?.rotatedQueries ?? 0
+  let privacyLine = `closed ${closedN}/16`
+  if (closedN >= 16) privacyLine = 'closed 16/16 (full)'
+  else if (rotated > 0) privacyLine += ' · rotated 0x0b'
+  else privacyLine += ` · open ${16 - closedN}/16`
   const groups = rpcGroupRows(spine)
   const rows: string[][] = groups.map((g) => [
     g.label,
@@ -222,6 +261,16 @@ export function rpcMicroscopeWidget(spine: EthySpine): WidgetSpec {
     title: 'JSON-RPC',
     preface: [
       { key: 'Endpoint', value: endpoint },
+      ...(rpc?.wsUrl !== undefined ? [{ key: 'WS', value: rpc.wsUrl }] : []),
+      {
+        key: 'Subs/Filters',
+        value: `${rpc?.activeSubscriptions ?? 0} subs / ${rpc?.activeFilters ?? 0} filters`,
+      },
+      {
+        key: 'Pending txs',
+        value: rpc?.pendingTxCount !== undefined ? String(rpc.pendingTxCount) : '—',
+      },
+      { key: 'Privacy', value: privacyLine },
       { key: 'Readiness', value: readiness },
       ...(rpc?.security !== undefined
         ? [

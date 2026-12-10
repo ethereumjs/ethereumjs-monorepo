@@ -452,7 +452,7 @@ export function parseEthyArgs(argv: string[]): EthyCliArgs {
       clCheckpoint = next
       continue
     }
-    if (a === '--beacon-url') {
+    if (a === '--beacon-url' || a === '--cl-url') {
       const next = args[++i]
       if (next === undefined || next.trim().length === 0) {
         throw new Error('--beacon-url requires a URL')

@@ -165,7 +165,7 @@ export function attachWebSocketRpc(
     clients.set(clientId, client)
     updateCount()
 
-    const sendJson = (obj: unknown) => {
+    const sendWireText = (obj: unknown) => {
       const text = JSON.stringify(obj)
       const payload = new TextEncoder().encode(text)
       const frame = encodeServerTextFrame(payload)
@@ -184,7 +184,7 @@ export function attachWebSocketRpc(
       })
     }
 
-    senders.set(clientId, sendJson)
+    senders.set(clientId, sendWireText)
 
     const processRpc = async (parsed: unknown) => {
       if (parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)) {
@@ -194,7 +194,7 @@ export function attachWebSocketRpc(
           const name = params[0]
           const filter = params[1]
           if (typeof name !== 'string') {
-            sendJson({
+            sendWireText({
               jsonrpc: '2.0',
               id: body.id ?? null,
               error: { code: -32602, message: 'Invalid subscription name' },
@@ -203,10 +203,10 @@ export function attachWebSocketRpc(
           }
           const out = opts.subscriptions.subscribe(clientId, name, filter)
           if ('error' in out) {
-            sendJson({ jsonrpc: '2.0', id: body.id ?? null, error: out.error })
+            sendWireText({ jsonrpc: '2.0', id: body.id ?? null, error: out.error })
             return
           }
-          sendJson({ jsonrpc: '2.0', id: body.id ?? null, result: out.id })
+          sendWireText({ jsonrpc: '2.0', id: body.id ?? null, result: out.id })
           return
         }
         if (body.method === 'eth_unsubscribe') {
@@ -214,14 +214,14 @@ export function attachWebSocketRpc(
           const subId = params[0]
           const ok =
             typeof subId === 'string' ? opts.subscriptions.unsubscribe(clientId, subId) : false
-          sendJson({ jsonrpc: '2.0', id: body.id ?? null, result: ok })
+          sendWireText({ jsonrpc: '2.0', id: body.id ?? null, result: ok })
           return
         }
       }
 
       if (Array.isArray(parsed)) {
         if (parsed.length > BATCH_MAX) {
-          sendJson({
+          sendWireText({
             jsonrpc: '2.0',
             id: null,
             error: { code: -32600, message: 'Batch size exceeds limit' },
@@ -231,12 +231,12 @@ export function attachWebSocketRpc(
         const batch: JsonRpcResponse[] = await Promise.all(
           parsed.map((row) => opts.dispatch(row) as Promise<JsonRpcResponse>),
         )
-        sendJson(batch)
+        sendWireText(batch)
         return
       }
 
       const out = await opts.dispatch(parsed)
-      sendJson(out as JsonRpcResponse)
+      sendWireText(out as JsonRpcResponse)
     }
 
     socket.on('data', (chunk: Buffer) => {
@@ -274,7 +274,7 @@ export function attachWebSocketRpc(
           try {
             parsed = JSON.parse(text)
           } catch {
-            sendJson({
+            sendWireText({
               jsonrpc: '2.0',
               id: null,
               error: { code: -32700, message: 'Parse error' },

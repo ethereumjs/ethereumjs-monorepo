@@ -121,7 +121,7 @@ export function encodeServerPongFrame(payload: Uint8Array): Uint8Array {
 /** Test helper: masked client text frame (FIN). */
 export function encodeClientTextFrame(payload: Uint8Array, maskKey: Uint8Array): Uint8Array {
   const masked = unmask(payload, maskKey)
-  const lenHdr = encodeLength(payload.length, 0x00)
+  const lenHdr = encodeLength(payload.length, 0x80)
   const out = new Uint8Array(1 + lenHdr.length + 4 + masked.length)
   out[0] = 0x81
   out.set(lenHdr, 1)
