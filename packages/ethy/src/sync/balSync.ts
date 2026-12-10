@@ -58,6 +58,7 @@ import {
 } from './blockBundle.ts'
 import { nextCanonicalPivotBlock } from './canonicalPivotGrid.ts'
 import type { SnapCodeAndStorageSynchronizer } from './codeAndStorageSync.ts'
+import { GENESIS_BAL_EMPTY_DIAGNOSTIC } from './genesisBalBootstrap.ts'
 import {
   type ReorgTruncationHooks,
   type ReorgUndoLog,
@@ -76,6 +77,10 @@ export const BUNDLE_IN_FLIGHT_TIMEOUT_MS = 10_000
 export const LAPTOP_WAKE_BLOCK_GAP = 16n
 
 function balBatchEnabled(spine: EthySpine): boolean {
+  const tip = spine.lastVerifiedBlockNumber ?? spine.pivotBlockNumber ?? 0n
+  if (spine.syncTransport === 'genesis-bal' && tip === 0n) {
+    return false
+  }
   if (spine.phase === 'BAL_CATCHUP') return true
   if (spine.pivotBridging !== undefined) return true
   if (spine.phase === 'HEAD_FOLLOWING') return true
@@ -303,6 +308,8 @@ export type HeadFollowerOpts = {
   /** WP-23: advance HardforkTracker on verified head header timestamps. */
   onVerifiedHeader?: (blockNumber: bigint, timestamp: bigint) => void
   onDiagnostic?: (severity: 'info' | 'warn' | 'error', message: string, peerId?: string) => void
+  /** WP-23a: empty eth/71 BAL at block #1 during genesis-bal bootstrap. */
+  onGenesisBalEmpty?: (peerId: string, blockNumber: bigint) => 'continue' | 'exhausted'
   economy?: ETHEconomyDataManager
   onRpcBundle?: (note: import('../rpc/types.ts').RpcBundleNote) => void
   reorgUndoLog?: ReorgUndoLog
@@ -1098,6 +1105,22 @@ export class BalChainStreamer {
     const bundle = seq?.inFlight
     if (seq === undefined || bundle === undefined) return
     const { spine } = this.opts
+    const balMissing = bundle.balRlp === undefined || bundle.balRlp.length === 0
+    if (
+      spine.syncTransport === 'genesis-bal' &&
+      bundle.blockNumber === 1n &&
+      bundle.hasBalHash === true &&
+      balMissing
+    ) {
+      const outcome = this.opts.onGenesisBalEmpty?.(bundle.peerId, bundle.blockNumber) ?? 'continue'
+      seq.inFlight = undefined
+      if (outcome === 'exhausted') {
+        spine.syncTransport = 'unset'
+        this.opts.onDiagnostic?.('warn', GENESIS_BAL_EMPTY_DIAGNOSTIC, bundle.peerId)
+      }
+      queueMicrotask(() => this.tick())
+      return
+    }
     const snapStreaming = spine.phase === 'SNAP_SYNCING'
     const fin = this.opts.clFinalizedBlock?.()
     const p2pOnly = spine.clStatus === 'p2p_only' || spine.clStatus === undefined

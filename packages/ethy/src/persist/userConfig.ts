@@ -80,7 +80,10 @@ function parseAiBlock(raw: unknown): EthyAiConfig | undefined {
   return out
 }
 
+export type UserConfigLoadStatus = 'missing' | 'current' | 'legacy' | 'incompatible'
+
 export type LoadedUserConfig = {
+  status: UserConfigLoadStatus
   config?: EthyUserConfig
   readOnly?: boolean
   migratedLegacy?: boolean
@@ -89,18 +92,19 @@ export type LoadedUserConfig = {
 
 export function loadUserConfig(dataDir?: string): LoadedUserConfig {
   const file = userConfigFilePath(dataDir)
-  if (!fs.existsSync(file)) return {}
+  if (!fs.existsSync(file)) return { status: 'missing' }
   try {
     const parsed = JSON.parse(fs.readFileSync(file, 'utf8')) as unknown
-    if (!isRecord(parsed)) return {}
+    if (!isRecord(parsed)) return { status: 'missing' }
     if (typeof parsed.schemaVersion === 'number' && parsed.schemaVersion > 1) {
       return {
+        status: 'incompatible',
         readOnly: true,
         warning: `config.json schemaVersion ${parsed.schemaVersion} is newer than supported (1); keeping file untouched`,
       }
     }
     if (parsed.schemaVersion !== undefined && parsed.schemaVersion !== 1) {
-      return {}
+      return { status: 'missing' }
     }
     const ai = parsed.ai !== undefined ? parseAiBlock(parsed.ai) : undefined
     const custodyRaw = parsed.custodyCount
@@ -111,8 +115,10 @@ export function loadUserConfig(dataDir?: string): LoadedUserConfig {
       custodyRaw <= 16
         ? custodyRaw
         : undefined
+    const legacy = parsed.schemaVersion === undefined
     return {
-      migratedLegacy: parsed.schemaVersion === undefined,
+      status: legacy ? 'legacy' : 'current',
+      migratedLegacy: legacy,
       config: {
         schemaVersion: 1,
         updatedAt: typeof parsed.updatedAt === 'string' ? parsed.updatedAt : '',
@@ -121,7 +127,7 @@ export function loadUserConfig(dataDir?: string): LoadedUserConfig {
       },
     }
   } catch {
-    return {}
+    return { status: 'missing' }
   }
 }
 

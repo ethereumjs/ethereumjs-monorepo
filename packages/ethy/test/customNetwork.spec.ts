@@ -1,3 +1,7 @@
+import * as fs from 'node:fs'
+import * as os from 'node:os'
+import * as path from 'node:path'
+
 import { postMergeGethGenesis } from '@ethereumjs/testdata'
 import { intToHex } from '@ethereumjs/util'
 import { assert, describe, it } from 'vitest'
@@ -9,7 +13,7 @@ import {
   resolveGenesisFile,
   slugFromGenesis,
 } from '../src/net/networkConfig.ts'
-import { resolveEffectiveCustodyCount } from '../src/persist/userConfig.ts'
+import { loadUserConfig, resolveEffectiveCustodyCount } from '../src/persist/userConfig.ts'
 
 describe('[Ethy/WP-23a]: custom network CLI & custody', () => {
   it('parseEthyArgs accepts hoodi preset positional', () => {
@@ -66,6 +70,15 @@ describe('[Ethy/WP-23a]: custom network CLI & custody', () => {
       assert.fail('expected 32 MiB limit')
     } catch (e: unknown) {
       assert.match((e as Error).message, /32 MiB/)
+    }
+  })
+
+  it('loadUserConfig reports missing without config.json', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ethy-cfg-missing-'))
+    try {
+      assert.strictEqual(loadUserConfig(dir).status, 'missing')
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true })
     }
   })
 

@@ -63,6 +63,7 @@ import {
 } from '../custody/subtreeProofServer.ts'
 import { blockFromHeaderRlp } from '../dev/blockWireEncoding.ts'
 import { type DevBlockProducer, createDevBlockProducer } from '../dev/devBlockProducer.ts'
+import { createDevSealingStateManager } from '../dev/devVmState.ts'
 import type { ETHEconomyDataManager } from '../economy/economyDataManager.ts'
 import type { NoticeBoard } from '../notify/board.ts'
 import {
@@ -135,10 +136,12 @@ import { seederFromWorkerStatus } from '../sync/ethySeederSchedule.ts'
 import { EthySwarmSynchronizer } from '../sync/ethySwarmSync.ts'
 import {
   applyGenesisBalSpine,
+  createGenesisBalEmptyTracker,
   eip7928ActiveAtHardfork,
   formatAmsterdamWaitNotice,
   genesisBalEligible,
   materializeGenesisPivot,
+  noteEmptyGenesisBalPeer,
 } from '../sync/genesisBalBootstrap.ts'
 import {
   type MachinePlan,
@@ -520,6 +523,7 @@ export async function startPeerCoordinator(
   let snapSync: SnapAccountSynchronizer | undefined
   let codeSync: SnapCodeAndStorageSynchronizer | undefined
   let headFollower: BalChainStreamer | undefined
+  const genesisBalEmptyTracker = createGenesisBalEmptyTracker()
   let handoffCatchup = false
   let pendingResumeDecision: SnapResumeDecision | undefined
   let pendingResumeHead: bigint | undefined
@@ -1270,6 +1274,12 @@ export async function startPeerCoordinator(
         onVerifiedExecutionHeader: opts.witnessExecutionHeader,
         onDiagnostic: (severity, message, peerId) => {
           recordDiagnostic(spine, { subsystem: 'bal', severity, message, peerId })
+        },
+        onGenesisBalEmpty: (peerId) => {
+          const ethPeerIds = lastTelemetryPeers
+            .filter((p) => p.bestHash !== undefined && p.bestHash.length > 2)
+            .map((p) => p.id)
+          return noteEmptyGenesisBalPeer(genesisBalEmptyTracker, peerId, ethPeerIds)
         },
       })
     }
@@ -2823,9 +2833,14 @@ export async function startPeerCoordinator(
       hardfork: hardforkTracker.currentHardfork(),
       customCrypto: { keccak256: ethyKeccak256 },
     })
+    const alloc = resolvedNet.genesisAlloc
+    if (alloc === undefined) {
+      throw new Error('dev mode requires genesis alloc')
+    }
+    const vmStateManager = await createDevSealingStateManager(devCommon, alloc)
     const vm = await createVM({
       common: devCommon,
-      stateManager,
+      stateManager: vmStateManager,
       preinstallSystemContracts: true,
     })
     devProducer = createDevBlockProducer({
@@ -2886,6 +2901,10 @@ export async function startPeerCoordinator(
         refreshEthyWorkerAdvertisement(client, spine, subtreeRegistry)
         raiseBestPeerHead(spine, headerFields.number)
         growBalCatchUpTarget(spine, headerFields.number)
+        if (!rollingStatusAdvertised) {
+          client.setAdvertiseBlockRange(true)
+          rollingStatusAdvertised = true
+        }
         deriveCapabilities(spine)
       },
     })
@@ -3937,6 +3956,18 @@ export async function startPeerCoordinator(
       const peerHead = spine.bestPeerHead
       if (peerHead !== undefined) {
         growBalCatchUpTarget(spine, peerHead)
+      }
+      const genesisBalTip = spine.lastVerifiedBlockNumber ?? spine.pivotBlockNumber ?? 0n
+      if (
+        spine.syncTransport === 'genesis-bal' &&
+        genesisBalTip === 0n &&
+        peerHead !== undefined &&
+        peerHead > 0n &&
+        spine.balCatchUp === undefined
+      ) {
+        seedBalCatchUp(spine, peerHead)
+        ensureHeadFollower(client)
+        headFollower?.noteChainHead(peerHead)
       }
       if (
         shouldReenterBalCatchUp({
