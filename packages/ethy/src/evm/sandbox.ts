@@ -106,6 +106,12 @@ function buildUnsignedTx(
     maxPriorityFeePerGas: maxPrio,
     type: 2,
   }
+  if (parsed.accessList !== undefined && parsed.accessList.length > 0) {
+    txData.accessList = parsed.accessList.map((row) => ({
+      address: row.address.toString(),
+      storageKeys: row.storageKeys.map((k) => bytesToHex(k)),
+    }))
+  }
   if (parsed.gasPrice !== undefined && parsed.maxFeePerGas === undefined) {
     txData.type = 0
     txData.gasPrice = parsed.gasPrice
@@ -150,8 +156,21 @@ export function createEthySandbox(opts: {
           const liveHf = currentHardfork()
           const { block, common, baseFee } = buildExecutionBlock(spine, chain, liveHf, blockWindow)
           const gasLimit = gasCapForContext(blockWindow, chain, liveHf, parsed.parsed.gasLimit)
-          const gasPrice = parsed.parsed.gasPrice ?? baseFee
+          let gasPrice = parsed.parsed.gasPrice ?? baseFee
+          if (parsed.parsed.gasPrice === undefined && parsed.parsed.maxFeePerGas !== undefined) {
+            const maxPrio = parsed.parsed.maxPriorityFeePerGas ?? 0n
+            const cap = baseFee + maxPrio
+            gasPrice = parsed.parsed.maxFeePerGas < cap ? parsed.parsed.maxFeePerGas : cap
+          }
           const evm = await createEVM({ common, stateManager: prep.overlay })
+          if (parsed.parsed.accessList !== undefined) {
+            for (const row of parsed.parsed.accessList) {
+              evm.journal.addAlwaysWarmAddress(row.address.toString())
+              for (const slot of row.storageKeys) {
+                evm.journal.addAlwaysWarmSlot(row.address.toString(), bytesToHex(slot))
+              }
+            }
+          }
           const result = await evm.runCall({
             caller: parsed.parsed.from,
             to: parsed.parsed.to,

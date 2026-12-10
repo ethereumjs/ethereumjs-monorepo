@@ -29,7 +29,7 @@ import { ethyKeccak256 } from '../crypto/keccak.ts'
 import { peerIdToBytes } from '../net/pivotHeader.ts'
 import type { SnapPivotStore } from '../persist/snapStore.ts'
 import type { EthySpine } from '../spine/types.ts'
-import { verifyStatyMultiProof } from '../staty/multiProofVerify.ts'
+import { type StatyMultiProofGroup, verifyStatyMultiProof } from '../staty/multiProofVerify.ts'
 import { foldWitnessToHead } from '../staty/witnessFold.ts'
 import type { WitnessFoldContext } from '../staty/witnessFold.ts'
 import type { StatyWriteIndex } from '../staty/writeIndex.ts'
@@ -1004,6 +1004,81 @@ export class CustodyStateResolver {
     } catch {
       return undefined
     }
+  }
+
+  /** Fetch and verify a witness at an exact anchor (EIP-1186 open-world proofs; no fold-to-head). */
+  async fetchWitnessAtAnchor(
+    anchorBlock: bigint,
+    anchorStateRoot: Uint8Array,
+    queries: ReadonlyArray<{ accountHash: Uint8Array; slotHashes: Uint8Array[] }>,
+  ): Promise<StatyMultiProofGroup | undefined> {
+    if (queries.length === 0) return undefined
+    const bucket = queries[0]!.accountHash[0]! >> 4
+    const wireQueries = queries.map((q) => [q.accountHash, q.slotHashes])
+    const peersTried = new Set<string>()
+    const tryPeer = async (
+      peer: WorkerPeerSnapshot | undefined,
+    ): Promise<StatyMultiProofGroup | undefined> => {
+      if (peer === undefined || peersTried.has(peer.id.toLowerCase())) return undefined
+      peersTried.add(peer.id.toLowerCase())
+      const reqId = this.allocReqId()
+      const responsePromise = this.waitResponse(peer.id, reqId)
+      if (
+        !this.sendEthy(peer.id, EthyMessageCodes.GET_STATE_WITNESS, [
+          bigIntToUnpaddedBytes(reqId),
+          bigIntToUnpaddedBytes(anchorBlock),
+          intToUnpaddedBytes(WITNESS_BYTE_BUDGET),
+          wireQueries,
+        ])
+      ) {
+        this.dropPending(peer.id, reqId)
+        return undefined
+      }
+      try {
+        const raw = await responsePromise
+        const decoded = RLP.decode(raw) as unknown[]
+        const groups = decoded[1] as unknown[][]
+        if (!Array.isArray(groups)) return undefined
+        for (const group of groups) {
+          if (!Array.isArray(group) || group.length < 5) continue
+          const gBlock = fieldToBlockNumber(group[0])
+          if (BigInt(gBlock) !== anchorBlock) continue
+          const anchorRoot = group[1]
+          if (!(anchorRoot instanceof Uint8Array) || !equalsBytes(anchorRoot, anchorStateRoot)) {
+            continue
+          }
+          const proofNodes = (group[4] as Uint8Array[]) ?? []
+          const wireAccounts = (group[2] as [Uint8Array, Uint8Array][]) ?? []
+          const accounts = wireAccounts.map(([h, rlp]) => ({
+            accountHash: h,
+            accountRlpOrEmpty: rlp,
+          }))
+          const wireSlots = (group[3] as [Uint8Array, Uint8Array, Uint8Array][]) ?? []
+          const slots = wireSlots.map(([accountHash, slotHash, slotVal]) => ({
+            accountHash,
+            slotHash,
+            slotValOrEmpty: slotVal,
+          }))
+          const statyGroup: StatyMultiProofGroup = {
+            anchorStateRoot,
+            accounts,
+            slots,
+            proofNodes,
+          }
+          const verified = await verifyStatyMultiProof(statyGroup, ethyKeccak256)
+          if (verified.ok) return statyGroup
+        }
+      } catch {
+        return undefined
+      }
+      return undefined
+    }
+
+    let peer = this.pickCustodianForBucket(bucket, 'accounts', { preferTrie: true })
+    let group = await tryPeer(peer)
+    if (group !== undefined) return group
+    peer = this.pickCustodianForBucket(bucket, 'accounts', { preferTrie: true })
+    return tryPeer(peer)
   }
 }
 

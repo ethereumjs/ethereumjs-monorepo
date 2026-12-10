@@ -221,6 +221,8 @@ export interface EthySpine {
     ethyProof: number
     ethyChunk: number
     snap: number
+    rotatedQueries?: number
+    distinctCustodiansQueried?: number
   }
   /** Last verified root-branch assembly note for /ethy (WP-16g). */
   custodyLastAssembly?: {
@@ -260,6 +262,10 @@ export interface EthySpine {
   demoClock?: boolean
   headBlockNumber?: bigint
   headStateRoot?: Uint8Array
+  /** Newest K=32 grid anchor with verified trie proofs (`eth_getProof`, WP-24). */
+  latestProofAnchorBlock?: string
+  onPhaseChange?: (phase: EthyPhase) => void
+  clPrivacy?: 'local' | 'public_rest' | 'p2p_only'
   /** Last block whose header+BAL were verified and applied (persisted on disk). */
   lastVerifiedBlockNumber?: bigint
   /** Best peer head from telemetry (Node Pulse drift). */

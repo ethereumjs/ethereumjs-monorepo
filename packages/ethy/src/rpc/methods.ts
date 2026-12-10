@@ -3,20 +3,46 @@ import { Common } from '@ethereumjs/common'
 import { RLP } from '@ethereumjs/rlp'
 import { type FlatStateManager, StateMissUnavailableError } from '@ethereumjs/statemanager'
 import { createTxFromBlockBodyData } from '@ethereumjs/tx'
-import { KECCAK256_NULL, bytesToHex, createAddressFromString, hexToBytes } from '@ethereumjs/util'
+import {
+  KECCAK256_NULL,
+  bytesToBigInt,
+  bytesToHex,
+  createAddressFromString,
+  decodeWireReceipt,
+  hexToBytes,
+} from '@ethereumjs/util'
 
 import { getEthyClientVersion } from '../clientMeta.ts'
 import { ethyKeccak256 } from '../crypto/keccak.ts'
+import type { CustodyStateResolver } from '../custody/custodyStateResolver.ts'
+import type { SubtreeCustodyRegistry } from '../custody/subtreeCustodyRegistry.ts'
 import type { ETHEconomyDataManager } from '../economy/economyDataManager.ts'
 import type { EthySandbox } from '../evm/sandbox.ts'
 import { hardforkForHeaderRlp } from '../net/chainHardfork.ts'
 import { isNodeAtChainHead, localVerifiedBlock, resolveChainHeadClock } from '../spine/chainHead.ts'
 import type { EthySpine } from '../spine/types.ts'
-import type { RpcBlockWindowStore } from './blockWindowStore.ts'
+import type { RpcBlockWindowStore, StoredRpcBlock } from './blockWindowStore.ts'
+import { RPC_BLOCK_WINDOW } from './blockWindowStore.ts'
 import { custodyStatusPayload } from './custodyStatus.ts'
 import { headBlockNumber } from './executionContext.ts'
-import { decodeRpcHeader, formatRpcBlock, formatRpcTransaction } from './formatBlock.ts'
-import { type RpcLog, collectLogsFromBlock, formatRpcReceipt } from './formatReceipt.ts'
+import {
+  decodeRpcHeader,
+  formatPendingRpcTransaction,
+  formatRpcBlock,
+  formatRpcTransaction,
+} from './formatBlock.ts'
+import {
+  type RpcLog,
+  collectLogsFromBlock,
+  formatRpcReceipt,
+  logIndexBases,
+} from './formatReceipt.ts'
+import {
+  MAX_PROOF_STORAGE_KEYS,
+  accountProofFromWitnessGroup,
+  buildClosedWorldProof,
+  extractEip1186ProofFromNodes,
+} from './proofRpc.ts'
 import { data32Hex, dataHex, parseData32Hex, parseQuantityHex, quantityHex } from './quantities.ts'
 import type { JsonRpcError } from './types.ts'
 
@@ -30,6 +56,13 @@ export type RpcHandlerContext = {
   economy?: ETHEconomyDataManager
   sandbox: EthySandbox
   submitRawTransaction?: (hex: string) => Promise<{ result: string } | { error: JsonRpcError }>
+  stateProof?: {
+    registry: SubtreeCustodyRegistry
+    resolver?: CustodyStateResolver
+    fullCustody: boolean
+  }
+  getPendingTx?: (hash: string) => { raw: Uint8Array } | undefined
+  pendingTransactionCount?: (sender: string, headNonce: bigint) => bigint
 }
 
 function liveHardfork(ctx: RpcHandlerContext): string {
@@ -175,6 +208,20 @@ function resolveWindowTag(
   return { error: err(-32602, 'Invalid block tag') }
 }
 
+function parseExplicitBlockQuantity(tag: unknown): bigint | undefined {
+  if (typeof tag !== 'string' || !tag.startsWith('0x')) return undefined
+  if (tag.length === 66) return undefined
+  return parseQuantityHex(tag)
+}
+
+function proofUnavailableMessage(ctx: RpcHandlerContext): string {
+  const anchor = ctx.spine.latestProofAnchorBlock
+  if (anchor !== undefined) {
+    return `No trie proof at requested height; latest provable anchor is ${anchor}`
+  }
+  return 'Trie proofs are still warming up'
+}
+
 function storedFromTag(
   resolved: ReturnType<typeof resolveWindowTag>,
   ctx: RpcHandlerContext,
@@ -212,6 +259,104 @@ function medianTipWei(ctx: RpcHandlerContext): bigint {
   if (tips.length === 0) return ONE_GWEI
   tips.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
   return tips[Math.floor(tips.length / 2)]!
+}
+
+function parseRewardPercentiles(raw: unknown): number[] | { error: JsonRpcError } {
+  if (raw === undefined || (Array.isArray(raw) && raw.length === 0)) return []
+  if (!Array.isArray(raw)) return { error: err(-32602, 'Invalid reward percentiles') }
+  if (raw.length > 100) return { error: err(-32602, 'Invalid reward percentiles') }
+  const out: number[] = []
+  for (const p of raw) {
+    if (typeof p !== 'number' || !Number.isFinite(p) || p < 0 || p > 100) {
+      return { error: err(-32602, 'Invalid reward percentiles') }
+    }
+    if (out.length > 0 && p < out[out.length - 1]!) {
+      return { error: err(-32602, 'Invalid reward percentiles') }
+    }
+    out.push(p)
+  }
+  return out
+}
+
+function effectiveTipWei(
+  tx: ReturnType<typeof createTxFromBlockBodyData>,
+  baseFee: bigint,
+): bigint {
+  if ('maxFeePerGas' in tx && tx.maxFeePerGas !== undefined) {
+    const maxPrio = 'maxPriorityFeePerGas' in tx ? (tx.maxPriorityFeePerGas ?? 0n) : 0n
+    const cap = tx.maxFeePerGas - baseFee
+    return maxPrio < cap ? maxPrio : cap > 0n ? cap : 0n
+  }
+  if ('gasPrice' in tx && tx.gasPrice !== undefined) {
+    return tx.gasPrice > baseFee ? tx.gasPrice - baseFee : 0n
+  }
+  return 0n
+}
+
+function feeHistoryBlockRewards(
+  stored: StoredRpcBlock,
+  ctx: RpcHandlerContext,
+  percentiles: number[],
+  baseFee: bigint,
+): string[] {
+  const zeros = percentiles.map(() => '0x0')
+  if (stored.bodyRlp === undefined || stored.receiptsEth69Rlp === undefined) return zeros
+  const blockHf = hardforkForHeaderRlp(stored.headerRlp, ctx.chain, liveHardfork(ctx))
+  const common = new Common({ chain: ctx.chain, hardfork: blockHf })
+  const decodedReceipts = RLP.decode(stored.receiptsEth69Rlp) as unknown
+  if (!Array.isArray(decodedReceipts)) return zeros
+  const body = RLP.decode(stored.bodyRlp) as unknown
+  if (!Array.isArray(body) || !Array.isArray(body[0])) return zeros
+  const rows: { tip: bigint; gas: bigint }[] = []
+  let totalGas = 0n
+  for (let i = 0; i < body[0].length; i++) {
+    const rawTx = body[0][i]
+    if (!(rawTx instanceof Uint8Array)) continue
+    const rec = decodedReceipts[i]
+    const wire = decodeWireReceipt(rec)
+    if (wire === undefined) continue
+    const cumulative = bytesToBigInt(wire.cumulativeGasUsed)
+    let prev = 0n
+    if (i > 0) {
+      const prevWire = decodeWireReceipt(decodedReceipts[i - 1])
+      if (prevWire !== undefined) prev = bytesToBigInt(prevWire.cumulativeGasUsed)
+    }
+    const gas = cumulative > prev ? cumulative - prev : cumulative
+    if (gas === 0n) continue
+    const tx = createTxFromBlockBodyData(rawTx, { common })
+    const tip = effectiveTipWei(tx, baseFee)
+    rows.push({ tip, gas })
+    totalGas += gas
+  }
+  if (totalGas === 0n) return zeros
+  rows.sort((a, b) => (a.tip < b.tip ? -1 : a.tip > b.tip ? 1 : 0))
+  const out: string[] = []
+  let cumulative = 0n
+  let rowIdx = 0
+  for (const p of percentiles) {
+    const target = (totalGas * BigInt(Math.round(p * 1_000_000))) / 100_000_000n
+    while (rowIdx < rows.length && cumulative + rows[rowIdx]!.gas < target) {
+      cumulative += rows[rowIdx]!.gas
+      rowIdx += 1
+    }
+    const pick = rows[Math.min(rowIdx, rows.length - 1)]!
+    out.push(quantityHex(pick.tip))
+  }
+  return out
+}
+
+function topicRuleMatches(rule: unknown, logTopic: string | undefined): boolean {
+  if (rule === null) return true
+  const norm = (s: string) => s.toLowerCase()
+  if (typeof rule === 'string') {
+    return logTopic !== undefined && norm(logTopic) === norm(rule)
+  }
+  if (Array.isArray(rule)) {
+    return rule.some(
+      (t) => typeof t === 'string' && logTopic !== undefined && norm(t) === norm(logTopic),
+    )
+  }
+  return false
 }
 
 function latestBaseFee(ctx: RpcHandlerContext): bigint {
@@ -297,7 +442,22 @@ export async function dispatchRpcMethod(
     case 'eth_getTransactionCount': {
       const addrRaw = params[0]
       if (typeof addrRaw !== 'string') return { error: err(-32602, 'Invalid address') }
-      const resolved = resolveStateTag(params[1], ctx)
+      const blockTag = params[1]
+      if (blockTag === 'pending' && ctx.pendingTransactionCount !== undefined) {
+        try {
+          const addr = createAddressFromString(addrRaw)
+          const acc = await ctx.stateManager.getAccount(addr)
+          const headNonce = acc?.nonce ?? 0n
+          return {
+            result: quantityHex(ctx.pendingTransactionCount(addr.toString(), headNonce)),
+          }
+        } catch (e) {
+          const miss = stateMissRpc(e)
+          if (miss !== undefined) return miss
+          return { error: err(-32602, 'Invalid address') }
+        }
+      }
+      const resolved = resolveStateTag(blockTag, ctx)
       if ('error' in resolved) return { error: resolved.error }
       try {
         const addr = createAddressFromString(addrRaw)
@@ -381,18 +541,47 @@ export async function dispatchRpcMethod(
     case 'eth_getTransactionByHash': {
       if (typeof params[0] !== 'string') return { error: err(-32602, 'Invalid hash') }
       const row = ctx.blockWindow.getTx(params[0])
-      if (row === undefined) return { result: null }
-      const blockHf = hardforkForHeaderRlp(row.block.headerRlp, ctx.chain, liveHardfork(ctx))
-      const common = new Common({ chain: ctx.chain, hardfork: blockHf })
-      const tx = createTxFromBlockBodyData(row.rawTx, { common })
-      return {
-        result: formatRpcTransaction(
-          tx,
-          dataHex(row.block.blockHash),
+      if (row !== undefined) {
+        const blockHf = hardforkForHeaderRlp(row.block.headerRlp, ctx.chain, liveHardfork(ctx))
+        const common = new Common({ chain: ctx.chain, hardfork: blockHf })
+        const header = decodeRpcHeader(
+          row.block.headerRlp,
+          ctx.chain,
+          blockHf,
           row.block.blockNumber,
-          row.txIndex,
-        ),
+        )
+        const tx = createTxFromBlockBodyData(row.rawTx, { common })
+        return {
+          result: formatRpcTransaction(
+            tx,
+            dataHex(row.block.blockHash),
+            row.block.blockNumber,
+            row.txIndex,
+            header.baseFeePerGas,
+          ),
+        }
       }
+      const pending = ctx.getPendingTx?.(params[0].toLowerCase())
+      if (pending !== undefined) {
+        const common = new Common({ chain: ctx.chain, hardfork: liveHardfork(ctx) })
+        const tx = createTxFromBlockBodyData(pending.raw, { common })
+        const latestN = ctx.blockWindow.latest()
+        let baseFee: bigint | undefined
+        if (latestN !== undefined) {
+          const stored = ctx.blockWindow.getByNumber(latestN)
+          if (stored !== undefined) {
+            const hf = hardforkForHeaderRlp(stored.headerRlp, ctx.chain, liveHardfork(ctx))
+            baseFee = decodeRpcHeader(
+              stored.headerRlp,
+              ctx.chain,
+              hf,
+              stored.blockNumber,
+            ).baseFeePerGas
+          }
+        }
+        return { result: formatPendingRpcTransaction(tx, baseFee) }
+      }
+      return { result: null }
     }
     case 'eth_getTransactionByBlockNumberAndIndex':
     case 'eth_getTransactionByBlockHashAndIndex': {
@@ -413,6 +602,7 @@ export async function dispatchRpcMethod(
       if (rawTx === undefined) return { result: null }
       const blockHf = hardforkForHeaderRlp(stored.headerRlp, ctx.chain, liveHardfork(ctx))
       const common = new Common({ chain: ctx.chain, hardfork: blockHf })
+      const header = decodeRpcHeader(stored.headerRlp, ctx.chain, blockHf, stored.blockNumber)
       const tx = createTxFromBlockBodyData(rawTx, { common })
       return {
         result: formatRpcTransaction(
@@ -420,6 +610,7 @@ export async function dispatchRpcMethod(
           dataHex(stored.blockHash),
           stored.blockNumber,
           Number(index),
+          header.baseFeePerGas,
         ),
       }
     }
@@ -438,11 +629,20 @@ export async function dispatchRpcMethod(
       const stored = storedFromTag(resolved, ctx)
       if (stored === undefined || stored.receiptsEth69Rlp === undefined) return { result: null }
       const decodedReceipts = RLP.decode(stored.receiptsEth69Rlp) as unknown
+      const bases = Array.isArray(decodedReceipts) ? logIndexBases(decodedReceipts) : []
       const out = []
       for (let i = 0; i < stored.rawTxs.length; i++) {
         const raw = stored.rawTxs[i]
         if (raw === undefined) continue
-        const rc = formatRpcReceipt(stored, i, raw, ctx.chain, liveHardfork(ctx), decodedReceipts)
+        const rc = formatRpcReceipt(
+          stored,
+          i,
+          raw,
+          ctx.chain,
+          liveHardfork(ctx),
+          decodedReceipts,
+          bases[i] ?? 0,
+        )
         if (rc !== null) out.push(rc)
       }
       return { result: out }
@@ -480,6 +680,9 @@ export async function dispatchRpcMethod(
       if (count === undefined || count <= 0n || count > 1024n) {
         return { error: err(-32602, 'Invalid blockCount') }
       }
+      const percentilesParsed = parseRewardPercentiles(params[2])
+      if ('error' in percentilesParsed) return { error: percentilesParsed.error }
+      const percentiles = percentilesParsed
       const resolved = resolveWindowTag(params[1] ?? 'latest', ctx)
       if ('error' in resolved) return { error: resolved.error }
       let newest: bigint
@@ -494,10 +697,11 @@ export async function dispatchRpcMethod(
       }
       const baseFeePerGas: string[] = []
       const gasUsedRatio: number[] = []
-      const reward: string[][] | undefined =
-        Array.isArray(params[2]) && params[2].length > 0 ? [] : undefined
+      const reward: string[][] | undefined = percentiles.length > 0 ? [] : undefined
+      let blobRatio: number[] | undefined
+      let blobBaseFees: string[] | undefined
       const oldest = newest >= count - 1n ? newest - (count - 1n) : 0n
-      const tipMedian = medianTipWei(ctx)
+      let includedNewest: StoredRpcBlock | undefined
       for (let n = oldest; n <= newest; n++) {
         const stored = ctx.blockWindow.getByNumber(n)
         if (stored === undefined) continue
@@ -508,12 +712,61 @@ export async function dispatchRpcMethod(
             liveHardfork(ctx),
             stored.blockNumber,
           )
-          baseFeePerGas.push(quantityHex(header.baseFeePerGas ?? 0n))
+          const base = header.baseFeePerGas ?? 0n
+          baseFeePerGas.push(quantityHex(base))
           const ratio = header.gasLimit > 0n ? Number(header.gasUsed) / Number(header.gasLimit) : 0
           gasUsedRatio.push(Number.isFinite(ratio) ? ratio : 0)
-          if (reward !== undefined) reward.push([quantityHex(tipMedian)])
+          if (reward !== undefined) {
+            reward.push(feeHistoryBlockRewards(stored, ctx, percentiles, base))
+          }
+          if (header.excessBlobGas !== undefined) {
+            blobRatio ??= []
+            blobBaseFees ??= []
+            const limit = header.blobGasUsed !== undefined ? Number(header.blobGasUsed) : 0
+            const denom = header.gasLimit > 0n ? Number(header.gasLimit) : 1
+            blobRatio.push(limit / denom)
+            try {
+              blobBaseFees.push(quantityHex(header.getBlobGasPrice()))
+            } catch {
+              blobBaseFees.push('0x0')
+            }
+          }
+          if (n === newest) includedNewest = stored
         } catch {
           // skip block
+        }
+      }
+      if (includedNewest !== undefined) {
+        try {
+          const header = decodeRpcHeader(
+            includedNewest.headerRlp,
+            ctx.chain,
+            liveHardfork(ctx),
+            includedNewest.blockNumber,
+          )
+          try {
+            baseFeePerGas.push(quantityHex(header.calcNextBaseFee()))
+          } catch {
+            baseFeePerGas.push('0x0')
+          }
+          if (blobBaseFees !== undefined && header.excessBlobGas !== undefined) {
+            try {
+              const childCommon = new Common({ chain: ctx.chain, hardfork: liveHardfork(ctx) })
+              childCommon.setHardforkBy({
+                blockNumber: header.number + 1n,
+                timestamp: header.timestamp + 12n,
+              })
+              blobBaseFees.push(quantityHex(header.calcNextBlobGasPrice(childCommon)))
+            } catch {
+              blobBaseFees.push(blobBaseFees[blobBaseFees.length - 1] ?? '0x0')
+            }
+          }
+        } catch {
+          if (baseFeePerGas.length > gasUsedRatio.length) {
+            // already appended
+          } else if (gasUsedRatio.length > 0) {
+            baseFeePerGas.push(baseFeePerGas[baseFeePerGas.length - 1] ?? '0x0')
+          }
         }
       }
       return {
@@ -522,6 +775,8 @@ export async function dispatchRpcMethod(
           baseFeePerGas,
           gasUsedRatio,
           ...(reward !== undefined ? { reward } : {}),
+          ...(blobRatio !== undefined ? { blobGasUsedRatio: blobRatio } : {}),
+          ...(blobBaseFees !== undefined ? { baseFeePerBlobGas: blobBaseFees } : {}),
         },
       }
     }
@@ -561,24 +816,35 @@ export async function dispatchRpcMethod(
         fromN = stored.blockNumber
         toN = stored.blockNumber
       } else {
-        const fromResolved = resolveWindowTag(f.fromBlock ?? 'latest', ctx)
-        const toResolved = resolveWindowTag(f.toBlock ?? 'latest', ctx)
-        if ('error' in fromResolved) return { error: fromResolved.error }
-        if ('error' in toResolved) return { error: toResolved.error }
         const earliest = ctx.blockWindow.earliest()
-        if (
-          'blockNumber' in fromResolved &&
-          earliest !== undefined &&
-          fromResolved.blockNumber < earliest
-        ) {
-          const latest = ctx.blockWindow.latest() ?? earliest
+        const latest = ctx.blockWindow.latest()
+        const fromExplicit = parseExplicitBlockQuantity(f.fromBlock ?? 'latest')
+        const toExplicit = parseExplicitBlockQuantity(f.toBlock ?? 'latest')
+        if (fromExplicit !== undefined && earliest !== undefined && fromExplicit < earliest) {
+          const hi = latest ?? earliest
           return {
             error: err(
               -32005,
-              `Log query range begins before the 64-block rolling window (#${earliest.toString()}..#${latest.toString()})`,
+              `Log query range begins before the ${RPC_BLOCK_WINDOW}-block rolling window (#${earliest.toString()}..#${hi.toString()})`,
             ),
           }
         }
+        if (fromExplicit !== undefined && latest !== undefined && fromExplicit > latest) {
+          return { result: [] }
+        }
+        let toTag = f.toBlock ?? 'latest'
+        if (
+          toExplicit !== undefined &&
+          latest !== undefined &&
+          toExplicit > latest &&
+          (fromExplicit === undefined || fromExplicit <= latest)
+        ) {
+          toTag = quantityHex(latest)
+        }
+        const fromResolved = resolveWindowTag(f.fromBlock ?? 'latest', ctx)
+        const toResolved = resolveWindowTag(toTag, ctx)
+        if ('error' in fromResolved) return { error: fromResolved.error }
+        if ('error' in toResolved) return { error: toResolved.error }
         if ('missing' in fromResolved || 'missing' in toResolved) return { result: [] }
         fromN =
           'blockNumber' in fromResolved
@@ -610,14 +876,7 @@ export async function dispatchRpcMethod(
           if (topics !== undefined && topics.length > 0) {
             let ok = true
             for (let i = 0; i < topics.length; i++) {
-              const rule = topics[i]
-              if (rule === null) continue
-              if (Array.isArray(rule)) {
-                if (!rule.some((t) => t === log.topics[i])) {
-                  ok = false
-                  break
-                }
-              } else if (typeof rule === 'string' && log.topics[i] !== rule) {
+              if (!topicRuleMatches(topics[i], log.topics[i])) {
                 ok = false
                 break
               }
@@ -734,6 +993,112 @@ export async function dispatchRpcMethod(
       const out = await ctx.submitRawTransaction(raw)
       if ('error' in out) return out
       return { result: out.result }
+    }
+    case 'eth_getProof': {
+      if (ctx.stateProof === undefined) {
+        return { error: err(-32000, proofUnavailableMessage(ctx)) }
+      }
+      const addrRaw = params[0]
+      const keysRaw = params[1]
+      const blockTag = params[2] ?? 'latest'
+      if (typeof addrRaw !== 'string') return { error: err(-32602, 'Invalid address') }
+      if (!Array.isArray(keysRaw)) return { error: err(-32602, 'Invalid storage keys') }
+      if (keysRaw.length > MAX_PROOF_STORAGE_KEYS) {
+        return { error: err(-32602, 'Too many storage keys') }
+      }
+      const slotHashes: Uint8Array[] = []
+      for (const k of keysRaw) {
+        if (typeof k !== 'string') return { error: err(-32602, 'Invalid storage key') }
+        const parsed = parseData32Hex(k)
+        if (parsed === undefined) return { error: err(-32602, 'Invalid storage key') }
+        slotHashes.push(parsed)
+      }
+      const resolved = resolveWindowTag(blockTag, ctx)
+      if ('error' in resolved) return { error: resolved.error }
+      let targetBlock: bigint | undefined
+      if ('blockNumber' in resolved) targetBlock = resolved.blockNumber
+      else if ('hash' in resolved) {
+        targetBlock = ctx.blockWindow.getByHash(resolved.hash)?.blockNumber
+      }
+      if (targetBlock === undefined && !('missing' in resolved)) {
+        return { error: err(-32000, proofUnavailableMessage(ctx)) }
+      }
+      if (targetBlock === undefined) {
+        const head = headBlockNumber(ctx.spine)
+        if (
+          typeof blockTag === 'string' &&
+          (blockTag === 'latest' ||
+            blockTag === 'pending' ||
+            blockTag === 'safe' ||
+            blockTag === 'finalized')
+        ) {
+          targetBlock = head
+        } else {
+          return { error: err(-32000, proofUnavailableMessage(ctx)) }
+        }
+      }
+      const stored = ctx.blockWindow.getByNumber(targetBlock)
+      let stateRoot: Uint8Array | undefined
+      if (stored !== undefined) {
+        const hf = hardforkForHeaderRlp(stored.headerRlp, ctx.chain, liveHardfork(ctx))
+        stateRoot = decodeRpcHeader(stored.headerRlp, ctx.chain, hf, stored.blockNumber).stateRoot
+      } else if (targetBlock === headBlockNumber(ctx.spine)) {
+        const sr = ctx.spine.headStateRoot
+        if (sr instanceof Uint8Array) stateRoot = sr
+      }
+      if (stateRoot === undefined) {
+        return { error: err(-32000, proofUnavailableMessage(ctx)) }
+      }
+      const proofRoot = ctx.stateProof.registry.proofRootAt(targetBlock, stateRoot)
+      if (proofRoot === undefined) {
+        return { error: err(-32000, proofUnavailableMessage(ctx)) }
+      }
+      const anchor = ctx.stateProof.registry.verifiedAnchor(targetBlock)
+      const addr = createAddressFromString(addrRaw)
+      const accountHash = ethyKeccak256(addr.bytes)
+      const addressHex = addr.toString()
+      if (
+        anchor !== undefined &&
+        (ctx.stateProof.registry.trieBucketsBitmask() & (1 << (accountHash[0]! >> 4))) !== 0
+      ) {
+        const built = await buildClosedWorldProof({
+          registry: ctx.stateProof.registry,
+          anchor,
+          anchorId: proofRoot.anchorId,
+          accountHash,
+          slotHashes,
+          addressHex,
+        })
+        if ('error' in built) return { error: err(-32000, built.error) }
+        return { result: built }
+      }
+      const resolver = ctx.stateProof.resolver
+      if (resolver === undefined) {
+        return { error: err(-32000, proofUnavailableMessage(ctx)) }
+      }
+      const witness = await resolver.fetchWitnessAtAnchor(targetBlock, stateRoot, [
+        { accountHash, slotHashes },
+      ])
+      if (witness === undefined) {
+        return { error: err(-32000, proofUnavailableMessage(ctx)) }
+      }
+      const extracted = await extractEip1186ProofFromNodes(
+        stateRoot,
+        accountHash,
+        slotHashes,
+        witness.proofNodes,
+        ethyKeccak256,
+      )
+      const json = accountProofFromWitnessGroup(
+        witness,
+        stateRoot,
+        accountHash,
+        slotHashes,
+        addressHex,
+        extracted,
+      )
+      if ('error' in json) return { error: err(-32000, json.error) }
+      return { result: json }
     }
     default:
       return { error: err(-32601, `Method not found: ${method}`) }
