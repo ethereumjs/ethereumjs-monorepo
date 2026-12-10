@@ -8,7 +8,7 @@ import {
 } from '@ethereumjs/util'
 import { assert, describe, it } from 'vitest'
 
-import { createAccessList, createVM, estimateGas } from '../../src/index.ts'
+import { createAccessList, createVM, estimateGas, runTx } from '../../src/index.ts'
 
 const privateKey = hexToBytes(`0x${'11'.repeat(32)}`)
 const recipient = createAddressFromString('0x0000000000000000000000000000000000000022')
@@ -61,5 +61,57 @@ describe('[VM/gasHelpers]: transaction probes', () => {
       assert.equal(revertErr.message, 'revert')
       assert.deepEqual(revertErr.returnValue, hexToBytes('0xdeadbeef'))
     }
+  })
+
+  it('estimateGas() returns the minimal limit when it exceeds gas used (SSTORE refund)', async () => {
+    const { common, vm } = await setup()
+    // PUSH1 0x00 PUSH1 0x00 SSTORE STOP: clears slot 0 and earns a refund, so the gas
+    // needed to execute is higher than the gas reported as used afterwards.
+    await vm.stateManager.putAccount(recipient, createAccount({ nonce: 1n }))
+    await vm.stateManager.putCode(recipient, hexToBytes('0x600060005500'))
+    await vm.stateManager.putStorage(recipient, new Uint8Array(32), hexToBytes('0x01'))
+
+    const estimate = await estimateGas(vm, {
+      tx: createLegacyTx({ gasLimit: 100_000n, gasPrice: 1n, to: recipient }, { common }),
+      sender: createAddressFromPrivateKey(privateKey),
+    })
+
+    const runAt = async (gasLimit: bigint) => {
+      const tx = createLegacyTx({ gasLimit, gasPrice: 1n, to: recipient }, { common }).sign(
+        privateKey,
+      )
+      await vm.stateManager.checkpoint()
+      try {
+        return await runTx(vm, { tx })
+      } finally {
+        await vm.stateManager.revert()
+      }
+    }
+    const atEstimate = await runAt(estimate)
+    assert.isUndefined(atEstimate.execResult.exceptionError)
+    assert.isTrue(atEstimate.totalGasSpent < estimate, 'refund makes gas used lower')
+    const below = await runAt(estimate - 1n)
+    assert.isDefined(below.execResult.exceptionError, 'one below the estimate must fail')
+  })
+
+  it('estimateGas() and createAccessList() reject unsigned txs without a sender', async () => {
+    const { common, vm } = await setup()
+    const tx = createLegacyTx({ gasLimit: 50_000n, gasPrice: 1n, to: recipient }, { common })
+    let thrown = false
+    try {
+      await estimateGas(vm, { tx })
+    } catch {
+      thrown = true
+    }
+    assert.isTrue(thrown)
+    const result = await createAccessList(vm, { tx })
+    assert.isDefined(result.error)
+
+    const withSender = await createAccessList(vm, {
+      tx,
+      sender: createAddressFromPrivateKey(privateKey),
+    })
+    assert.isUndefined(withSender.error)
+    assert.equal(withSender.gasUsed, 21_000n)
   })
 })

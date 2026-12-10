@@ -1,9 +1,11 @@
 import { EthereumJSErrorWithoutCode } from '@ethereumjs/util'
 
 import { runTx } from './runTx.ts'
+import { withTxOverrides } from './txOverride.ts'
 
 import type { EVMError } from '@ethereumjs/evm'
 import type { TypedTransaction } from '@ethereumjs/tx'
+import type { Address } from '@ethereumjs/util'
 import type { RunTxOpts, RunTxResult } from './types.ts'
 import type { VM } from './vm.ts'
 
@@ -18,34 +20,27 @@ export type EstimateGasOpts = Omit<RunTxOpts, 'tx' | 'reportAccessList'> & {
   tx: TypedTransaction
   /** Highest gas limit to probe; defaults to the transaction gas limit. */
   gasCap?: bigint
+  /**
+   * Sender to simulate from. Required for unsigned transactions (the usual
+   * `eth_estimateGas` input); defaults to the recovered signer otherwise.
+   */
+  sender?: Address
 }
 
-function copyTxWithGasLimit(tx: TypedTransaction, gasLimit: bigint): TypedTransaction {
-  const sender = tx.getSenderAddress()
-  const descriptors: Record<PropertyKey, PropertyDescriptor> = {
-    ...Object.getOwnPropertyDescriptors(tx),
-  }
-  delete descriptors.gasLimit
-  delete descriptors.cache
-  delete descriptors.getSenderAddress
-  const copy = Object.create(Object.getPrototypeOf(tx)) as TypedTransaction
-  Object.defineProperties(copy, descriptors)
-  Object.defineProperties(copy, {
-    gasLimit: { value: gasLimit, enumerable: true },
-    cache: { value: {}, enumerable: true },
-    getSenderAddress: { value: () => sender },
-  })
-  return copy
-}
-
-async function probeGas(vm: VM, opts: EstimateGasOpts, gasLimit: bigint): Promise<RunTxResult> {
+async function probeGas(
+  vm: VM,
+  opts: EstimateGasOpts,
+  sender: Address,
+  gasLimit: bigint,
+): Promise<RunTxResult> {
   const runOpts = { ...opts }
   delete runOpts.gasCap
+  delete runOpts.sender
   await vm.stateManager.checkpoint()
   try {
     return await runTx(vm, {
       ...runOpts,
-      tx: copyTxWithGasLimit(opts.tx, gasLimit),
+      tx: withTxOverrides(opts.tx, { gasLimit, sender }),
       skipBlockGasLimitValidation: true,
     })
   } finally {
@@ -66,9 +61,15 @@ function executionError(result: RunTxResult): EstimateGasExecutionError | undefi
  * Estimate the lowest transaction gas limit that executes successfully.
  *
  * Every binary-search probe is reverted, leaving VM state unchanged. Transaction
- * intrinsic and calldata-floor gas are used as the lower bound.
+ * intrinsic and calldata-floor gas are used as the lower bound. Success is assumed to be
+ * monotonic in the gas limit, so the result can exceed the gas a successful run reports as
+ * used (refunds, the EIP-150 63/64 call rule).
+ *
+ * @throws An {@link EstimateGasExecutionError} carrying `returnValue` when the transaction
+ * fails at `gasCap`, or the `runTx` validation error (nonce, balance, ...) at `gasCap`.
  */
 export async function estimateGas(vm: VM, opts: EstimateGasOpts): Promise<bigint> {
+  const sender = opts.sender ?? opts.tx.getSenderAddress()
   const gasCap = opts.gasCap ?? opts.tx.gasLimit
   const minimum = opts.tx.getMinimumGasLimit()
   if (gasCap < minimum) {
@@ -77,7 +78,7 @@ export async function estimateGas(vm: VM, opts: EstimateGasOpts): Promise<bigint
     )
   }
 
-  const capResult = await probeGas(vm, opts, gasCap)
+  const capResult = await probeGas(vm, opts, sender, gasCap)
   const capError = executionError(capResult)
   if (capError !== undefined) throw capError
 
@@ -87,7 +88,7 @@ export async function estimateGas(vm: VM, opts: EstimateGasOpts): Promise<bigint
     const midpoint = low + (high - low) / 2n
     let result: RunTxResult
     try {
-      result = await probeGas(vm, opts, midpoint)
+      result = await probeGas(vm, opts, sender, midpoint)
     } catch {
       low = midpoint + 1n
       continue
