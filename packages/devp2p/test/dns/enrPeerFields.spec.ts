@@ -5,7 +5,11 @@ import { assert, describe, it } from 'vitest'
 
 import { devp2pTestData } from '@ethereumjs/testdata'
 import { ENR } from '../../src/dns/enr.ts'
-import { decodeEthForkIdFromEnrValue, peerFieldsFromEnrPairs } from '../../src/dns/enrPeerFields.ts'
+import {
+  decodeEthForkIdFromEnrValue,
+  ethyCapableFromDiscv4Record,
+  peerFieldsFromEnrPairs,
+} from '../../src/dns/enrPeerFields.ts'
 import { genPrivateKey, pk2id } from '../../src/util.ts'
 
 describe('[Devp2p/DNS]: ENR peer fields', () => {
@@ -56,5 +60,33 @@ describe('[Devp2p/DNS]: ENR peer fields', () => {
 
   it('decodeEthForkIdFromEnrValue() returns undefined for garbage', () => {
     assert.strictEqual(decodeEthForkIdFromEnrValue(utf8ToBytes('nope')), undefined)
+  })
+
+  it('peerFieldsFromEnrPairs() marks ethyCapable for empty and non-empty ethy ENR values', () => {
+    const base = {
+      secp256k1: secp256k1.getPublicKey(genPrivateKey(), true),
+      ip: Uint8Array.from([127, 0, 0, 1]),
+      tcp: Uint8Array.from([0x50]),
+    }
+    const empty = peerFieldsFromEnrPairs({ ...base, ethy: new Uint8Array(0) })
+    assert.strictEqual(empty.ethyCapable, true)
+    const versioned = peerFieldsFromEnrPairs({ ...base, ethy: Uint8Array.from([0, 1]) })
+    assert.strictEqual(versioned.ethyCapable, true)
+    const absent = peerFieldsFromEnrPairs(base)
+    assert.strictEqual(absent.ethyCapable, undefined)
+  })
+
+  it('ethyCapableFromDiscv4Record() accepts empty and non-empty ethy values', () => {
+    const record = [
+      new Uint8Array(65),
+      1n,
+      utf8ToBytes('ethy'),
+      new Uint8Array([0, 1]),
+      utf8ToBytes('id'),
+      utf8ToBytes('v4'),
+    ]
+    assert.strictEqual(ethyCapableFromDiscv4Record(record), true)
+    const empty = [new Uint8Array(65), 1n, utf8ToBytes('ethy'), new Uint8Array(0)]
+    assert.strictEqual(ethyCapableFromDiscv4Record(empty), true)
   })
 })
