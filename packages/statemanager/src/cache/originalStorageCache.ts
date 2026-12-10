@@ -54,4 +54,13 @@ export class OriginalStorageCache {
   clear(): void {
     this.map = new Map()
   }
+
+  /** Drop a cached original value for one address/slot pair (reorg open-world eviction). */
+  forget(address: Address, key: Uint8Array): void {
+    const addressHex = bytesToUnprefixedHex(address.bytes)
+    const map = this.map.get(addressHex)
+    if (map === undefined) return
+    map.delete(bytesToUnprefixedHex(key))
+    if (map.size === 0) this.map.delete(addressHex)
+  }
 }
