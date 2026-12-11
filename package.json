@@ -63,7 +63,7 @@
     "kzg-wasm": "1.0.0",
     "lint-staged": "15.5.0",
     "lockfile-lint-api": "^5.9.1",
-    "micro-eth-signer": "^0.15.0",
+    "micro-eth-signer": "^0.20.1",
     "playwright": "1.60.0",
     "shiki": "4.5.0",
     "sort-package-json": "3.0.0",

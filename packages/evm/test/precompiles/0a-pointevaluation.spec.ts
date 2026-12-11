@@ -83,6 +83,54 @@ describe('[EVM/Precompile]: precompiles: point evaluation', () => {
     assert.include(res.exceptionError?.error, 'invalid input length', 'invalid input length')
   })
 
+  it('rejects non-canonical G1 encodings of the commitment and proof', async () => {
+    const { eip4844GethGenesis } = await import('@ethereumjs/testdata')
+
+    const common = createCommonFromGethGenesis(eip4844GethGenesis, {
+      chain: 'custom',
+      hardfork: Hardfork.Cancun,
+      customCrypto: { kzg },
+    })
+    const evm = await createEVM({ common })
+    const pointEvaluation = getActivePrecompiles(common).get(
+      '000000000000000000000000000000000000000a',
+    )!
+
+    // Each entry is a full point evaluation input (versionedHash || z || y || commitment || proof)
+    // whose commitment or proof uses a BLS12-381 G1 encoding that is not canonical. A conforming
+    // implementation (go-ethereum, revm, kzg-rs) rejects every one of these. The @noble/curves
+    // version bundled by micro-eth-signer before 0.20.1 accepted all three: it ignored the sort
+    // flag on the point at infinity and reduced the x coordinate modulo the field, so an attacker
+    // could present several distinct byte strings for the same commitment or proof.
+    const nonCanonicalInputs: { name: string; data: PrefixedHexString }[] = [
+      // proof encoded as the point at infinity with the sort flag set (0xe0, canonical is 0xc0)
+      {
+        name: 'proof: infinity with the sort flag set',
+        data: '0x0185dbd6412c68c516913d8bcca243ac18c2645d93c2efe48c3f66ebc93e96f800000000000000000000000000000000000000000000000000000000000000050000000000000000000000000000000000000000000000000000000000000007b928f3beb93519eecf0145da903b40a4c97dca00b21f12ac0df3be9116ef2ef27b2ae6bcd4c5bc2d54ef5a70627efcb7e00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000',
+      },
+      // commitment encoded as the point at infinity with the sort flag set
+      {
+        name: 'commitment: infinity with the sort flag set',
+        data: '0x01d7b0f53eb74c51dffb427e2ead7fad7ea36e113aec7e9267c1502223c6a5c700000000000000000000000000000000000000000000000000000000000000050000000000000000000000000000000000000000000000000000000000000000e00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000c00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000',
+      },
+      // commitment whose x coordinate is not reduced (x + p decodes to the same point as x)
+      {
+        name: 'commitment: x coordinate not reduced (x + p)',
+        data: '0x0112c172501dba76fa46605fb74796dd90bf77efb24e5b52ebf6b1ac6926e73300000000000000000000000000000000000000000000000000000000000000050000000000000000000000000000000000000000000000000000000000000002bf73ddd4c9cd4de0d32470a193f4f1e3fb9926b584ad13e4aac0ffabba099c4f013b75ba40707c427d998c5529beb9f9c00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000',
+      },
+    ]
+
+    for (const { name, data } of nonCanonicalInputs) {
+      const res = await pointEvaluation({
+        data: hexToBytes(data as PrefixedHexString),
+        gasLimit: 0xfffffffffn,
+        _EVM: evm,
+        common,
+      })
+      assert.isDefined(res.exceptionError, `non-canonical input rejected (${name})`)
+    }
+  })
+
   it('normalizes unexpected thrown values to revert', async () => {
     const common = createCommonFromGethGenesis(
       (await import('@ethereumjs/testdata')).eip4844GethGenesis,
