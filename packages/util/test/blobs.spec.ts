@@ -30,8 +30,15 @@ describe('[Util]: getBlobs()', () => {
   })
 
   it('throws for too large blob data', () => {
-    const input = 'a'.repeat(131072 * 6) // exceeds MAX_BLOB_BYTES_PER_TX * MAX_BLOBS_PER_TX
+    const useful = 31 * 4096
+    const input = 'a'.repeat(useful * 6) // exceeds useful capacity * MAX_BLOBS_PER_TX
     assert.throws(() => getBlobs(input), Error, 'blob data is too large')
+  })
+
+  it('sizes blobs by useful capacity (31 bytes per field element)', () => {
+    const useful = 31 * 4096
+    const blobs = getBlobs('a'.repeat(useful + 1))
+    assert.lengthOf(blobs, 2)
   })
 
   it('allows for multiple inputs', () => {
