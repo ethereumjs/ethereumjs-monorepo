@@ -43,6 +43,12 @@ describe('[Util/Bytes]: bigIntToBytes', () => {
     const num = BigInt(0x123)
     assert.deepEqual(hexToBytes('0x123'), bigIntToBytes(num))
   })
+  it('throws on negative input', () => {
+    assert.throws(
+      () => bigIntToBytes(-1n),
+      /Cannot convert negative bigint to Uint8Array/,
+    )
+  })
 })
 
 describe('[Util/Bytes]: bigIntToUnpaddedBytes', () => {
@@ -96,5 +102,8 @@ describe('[Util/Bytes]: intToUnpaddedBytes', () => {
 describe('[Util/Bytes]: bigIntToHex', () => {
   it('pass on correct input', () => {
     assert.strictEqual(bigIntToHex(BigInt(1)), '0x1')
+  })
+  it('throws on negative input', () => {
+    assert.throws(() => bigIntToHex(-1n), /Cannot convert negative bigint to hex/)
   })
 })
