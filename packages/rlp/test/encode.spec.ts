@@ -128,10 +128,21 @@ describe('[RLP]: encode (integer)', () => {
 })
 
 describe('[RLP]: string vs hex encoding', () => {
-  it("encode() treats '0x88f' as a UTF-8 string, not hex bytes", () => {
-    const withPrefix = RLP.encode('0x88f')
-    const without = RLP.encode('88f')
+  it("encode() treats even-length '0x…' as hex bytes, not UTF-8", () => {
+    const withPrefix = RLP.encode('0x88ff')
+    const without = RLP.encode('88ff')
     assert.notDeepEqual(bytesToHex(withPrefix), bytesToHex(without))
-    assert.deepEqual(bytesToHex(withPrefix), bytesToHex(RLP.encode('0x88f')))
+    assert.deepEqual(withPrefix, Uint8Array.from([0x82, 0x88, 0xff]))
+  })
+
+  it('encode() rejects odd-length 0x hex instead of padToEven', () => {
+    assert.throws(() => RLP.encode('0xabc'))
+    assert.throws(() => RLP.encode('0xa'))
+    assert.throws(() => RLP.encode('0x88f'))
+  })
+
+  it('decode() rejects odd-length 0x hex instead of padToEven', () => {
+    assert.throws(() => RLP.decode('0xa'))
+    assert.throws(() => RLP.decode('0xabc'))
   })
 })

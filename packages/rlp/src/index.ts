@@ -236,22 +236,9 @@ function numberToHex(integer: number | bigint): string {
   return hex.length % 2 ? `0${hex}` : hex
 }
 
-/** Pad a string to be even */
-function padToEven(a: string): string {
-  return a.length % 2 ? `0${a}` : a
-}
-
 /** Check if a string is prefixed by 0x */
 function isHexString(str: string): boolean {
   return str.length >= 2 && str[0] === '0' && str[1] === 'x'
-}
-
-/** Removes 0x from a given String */
-function stripHexPrefix(str: string): string {
-  if (typeof str !== 'string') {
-    return str
-  }
-  return isHexString(str) ? str.slice(2) : str
 }
 
 /** Transform anything into a Uint8Array */
@@ -261,7 +248,8 @@ function toBytes(v: Input): Uint8Array {
   }
   if (typeof v === 'string') {
     if (isHexString(v)) {
-      return hexToBytes(padToEven(stripHexPrefix(v)))
+      // Share hexToBytes validation: reject odd-length 0x hex instead of padToEven.
+      return hexToBytes(v)
     }
     return utf8ToBytes(v)
   }
