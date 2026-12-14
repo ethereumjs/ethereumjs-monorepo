@@ -89,7 +89,7 @@ Ethy (`@ethereumjs/ethy`) connects five distinct trust zones inside a single des
 - **No wallet key custody or transaction signing:** Ethy never holds private keys or signs transactions (`eth_sendRawTransaction` accepts pre-signed raw bytes only).
 - **Network privacy & metadata resistance:** see [§6. Privacy and Information-Leakage Boundaries](#6-privacy-and-information-leakage-boundaries).
 - **Live hardfork transitions & CL weak-subjectivity expiry recovery:** tracked in [`WP-23`](./work-packages/WP-23-live-hardforks-cl-weak-subjectivity-and-schema-evolution.md).
-- **Multi-instance disk locks, free-space guardrails & container/systemd ops:** tracked in [`WP-25`](./work-packages/WP-25-data-lifecycle-crash-recovery-and-cross-platform-ops.md).
+- **Multi-instance disk locks & free-space guardrails:** `<datadir>/ethy.lock` blocks dual-process corruption; `--min-disk-gb` pauses heavy disk writes before out-of-space. Loopback `/health` and opt-in `/metrics` reuse the JSON-RPC Host allowlist (no peer IPs or paths in responses).
 
 ---
 

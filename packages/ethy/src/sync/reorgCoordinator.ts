@@ -128,6 +128,7 @@ export class ReorgUndoLog {
 
     for (const frame of toRevert) {
       await revertBalUndo(frame, stateManager)
+      stateManager.forgetUnresolvedKeys(frame.unresolved)
       writeIndex.restoreKeys(frame.indexDelta)
     }
 

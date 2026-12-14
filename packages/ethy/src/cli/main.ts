@@ -12,7 +12,16 @@ import {
   resolvePresetNetwork,
 } from '../net/networkConfig.ts'
 import { startPeerCoordinator } from '../net/peerCoordinator.ts'
+import { sweepStaleTempFiles } from '../persist/atomicFile.ts'
 import { readBalTailBundle } from '../persist/balTailArchive.ts'
+import { quarantineAndResetBucket, verifyBucketDiskIntegrity } from '../persist/bucketHealth.ts'
+import {
+  type DataDirLockHandle,
+  DataDirLockedError,
+  acquireDataDirLock,
+} from '../persist/dataDirLock.ts'
+import { startDiskWatchdog } from '../persist/diskWatchdog.ts'
+import { resolveEthyDataDir } from '../persist/ethyDataRoot.ts'
 import {
   loadUserConfig,
   mergeUserConfig,
@@ -21,6 +30,7 @@ import {
   writeUserConfig,
 } from '../persist/userConfig.ts'
 import { initRpcTelemetry } from '../rpc/methods.ts'
+import { type OpsServerHandle, createOpsServer } from '../rpc/opsServer.ts'
 import { isLoopbackBindHost, parseRpcCorsCsv, parseRpcHostsCsv } from '../rpc/security.ts'
 import { type JsonRpcHandle, startJsonRpcServer } from '../rpc/server.ts'
 import { recordDiagnostic } from '../spine/diagnostics.ts'
@@ -29,6 +39,7 @@ import { runEthySession } from '../tui/session.ts'
 import { parseEthyArgs, printEthyUsage } from './args.ts'
 import { runHeadlessUntilSignal } from './headlessSoak.ts'
 import { runRendezvous } from './rendezvous.ts'
+import { createGracefulShutdown, installShutdownSignals } from './shutdown.ts'
 
 async function main(): Promise<void> {
   let cli
@@ -74,6 +85,30 @@ async function main(): Promise<void> {
   }
   const network = resolved.slug
   const chainId = resolved.chainId
+  const startedAtMs = Date.now()
+  const effectiveDataDir = resolveEthyDataDir(cli.dataDir)
+  let dataDirLock: DataDirLockHandle | undefined
+
+  if (!cli.demo) {
+    const lockMode = cli.dev
+      ? 'dev'
+      : cli.genesisPath !== undefined
+        ? 'genesis'
+        : cli.headless
+          ? 'headless'
+          : 'tui'
+    try {
+      dataDirLock = acquireDataDirLock(effectiveDataDir, { network, mode: lockMode })
+      process.once('exit', () => dataDirLock?.release())
+      sweepStaleTempFiles(effectiveDataDir, { maxAgeMs: 0, modelParts: true })
+    } catch (e: unknown) {
+      if (e instanceof DataDirLockedError) {
+        process.stderr.write(`${e.message}\n`)
+        process.exit(1)
+      }
+      throw e
+    }
+  }
 
   await initEthyKeccak()
 
@@ -99,6 +134,8 @@ async function main(): Promise<void> {
     process.stderr.write('DEV MODE — WELL-KNOWN UNSAFE TEST KEYS; LOCAL TESTING ONLY\n')
   }
 
+  const cliMode = cli.demo ? 'demo' : cli.headless ? 'headless' : cli.dev ? 'dev' : 'tui'
+
   const node = createEthyNode({
     network,
     chainId,
@@ -114,6 +151,49 @@ async function main(): Promise<void> {
     aiMemory: cli.aiMemory,
     recordFixturePath: cli.recordFixturePath,
   })
+  let diskWatchdogStop: (() => void) | undefined
+  if (!cli.demo) {
+    diskWatchdogStop = startDiskWatchdog({
+      dataDir: effectiveDataDir,
+      network,
+      minDiskGb: cli.minDiskGb,
+      spine: node.spine,
+      notices: node.notices,
+    }).stop
+  }
+
+  if (!cli.demo && node.snapStore?.enabled === true) {
+    const networkDir = node.snapStore.dataRoot()
+    for (let b = 0; b < 16; b++) {
+      const health = verifyBucketDiskIntegrity(networkDir, node.snapStore, b)
+      if (!health.ok) {
+        quarantineAndResetBucket(networkDir, node.snapStore, b, health.reason)
+        const hex = b.toString(16)
+        node.notices.post(
+          {
+            key: `bucket-health-${hex}`,
+            level: 'alert',
+            text: `Bucket 0x${hex} failed integrity check (${health.reason}); reset for automatic re-sync while keeping remaining buckets intact`,
+          },
+          Date.now(),
+        )
+        recordDiagnostic(node.spine, {
+          subsystem: 'persist',
+          severity: 'warn',
+          bucketIndex: b,
+          message: `Bucket 0x${hex} quarantined: ${health.reason}`,
+        })
+      } else if (health.truncatedRecords !== undefined && health.truncatedRecords > 0) {
+        recordDiagnostic(node.spine, {
+          subsystem: 'persist',
+          severity: 'info',
+          bucketIndex: b,
+          message: `Bucket 0x${b.toString(16)} account journal torn tail truncated (${health.truncatedRecords} file(s))`,
+        })
+      }
+    }
+  }
+
   node.spine.custodyDialCount = custodyResolution.count
   node.spine.custodyReason = custodyResolution.reason
   if (
@@ -155,8 +235,10 @@ async function main(): Promise<void> {
   await aiRuntime.setAiConfig(aiResolution.effective, { persist: false })
 
   let coordinatorStop: (() => void) | undefined
+  let coordinatorFlushSubtree: (() => Promise<void>) | undefined
   let consensusStop: (() => void) | undefined
   let rpcHandle: JsonRpcHandle | undefined
+  let opsHandle: OpsServerHandle | undefined
   let shuttingDown = false
   let witnessExecutionHeader: ((blockNumber: bigint, blockHash: Uint8Array) => void) | undefined
   let noteChainHead: ((blockNumber: bigint) => void) | undefined
@@ -165,6 +247,7 @@ async function main(): Promise<void> {
     node.disconnectPeer = handle.disconnectPeer
     node.intentEngine.setDisconnectPeer?.(handle.disconnectPeer)
     coordinatorStop = handle.stop
+    coordinatorFlushSubtree = handle.flushSubtreeWrites
   }
   const reportP2pStartError = (e: unknown) => {
     const message = (e as Error).message
@@ -199,6 +282,14 @@ async function main(): Promise<void> {
       chain,
       hardfork: () => node.hardforkTracker.currentHardfork(),
       demo: cli.demo,
+      metrics: cli.metrics,
+      opsHttp: {
+        spine: node.spine,
+        mode: cliMode,
+        startedAtMs,
+        demo: cli.demo,
+        metrics: cli.metrics,
+      },
       host: cli.rpcHost,
       port: cli.rpcPort,
       portExplicit: cli.rpcPortExplicit,
@@ -244,6 +335,29 @@ async function main(): Promise<void> {
       methodStats: {},
       recentCalls: [],
     }
+  }
+
+  const opsHttpBase = {
+    spine: node.spine,
+    mode: cliMode,
+    startedAtMs,
+    demo: cli.demo,
+    metrics: cli.metrics,
+  }
+  if (cli.healthPort !== undefined) {
+    if (!isLoopbackBindHost(cli.rpcHost) && !cli.rpcAllowRemote) {
+      throw EthereumJSErrorWithoutCode(
+        'non-loopback --rpc-host requires --rpc-allow-remote for --health-port',
+      )
+    }
+    opsHandle = await createOpsServer({
+      host: cli.rpcHost,
+      port: cli.healthPort,
+      portExplicit: cli.healthPortExplicit,
+      rpcHosts: cli.rpcHosts,
+      rpcCorsDomain: cli.rpcCorsDomain,
+      opsHttp: opsHttpBase,
+    })
   }
 
   let coordinatorReady: Promise<void> = Promise.resolve()
@@ -344,38 +458,23 @@ async function main(): Promise<void> {
     node.runtimeTelemetry?.start()
   }
 
-  const shutdown = () => {
-    shuttingDown = true
-    void node.aiRuntime?.stop()
-    void rpcHandle?.stop()
-    coordinatorStop?.()
-    consensusStop?.()
-    node.flightRecorder?.stop()
-    node.runtimeTelemetry?.stop()
-    node.dirtyOverlay?.flushJournal()
-  }
+  const runShutdown = createGracefulShutdown(() => ({
+    stopRpc: () => rpcHandle?.stop() ?? Promise.resolve(),
+    stopHealth: () => opsHandle?.stop() ?? Promise.resolve(),
+    stopAi: () => node.aiRuntime?.stop() ?? Promise.resolve(),
+    stopCoordinator: () => coordinatorStop?.(),
+    stopConsensus: () => consensusStop?.(),
+    flushDirty: () => node.dirtyOverlay?.flushJournal(),
+    flushSubtree: () => coordinatorFlushSubtree?.() ?? Promise.resolve(),
+    stopFlightRecorder: () => node.flightRecorder?.stop(),
+    stopDiskWatchdog: diskWatchdogStop,
+    stopTelemetry: () => node.runtimeTelemetry?.stop(),
+    releaseLock: () => dataDirLock?.release(),
+  }))
 
   const shutdownAndWait = async (): Promise<void> => {
     shuttingDown = true
-    coordinatorStop?.()
-    consensusStop?.()
-    node.flightRecorder?.stop()
-    const stops: Promise<unknown>[] = []
-    if (node.aiRuntime !== undefined) {
-      stops.push(node.aiRuntime.stop().catch(() => {}))
-    }
-    if (rpcHandle !== undefined) {
-      stops.push(rpcHandle.stop().catch(() => {}))
-    }
-    if (stops.length > 0) {
-      await Promise.race([
-        Promise.allSettled(stops),
-        new Promise<void>((resolve) => {
-          const timer = setTimeout(resolve, 2_500)
-          timer.unref?.()
-        }),
-      ])
-    }
+    await runShutdown()
   }
 
   if (cli.headless) {
@@ -384,15 +483,28 @@ async function main(): Promise<void> {
     } else {
       await coordinatorReady
     }
-    await runHeadlessUntilSignal({
-      network,
-      node,
-      p2pStarted: cli.demo || coordinatorStop !== undefined,
-      p2pError,
-      onShutdown: shutdown,
-    })
+    const uninstallSignals = installShutdownSignals(
+      () => shutdownAndWait(),
+      () => dataDirLock?.release(),
+    )
+    try {
+      await runHeadlessUntilSignal({
+        network,
+        node,
+        p2pStarted: cli.demo || coordinatorStop !== undefined,
+        p2pError,
+        onShutdown: () => shutdownAndWait(),
+      })
+    } finally {
+      uninstallSignals()
+    }
     return
   }
+
+  const uninstallSignals = installShutdownSignals(
+    () => shutdownAndWait(),
+    () => dataDirLock?.release(),
+  )
 
   try {
     await runEthySession(node, {
@@ -400,6 +512,7 @@ async function main(): Promise<void> {
       sessionNoSave: aiResolution.sessionOnly,
     })
   } finally {
+    uninstallSignals()
     await shutdownAndWait()
   }
   process.exit(0)

@@ -691,4 +691,39 @@ describe('[StateManager/FlatStateManager]', () => {
     assert.strictEqual(sm.hasCodeInMemory(codeHash), true)
     assert.strictEqual(coldReads, 1)
   })
+
+  it('forgetUnresolvedKeys() evicts cache without tombstones; deleteAccount() still tombstones', async () => {
+    const addrA = new Address(hexToBytes(`0x${'aa'.repeat(20)}`))
+    const addrB = new Address(hexToBytes(`0x${'bb'.repeat(20)}`))
+    const slot = setLengthLeft(hexToBytes('0x05'), 32)
+    const slotVal = setLengthLeft(hexToBytes('0x99'), 32)
+
+    const sm = new FlatStateManager({
+      closedBucketsMask: 0x0000,
+      resolutionPolicy: 'local-only',
+    })
+    await sm.putAccount(addrA, createAccount({ nonce: 3n }))
+    await sm.putAccount(addrB, createAccount({ nonce: 4n }))
+    await sm.putStorage(addrA, slot, slotVal)
+
+    sm.forgetUnresolvedKeys({ accounts: [addrA], storage: [{ address: addrA, slot }] })
+
+    const overlay = sm.shallowCopy({ resolutionPolicy: 'local-only' }) as FlatStateManager
+    try {
+      await overlay.getAccount(addrA)
+      assert.fail('expected StateMissUnavailableError for evicted account')
+    } catch (e: unknown) {
+      assert.isTrue(e instanceof StateMissUnavailableError)
+    }
+    try {
+      await overlay.getStorage(addrA, slot)
+      assert.fail('expected StateMissUnavailableError for evicted storage')
+    } catch (e: unknown) {
+      assert.isTrue(e instanceof StateMissUnavailableError)
+    }
+    assert.strictEqual((await sm.getAccount(addrB))?.nonce, 4n)
+
+    await sm.deleteAccount(addrB)
+    assert.isUndefined(await sm.getAccount(addrB))
+  })
 })
