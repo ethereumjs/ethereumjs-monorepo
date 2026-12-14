@@ -277,8 +277,6 @@ jobs:
       job: tx
       packages: tx
       legacy-tests-slice: transaction
-      # coverage excludes transactionRunner / t9n; always run those via test:node
-      test-node-before-coverage: true
       run-coverage: ${{ needs.detect.outputs.tx_coverage == 'true' }}
 
   util:

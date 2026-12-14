@@ -17,7 +17,7 @@ EthereumJS PR CI is the **`Build`** workflow (`.github/workflows/build.yml`). Th
 ## When changing CI
 
 - Update **`SKIPPABLE_JOBS`** / **`COVERAGE_JOBS`** in `scripts/ci-affected.mjs` when adding or renaming a skippable test job; keep `scripts/ci-affected.spec.mjs` green.
-- Per-package test jobs all call the reusable **`.github/workflows/package-tests.yml`** (`job`, `packages`, optional `legacy-tests-slice` / `test-node-before-coverage`). Add a package job by adding a caller in `build.yml`, not a new workflow file. Check names stay `<job> / test-<job>`.
+- Per-package test jobs all call the reusable **`.github/workflows/package-tests.yml`** (`job`, `packages`, optional `legacy-tests-slice`). With coverage on, a job runs `coverage` plus `test:node:uncovered` if the package defines it (suites the coverage config excludes), not `test:node`. Add a package job by adding a caller in `build.yml`, not a new workflow file. Check names stay `<job> / test-<job>`.
 - **`ethy`** is its own skippable job. Do not fold it back into the static bundle.
 - Shared config paths (`.github/`, `config/`, lockfile, root tsconfig/eslint) force **full matrix** — expect that when touching them.
 - Required status check names live in the `master-pr-and-ci-requirements` ruleset (`lint / lint`, `typecheck / typecheck`, `run-spellcheck-cspell`, `examples / test-examples`, `CI`, …). Renaming one of those jobs blocks every PR until a maintainer updates the ruleset.

@@ -20,11 +20,6 @@ on:
         required: false
         type: boolean
         default: true
-      test-node-before-coverage:
-        description: Also run `test:node` when collecting coverage (suites excluded from coverage)
-        required: false
-        type: boolean
-        default: false
       legacy-tests-slice:
         description: ethereum/tests slice to restore before testing (empty = none)
         required: false
@@ -42,10 +37,6 @@ on:
         required: false
         type: boolean
         default: true
-      test-node-before-coverage:
-        required: false
-        type: boolean
-        default: false
       legacy-tests-slice:
         required: false
         type: string
@@ -78,7 +69,6 @@ jobs:
         env:
           PACKAGES: ${{ inputs.packages }}
           RUN_COVERAGE: ${{ inputs.run-coverage }}
-          TEST_NODE_BEFORE_COVERAGE: ${{ inputs.test-node-before-coverage }}
         run: |
           set -euo pipefail
           lcov=()
@@ -88,8 +78,9 @@ jobs:
             if [ "$RUN_COVERAGE" = "false" ]; then
               npm run test:node
             else
-              if [ "$TEST_NODE_BEFORE_COVERAGE" = "true" ]; then npm run test:node; fi
               npm run coverage
+              # suites the coverage config excludes (e.g. official test runners)
+              npm run test:node:uncovered --if-present
               lcov+=("$PWD/coverage/lcov.info")
             fi
             echo "::endgroup::"
