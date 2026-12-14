@@ -2,6 +2,7 @@ import * as fs from 'node:fs'
 import * as os from 'node:os'
 
 import { readBalTailManifest } from '../persist/balTailArchive.ts'
+import { diskWritesPaused } from '../persist/diskWatchdog.ts'
 
 import { seederFromWorkerStatus } from './ethySeederSchedule.ts'
 import { type MinterHeaderBook, minterHeaderMatchesStatus } from './minterHeaderBook.ts'
@@ -98,6 +99,7 @@ export function refreshSpineSwarmTelemetry(opts: {
       balEarliest,
       enabled: opts.shadowRefreshEnabled,
       inProgress: opts.shadowRefreshInProgress === true,
+      diskPaused: diskWritesPaused(spine),
     })
   }
   if (eligibility?.eligible === true) {

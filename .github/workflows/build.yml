@@ -122,8 +122,8 @@ jobs:
         if: github.event_name == 'pull_request'
         run: git fetch --no-tags --depth=1 origin ${{ github.event.pull_request.base.sha }}
 
-      - name: Verify affected-job selector
-        run: node --test scripts/ci-affected.spec.mjs
+      - name: Verify repo CI scripts
+        run: node --test scripts/ci-affected.spec.mjs scripts/ethy-cla.spec.mjs
 
       - name: Compute affected CI jobs
         id: affected

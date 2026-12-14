@@ -75,7 +75,12 @@ describe('[Ethy/Net]: NAT topology loopback', () => {
       nat: { mode: 'none' },
     })
 
+    const pIdHex = bytesToUnprefixedHex(idP)
+    const nIdHex = bytesToUnprefixedHex(idN)
+    const rIdHex = bytesToUnprefixedHex(idR)
+
     let pReceivedWitness = false
+    let pHasEthyN = false
     const P = await createThreadedNetwork({
       inProcess: true,
       privateKey: keyP,
@@ -96,10 +101,19 @@ describe('[Ethy/Net]: NAT topology loopback', () => {
         pReceivedWitness = true
       }
     })
+    P.events.on('telemetry', (snap) => {
+      if (
+        snap.peers.some(
+          (p) => p.id === nIdHex && p.ethySession === true && p.ethyStatus !== undefined,
+        )
+      ) {
+        pHasEthyN = true
+      }
+    })
 
     let nServedWitnesses = 0
-    let nConnectedToP = false
-    const pIdHex = bytesToUnprefixedHex(idP)
+    let nHasEthyR = false
+    let nHasEthyP = false
     const N = await createThreadedNetwork({
       inProcess: true,
       privateKey: keyN,
@@ -128,8 +142,19 @@ describe('[Ethy/Net]: NAT topology loopback', () => {
       if ((snap.serving.ethyWitnessesServed ?? 0) > nServedWitnesses) {
         nServedWitnesses = snap.serving.ethyWitnessesServed ?? 0
       }
-      if (snap.peers.some((p) => p.id === pIdHex)) {
-        nConnectedToP = true
+      if (
+        snap.peers.some(
+          (p) => p.id === rIdHex && p.ethySession === true && p.ethyStatus !== undefined,
+        )
+      ) {
+        nHasEthyR = true
+      }
+      if (
+        snap.peers.some(
+          (p) => p.id === pIdHex && p.ethySession === true && p.ethyStatus !== undefined,
+        )
+      ) {
+        nHasEthyP = true
       }
     })
 
@@ -144,7 +169,7 @@ describe('[Ethy/Net]: NAT topology loopback', () => {
       const verifiedP = await waitUntil(async () => {
         const exported = await R.exportVerifiedEndpoints()
         return exported.some((e) => e.tcpPort === portP && e.address === '127.0.0.1')
-      }, 3_500)
+      }, 4_000)
       assert.isTrue(verifiedP, 'public custodian P should be verified on rendezvous')
 
       const exported = await R.exportVerifiedEndpoints()
@@ -152,6 +177,9 @@ describe('[Ethy/Net]: NAT topology loopback', () => {
         exported.some((e) => e.tcpPort === portN),
         'NAT node N must not appear in verified export after failed dial-back',
       )
+
+      const nReadyR = await waitUntil(() => nHasEthyR, 4_000)
+      assert.isTrue(nReadyR, 'NAT node N should complete ETHY handshake with rendezvous R')
 
       // Ask R for ETHY_PEERS from N (verifying 0x0a wire reply contains P and omits N).
       let pexSawP = false
@@ -163,20 +191,26 @@ describe('[Ethy/Net]: NAT topology loopback', () => {
         for (const row of rows) {
           const id = row[0] instanceof Uint8Array ? bytesToUnprefixedHex(row[0]) : ''
           if (id === pIdHex) pexSawP = true
-          if (id === bytesToUnprefixedHex(idN)) pexSawN = true
+          if (id === nIdHex) pexSawN = true
         }
       })
       const pexReq = RLP.encode([intToUnpaddedBytes(99), intToUnpaddedBytes(16)] as never)
       N.sendEthyMessage(idR, EthyMessageCodes.GET_ETHY_PEERS, pexReq)
 
-      const gotPex = await waitUntil(() => pexSawP, 2_500)
+      const gotPex = await waitUntil(() => pexSawP, 4_000)
       assert.isTrue(gotPex, 'R 0x0a ETHY_PEERS must advertise verified custodian P')
       assert.isFalse(pexSawN, 'R 0x0a ETHY_PEERS must never advertise NAT node N')
 
       // N dials P outbound (using discovered endpoint) and P fetches a witness back over N's outbound tunnel.
-      N.connectPeer({ id: idP, address: '127.0.0.1', udpPort: portP, tcpPort: portP })
-      const connected = await waitUntil(() => nConnectedToP, 2_500)
-      assert.isTrue(connected, 'NAT node N should connect outbound to P')
+      // Wait for both sides to complete RLPx + ETHY STATUS before P sends GET_STATE_WITNESS.
+      if (!nHasEthyP) {
+        N.connectPeer({ id: idP, address: '127.0.0.1', udpPort: portP, tcpPort: portP })
+      }
+      const connected = await waitUntil(() => nHasEthyP && pHasEthyN, 4_000)
+      assert.isTrue(
+        connected,
+        'NAT node N and public custodian P should complete ETHY handshake over outbound socket',
+      )
 
       const witnessReq = RLP.encode([
         intToUnpaddedBytes(1),
@@ -186,7 +220,7 @@ describe('[Ethy/Net]: NAT topology loopback', () => {
       ] as never)
       P.sendEthyMessage(idN, EthyMessageCodes.GET_STATE_WITNESS, witnessReq)
 
-      const servedOk = await waitUntil(() => pReceivedWitness && nServedWitnesses > 0, 2_500)
+      const servedOk = await waitUntil(() => pReceivedWitness && nServedWitnesses > 0, 4_000)
       assert.isTrue(
         servedOk,
         'P should receive STATE_WITNESS over N outbound socket and N serve counter should increment',
@@ -196,5 +230,5 @@ describe('[Ethy/Net]: NAT topology loopback', () => {
       N.stop()
       R.stop()
     }
-  }, 10_000)
+  }, 15_000)
 })

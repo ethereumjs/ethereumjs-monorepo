@@ -7,6 +7,8 @@ import {
   segmentStart,
 } from '../sync/balRetentionPolicy.ts'
 
+import { writeFileAtomicDurable } from './atomicFile.ts'
+
 const MANIFEST_MAGIC = Buffer.from('BALT')
 const SEGMENT_MAGIC = Buffer.from([0x42, 0x54, 0x53, 0x47])
 const MANIFEST_VERSION = 1
@@ -39,7 +41,12 @@ export function readBalTailManifest(pivotRootDir: string): BalTailManifest | und
   }
 }
 
-function writeManifest(pivotRootDir: string, earliest: bigint, latest: bigint): void {
+export function writeBalTailManifest(
+  pivotRootDir: string,
+  earliest: bigint,
+  latest: bigint,
+  opts?: { fsync?: boolean },
+): void {
   const dir = balTailDir(pivotRootDir)
   fs.mkdirSync(dir, { recursive: true })
   const buf = Buffer.alloc(28)
@@ -49,9 +56,7 @@ function writeManifest(pivotRootDir: string, earliest: bigint, latest: bigint): 
   buf.writeBigUInt64BE(earliest, 12)
   buf.writeBigUInt64BE(latest, 20)
   const target = path.join(dir, 'manifest.bin')
-  const tmp = `${target}.tmp`
-  fs.writeFileSync(tmp, buf)
-  fs.renameSync(tmp, target)
+  writeFileAtomicDurable(target, buf, { fsync: opts?.fsync === true })
 }
 
 type SegmentSlot = { payloadOff: number; headerLen: number; balLen: number }
@@ -194,7 +199,7 @@ export function appendBalTailBatch(pivotRootDir: string, entries: BalTailBatchEn
   const earliest =
     prev === undefined || batchEarliest < prev.earliest ? batchEarliest : prev.earliest
   const latest = prev === undefined || batchLatest > prev.latest ? batchLatest : prev.latest
-  writeManifest(pivotRootDir, earliest, latest)
+  writeBalTailManifest(pivotRootDir, earliest, latest)
 }
 
 export function appendBalTailBundle(
@@ -208,7 +213,7 @@ export function appendBalTailBundle(
   const earliest = prev?.earliest ?? blockNumber
   const latest = prev === undefined || blockNumber > prev.latest ? blockNumber : prev.latest
   const newEarliest = blockNumber < earliest ? blockNumber : earliest
-  writeManifest(pivotRootDir, newEarliest, latest)
+  writeBalTailManifest(pivotRootDir, newEarliest, latest)
 }
 
 export function truncateBalTailFrom(pivotRootDir: string, fromBlock: bigint): void {
@@ -236,7 +241,7 @@ export function truncateBalTailFrom(pivotRootDir: string, fromBlock: bigint): vo
   while (newEarliest <= newLatest && readBalTailBundle(pivotRootDir, newEarliest) === undefined) {
     newEarliest += 1n
   }
-  writeManifest(pivotRootDir, newEarliest <= newLatest ? newEarliest : newLatest, newLatest)
+  writeBalTailManifest(pivotRootDir, newEarliest <= newLatest ? newEarliest : newLatest, newLatest)
   const tailDir = balTailDir(pivotRootDir)
   if (fs.existsSync(tailDir)) {
     for (const name of fs.readdirSync(tailDir)) {
@@ -308,7 +313,7 @@ export function enforceBalTailRetention(
     }
     return
   }
-  writeManifest(pivotRootDir, newEarliest, man.latest)
+  writeBalTailManifest(pivotRootDir, newEarliest, man.latest)
   const tailDir = balTailDir(pivotRootDir)
   if (fs.existsSync(tailDir)) {
     for (const name of fs.readdirSync(tailDir)) {
