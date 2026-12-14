@@ -7,6 +7,9 @@ on:
 env:
   LEGACY_ETHEREUM_TESTS_CACHE: ${{ github.workspace }}/.legacy-ethereum-tests-cache
 
+permissions:
+  contents: read
+
 jobs:
   tests:
     if: github.repository == 'ethereumjs/ethereumjs-monorepo'
@@ -17,6 +20,8 @@ jobs:
       fail-fast: false
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
 
       - name: Use Node.js ${{ matrix.node-version }}
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
