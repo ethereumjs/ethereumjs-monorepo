@@ -3,6 +3,7 @@ import * as path from 'node:path'
 
 import { computeSnapProgressPct, snapBucketsDoneCount } from '../spine/buckets.ts'
 
+import { diskWritesPaused } from './diskWatchdog.ts'
 import { networkPersistDir } from './peerBook.ts'
 
 import type { DiagnosticEvent, EthySpine } from '../spine/types.ts'
@@ -282,6 +283,7 @@ export class EthyFlightRecorder {
   }
 
   private scheduleFlush(): void {
+    if (diskWritesPaused(this.spine)) return
     if (this.flushScheduled) return
     this.flushScheduled = true
     setTimeout(() => {
@@ -291,6 +293,7 @@ export class EthyFlightRecorder {
   }
 
   private async flushAsync(): Promise<void> {
+    if (diskWritesPaused(this.spine)) return
     if (this.generalQueue.length > 0) {
       const batch = this.generalQueue.join('')
       this.generalQueue = []

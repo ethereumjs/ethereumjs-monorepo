@@ -40,8 +40,17 @@ export function evaluateShadowRefreshEligibility(opts: {
   balEarliest: bigint
   enabled: boolean
   inProgress?: boolean
+  diskPaused?: boolean
 }): ShadowRefreshEligibility {
   const requiredFreeBytes = requiredShadowFreeBytes(opts.pivotBytes, opts.inProgress === true)
+  if (opts.diskPaused === true) {
+    return {
+      eligible: false,
+      blockedReason: 'low-disk',
+      freeBytes: opts.freeBytes,
+      requiredFreeBytes,
+    }
+  }
   if (!opts.enabled) {
     return {
       eligible: false,
@@ -93,6 +102,7 @@ export function shouldStartShadowRefresh(opts: {
   balEarliest: bigint
   enabled: boolean
   inProgress?: boolean
+  diskPaused?: boolean
 }): boolean {
   return evaluateShadowRefreshEligibility(opts).eligible
 }
