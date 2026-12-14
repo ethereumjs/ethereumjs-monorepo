@@ -499,7 +499,7 @@ Every Work Package delivers a **runnable, observable, and live-testable incremen
                                                               ▼
                                           ┌─────────────────────────────────────────┐
                                           │ WP-25: Data Lifecycle, Crash Recovery,  │
-                                          │        Disk Guardrails & Ops (SKETCH)   │
+                                          │        Disk Guardrails & Ops (PLANNED)  │
                                           └───────────────────┬─────────────────────┘
                                                               │
                                                               ▼

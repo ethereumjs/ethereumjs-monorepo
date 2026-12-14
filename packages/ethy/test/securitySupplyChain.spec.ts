@@ -76,6 +76,16 @@ describe('[Ethy/security]: supply chain hardening', () => {
       assert.throws(
         () =>
           validateTarVerboseLinks(
+            [
+              `${symlinkMode}  0 runner staff  0 Dec  9 07:31 llama-b13098/evil.dll -> C:\\Windows\\system.ini`,
+            ],
+            dir,
+          ),
+        /absolute|escapes|invalid/,
+      )
+      assert.throws(
+        () =>
+          validateTarVerboseLinks(
             ['hrw-r--r--  0 runner staff  0 Dec  9 07:31 evil link to ../../outside'],
             dir,
           ),
