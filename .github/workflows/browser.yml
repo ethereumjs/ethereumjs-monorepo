@@ -27,6 +27,9 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.head_ref || github.run_id }}-browser
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 jobs:
   # Pull requests opt in with `test: browser`. A skipped job still
   # merges. Master pushes and manual runs keep the suite.
@@ -41,6 +44,8 @@ jobs:
       # Restore on the host, then test in Docker. actions/cache cannot reliably
       # restore host-created caches inside a container job.
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
       - uses: ./.github/actions/setup-ethereumjs
         with:
           dep-cache-key: ${{ inputs.dep-cache-key }}

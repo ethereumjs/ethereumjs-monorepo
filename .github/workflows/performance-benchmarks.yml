@@ -11,6 +11,9 @@ concurrency:
   group: performance-benchmarks-${{ github.ref_name }}-${{ github.sha }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 jobs:
   performance-benchmarks:
     name: Performance benchmarks
@@ -24,6 +27,8 @@ jobs:
       checks: write
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
 
       - name: Bench-relevant paths
         id: bench-paths
