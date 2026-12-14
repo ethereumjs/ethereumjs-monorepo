@@ -12,6 +12,8 @@ import {
 import { bytesToUnprefixedHex, hexToBytes } from '@ethereumjs/util'
 
 import { ethyKeccak256 } from '../crypto/keccak.ts'
+import { resolveCurrentModuleUrl } from '../net/workerModuleUrl.ts'
+import { writeJSONAtomicDurable } from '../persist/atomicFile.ts'
 import {
   BINARY_ACCOUNT_JOURNAL_MAGIC,
   BINARY_ACCOUNT_JOURNAL_RECORD_SIZE,
@@ -32,8 +34,9 @@ const CHECKPOINT_FLUSH_EVERY = 8
 /** Below this row count across journals, run the sharded bulk builder in-process to avoid worker startup cost. */
 const WORKER_ROW_THRESHOLD = 4096
 
-// @ts-ignore TS1343
-const PARALLEL_BUILD_MODULE_URL: string = import.meta.url
+const PARALLEL_BUILD_MODULE_URL: string = resolveCurrentModuleUrl(
+  typeof __filename !== 'undefined' ? __filename : undefined,
+)
 
 function resolveBuildWorkerEntry(fromModuleUrl: string): string {
   const baseDir = path.dirname(
@@ -170,14 +173,12 @@ function saveCheckpoint(
   completed: Map<number, ShardSubtreeSummary>,
 ): void {
   const cpPath = path.join(shardsDir, CHECKPOINT_FILENAME)
-  const tmpPath = `${cpPath}.${process.pid}.tmp`
   const shards: Record<string, SerializedShardSummary> = {}
   for (const [s, summary] of completed) {
     shards[String(s)] = serializeSummary(summary)
   }
   const body: BuildCheckpointFile = { journalSig, shards }
-  fs.writeFileSync(tmpPath, JSON.stringify(body))
-  fs.renameSync(tmpPath, cpPath)
+  writeJSONAtomicDurable(cpPath, body)
 }
 
 function removeCheckpoint(shardsDir: string): void {

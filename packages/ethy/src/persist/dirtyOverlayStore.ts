@@ -2,6 +2,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { BINARY_ACCOUNT_SIZE } from '@ethereumjs/util'
 
+import { writeFileAtomicDurable } from './atomicFile.ts'
+
 type JournalLine =
   | { t: 'acc'; h: string; b: string | null; e: number }
   | { t: 'sto'; k: string; v: string | null; e: number }
@@ -204,9 +206,8 @@ export class DirtyOverlayStore {
       )
     }
     fs.mkdirSync(path.dirname(this.journalPath), { recursive: true })
-    const tmpPath = `${this.journalPath}.tmp.${process.pid}`
-    fs.writeFileSync(tmpPath, lines.length > 0 ? `${lines.map((l) => `${l}\n`).join('')}` : '')
-    fs.renameSync(tmpPath, this.journalPath)
+    const payload = lines.length > 0 ? `${lines.map((l) => `${l}\n`).join('')}` : ''
+    writeFileAtomicDurable(this.journalPath, payload)
     this.pendingLines.length = 0
   }
 }

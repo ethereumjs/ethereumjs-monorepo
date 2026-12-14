@@ -8,6 +8,7 @@ import { createRpcFilterHub } from './filters.ts'
 import { collectLogsFromBlock } from './formatReceipt.ts'
 import { type LogFilterSpec, logMatchesFilter } from './logFilter.ts'
 import { type RpcHandlerContext, dispatchRpcMethod, initRpcTelemetry } from './methods.ts'
+import { type OpsHttpOpts, tryHandleOpsRequest } from './opsEndpoints.ts'
 import { dataHex } from './quantities.ts'
 import {
   type RpcSecurityConfig,
@@ -64,6 +65,8 @@ export type StartJsonRpcOpts = {
   onPendingTxAccepted?: (hash: string) => void
   pendingTxCount?: () => number
   readHistoricalBalJson?: RpcHandlerContext['readHistoricalBalJson']
+  metrics?: boolean
+  opsHttp?: OpsHttpOpts
 }
 
 function telemetryMethodKey(method: string, unknownMethod: boolean): string {
@@ -276,8 +279,19 @@ export async function startJsonRpcServer(
   }
   refreshSubsFilterTelemetry()
 
+  const opsHttp: OpsHttpOpts =
+    opts.opsHttp ??
+    ({
+      spine: opts.spine,
+      mode: opts.demo ? 'demo' : 'headless',
+      startedAtMs: Date.now(),
+      demo: opts.demo,
+      metrics: opts.metrics === true,
+    } satisfies OpsHttpOpts)
+
   const server = http.createServer(async (req, res) => {
     try {
+      if (tryHandleOpsRequest(req, res, securityCfg, opsHttp)) return
       const preflight = applyRpcRequestPreflight(req, res, securityCfg)
       if (preflight === 'handled') return
       const corsHeaders = rpcCorsResponseHeaders(req, securityCfg)
