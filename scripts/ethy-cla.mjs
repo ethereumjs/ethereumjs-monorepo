@@ -415,17 +415,17 @@ export async function runEthyClaCheck({ github, context, core }) {
         existing,
         `${COMMENT_MARKER}\nThis pull request no longer modifies \`packages/ethy/\`; no Ethy CLA is required.`,
       )
-      await setCommitStatus(
-        github,
-        owner,
-        repo,
-        pr.head.sha,
-        'success',
-        'No changes under packages/ethy/',
-        claUrl,
-      )
     }
-    core.info(`PR #${prNumber} does not touch packages/ethy/; skipping.`)
+    await setCommitStatus(
+      github,
+      owner,
+      repo,
+      pr.head.sha,
+      'success',
+      'No changes under packages/ethy/',
+      claUrl,
+    )
+    core.info(`PR #${prNumber} does not touch packages/ethy/; marked ${STATUS_CONTEXT} as success.`)
     return
   }
 
@@ -542,5 +542,5 @@ export async function runEthyClaCheck({ github, context, core }) {
   }
   const summary = reasons.join('; ')
   await setCommitStatus(github, owner, repo, pr.head.sha, 'failure', summary, claUrl)
-  core.setFailed(summary)
+  core.warning(summary)
 }

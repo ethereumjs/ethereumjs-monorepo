@@ -198,10 +198,10 @@ describe('ethy-cla', () => {
       },
     }
 
-    const failedMessages = []
+    const warnings = []
     const core = {
       info: () => {},
-      setFailed: (msg) => failedMessages.push(msg),
+      warning: (msg) => warnings.push(msg),
     }
 
     // 1. PR opened without signature -> posts sticky comment + sets failure status
@@ -220,7 +220,7 @@ describe('ethy-cla', () => {
     assert.equal(comments.length, 1)
     assert.match(comments[0].body, /@extdev/)
     assert.equal(statuses.at(-1)?.state, 'failure')
-    assert.equal(failedMessages.length, 1)
+    assert.equal(warnings.length, 1)
 
     // 2. Contributor posts signing comment -> creates branch, updates comment, clears status
     await runEthyClaCheck({
@@ -249,5 +249,50 @@ describe('ethy-cla', () => {
     assert.equal(parsed.signedContributors.length, 1)
     assert.equal(parsed.signedContributors[0].id, 777)
     assert.equal(parsed.signedContributors[0].login, 'extdev')
+  })
+
+  it('runEthyClaCheck auto-passes non-Ethy PRs with success status and zero comments', async () => {
+    const comments = []
+    const statuses = []
+    const github = {
+      paginate: async (fn) => fn(),
+      rest: {
+        pulls: {
+          get: async () => ({
+            data: {
+              number: 4511,
+              head: { sha: 'cafebabe' },
+              user: { id: 888, login: 'otherdev', type: 'User' },
+            },
+          }),
+          listFiles: async () => [{ filename: 'packages/vm/src/runBlock.ts' }],
+        },
+        issues: {
+          listComments: async () => comments,
+          createComment: async ({ body }) => comments.push({ id: 1, body }),
+        },
+        repos: {
+          createCommitStatus: async (params) => statuses.push(params),
+        },
+      },
+    }
+    const core = { info: () => {}, warning: () => {} }
+
+    await runEthyClaCheck({
+      github,
+      core,
+      context: {
+        eventName: 'pull_request_target',
+        repo: { owner: 'ethereumjs', repo: 'ethereumjs-monorepo' },
+        payload: {
+          repository: { default_branch: 'master' },
+          pull_request: { number: 4511 },
+        },
+      },
+    })
+    assert.equal(comments.length, 0)
+    assert.equal(statuses.length, 1)
+    assert.equal(statuses[0].context, 'Ethy CLA')
+    assert.equal(statuses[0].state, 'success')
   })
 })

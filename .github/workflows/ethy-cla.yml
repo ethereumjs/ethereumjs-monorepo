@@ -3,8 +3,6 @@ name: Ethy CLA
 on:
   pull_request_target:
     types: [opened, reopened, synchronize]
-    paths:
-      - 'packages/ethy/**'
   issue_comment:
     types: [created]
 
@@ -19,7 +17,7 @@ concurrency:
 
 jobs:
   cla:
-    name: Ethy CLA
+    name: Ethy CLA runner
     runs-on: ubuntu-latest
     # Skip non-PR comments, bot comments, and ordinary discussion comments so
     # unrelated issues/PRs never spin up a runner.
