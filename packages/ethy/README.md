@@ -85,5 +85,5 @@ Copyright (c) 2026 Holger Drewes.
 
 - **Open-source & community use:** Free to run, inspect, modify, and share under `AGPL-3.0-only` (including local JSON-RPC, EVM simulation, custody swarm participation, and local AI).
 - **Commercial licensing:** If you want to embed Ethy in a closed-source wallet/application or operate a proprietary hosted service without `AGPL-3.0` obligations, contact **Holger Drewes** (`holger.drewes@gmail.com`) for a commercial license.
-- **Contributions:** External pull requests to `packages/ethy` require a brief Contributor License Agreement (CLA) so dual-licensing remains clean.
+- **Contributions:** External pull requests touching `packages/ethy/` require signing the path-scoped Contributor License Agreement ([`CLA.md`](./CLA.md)) so dual-licensing remains clean. When you open a PR modifying `packages/ethy/`, the automated **Ethy CLA** check prompts you to post a one-line signing comment (`I have read the Ethy CLA and I hereby sign the CLA`). Contributions to other `@ethereumjs/*` packages do not require this CLA.
 - **Libraries & protocol spec:** This license applies solely to `packages/ethy`. Underlying `@ethereumjs/*` workspace packages remain under their respective `MPL-2.0` / `MIT` licenses, and the `ETHY/0` protocol specification stays permissively licensed for independent client implementations.
