@@ -6,6 +6,7 @@ import {
   setLengthLeft,
 } from '@ethereumjs/util'
 
+import { diskWritesPaused } from '../persist/diskWatchdog.ts'
 import { enqueueProtocol } from '../runtime/lanes.ts'
 import {
   bucketCursorsPendingVerify,
@@ -582,6 +583,7 @@ export class SnapAccountSynchronizer {
   }
 
   private schedule(): void {
+    if (diskWritesPaused(this.spine)) return
     if (this.spine.snapPaused && !this.backgroundMode) return
     if (!this.backgroundMode && this.spine.pivotBridging !== undefined) return
     if (this.pivotRoot() === undefined) return

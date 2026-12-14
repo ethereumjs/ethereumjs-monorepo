@@ -58,7 +58,15 @@ This public snapshot summarizes our 10-domain engineering matrix ([`HOLISTIC-MAT
 | **Home-Router NAT & Day-0 Mainnet Bootstrap** | **Implemented (`WP-20` + `WP-22`)** | Dev swarm and custody gap-fill (`WP-20`); NAT/PEX reachability, optional UPnP/NAT-PMP, public inbound scaling, `--rendezvous`, EIP-1459 DNS tooling, and local sim/loopback gates (`WP-22` `DONE`). |
 | **Live Hardfork Rollover & Schema Evolution** | **Planned (`WP-23`)** | Current Amsterdam fork works cleanly; live timestamp fork transitions without restart, CL weak-subjectivity recovery + bootstrap quorum, and unified disk schema versioning are queued in `WP-23`. |
 | **Wallet / Dapp RPC Interop & Privacy Model** | **Shipped (`WP-24`)** | Wallet-grade HTTP/`ws://` JSON-RPC (`eth_getProof`, `eth_subscribe`, 256-block window, pending pool, filters) and privacy boundaries (**WP-24**, **D-195**); see [THREAT-MODEL.md](./THREAT-MODEL.md) §6 for Closed- vs Open-World assumptions. MetaMask/Foundry interop is covered by `test/rpcEcosystemInterop.spec.ts`. |
-| **Data Lifecycle, Crash Recovery & Ops** | **Partial (`WP-25`)** | TUI, `--headless`, and resume coordinator work today; `<dataDir>/ethy.lock`, disk-full watchdog, single-bucket self-healing, `linux-arm64` / Windows packaging, and Docker/systemd `/health` ops are queued in `WP-25`. |
+| **Data Lifecycle, Crash Recovery & Ops** | **Shipped (`WP-25`)** | Per-`--datadir` `ethy.lock`, `--min-disk-gb` disk watchdog with write gates, durable metadata + single-bucket heal, ESM `bin/ethy.mjs`, Host-gated `/health` + opt-in `/metrics`, bounded graceful shutdown, `pack:smoke`, and Docker/compose examples (see Ops below). |
+
+## Ops (data directory, disk, health, containers)
+
+- **`ethy.lock`:** one process per `--datadir` (shared `node-key.txt` and networks tree). A second live PID exits with a clear error; dead PIDs are reclaimed. `--demo` skips the lock. `--rendezvous` uses its own data directory.
+- **`--min-disk-gb N`:** free-space floor (default `2`). Below the floor Ethy pauses non-essential disk writes (snap/ETHY ingest, shadow refresh, AI/model downloads, flight-recorder) while JSON-RPC, TUI, and `/health` stay up. `0` disables the watchdog.
+- **`--metrics`:** Prometheus text on `GET /metrics` (same Host allowlist as JSON-RPC). **`--health-port`:** extra loopback listener for `/health` and `/metrics` only (`--no-rpc` / `--rendezvous`).
+- **Containers (build from monorepo root, not installed by CI):** `docker build -f packages/ethy/Dockerfile -t ethy:local .` then see `packages/ethy/docker-compose.seeder.yml` for a full seeder + rendezvous example. The compose file's container health probe uses `GET http://127.0.0.1:8545/health`.
+- **Packaging check:** `npm run pack:smoke` in `packages/ethy` (build + `ETHY_PACK_SMOKE=1` vitest). Default `npm test` skips it.
 
 ## Docs
 
@@ -77,5 +85,5 @@ Copyright (c) 2026 Holger Drewes.
 
 - **Open-source & community use:** Free to run, inspect, modify, and share under `AGPL-3.0-only` (including local JSON-RPC, EVM simulation, custody swarm participation, and local AI).
 - **Commercial licensing:** If you want to embed Ethy in a closed-source wallet/application or operate a proprietary hosted service without `AGPL-3.0` obligations, contact **Holger Drewes** (`holger.drewes@gmail.com`) for a commercial license.
-- **Contributions:** External pull requests to `packages/ethy` require a brief Contributor License Agreement (CLA) so dual-licensing remains clean.
+- **Contributions:** External pull requests touching `packages/ethy/` require signing the path-scoped Contributor License Agreement ([`CLA.md`](./CLA.md)) so dual-licensing remains clean. When you open a PR modifying `packages/ethy/`, the automated **Ethy CLA** check prompts you to post a one-line signing comment (`I have read the Ethy CLA and I hereby sign the CLA`). Contributions to other `@ethereumjs/*` packages do not require this CLA.
 - **Libraries & protocol spec:** This license applies solely to `packages/ethy`. Underlying `@ethereumjs/*` workspace packages remain under their respective `MPL-2.0` / `MIT` licenses, and the `ETHY/0` protocol specification stays permissively licensed for independent client implementations.

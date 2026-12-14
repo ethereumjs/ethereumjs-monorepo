@@ -526,9 +526,6 @@
   "packages/ethy/src/ai/llamaServerBin.ts": {
     "@typescript-eslint/strict-boolean-expressions": {
       "count": 2
-    },
-    "no-restricted-syntax": {
-      "count": 12
     }
   },
   "packages/ethy/src/ai/llmClient.ts": {
@@ -547,9 +544,6 @@
   "packages/ethy/src/ai/modelStore.ts": {
     "no-restricted-globals": {
       "count": 1
-    },
-    "no-restricted-syntax": {
-      "count": 4
     }
   },
   "packages/ethy/src/ai/nodeLlamaCppAdapter.ts": {
