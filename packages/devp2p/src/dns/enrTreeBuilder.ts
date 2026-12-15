@@ -1,5 +1,5 @@
 import { RLP } from '@ethereumjs/rlp'
-import { utf8ToBytes } from '@ethereumjs/util'
+import { EthereumJSErrorWithoutCode, utf8ToBytes } from '@ethereumjs/util'
 import { secp256k1 } from '@noble/curves/secp256k1.js'
 import { base32, base64url } from '@scure/base'
 
@@ -132,12 +132,44 @@ export function buildEip1459Tree(opts: BuildEip1459TreeOpts): {
   return { treeUrl, rootRecord, txtRecords }
 }
 
-/** BIND-style zone export of TXT records. */
+/** One DNS character-string holds at most 255 bytes (RFC 1035 §3.3). */
+const TXT_STRING_LIMIT = 255
+/** Dot-separated labels of letters, digits, `-` and `_`. */
+const ZONE_NAME = /^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*$/
+/** Printable ASCII only, so a value can never end its line or record early. */
+const PRINTABLE_ASCII = /^[\x20-\x7e]*$/
+
+/** Quote a TXT value for a zone file: escape `\` and `"`, split it into <= 255-char strings. */
+function quoteTxtValue(value: string): string {
+  const parts: string[] = []
+  for (let i = 0; i < value.length; i += TXT_STRING_LIMIT) {
+    parts.push(value.slice(i, i + TXT_STRING_LIMIT))
+  }
+  if (parts.length === 0) parts.push('')
+  return parts.map((part) => `"${part.replace(/[\\"]/g, '\\$&')}"`).join(' ')
+}
+
+/**
+ * BIND-style zone export of TXT records.
+ *
+ * Names must be plain hostnames and values printable ASCII, or this throws: a record value
+ * can't add lines to the zone. `\` and `"` are escaped. A value over 255 characters is
+ * written as several quoted strings, which resolvers join back together.
+ */
 export function formatEnrTreeZone(domain: string, txtRecords: Record<string, string>): string {
+  if (!ZONE_NAME.test(domain)) {
+    throw EthereumJSErrorWithoutCode(`Invalid zone domain: ${JSON.stringify(domain)}`)
+  }
   const lines: string[] = []
   for (const [sub, value] of Object.entries(txtRecords)) {
+    if (sub !== domain && !ZONE_NAME.test(sub)) {
+      throw EthereumJSErrorWithoutCode(`Invalid TXT record name: ${JSON.stringify(sub)}`)
+    }
+    if (!PRINTABLE_ASCII.test(value)) {
+      throw EthereumJSErrorWithoutCode(`TXT value for ${sub} must be printable ASCII`)
+    }
     const fqdn = sub === domain ? `${domain}.` : `${sub}.${domain}.`
-    lines.push(`${fqdn} IN TXT "${value.replace(/"/g, '\\"')}"`)
+    lines.push(`${fqdn} IN TXT ${quoteTxtValue(value)}`)
   }
   return `${lines.join('\n')}\n`
 }
