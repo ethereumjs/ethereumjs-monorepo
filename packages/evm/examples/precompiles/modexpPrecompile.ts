@@ -1,4 +1,5 @@
 import { Hardfork } from '@ethereumjs/common'
+
 import { runPrecompile } from './util.ts'
 
 const main = async () => {

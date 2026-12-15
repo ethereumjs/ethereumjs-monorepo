@@ -9,7 +9,6 @@ import {
   isEOACode7702AuthorizationList,
   toBytes,
 } from '@ethereumjs/util'
-import type { Address, EOACode7702AuthorizationListBytes } from '@ethereumjs/util'
 
 import * as EIP1559 from '../capabilities/eip1559.ts'
 import * as EIP2718 from '../capabilities/eip2718.ts'
@@ -17,6 +16,7 @@ import * as EIP2930 from '../capabilities/eip2930.ts'
 import * as EIP7702 from '../capabilities/eip7702.ts'
 import * as Legacy from '../capabilities/legacy.ts'
 import { TransactionType, isAccessList } from '../types.ts'
+import { accessListJSONToBytes } from '../util/access.ts'
 import {
   getBaseJSON,
   sharedConstructor,
@@ -27,7 +27,7 @@ import {
 import { createEOACode7702Tx } from './constructors.ts'
 
 import type { Common } from '@ethereumjs/common'
-
+import type { Address, EOACode7702AuthorizationListBytes } from '@ethereumjs/util'
 import type {
   AccessListBytes,
   TxData as AllTypesTxData,
@@ -38,7 +38,6 @@ import type {
   TransactionInterface,
   TxOptions,
 } from '../types.ts'
-import { accessListJSONToBytes } from '../util/access.ts'
 
 /** Plain-object input for {@link EOACode7702Tx}. */
 export type TxData = AllTypesTxData[typeof TransactionType.EOACodeEIP7702]

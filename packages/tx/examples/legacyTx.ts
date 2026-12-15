@@ -1,7 +1,8 @@
 import { Common, Hardfork, Mainnet } from '@ethereumjs/common'
-import type { LegacyTxData } from '@ethereumjs/tx'
 import { createLegacyTx } from '@ethereumjs/tx'
 import { bytesToHex, hexToBytes } from '@ethereumjs/util'
+
+import type { LegacyTxData } from '@ethereumjs/tx'
 
 const txData: LegacyTxData = {
   nonce: '0x0',

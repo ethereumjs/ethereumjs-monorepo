@@ -1,0 +1,24 @@
+# Version updates for third-party GitHub Actions (pinned by commit SHA in workflows and
+# local composite actions). One grouped PR a week; a release must be 7 days old first,
+# the same idea as the npm install cooldown in the root `.npmrc`.
+# No npm version updates here: Dependabot security updates (a repo setting) open npm PRs
+# for advisories; classify each per .cursor/rules/dependencies.mdc before merging.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directories:
+      - /
+      - /.github/actions/*
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      github-actions:
+        patterns:
+          - '*'
+    labels:
+      - 'type: CI'
+      - dependencies
+    commit-message:
+      prefix: 'ci'

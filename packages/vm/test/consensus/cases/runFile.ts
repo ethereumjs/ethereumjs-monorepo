@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict'
 import { inspect } from 'node:util'
-
 import { trustedSetup } from '@paulmillr/trusted-setups/fast-peerdas.js'
 import { KZG as microEthKZG } from 'micro-eth-signer/kzg.js'
 
-import type { CaseResult, ConsensusTestCase } from '../types.ts'
 import { runBlockchainTestCase } from './blockchain.ts'
 import { runLegacyBlockchainTest } from './legacyBlockchain.ts'
 import { runStateTestCase } from './state.ts'
+
+import type { CaseResult, ConsensusTestCase } from '../types.ts'
 
 let sharedKzg: microEthKZG | undefined
 

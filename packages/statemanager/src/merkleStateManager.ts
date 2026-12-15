@@ -22,8 +22,10 @@ import { keccak_256 } from '@noble/hashes/sha3.js'
 import debugDefault from 'debug'
 
 import { OriginalStorageCache } from './cache/index.ts'
-import { consumeBAL as consumeBALUtil } from './consumeBAL.ts'
-import type { Caches, MerkleStateManagerOpts } from './index.ts'
+import {
+  consumeBALBatch as consumeBALBatchUtil,
+  consumeBAL as consumeBALUtil,
+} from './consumeBAL.ts'
 import { modifyAccountFields } from './util.ts'
 
 import type {
@@ -32,8 +34,9 @@ import type {
   StorageDump,
   StorageRange,
 } from '@ethereumjs/common'
-import type { Address, BALJSONBlockAccessList, DB } from '@ethereumjs/util'
+import type { Address, BALInput, DB } from '@ethereumjs/util'
 import type { Debugger } from 'debug'
+import type { Caches, MerkleStateManagerOpts } from './index.ts'
 
 /**
  * Prefix to distinguish between a contract deployed with code `0x80`
@@ -738,7 +741,17 @@ export class MerkleStateManager implements StateManagerInterface {
    *
    * @remarks Experimental (Amsterdam): may change on patch releases.
    */
-  async consumeBAL(bal: BALJSONBlockAccessList, expectedStateRoot?: Uint8Array): Promise<void> {
-    return consumeBALUtil(this, bal, expectedStateRoot)
+  async consumeBAL(
+    bal: BALInput,
+    optsOrExpectedStateRoot?: Uint8Array | import('@ethereumjs/common').ConsumeBALOptions,
+  ): Promise<void> {
+    return consumeBALUtil(this, bal, optsOrExpectedStateRoot)
+  }
+
+  async consumeBALBatch(
+    accessLists: BALInput[],
+    optsOrExpectedStateRoot?: Uint8Array | import('@ethereumjs/common').ConsumeBALOptions,
+  ): Promise<void> {
+    return consumeBALBatchUtil(this, accessLists, optsOrExpectedStateRoot)
   }
 }

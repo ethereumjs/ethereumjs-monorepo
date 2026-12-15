@@ -1,0 +1,118 @@
+---
+description: Ethy zero-log TUI — minimalism, 3-box domain-lens cockpit, 1-key ergonomics, and pure renderFrame invariants
+globs: packages/ethy/src/tui/**,packages/ethy/test/tui.spec.ts
+alwaysApply: false
+---
+
+# Ethy TUI Design & Layout Rules
+
+Ethy’s terminal UI is a **pure function** of `EthySpine`, `TuiViewState`, and `(cols, rows)`. Every agent touching `src/tui/` or TUI tests must follow these design principles and geometry invariants.
+
+---
+
+## 1. Core Visual Philosophy: Calm Minimalism + Progressive Disclosure
+
+1. **Zero Redundant Chrome:**
+   - Every character on screen must earn its place. Never repeat labels, never show bracketed status text next to top-bar pills (always `● P2P`, never `● P2P [18 Peers]`), and never clutter the header with secondary counters.
+2. **Fixed Geometry, Zero Reflow:**
+   - Every frame line must have **exactly `cols` visible width** (`fixedLine` in `layout.ts`).
+   - Box widths, table columns, and pill positions are anchored to fixed grid proportions (`pageLayout.ts` + `widthsFromWeights`). Changing numeric values or cycling domains must **never** shift box borders or column edges by even 1 character.
+   - Always use **`visibleWidth` / `padVisible` / `truncateVisible`** for ANSI strings — never pad or slice on raw string length.
+3. **Fine-Line Rounded Box Aesthetic & Internal Breathing Room (`╭─╮ │ ╰─╯`):**
+   - Upper cockpit boxes use calm Unicode rounded corners (`╭`, `╮`, `╰`, `╯`, `─`, `│`) with dimmed border chrome (`DIM`).
+   - **Vertical breathing room:** Every cockpit box includes **1 blank padded inner row** (`│ ... │`) below the top border and **1 blank padded inner row** above the bottom border (8 visible rows total for 4 content rows). Similarly, keep a **1-row blank spacer** between the prompt input line and the footer hint line.
+   - **Shared cross-box two-column rhythm:** Use `formatTwoColumnRows` with a shared `maxLabelWidth` and `TWO_COLUMN_MIN_GAP = 2` so label/value columns align consistently across all three cockpit boxes.
+4. **Typography Hierarchy (Bold Anchors vs. Dim Chrome/Prose):**
+   - **Bold (`BOLD`)** is reserved strictly for structural anchors and actionable keys: `Ethy v<ver>`, top-bar capability names (`Economy`, `State`, `P2P`), box titles (`State`, `Economy`, `P2P`, `AI`, `/help · Commands & AI`), the interaction top-right `←`/`→`, bottom-border `Ctrl+D debug`, and the prompt `ethy >`, plus footer chords (`Tab`, `/`, `Esc`). **No** live notice line in the prompt band (`NoticeBoard` data may still update off-screen).
+   - **Dim (`DIM`)** is used for box borders, horizontal rules (`─`), and explanatory prose next to key chords (`open P2P view`, `switch domain`, `command`, `exit`) so key chords and prose never visually run together as a single sentence.
+   - Never put hotkey hints like `[Enter]` inside box header titles; keep key hints in the footer line.
+5. **Canonical Capability Colors & Strict Domain Color Ownership (`CAPABILITY_FG`):**
+   - Color belongs strictly to **domain identity** (`economy` = magenta, `state` = yellow, `p2p` = green, `ai` = cyan in `capabilityMark.ts`), never to generic warning/ok traffic lights.
+   - Readiness changes only the glyph (`●` ready, `◐` partial, `○` locked), never the color.
+   - **One domain = one color (mandatory):** Inside any of the four category surfaces (`Economy`, `State`, `P2P`, `AI` — cockpit boxes, scoped widgets, and per-domain `/help` command sections), **only that category's own `CAPABILITY_FG[domain]` plus neutral typography (`RESET`, `BOLD`, `DIM`)** may be used. Never borrow another category's color inside a box (for example, never use `FG.yellow` inside the `P2P` box for onboarding/syncing/paused labels or 1-hop buckets, and never use `FG.cyan` for Economy/State/P2P commands in `/help`).
+   - **Selective restraint:** Use the domain color sparingly (1–2 headline anchors per box, such as a progress bar, live stage/role lead, or primary metric) and express secondary/paused/waiting states via `DIM` vs plain vs `BOLD` rather than extra hues, so the 4-color distinction retains its visual value.
+6. **Column-Aligned Footer Grid:**
+   - Band 4 reuses cockpit column geometry: left two columns host `● ethy >`, footer hints, and slash autocomplete; the right column under `P2P` stays blank on screen. `NoticeBoard` still records notices for logs and future AI context (`NOTICE_MIN_DWELL_MS = 4_000`).
+
+---
+
+## 2. Screen Architecture (Top-to-Bottom Bands)
+
+`pageLayout.ts` stacks the screen with a 1-column horizontal inset (`PAGE_PADDING = { left: 1, right: 1 }`) for content bands, while horizontal rules (`─`) stay full-bleed across `cols`:
+
+```text
+ Ethy v10.1.3 | SEPOLIA      Block 12,123,234        Slot 11,482,910        ◐ Economy  ● State  ● P2P
+──────────────────────────────────────────────────────────────────────────────────────────────────
+ ╭─ ● Economy ────────────────╮  ╭─ ● State ──────────────────╮  ╭─ ● P2P ──────────────────────╮
+ │ Fee / Throughput / Vol / … │  │ Stage / Head / Window / …  │  │ Role / Custody / Peers / …   │
+ ╰────────────────────────────╯  ╰────────────────────────────╯  ╰──────────────────────────────╯
+
+ ╭─ /help · Commands & AI                    ← →╮     ╭─ AI ─────────╮
+ │  Economy / State cmds    │     │  ● State prose block         │
+ │  P2P / AI examples       │     │  ● Economy prose block       │
+ ╰────────────────── Ctrl+D debug ─╯     │  ● P2P prose block           │
+                                    ╰──────────────────────────────╯
+
+──────────────────────────────────────────────────────────────────────────────────────────────────
+ ● ethy > █
+ Tab help · Enter plaza · / command · Esc exit
+```
+
+### Band 1 — Minimal Top Header Bar (1 row + full-bleed `─` rule)
+- Left: **bold** `Ethy v<version>`, then plain ` | <NETWORK>`.
+- Right cluster: `Block <n>` (when EL head/pivot known) then 8-column gap then `Slot <n>` when CL/demo slot is live, then 8-column gap (`SLOT_GAP = 8`) and the 3 right-packed pills — colored mark + **bold** name (`Economy`, `State`, `P2P`; `CAPABILITY_PILL_GAP = 2`).
+
+### Band 2 — The 3-Box Cockpit Row (fixed **8** visible rows per box, 3 equal/weighted rounded boxes)
+Sits below the top header rule and displays three side-by-side rounded boxes (`╭─ ... ─╮`): top border, **one padding row**, **strictly four** two-column data rows (`COCKPIT_CONTENT_ROWS = 4`, `formatTwoColumnRows` with shared label width + `TWO_COLUMN_MIN_GAP = 2`), **one padding row**, bottom border. Never add a 5th content row to any cockpit box!
+1. **Left box (`Economy` — rolling EL telemetry):** from `economyCockpitPairs` (`Fee (64b)` / `Throughput` / `Volume` / `Top Venue`). Highlights live base fee and top venue name in `CAPABILITY_FG.economy` (magenta); avoids repeating `(64b)` on `Volume` at full window and dims `—` placeholders while warming.
+2. **Middle box (`State` — 4-Row Phase-Adaptive Overview):**
+   - Stays anchored regardless of which domain is selected, using **4 non-redundant rows** that adapt cleanly to the node's lifecycle stage (never repeating `"Live"` across rows, never duplicating the box title as a `State` row label, and never duplicating P2P's `serve X/16` counter):
+     - **Row 1 (`Stage`):** `Connecting P2P` | `Snap Sync · Accounts` | `Snap Sync · Storage` | `Rolling BALs` / `BAL Catch-Up` | `★ Head Following` (or `★ Live · Custody …` / `Backfill …`). The only place `"Live"` appears.
+     - **Row 2 (`Target` while syncing / `Head` when live):** During `Snap Sync`: `#<pivot> → #<tip> …`; during `BAL Catch-Up`: `#<from> → +<remaining> blk`; during `Head Following`: `#<head> · CL verified` (with `-<lag> blk` only when lagging; no `(live)` suffix).
+     - **Row 3 (`Progress` while syncing / `Refresh` or `Window` when live):** While syncing: a 16-cell single-width progress bar in `CAPABILITY_FG.state` (`█`) + `DIM` (`░`) followed by continuous percentage (`████████░░░░░░░░ 52%`, computed continuously from bucket cursors during `Snap Sync`, never coarse `done/16` jumps). When live: `Refresh` only when an actionable schedule/warning exists (e.g. `Gen 120/4096 blk · ~13.3h`), otherwise `Window` (`4,095 BALs · Flat` / `Trie ✓` / `Synced`) — never `Refresh: Live`.
+     - **Row 4 (`Stored` / `Applied`):** Concise local state summary (`3.48M acc · 5,950/s`, `46 / 62 BALs applied`, `15/16 1-hop · 94% local · 0 snap`, `225 code · BAL working set`, or `34.2M acc · 4.1k code`). Never print misleading `0 acc` during BAL-first warmup.
+3. **Right Box (`P2P` — swarm telemetry):**
+   - Permanently shows `Role` / `Custody` / `Peers` / `Served` (`p2pCockpitPairs`). Never rotates with `Tab`. Uses only `CAPABILITY_FG.p2p` (green) + neutral `BOLD`/`DIM`/`RESET`.
+   - Box titles use **bold** `State` / `Economy` / `P2P` plus the domain mark (no active-domain dot suffix).
+
+### Band 3 — Lower fill band (`renderLowerArea`)
+- Occupies remaining rows between the cockpit row and the prompt rule (`fillRows = rows - 16` overhead). Short terminals clip the full-height **AI** box; do not bring back a Commands column.
+- **Left (2/3 width):** Rounded **Interaction View** — unified help (`DomainHelpUIComponent`), slash tables, NL `WidgetSpec`, optional `DebugPageUIComponent` when `interactionPage === 'debug'`. Top border right cluster (`interactionBoxRightChrome`): dimmed inactive `←`/`→` when history cannot move. Bottom border right: `Ctrl+D debug` when `debugPage` exists.
+- **Right (1/3 width):** Single full-height **AI** box (`view.aiOverviewSections`, `<= 600` chars total, three optional domain-marked blocks via `renderAiOverviewSections`).
+- **`Tab` on empty draft:** toggles unified `/help` on and off (pushes `viewHistory`). **`←`/`→`** on empty draft walk `viewHistory` (max 12); slash entries refresh live on each draw, AI entries keep snapshots.
+- **Progressive disclosure:** Dense telemetry (discovery funnel, enode, flight-recorder paths) lives on `debugPage`, toggled with **`Ctrl+D`** (`\u0004`), not inline `assistantComment` or `footer: 'discovery'`.
+
+### Band 4 — Domain-Lens Prompt & Hint (full-bleed `─` rule + **3** content rows)
+- **Prompt Line:** Starts with the **active domain circle** (`capabilityMark(view.activeDomain, status)`) directly to the left of `ethy > `:
+  - Example: `● ethy > ` where the leading mark tracks `activeDomain` (set by last slash or NL command).
+  - Terminal cursor is placed on the prompt line (`promptCaretPosition`, one row above the blank spacer).
+- **Blank spacer row** between prompt and footer (breathing room).
+- **Footer Hint Line:** Key hints on the left; slash-prefix autocomplete (`/p → /peers`) on that same left side while typing a command.
+- **Lower-right prompt column:** Intentionally blank; `NoticeBoard` still accepts posts for off-screen logging and future AI context.
+
+---
+
+## 3. Keyboard Ergonomics & Keystroke Budget
+
+The keyboard interface is optimized so common actions take **1 or 2 keys**:
+
+| User Intent | Keystroke | Behavior |
+| --- | --- | --- |
+| **Command help** (unified) | **`Tab`** / **`Shift+Tab`** (empty draft) | Opens `/help · Commands & AI` or steps back to the prior view when already on help. Pushes `viewHistory`. |
+| **Interaction history** | **`←`** / **`→`** (empty draft) | Navigates `viewHistory` (max 12). Slash entries re-run on draw; AI entries are frozen snapshots. |
+| **Toggle debug page** | **`Ctrl+D`** | Flips `interactionPage` `main` ↔ `debug` when the active widget has `debugPage`. Does not insert a character into the draft. Exit remains **`Esc`** / **`Ctrl+C`** only. |
+| **Autocomplete Slash Command** | **`Tab`** or **`Right Arrow`** (when draft starts with `/`) | If the user typed a prefix like `/p` or `/b`, completes it to the matching command (`/peers`, `/buckets`). Even better: submitting an unambiguous prefix like `/p` + `Enter` resolves directly! |
+| **Run Command or AI Query** | Type text + **`Enter`** | Routes `promptDraft` through `IntentEngine` and mounts the resulting `WidgetSpec` in the Main Interaction Area. |
+| **History Navigation** | **`Up` / `Down`** | Cycles through submitted prompt history. |
+| **Exit Cleanly** | **`Esc`** or **`Ctrl+C`** | Restores terminal screen and exits. |
+
+---
+
+## 4. Separation & Testing Invariants
+
+- `renderFrame` and widget/box renderers must stay 100% free of `node:*`, `process.stdout`, `stdin`, and spine mutation.
+- Virtual framebuffer tests (`test/tui.spec.ts`) must verify:
+  - `lines.length === rows` and every line `visibleWidth(line) === cols`.
+  - `Tab` help toggle and `viewHistory` navigation keep column coordinates stable.
+  - `Ctrl+D` toggles debug sections for widgets with `debugPage` without changing `cols`/`rows` line count.
+  - Pressing `Enter` on an empty draft triggers the active domain's deep view in the Main Interaction Area, whereas pressing `Tab` alone preserves any existing `activeWidget` in the Main Area.

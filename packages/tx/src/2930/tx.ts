@@ -11,6 +11,7 @@ import * as EIP2718 from '../capabilities/eip2718.ts'
 import * as EIP2930 from '../capabilities/eip2930.ts'
 import * as Legacy from '../capabilities/legacy.ts'
 import { TransactionType, isAccessList } from '../types.ts'
+import { accessListJSONToBytes } from '../util/access.ts'
 import { getBaseJSON, sharedConstructor, valueOverflowCheck } from '../util/internal.ts'
 
 import { createAccessList2930Tx } from './constructors.ts'
@@ -27,7 +28,6 @@ import type {
   TransactionInterface,
   TxOptions,
 } from '../types.ts'
-import { accessListJSONToBytes } from '../util/access.ts'
 
 /** Plain-object input for {@link AccessList2930Tx}. */
 export type TxData = AllTypesTxData[typeof TransactionType.AccessListEIP2930]

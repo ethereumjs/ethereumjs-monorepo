@@ -6,6 +6,6 @@ declare module '@chainsafe/snappy-stream' {
     createCompressStream: typeof createCompressStream
     createUncompressStream: typeof createUncompressStream
   }
-  // eslint-disable-next-line import/no-default-export
+  // biome-ignore lint/style/noDefaultExport: snappy-stream is a CommonJS module with a default export
   export default snappyStream
 }

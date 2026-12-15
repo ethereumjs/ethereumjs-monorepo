@@ -2,19 +2,19 @@ import {
   Address,
   BIGINT_0,
   BIGINT_1,
-  BIGINT_2,
-  BIGINT_2EXP96,
-  BIGINT_2EXP160,
-  BIGINT_2EXP224,
-  BIGINT_7,
-  BIGINT_8,
-  BIGINT_31,
-  BIGINT_32,
-  BIGINT_96,
   BIGINT_160,
+  BIGINT_2,
   BIGINT_224,
   BIGINT_255,
   BIGINT_256,
+  BIGINT_2EXP160,
+  BIGINT_2EXP224,
+  BIGINT_2EXP96,
+  BIGINT_31,
+  BIGINT_32,
+  BIGINT_7,
+  BIGINT_8,
+  BIGINT_96,
   MAX_INTEGER_BIGINT,
   TWO_POW256,
   bigIntToAddressBytes,
@@ -968,7 +968,7 @@ export const handlers: Map<number, OpHandler> = new Map<number, OpHandler>([
         trap(EVMError.errorMessages.INITCODE_SIZE_VIOLATION)
       }
 
-      let gasLimit = runState.messageGasLimit
+      const gasLimit = runState.messageGasLimit
       runState.messageGasLimit = undefined
 
       if (runState.eip7928PostTargetCreateOog === true) {
@@ -1004,7 +1004,7 @@ export const handlers: Map<number, OpHandler> = new Map<number, OpHandler>([
         trap(EVMError.errorMessages.INITCODE_SIZE_VIOLATION)
       }
 
-      let gasLimit = runState.messageGasLimit
+      const gasLimit = runState.messageGasLimit
       runState.messageGasLimit = undefined
 
       if (runState.eip7928PostTargetCreateOog === true) {

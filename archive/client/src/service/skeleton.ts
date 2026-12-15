@@ -3,8 +3,8 @@ import { RLP } from '@ethereumjs/rlp'
 import {
   BIGINT_0,
   BIGINT_1,
-  BIGINT_2EXP256,
   BIGINT_100,
+  BIGINT_2EXP256,
   EthereumJSErrorWithoutCode,
   Lock,
   bigIntToBytes,

@@ -1,12 +1,12 @@
 import { cliqueSigner, createBlock } from '@ethereumjs/block'
 import { Common, ConsensusAlgorithm, Hardfork, Mainnet } from '@ethereumjs/common'
+import { goerliChainConfig } from '@ethereumjs/testdata'
 import { Address, equalsBytes, hexToBytes } from '@ethereumjs/util'
 import { assert, describe, it } from 'vitest'
 
 import { CLIQUE_NONCE_AUTH, CliqueConsensus } from '../src/consensus/clique.ts'
 import { createBlockchain } from '../src/index.ts'
 
-import { goerliChainConfig } from '@ethereumjs/testdata'
 import { generateConsecutiveBlock } from './util.ts'
 
 import type { Block } from '@ethereumjs/block'

@@ -1,10 +1,5 @@
 /* eslint-disable @typescript-eslint/ban-ts-comment */
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'fs'
-import * as http from 'http'
-import { homedir } from 'os'
-import * as path from 'path'
-import * as readline from 'readline'
-import * as url from 'url'
+
 import {
   Chain,
   Common,
@@ -39,8 +34,14 @@ import {
   waitReady as waitReadyPolkadotSha256,
   sha256 as wasmSha256,
 } from '@polkadot/wasm-crypto'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'fs'
+import * as http from 'http'
 import { KZG as microEthKZG } from 'micro-eth-signer/kzg.js'
+import { homedir } from 'os'
+import * as path from 'path'
 import * as promClient from 'prom-client'
+import * as readline from 'readline'
+import * as url from 'url'
 import * as yargs from 'yargs'
 import { hideBin } from 'yargs/helpers'
 

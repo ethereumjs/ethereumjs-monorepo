@@ -1,16 +1,22 @@
 {
   "package": "mpt",
   "exports": [
+    "BinaryPathMPT",
     "BranchMPTNode",
     "CheckpointDB",
     "ExtensionMPTNode",
+    "InMemoryBinaryPathStore",
     "LeafMPTNode",
     "MerklePatriciaTrie",
     "ROOT_DB_KEY",
     "WalkController",
+    "assembleShardedBinaryPathRoot",
+    "buildShardSubtreeFromSortedStream",
     "byteTypeToNibbleType",
     "bytesToNibbles",
     "compactBytesToNibbles",
+    "computeSortedTrieRoot",
+    "createBinaryPathMPT",
     "createMPT",
     "createMPTFromProof",
     "createMerkleProof",
@@ -27,6 +33,7 @@
     "updateMPTFromMerkleProof",
     "verifyMPTWithMerkleProof",
     "verifyMerkleProof",
-    "verifyMerkleRangeProof"
+    "verifyMerkleRangeProof",
+    "verifyMultiProof"
   ]
 }

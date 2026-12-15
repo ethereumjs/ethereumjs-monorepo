@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/)
 (modification: no type change headlines) and this project adheres to
 [Semantic Versioning](http://semver.org/spec/v2.0.0.html).
 
+## Unreleased
+
+### `@ethereumjs/statemanager`
+
+- Export `captureBalUndo`, `revertBalUndo`, `BalUndoRing`, `CompactHash128Set`, and `NegativeLookupBloom` for BAL reorg undo and resume-scale sets.
+- `captureBalUndo()` no longer records a failed read as "account absent" or "slot empty", which a later revert turned into a delete or a zeroed slot. `StateMissUnavailableError` keys go to the new `frame.unresolved` and are left untouched by `revertBalUndo()`; other read errors propagate.
+- `CompactHash128Set` picks slots with a random per-instance seed, and `clear()` returns to the constructor capacity instead of a fixed 1024 slots.
+- `FlatStateManager` stores accounts as 104-byte binary records; add `putSnapBinaryAccountsBatch` and `getBinaryAccountByHash`.
+- `consumeBAL()` accepts optional `shouldApplyAccount`; `FlatStateManager` pins only filtered account rows.
+
 ## 10.1.3 - 2026-08-21
 
 ### Release round overview

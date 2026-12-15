@@ -1,43 +1,41 @@
-import { ValidateHost, ValidateScheme, ParseLockfile } from 'lockfile-lint-api'
+import {
+  ParseLockfile,
+  ValidateHost,
+  ValidateIntegrity,
+  ValidatePackageNames,
+  ValidateScheme,
+} from 'lockfile-lint-api'
 
-// path to the lockfile
-const lockfilePath = './package-lock.json'
-const options = {
-  lockfilePath: lockfilePath,
+// Every resolved package must come from the npm registry over https, carry a sha512
+// integrity hash, and resolve to a tarball of the same name it is installed under.
+// Any single violation fails the check.
+
+const lockfile = new ParseLockfile({ lockfilePath: './package-lock.json' }).parseSync()
+const packages = lockfile.object
+
+// npm aliases declared in package.json (`name:actual tarball name`).
+const PACKAGE_NAME_ALIASES = [
+  '@typescript/native:typescript',
+  '@typescript/old:typescript',
+  'typescript:@typescript/typescript6',
+]
+
+const checks = {
+  host: new ValidateHost({ packages }).validate(['npm'], { emptyHostname: true }),
+  scheme: new ValidateScheme({ packages }).validate(['https:']),
+  integrity: new ValidateIntegrity({ packages }).validate(),
+  'package names': new ValidatePackageNames({ packages }).validate(PACKAGE_NAME_ALIASES),
 }
 
-const parser = new ParseLockfile(options)
-const lockfile = parser.parseSync()
-
-const hostValidator = new ValidateHost({ packages: lockfile.object })
-const schemeValidator = new ValidateScheme({ packages: lockfile.object })
-
-let result
-
-result = hostValidator.validate(['npm'], { emptyHostname: true })
-if (result.type === 'error') {
-  if (
-    result.errors.length > 1 &&
-    result.errors[0].package.includes(
-      'd040533e57e4f25f9a7cc4715e219658ad454b5-5643f3998a3c2fbe779f17c25e28e82ee5f96e60'
-    ) === false
-  ) {
-    console.log(result)
-    process.exit(1)
+let failed = false
+for (const [name, result] of Object.entries(checks)) {
+  if (result.type === 'success') {
+    console.log(`lockfile-lint: ${name} ok`)
+    continue
   }
+  failed = true
+  console.error(`lockfile-lint: ${name} failed`)
+  for (const error of result.errors) console.error(`  ${error.package}: ${error.message}`)
 }
 
-result = schemeValidator.validate(['file:', 'npm:', 'https:'])
-if (result.type === 'error') {
-  if (
-    result.errors.length > 1 &&
-    result.errors[0].package.includes(
-      'd040533e57e4f25f9a7cc4715e219658ad454b5-5643f3998a3c2fbe779f17c25e28e82ee5f96e60'
-    ) === false
-  ) {
-    console.log(result)
-    process.exit(1)
-  }
-}
-
-console.log(result)
+if (failed) process.exit(1)
