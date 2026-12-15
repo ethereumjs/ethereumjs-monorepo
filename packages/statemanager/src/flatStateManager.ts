@@ -1222,14 +1222,34 @@ export class FlatStateManager implements StateManagerInterface {
     this._deltaStack.push({ accounts: new Map(), storage: new Map(), code: new Map() })
   }
 
+  private commitDeltaStack(stack: DeltaFrame[]): void {
+    if (stack.length === 0) return
+    const frame = stack.pop()!
+    const parent = stack[stack.length - 1]
+    if (parent === undefined) return
+    for (const [k, v] of frame.accounts) {
+      if (!parent.accounts.has(k)) {
+        parent.accounts.set(k, v)
+      }
+    }
+    for (const [k, v] of frame.storage) {
+      if (!parent.storage.has(k)) {
+        parent.storage.set(k, v)
+      }
+    }
+    for (const [k, v] of frame.code) {
+      if (!parent.code.has(k)) {
+        parent.code.set(k, v)
+      }
+    }
+  }
+
   async commit(): Promise<void> {
     if (this._parent !== undefined) {
-      if (this._overlayFrames.length === 0) return
-      this._overlayFrames.pop()
+      this.commitDeltaStack(this._overlayFrames)
       return
     }
-    if (this._deltaStack.length === 0) return
-    this._deltaStack.pop()
+    this.commitDeltaStack(this._deltaStack)
   }
 
   async revert(): Promise<void> {

@@ -3,12 +3,9 @@ import { FlatStateManager, MerkleStateManager } from '@ethereumjs/statemanager'
 import { createLegacyTx } from '@ethereumjs/tx'
 import {
   Account,
-  bigIntToBytes,
-  bytesToHex,
   createAddressFromPrivateKey,
   createAddressFromString,
   hexToBytes,
-  setLengthLeft,
 } from '@ethereumjs/util'
 import { bench, describe } from 'vitest'
 
@@ -25,7 +22,7 @@ import {
   WITHDRAWAL_REQUEST_SYSTEM_CONTRACT_CODE,
 } from '../src/systemContracts.ts'
 
-import type { Common, StateManagerInterface } from '@ethereumjs/common'
+import type { StateManagerInterface } from '@ethereumjs/common'
 
 const common = pragueCommon()
 const privateKey = hexToBytes('0x4646464646464646464646464646464646464646464646464646464646464646')
@@ -95,25 +92,35 @@ const block = createBlock(
   { common },
 )
 
-async function resetSender(sm: StateManagerInterface): Promise<void> {
-  await sm.putAccount(sender, new Account(0n, 10n ** 18n))
-}
-
 async function smokeRunBlock(vm: typeof flatVm): Promise<void> {
   await runStable(vm.stateManager, async () => {
-    await resetSender(vm.stateManager)
-    await runBlock(vm, { block, skipBlockValidation: true, setHardfork: false, generate: true })
+    const res = await runBlock(vm, {
+      block,
+      skipBlockValidation: true,
+      setHardfork: false,
+      generate: true,
+    })
+    if (res.results.length !== 20) {
+      throw new Error(`runBlock warmup expected 20 tx results, got ${res.results.length}`)
+    }
+    for (let i = 0; i < res.results.length; i++) {
+      const txRes = res.results[i]!
+      if (txRes.execResult.exceptionError !== undefined) {
+        throw new Error(`runBlock warmup tx ${i} failed: ${txRes.execResult.exceptionError.error}`)
+      }
+      if ((txRes.execResult.logs?.length ?? 0) !== 1) {
+        throw new Error(`runBlock warmup tx ${i} expected 1 LOG3`)
+      }
+    }
   })
   let gasA = 0n
   let gasB = 0n
   await runStable(vm.stateManager, async () => {
-    await resetSender(vm.stateManager)
     gasA = (
       await runBlock(vm, { block, skipBlockValidation: true, setHardfork: false, generate: true })
     ).gasUsed
   })
   await runStable(vm.stateManager, async () => {
-    await resetSender(vm.stateManager)
     gasB = (
       await runBlock(vm, { block, skipBlockValidation: true, setHardfork: false, generate: true })
     ).gasUsed
@@ -129,7 +136,6 @@ await smokeRunBlock(merkleVm)
 describe('binary-vm classic baseline', () => {
   bench('classic runBlock 20tx flat', async () => {
     await runStable(flatVm.stateManager, async () => {
-      await resetSender(flatVm.stateManager)
       await runBlock(flatVm, {
         block,
         skipBlockValidation: true,
@@ -141,7 +147,6 @@ describe('binary-vm classic baseline', () => {
 
   bench('classic runBlock 20tx merkle', async () => {
     await runStable(merkleVm.stateManager, async () => {
-      await resetSender(merkleVm.stateManager)
       await runBlock(merkleVm, {
         block,
         skipBlockValidation: true,

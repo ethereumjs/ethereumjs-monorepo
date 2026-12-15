@@ -50,12 +50,12 @@ await assertStableRunCode(simpleEvm, { code: ARITHMETIC_CODE, gasLimit: 2_000_00
 await assertStableRunCode(
   simpleEvm,
   { code: MEMORY_4K_CODE, data: MEMORY_CALLDATA, gasLimit: 5_000_000n },
-  4_000n,
+  5_000n,
 )
 await assertStableRunCode(
   simpleEvm,
   { code: MEMORY_32K_CODE, data: MEMORY_CALLDATA, gasLimit: 5_000_000n },
-  4_000n,
+  5_000n,
 )
 await assertStableRunCode(simpleEvm, { code: KECCAK_64_CODE, gasLimit: 3_000_000n }, 5_000n)
 await assertStableRunCode(simpleEvm, { code: KECCAK_1KIB_CODE, gasLimit: 3_000_000n }, 5_000n)
@@ -69,14 +69,33 @@ async function smokeContract(evm: EVM): Promise<void> {
     data: TRANSFER_CALLDATA,
     gasLimit: 2_000_000n,
   }
-  await runStable(evm.stateManager, () => evm.runCode!(params))
+  await runStable(evm.stateManager, async () => {
+    const warmup = await evm.runCode!(params)
+    if (warmup.exceptionError !== undefined) {
+      throw new Error(`contract warmup failed: ${warmup.exceptionError.error}`)
+    }
+  })
   let gasA = 0n
   let gasB = 0n
   await runStable(evm.stateManager, async () => {
-    gasA = (await evm.runCode!(params)).executionGasUsed
+    const res = await evm.runCode!(params)
+    if (res.exceptionError !== undefined) {
+      throw new Error(`contract smoke A failed: ${res.exceptionError.error}`)
+    }
+    if ((res.logs?.length ?? 0) !== 1) {
+      throw new Error(`contract smoke A expected 1 LOG3, got ${res.logs?.length ?? 0}`)
+    }
+    gasA = res.executionGasUsed
   })
   await runStable(evm.stateManager, async () => {
-    gasB = (await evm.runCode!(params)).executionGasUsed
+    const res = await evm.runCode!(params)
+    if (res.exceptionError !== undefined) {
+      throw new Error(`contract smoke B failed: ${res.exceptionError.error}`)
+    }
+    if ((res.logs?.length ?? 0) !== 1) {
+      throw new Error(`contract smoke B expected 1 LOG3, got ${res.logs?.length ?? 0}`)
+    }
+    gasB = res.executionGasUsed
   })
   if (gasA !== gasB || gasA <= 5_000n) {
     throw new Error(`contract smoke gas ${gasA} vs ${gasB}`)

@@ -86,14 +86,26 @@ describe('[Util/Bytes]: bigIntToBytes', () => {
     for (const len of lengths) {
       for (const littleEndian of [false, true]) {
         const bytes = oracle(len, littleEndian)
+        const actual = bytesToBigInt(bytes, littleEndian)
+        const expected = bytesToBigIntOracle(bytes, littleEndian)
+        assert.strictEqual(actual, expected, `len=${len} littleEndian=${littleEndian}`)
+        const roundTripped = bigIntToBytes(actual, littleEndian)
         assert.strictEqual(
-          bytesToBigInt(bytes, littleEndian),
-          bytesToBigIntOracle(bytes, littleEndian),
-          `len=${len} littleEndian=${littleEndian}`,
+          bytesToBigInt(roundTripped, littleEndian),
+          actual,
+          `round-trip len=${len} littleEndian=${littleEndian}`,
         )
       }
     }
     assert.strictEqual(bytesToBigInt(new Uint8Array([0x00, 0x00, 0x01])), 1n)
+    // Boundary byte-lengths across 32-bit and 64-bit thresholds
+    for (const bits of [1, 7, 8, 9, 31, 32, 33, 48, 56, 63, 64, 65, 128, 192, 255, 256]) {
+      const n = (1n << BigInt(bits)) - 1n
+      const hex = n.toString(16)
+      const expected = hexToBytes(`0x${hex.length % 2 === 0 ? hex : `0${hex}`}`)
+      assert.deepEqual(bigIntToBytes(n), expected, `bits=${bits}`)
+      assert.strictEqual(bytesToBigInt(expected), n, `bits=${bits}`)
+    }
   })
 })
 

@@ -41,6 +41,37 @@ describe('[StateManager/FlatStateManager]', () => {
     assert.strictEqual((await sm.getAccount(a2))?.nonce, 2n)
   })
 
+  it('outer revert undoes mutations committed by an inner checkpoint', async () => {
+    for (const useOverlay of [false, true]) {
+      const base = new FlatStateManager()
+      const a1 = new Address(hexToBytes(`0x${'11'.repeat(20)}`))
+      const slot = setLengthLeft(hexToBytes('0x01'), 32)
+      const initialVal = setLengthLeft(hexToBytes('0x0a'), 32)
+      await base.putAccount(a1, createAccount({ nonce: 1n, balance: 100n }))
+      await base.putStorage(a1, slot, initialVal)
+      const sm = useOverlay ? (base.shallowCopy() as FlatStateManager) : base
+
+      await sm.checkpoint() // outer
+      await sm.putAccount(a1, createAccount({ nonce: 2n, balance: 200n }))
+      await sm.checkpoint() // inner
+      await sm.putAccount(a1, createAccount({ nonce: 3n, balance: 300n }))
+      const updatedVal = setLengthLeft(hexToBytes('0x0b'), 32)
+      await sm.putStorage(a1, slot, updatedVal)
+      await sm.putCode(a1, hexToBytes('0x6001'))
+      await sm.commit() // merge inner undo into outer
+
+      assert.strictEqual((await sm.getAccount(a1))?.nonce, 3n)
+      assert.deepEqual(await sm.getStorage(a1, slot), updatedVal)
+      assert.deepEqual(await sm.getCode(a1), hexToBytes('0x6001'))
+
+      await sm.revert() // must revert both outer and inner-committed writes
+      assert.strictEqual((await sm.getAccount(a1))?.nonce, 1n)
+      assert.strictEqual((await sm.getAccount(a1))?.balance, 100n)
+      assert.deepEqual(await sm.getStorage(a1, slot), initialVal)
+      assert.deepEqual(await sm.getCode(a1), new Uint8Array(0))
+    }
+  })
+
   it('overlayMutations() lists overlay storage writes only on child', async () => {
     const base = new FlatStateManager()
     assert.deepEqual(base.overlayMutations(), { storage: [], accounts: [] })

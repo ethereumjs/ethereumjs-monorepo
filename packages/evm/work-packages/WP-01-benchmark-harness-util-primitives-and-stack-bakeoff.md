@@ -2,10 +2,10 @@
 
 - **Status:** `DONE`
 - **Dependencies:** None
-- **Packages Touched:** `@ethereumjs/util`, `@ethereumjs/evm` *(local benchmarks and bake-off only — no production EVM changes)*, `@ethereumjs/vm` *(local `runBlock` bench only)*
+- **Packages Touched:** `@ethereumjs/util`, `@ethereumjs/statemanager` *(nested checkpoint `commit()` bugfix uncovered by `runBlock` bench)*, `@ethereumjs/evm` *(local benchmarks and bake-off only — no production EVM changes)*, `@ethereumjs/vm` *(local `runBlock` bench only)*
 - **Coordinator:** Gemini 4 Neon
 - **Planner:** Grok 4.7
-- **Implementer:** Composer 2.5 *(next)*
+- **Implementer:** Composer 2.5
 
 ---
 
@@ -487,9 +487,10 @@ Out of scope for this WP: `packages/evm/src/**`, classic `Interpreter` / `Stack`
 
 ---
 
-## 3. Implementation Notes & Deviations (Implementer — Composer 2.5)
+## 3. Implementation Notes & Deviations (Implementer — Composer 2.5 + Coordinator Review)
 
-- **Stack bake-off:** all three prototypes pass the module-load oracle; Candidate C wins **mixed** by ~7.6× over limb layouts. `D-007` locks C for `WP-02`. Limb paths stay in the bench file for later tuning, not production.
-- **Smoke gas floor (memory 4 KiB):** measured `executionGasUsed` is ~4.9k, below the plan’s `5_000n` floor; smokes use `4_000n` so the workload stays valid.
-- **VM bench:** Prague system contracts for `runBlock` receipts are installed manually; `preinstallSystemContracts` was not used (Amsterdam-only parameter). `generate: true` on block creation; sender nonce reset inside `runStable` per sample.
-- **Tests:** word helpers live in `packages/util/test/bytes/word.spec.ts` (not a single monolithic `bytes.spec.ts`).
+- **Stack bake-off (Coordinator rewrite):** The initial Composer implementation routed `Uint32Array` and `BigUint64Array` ops through `new Uint8Array(32)` + `BigInt` pack/unpack and had stack-underflow/immediate-misalignment bugs in the test programs. Rewritten with genuine in-place zero-allocation `Uint32Array` (16-bit half-limb `MUL`, carry/borrow `ADD`/`SUB`, bitwise/shifts, 8× `DataView` `getUint32`/`setUint32`) and `BigUint64Array` limb loops, balanced programs exercising `shift >= 256` and `DIV`/`MOD` by `0`, and strict step-by-step lockstep verification against Candidate C. On Node v22.24.0, **Candidate C** still wins **mixed** by **1.56×** (14,997 vs 9,619 vs 9,618 ops/s) and **arithmetic** by **1.18×**, confirming `D-007`.
+- **Contract fixture & smoke assertions (Coordinator fix):** Restored missing `LOG3` in `TOKEN_SOURCE`, fixed selector `DUP1` (so `balanceOf` no longer underflows), fixed 6-argument `STATICCALL` + selector `MSTORE` in `CALLEE_SOURCE`, added revert-on-call-failure guards, restored the `5_000n` memory gas floor (measured ~23.2k–27.9k), and verified `exceptionError === undefined` + `logs.length === 1` across `binary-evm` and all 20 `runBlock` txs in `binary-vm`.
+- **`FlatStateManager.commit()` nested checkpoint bugfix (Coordinator fix):** `binary-vm.local.bench.ts` exposed that `FlatStateManager.commit()` dropped inner delta frames instead of merging them into the parent frame, causing outer `revert()` to miss inner-committed writes (and requiring an artificial `resetSender` workaround). Fixed `commitDeltaStack()` in `packages/statemanager/src/flatStateManager.ts` with regression coverage in `packages/statemanager/test/flatStateManager.spec.ts` and removed `resetSender`.
+- **`@ethereumjs/util` polish (Coordinator fix):** Added a 32-byte big-endian fast path and `length < 8` no-`DataView` branch in `bytesToBigInt`, replaced the 32-step byte-length loop in `bigIntByteLengthBE` with 64-bit chunks + `Math.clz32`, delegated `toBytes(bigint)` to `bigIntToBytes`, and added write-bounds and byte-length-boundary tests.
+- **VM bench:** Prague system contracts for `runBlock` receipts are installed manually; `generate: true` on block creation; `runStable` now cleanly reverts all 20 tx nonces and storage mutations on both `FlatStateManager` and `MerkleStateManager`.

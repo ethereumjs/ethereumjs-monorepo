@@ -1,10 +1,10 @@
 # WP-02: Binary EVM Core Data Structures (`packages/evm/src/binary/`)
 
-- **Status:** `SCOPED` *(promotes to `READY_FOR_PLANNING` after `WP-01` locks ADR `D-007`)*
+- **Status:** `READY_FOR_PLANNING` *(promoted 2026-12-15 after `WP-01` review locked ADR `D-007` to Candidate C)*
 - **Dependencies:** `WP-01` (`DONE`)
 - **Packages Touched:** `@ethereumjs/evm` *(strictly additive under `packages/evm/src/binary/` — zero edits to classic EVM files)*
 - **Coordinator:** Gemini 4 Neon
-- **Planner:** Grok 4.7 *(pending WP-01)*
+- **Planner:** Grok 4.7 *(next)*
 - **Implementer:** Composer 2.5 *(pending plan)*
 
 ---
@@ -24,15 +24,15 @@ Build and differentially unit-test the six foundational low-level data structure
 
 ### Component 1 — `BinaryStack` (`packages/evm/src/binary/binaryStack.ts`)
 
-Implements the 1024-word EVM stack using the representation locked by **ADR `D-007`** in `WP-01`:
-- Fixed `maxHeight = 1024` (configurable in constructor for parity with classic `Stack`).
+Implements the 1024-word EVM stack using the representation locked by **ADR `D-007`** in `WP-01` (**Candidate C: pre-sized `bigint[]` (1024 slots) + integer `sp`**):
+- Fixed `maxHeight = 1024` (configurable in constructor for parity with classic `Stack`), pre-allocated once with `0n` entries so hot operations never resize the backing array.
 - Explicit integer stack pointer `sp` (`0..1024`), throwing `EVMError(STACK_OVERFLOW)` / `EVMError(STACK_UNDERFLOW)` identically to classic `Stack`.
 - Zero-allocation operations for:
-  - `push` / `pop` / `dup(n)` (`1..16`, plus general `dupN(n)` for EIP-8024) / `swap(n)` (`1..16`, plus `swapN(n)`) / `exchange(n, m)`
-  - Direct top-of-stack in-place arithmetic/bitwise/comparison helpers (if limb-backed per `D-007`) so `ADD`/`SUB`/`MUL`/`AND`/`OR`/`XOR`/`NOT`/`SHL`/`SHR`/`SAR`/`LT`/`GT`/`SLT`/`SGT`/`EQ`/`ISZERO` never allocate temporary arrays or `BigInt`s on the hot path.
-  - Direct 32-byte big-endian read/write between top-of-stack and a `(buf: Uint8Array, offset: number)` slice (for `MLOAD`, `MSTORE`, `CALLDATALOAD`, `PUSH1..32`, `SLOAD`, `SSTORE`, `TLOAD`, `TSTORE`).
-  - `toBigIntArray(): bigint[]` boundary export for `RunState` inspection / error parity.
-- Optional **stack buffer pooling** (reusable pool of 16–32 pre-allocated stack slabs across sequential call frames so nested `CALL`s do not allocate 32 KiB per frame; released on frame exit with `sp = 0` reset).
+  - `push` / `pop` / `peek` / `dup(n)` (`1..16`, plus general `dupN(n)` for EIP-8024) / `swap(n)` (`1..16`, plus `swapN(n)`) / `exchange(n, m)` (no `popN()` temporary array allocations!).
+  - Direct top-of-stack helper access (`items: bigint[]`, `sp: number`, or inline methods) so `WP-03`'s synchronous opcode loop can perform 256-bit `BigInt` math (`BigInt.asUintN(256, …)`) directly on `items[sp - 1]` / `items[sp - 2]` with zero intermediate array allocations.
+  - Direct 32-byte big-endian read/write helpers bridging top-of-stack `bigint` and `(buf: Uint8Array, offset: number)` slices (reusing `readBigIntFromBytes32` / `writeBigIntToBytes32` or cached `DataView` on `BinaryMemory`).
+  - `toBigIntArray(): bigint[]` boundary export (`items.slice(0, sp)`) for `RunState` inspection / error parity.
+- Optional **stack array pooling** (reusable pool of 16–32 pre-allocated `bigint[1024]` arrays across sequential call frames so nested `CALL`s avoid allocating a new 1024-slot array per frame; released on frame exit with `sp = 0` reset).
 
 ---
 
@@ -103,7 +103,7 @@ Replaces classic `Journal`'s per-checkpoint `new Set(), new Map(), new Set()` al
 
 ## 2. Concrete Implementation Plan (Planner — Grok 4.7)
 
-*(To be filled by Grok 4.7 once `WP-01` is `DONE` and `WP-02` is promoted to `READY_FOR_PLANNING`.)*
+*(Ready for planning by Grok 4.7 now that `WP-01` is `DONE` and `D-007` locks `BinaryStack` to Candidate C.)*
 
 ---
 

@@ -35,6 +35,14 @@ describe('[Util/Bytes]: readBigIntFromBytes32', () => {
     assert.throws(() => readBigIntFromBytes32(new Uint8Array(31), 0), /out of range/)
     assert.throws(() => readBigIntFromBytes32(new Uint8Array(32), -1), /out of range/)
     assert.throws(() => readBigIntFromBytes32(new Uint8Array(32), 1.5), /out of range/)
+    assert.throws(() => readBigIntFromBytes32(new Uint8Array(32), 1), /out of range/)
+  })
+
+  it('throws on out-of-bounds write offset', () => {
+    assert.throws(() => writeBigIntToBytes32(1n, new Uint8Array(31), 0), /out of range/)
+    assert.throws(() => writeBigIntToBytes32(1n, new Uint8Array(32), -1), /out of range/)
+    assert.throws(() => writeBigIntToBytes32(1n, new Uint8Array(32), 1.5), /out of range/)
+    assert.throws(() => writeBigIntToBytes32(1n, new Uint8Array(32), 1), /out of range/)
   })
 
   it('throws on invalid write value', () => {
@@ -47,6 +55,10 @@ describe('[Util/Bytes]: readBigIntFromBytes32', () => {
     assert.throws(() => {
       // @ts-expect-error -- invalid input
       readBigIntFromBytes32([0])
+    }, /This method only supports Uint8Array/)
+    assert.throws(() => {
+      // @ts-expect-error -- invalid input
+      writeBigIntToBytes32(0n, [0])
     }, /This method only supports Uint8Array/)
   })
 })

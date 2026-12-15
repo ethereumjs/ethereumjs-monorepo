@@ -69,17 +69,39 @@ export const bytesToBigInt = (bytes: Uint8Array, littleEndian = false): bigint =
     if (length === 2) {
       return BIGINT_CACHE[bytes[0] * 256 + bytes[1]]
     }
-    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+    if (length === 32) {
+      const view = new DataView(bytes.buffer, bytes.byteOffset, 32)
+      return (
+        (view.getBigUint64(0, false) << 192n) |
+        (view.getBigUint64(8, false) << 128n) |
+        (view.getBigUint64(16, false) << 64n) |
+        view.getBigUint64(24, false)
+      )
+    }
     let result = BIGINT_0
     let i = 0
     const prefix = length % 8
     if (prefix > 0) {
-      for (; i < prefix; i++) {
-        result = (result << 8n) | BigInt(bytes[i])
+      if (prefix <= 6) {
+        let acc = 0
+        for (; i < prefix; i++) {
+          acc = acc * 256 + bytes[i]
+        }
+        result = BigInt(acc)
+      } else {
+        result = BigInt(bytes[0])
+        let acc = 0
+        for (i = 1; i < 7; i++) {
+          acc = acc * 256 + bytes[i]
+        }
+        result = (result << 48n) | BigInt(acc)
       }
     }
-    for (; i < length; i += 8) {
-      result = (result << 64n) | view.getBigUint64(i, false)
+    if (i < length) {
+      const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+      for (; i < length; i += 8) {
+        result = (result << 64n) | view.getBigUint64(i, false)
+      }
     }
     return result
   }
@@ -89,14 +111,16 @@ export const bytesToBigInt = (bytes: Uint8Array, littleEndian = false): bigint =
   if (length === 2) {
     return BIGINT_CACHE[bytes[1] * 256 + bytes[0]]
   }
-  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
   let result = BIGINT_0
   let shift = 0n
   let i = 0
   const tailStart = length - (length % 8)
-  for (; i + 8 <= tailStart; i += 8) {
-    result |= view.getBigUint64(i, true) << shift
-    shift += 64n
+  if (tailStart > 0) {
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+    for (; i + 8 <= tailStart; i += 8) {
+      result |= view.getBigUint64(i, true) << shift
+      shift += 64n
+    }
   }
   for (; i < length; i++) {
     result |= BigInt(bytes[i]) << shift
@@ -138,16 +162,18 @@ export const intToBytes = (i: number): Uint8Array => {
  * @param littleEndian When true, reverse the output byte order
  */
 const bigIntByteLengthBE = (num: bigint): number => {
-  if (num === 0n) {
-    return 1
-  }
   let len = 0
   let n = num
-  while (n > 0n) {
-    len++
-    n >>= 8n
+  while (n > 0xffffffffffffffffn) {
+    len += 8
+    n >>= 64n
   }
-  return len
+  const hi = Number(n >> 32n)
+  if (hi > 0) {
+    return len + 4 + ((32 - Math.clz32(hi) + 7) >> 3)
+  }
+  const lo = Number(n)
+  return len + ((32 - Math.clz32(lo) + 7) >> 3)
 }
 
 export const bigIntToBytes = (num: bigint, littleEndian = false): Uint8Array => {
@@ -159,19 +185,20 @@ export const bigIntToBytes = (num: bigint, littleEndian = false): Uint8Array => 
   }
   const length = bigIntByteLengthBE(num)
   const out = new Uint8Array(length)
-  const view = new DataView(out.buffer, out.byteOffset, out.byteLength)
   let n = num
   let offset = length
-  while (offset > 0) {
-    if (offset >= 8) {
+  if (offset >= 8) {
+    const view = new DataView(out.buffer, out.byteOffset, out.byteLength)
+    while (offset >= 8) {
       offset -= 8
       view.setBigUint64(offset, n & 0xffffffffffffffffn, false)
       n >>= 64n
-    } else {
-      offset--
-      out[offset] = Number(n & 0xffn)
-      n >>= 8n
     }
+  }
+  while (offset > 0) {
+    offset--
+    out[offset] = Number(n & 0xffn)
+    n >>= 8n
   }
   return littleEndian ? out.reverse() : out
 }
@@ -317,12 +344,7 @@ export const toBytes = (v: ToBytesInputTypes): Uint8Array => {
   }
 
   if (typeof v === 'bigint') {
-    if (v < BIGINT_0) {
-      throw EthereumJSErrorWithoutCode(`Cannot convert negative bigint to Uint8Array. Given: ${v}`)
-    }
-    let n = v.toString(16)
-    if (n.length % 2) n = '0' + n
-    return unprefixedHexToBytes(n)
+    return bigIntToBytes(v)
   }
 
   if (v.toBytes !== undefined) {
