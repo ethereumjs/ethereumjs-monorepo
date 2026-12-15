@@ -45,7 +45,7 @@ runs:
         TAG=$(node -e 'const fs=require("fs"); const m=JSON.parse(fs.readFileSync("test/consensus/"+process.env.MANIFEST,"utf8")); const s=m.sources[process.env.SOURCE]; if(!s||!s.tag){process.stderr.write("missing source tag\n"); process.exit(1)} process.stdout.write(s.tag)')
         echo "fork_dir=$GITHUB_WORKSPACE/.est-fixtures-cache/${SOURCE}/$TAG/forks/${FORK}" >> "$GITHUB_OUTPUT"
 
-    - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+    - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       id: est-fork-cache
       with:
         path: ${{ steps.est-meta.outputs.fork_dir }}
@@ -60,7 +60,7 @@ runs:
         FORK: ${{ inputs.fork }}
       run: npm run fixtures:fetch -- "$SOURCE" --fork "$FORK"
 
-    - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+    - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       if: inputs.save-cache == 'true' && steps.est-fork-cache.outputs.cache-hit != 'true'
       with:
         path: ${{ steps.est-meta.outputs.fork_dir }}
@@ -91,7 +91,7 @@ runs:
 
     - name: Upload consensus failure report
       if: inputs.run-tests == 'true' && steps.consensus.outcome == 'failure'
-      uses: actions/upload-artifact@5d5d22a31266ced268874388b861e4b58bb5c2f3 # v4.3.1
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: ${{ inputs.artifact-prefix }}-${{ inputs.fork }}
         path: ${{ steps.consensus.outputs.report_path }}

@@ -467,7 +467,12 @@ export const intToUnpaddedBytes = (value: number): Uint8Array => {
 }
 
 /**
- * Compares two Uint8Arrays and returns a number indicating their order in a sorted array.
+ * Lexicographic (byte-wise) comparison for sorting Uint8Arrays.
+ *
+ * Compares the common prefix byte by byte, then shorter length first.
+ * Equal-length big-endian hashes keep the same order as an integer compare;
+ * different-length sequences that share an integer value (e.g. `0x0001` vs
+ * `0x01`) no longer collapse to equality.
  *
  * @param value1 - The first Uint8Array to compare.
  * @param value2 - The second Uint8Array to compare.
@@ -476,9 +481,14 @@ export const intToUnpaddedBytes = (value: number): Uint8Array => {
  *                   or 0 if value1 and value2 are equal.
  */
 export const compareBytes = (value1: Uint8Array, value2: Uint8Array): number => {
-  const bigIntValue1 = bytesToBigInt(value1)
-  const bigIntValue2 = bytesToBigInt(value2)
-  return bigIntValue1 > bigIntValue2 ? 1 : bigIntValue1 < bigIntValue2 ? -1 : 0
+  const minLen = Math.min(value1.length, value2.length)
+  for (let i = 0; i < minLen; i++) {
+    const diff = value1[i]! - value2[i]!
+    if (diff !== 0) {
+      return diff
+    }
+  }
+  return value1.length - value2.length
 }
 
 /**
