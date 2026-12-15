@@ -198,6 +198,7 @@
     "MCLBLS",
     "statemanager",
     "rustbn",
+    "revm",
     "resetted",
     "stateroot",
     "backstepping",
