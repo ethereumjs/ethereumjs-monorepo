@@ -11,9 +11,12 @@ import type { PrefixedHexString } from './types.ts'
 const BYTES_PER_FIELD_ELEMENT = 32 // EIP-4844
 const FIELD_ELEMENTS_PER_BLOB = 4096 // EIP-4844
 const BLOB_SIZE = BYTES_PER_FIELD_ELEMENT * FIELD_ELEMENTS_PER_BLOB
+// getBlob packs 31 payload bytes per 32-byte field element (leading 0 byte).
+const USEFUL_BYTES_PER_BLOB = 31 * FIELD_ELEMENTS_PER_BLOB
 
 const MAX_BLOBS_PER_TX = 6 // EIP-7691: Blob throughput increase, Pectra HF
-const MAX_BLOB_BYTES_PER_TX = BLOB_SIZE * MAX_BLOBS_PER_TX - 1
+// Leave one byte for the 0x80 padding marker inside the useful capacity.
+const MAX_BLOB_BYTES_PER_TX = USEFUL_BYTES_PER_BLOB * MAX_BLOBS_PER_TX - 1
 
 /** Number of cells per extended blob (EIP-7594). */
 export const CELLS_PER_EXT_BLOB = 128 // EIP-4844, Consensus Spec, 2 * FIELD_ELEMENTS_PER_BLOB // 64 (FIELD_ELEMENTS_PER_CELL)
@@ -25,7 +28,7 @@ export const CELLS_PER_EXT_BLOB = 128 // EIP-4844, Consensus Spec, 2 * FIELD_ELE
  * @returns Padded data aligned to blob boundaries
  */
 function getPadded(data: Uint8Array, blobs_len: number): Uint8Array {
-  const pData = new Uint8Array(blobs_len * BLOB_SIZE)
+  const pData = new Uint8Array(blobs_len * USEFUL_BYTES_PER_BLOB)
   pData.set(data)
   pData[data.byteLength] = 0x80
   return pData
@@ -34,7 +37,7 @@ function getPadded(data: Uint8Array, blobs_len: number): Uint8Array {
 /**
  * Converts arbitrary byte data into EIP-4844 blob format.
  * Splits data into 4096 field elements of 32 bytes each, with proper alignment.
- * @param data Input data (must be exactly BLOB_SIZE bytes)
+ * @param data Input data (USEFUL_BYTES_PER_BLOB bytes of payload/padding)
  * @returns Hex-prefixed blob string
  */
 export function getBlob(data: Uint8Array): PrefixedHexString {
@@ -58,7 +61,7 @@ export function getBlob(data: Uint8Array): PrefixedHexString {
  * @param input Single UTF-8 string or array of UTF-8 strings to encode
  * @throws Error with message 'invalid blob data' if any input string is empty
  * @throws Error with message 'blob data is too large' if any single input exceeds MAX_USEFUL_BYTES_PER_TX
- * @returns Array of hex-prefixed blob strings (0x...), one blob per 131,071 useful bytes per input
+ * @returns Array of hex-prefixed blob strings (0x...), sized by useful capacity (31 bytes per field element)
  */
 export const getBlobs = (input: string | string[]) => {
   const inputArray = Array.isArray(input) ? input : [input]
@@ -74,12 +77,13 @@ export const getBlobs = (input: string | string[]) => {
       throw Error(`blob data is too large (${len} bytes > ${MAX_BLOB_BYTES_PER_TX} bytes)`)
     }
 
-    const blobs_len = Math.ceil(len / BLOB_SIZE)
+    // +1 so the 0x80 marker always fits in the useful layout.
+    const blobs_len = Math.ceil((len + 1) / USEFUL_BYTES_PER_BLOB)
 
     const pData = getPadded(data, blobs_len)
 
     for (let i = 0; i < blobs_len; i++) {
-      const chunk = pData.subarray(i * BLOB_SIZE, (i + 1) * BLOB_SIZE)
+      const chunk = pData.subarray(i * USEFUL_BYTES_PER_BLOB, (i + 1) * USEFUL_BYTES_PER_BLOB)
       const blob = getBlob(chunk)
       blobs.push(blob)
     }
