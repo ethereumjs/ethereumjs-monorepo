@@ -5,7 +5,7 @@ import {
   analyzeBytecode,
   getBytecodeAnalysis,
   getBytecodeAnalysisByHash,
-} from '../../src/binary/bytecodeAnalysis.ts'
+} from '../../src/bytecodeAnalysis.ts'
 import {
   encodeEIP8024PairImmediate,
   encodeEIP8024SingleImmediate,

@@ -11,6 +11,7 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/)
 ### `@ethereumjs/evm`
 
 - Add structured revert decoding and static bytecode helpers for proxy targets, EIP-1967 slots, selectors, and immediate-aware instruction walking.
+- Add opt-in synchronous binary EVM interpreter (`createEVM({ binary: true })`, Frontier through Osaka, classic interpreter remains default) backed by unified `Stack`, `Memory`, flat undo-log `Journal`, `TransientStorage`, `BytecodeAnalysis`, and `EVMForkContext` primitives.
 
 ## 10.1.3 - 2026-08-21
 

@@ -23,19 +23,21 @@ Bring `BinaryInterpreter` to **100% hardfork parity** through **Amsterdam and He
 
 ### Track A — Amsterdam & Hegota Execution Parity in `BinaryInterpreter` (`packages/evm/src/binary/`)
 
+*(Note from `D-009`: Cold async opcodes `BLOCKHASH`, `CREATE`, `CREATE2`, and `SELFDESTRUCT` already delegate directly to canonical `Interpreter.runStep`, so they inherit Amsterdam/Hegota EIP-7708, EIP-7928, EIP-8037, EIP-8038, and EIP-8246 semantics automatically! Track A focuses solely on the hot opcodes handled natively by `BinaryInterpreter` / `binaryCalls.ts`.)*
+
 1. **EIP-8024 (`DUPN` `0xe6`, `SWAPN` `0xe7`, `EXCHANGE` `0xe8`):**
-   - Implement direct inline opcode handlers using `isEIP8024SingleImmediateValid` / `isEIP8024PairImmediateValid` and `decodeEIP8024*` helpers against `BinaryStack.dupN` / `swapN` / `exchange`.
-   - Ensure `BytecodeAnalysis` (from `WP-02`) skips valid EIP-8024 immediate bytes during `JUMPDEST` scanning when EIP-8024 is active.
+   - Implement direct inline opcode handlers using `isEIP8024SingleImmediateValid` / `isEIP8024PairImmediateValid` and `decodeEIP8024*` helpers against unified `Stack.dup` / `swap` / `exchange`.
+   - `BytecodeAnalysis` (`packages/evm/src/bytecodeAnalysis.ts`) already skips valid EIP-8024 immediate bytes during `JUMPDEST` scanning when `fork.hasEip8024` is active.
 2. **EIP-7708 & EIP-8246 (ETH Transfer & Selfdestruct Logs):**
-   - Emit exact transfer/burn logs on `SELFDESTRUCT` (respecting EIP-6780 same-tx creation rules and EIP-8246 no-burn semantics) and preserve `initialLogs` passed from `evm.ts` on value-bearing `CALL`/`CREATE`.
+   - Preserve `initialLogs` passed from `evm.ts` on value-bearing `CALL` (`SELFDESTRUCT` already delegates canonically).
 3. **EIP-7928 (Block-Level Access List — BAL Recording & Post-Target OOG Semantics):**
-   - Record address accesses, storage reads, storage writes (with pre-tx original no-op detection), balance/nonce/code changes via `this._evm.blockLevelAccessList` when EIP-7928 is active (zero overhead when inactive — gated on a single `fork.hasEip7928` boolean!).
-   - Match exact EIP-7928 post-target CALL/CREATE OOG ordering (`consumeEip7928PostTargetCallOog`, `eip7928PostTargetCreateOog`, collision checks, output zeroing).
+   - Record address accesses, storage reads, and storage writes (with pre-tx original no-op detection) via `this.evm.blockLevelAccessList` on hot opcodes (`BALANCE`, `EXTCODE*`, `SLOAD`, `SSTORE`, `CALL`-family) when EIP-7928 is active (zero overhead when inactive — gated on a single `fork.hasEip7928` boolean!).
+   - Match exact EIP-7928 post-target `CALL` OOG ordering (`consumeEip7928PostTargetCallOog`, output zeroing; `CREATE`/`CREATE2` already delegate canonically).
 4. **EIP-8037 & EIP-8038 (Multidimensional State Gas & Updated Access Pricing):**
-   - Implement exact `stateGasSpilled`, `stateGasReservoir`, `executionStateGasUsed`, LIFO `creditStateGasRefund`, cross-frame `repayStateGasSpillFromReservoir`, `SSTORE` state-gas charges/clears (`createdAccountStateGas`), `CALL` / `CREATE` / `CREATE2` new-account state-gas pre-charge & fail-fast refunds, `SELFDESTRUCT` new-beneficiary state gas, and `eip8037BurnLeftoverAfterCreateHaltOntoAlive`.
-   - Match EIP-8038 cold/warm access costs and `CREATE` warming-after-fail-fast semantics.
+   - Implement exact `stateGasSpilled`, `stateGasReservoir`, `executionStateGasUsed`, LIFO `creditStateGasRefund`, cross-frame `repayStateGasSpillFromReservoir`, `SSTORE` state-gas charges/clears (`createdAccountStateGas`), and `CALL` new-account state-gas pre-charge & fail-fast refunds (`CREATE`/`CREATE2`/`SELFDESTRUCT` already delegate canonically).
+   - Match EIP-8038 cold/warm access costs on hot opcodes.
 5. **Remove Temporary Fallback Exclusion:**
-   - Update `EVM.runInterpreter` routing so `BinaryInterpreter` handles all hardforks from Chainstart through Amsterdam and Hegota (retaining fallback only for `step` listeners, `DEBUG`, `profiler`, `customOpcodes`, `gasLimit > MAX_SAFE_INTEGER`, and EIP-6800/7864 Verkle witnesses).
+   - Remove `hasAmsterdamExecutionEips` from `EVMForkContext` and `EVM.useBinaryInterpreter` so `BinaryInterpreter` handles all hardforks from Chainstart through Amsterdam and Hegota (retaining fallback only for `step` listeners, `DEBUG`, `profiler`, `customOpcodes`, `gasLimit > MAX_SAFE_INTEGER`, and EIP-6800/7864 Verkle witnesses).
 
 ---
 
@@ -44,8 +46,8 @@ Bring `BinaryInterpreter` to **100% hardfork parity** through **Amsterdam and He
 1. **Public Option Forwarding (`packages/vm/src/types.ts`, `constructors.ts`, `vm.ts`):**
    - Add `binary?: boolean` to `VMOpts` (default `false`), forwarding into `evmOpts.binary` inside `createVM` and preserving it across `vm.shallowCopy()`.
 2. **Low-Risk Hot-Path Cleanup in `runTx` / `runBlock`:**
-   - Ensure `BinaryStateOverlay` (from `WP-04`) flushes cleanly before `runTx` post-execution balance/coinbase/receipt/BAL steps and reverts cleanly on tx/block failure.
-   - Avoid unnecessary redundant account re-fetches in `runTx` when binary state hooks are active (strictly preserving every `beforeTx` / `afterTx` / `beforeBlock` / `afterBlock` event payload!).
+   - Because state caching lives strictly in `@ethereumjs/statemanager` (`D-009`), `runTx` needs **no** overlay flush or special binary state lifecycle coupling!
+   - Optionally avoid unnecessary redundant account re-fetches in `runTx` when optional sync state hooks are present (strictly preserving every `beforeTx` / `afterTx` / `beforeBlock` / `afterBlock` event payload!).
 
 ---
 

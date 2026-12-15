@@ -1,20 +1,37 @@
+import { readBigIntFromBytes32, writeBigIntToBytes32 } from '@ethereumjs/util'
+
 import { EVMError } from './errors.ts'
+
+const DEFAULT_HEIGHT = 1024
+const STACK_POOL_MAX = 32
+
+const stackPool: bigint[][] = []
 
 /**
  * Implementation of the stack used in evm.
  */
 export class Stack {
-  // This array is initialized as an empty array. Once values are pushed, the array size will never decrease.
-  private _store: bigint[]
+  // This array is initialized empty for default `new Stack()` (or pre-sized when acquired from the pool).
+  // Once values are pushed, the array size never decreases until the stack is released.
+  /** @internal */
+  _store: bigint[]
   private _maxHeight: number
 
-  private _len: number = 0
+  /** @internal */
+  _len: number = 0
 
-  constructor(maxHeight?: number) {
-    // It is possible to initialize the array with `maxHeight` items. However,
-    // this makes the constructor 10x slower and there do not seem to be any observable performance gains
-    this._store = []
-    this._maxHeight = maxHeight ?? 1024
+  constructor(maxHeight?: number, backing?: bigint[]) {
+    this._maxHeight = maxHeight ?? DEFAULT_HEIGHT
+    if (backing !== undefined) {
+      if (backing.length !== this._maxHeight) {
+        throw new Error('Stack backing length must match maxHeight')
+      }
+      this._store = backing
+    } else {
+      // It is possible to initialize the array with `maxHeight` items. However,
+      // this makes the constructor 10x slower for cold allocations; hot frames use `acquireStack()`.
+      this._store = []
+    }
   }
 
   get length() {
@@ -76,6 +93,17 @@ export class Stack {
   }
 
   /**
+   * Returns the stack item at {@link depthFromTop} (`0` = top) without allocating.
+   */
+  peekAt(depthFromTop: number): bigint {
+    const index = this._len - 1 - depthFromTop
+    if (index < 0) {
+      throw new EVMError(EVMError.errorMessages.STACK_UNDERFLOW)
+    }
+    return this._store[index]
+  }
+
+  /**
    * Returns items from the stack without removing them.
    * @param num - Number of items to return (defaults to 1)
    * @returns Array of items, with index 0 representing the top of the stack
@@ -113,10 +141,6 @@ export class Stack {
     storageCached[i] = tmp
   }
 
-  // I would say that we do not need this method any more
-  // since you can't copy a primitive data type
-  // Nevertheless not sure if we "loose" something here?
-  // Will keep commented out for now
   /**
    * Pushes a copy of an item deeper in the stack.
    * @param position - One-based index of the item to duplicate
@@ -157,10 +181,54 @@ export class Stack {
   }
 
   /**
+   * Pushes a 32-byte big-endian word read directly from `buf` at `offset`.
+   */
+  pushBytes32(buf: Uint8Array, offset = 0): void {
+    this.push(readBigIntFromBytes32(buf, offset))
+  }
+
+  /**
+   * Pops the top word and writes it as 32 big-endian bytes into `target` at `offset`.
+   */
+  popBytes32(target: Uint8Array, offset = 0): void {
+    writeBigIntToBytes32(this.pop(), target, offset)
+  }
+
+  /**
    * Returns a copy of the current stack. This represents the actual state of the stack
    * (not the internal state of the stack, which might have unreachable elements in it)
    */
   getStack() {
     return this._store.slice(0, this._len)
+  }
+}
+
+/**
+ * Acquire a {@link Stack} backed by a pre-sized pooled `bigint[1024]` array (ADR D-007).
+ */
+export function acquireStack(maxHeight?: number): Stack {
+  const height = maxHeight ?? DEFAULT_HEIGHT
+  if (height === DEFAULT_HEIGHT) {
+    const backing =
+      stackPool.length > 0 ? stackPool.pop()! : Array.from({ length: height }, () => 0n)
+    return new Stack(height, backing)
+  }
+  return new Stack(
+    height,
+    Array.from({ length: height }, () => 0n),
+  )
+}
+
+/**
+ * Detach and return a pooled `bigint[1024]` backing array, leaving `stack` holding a
+ * compact snapshot of its live items (`0 .. _len`).
+ */
+export function releaseStack(stack: Stack): void {
+  const backing = stack._store
+  if (backing.length === DEFAULT_HEIGHT) {
+    stack._store = backing.slice(0, stack._len)
+    if (stackPool.length < STACK_POOL_MAX) {
+      stackPool.push(backing)
+    }
   }
 }

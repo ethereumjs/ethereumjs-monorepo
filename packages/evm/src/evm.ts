@@ -24,23 +24,15 @@ import { EventEmitter } from 'eventemitter3'
 import { type AccessGasSchedule, createAccessGasSchedule } from './accessGasSchedule.ts'
 import { type BlockAccessListRecorder, createBlockAccessListRecorder } from './balRecorder.ts'
 import { BinaryInterpreter } from './binary/binaryInterpreter.ts'
-import { BinaryJournal } from './binary/binaryJournal.ts'
-import { BinaryTransientStorage } from './binary/binaryTransientStorage.ts'
-import {
-  EIP_FLAG_6800,
-  EIP_FLAG_7708,
-  EIP_FLAG_7864,
-  EIP_FLAG_7928,
-  EIP_FLAG_8024,
-  EIP_FLAG_8037,
-  EIP_FLAG_8038,
-  EIP_FLAG_8246,
-  getForkConfig,
-} from './binary/forkConfig.ts'
 import { createEIP7708TransferLog } from './eip7708.ts'
 import { activeCostPerStateByte } from './eip8037.ts'
 import { EVMError } from './errors.ts'
-import { type EVMFeatureFlags, createEVMFeatureFlags } from './evmFeatureFlags.ts'
+import {
+  type EVMFeatureFlags,
+  type EVMForkContext,
+  createEVMFeatureFlags,
+  createEVMForkContext,
+} from './evmFeatureFlags.ts'
 import { Interpreter } from './interpreter.ts'
 import { Journal } from './journal.ts'
 import { EVMPerformanceLogger } from './logger.ts'
@@ -84,9 +76,6 @@ const debugGas = debugDefault('evm:gas')
 const debugPrecompiles = debugDefault('evm:precompiles')
 
 const BINARY_MAX_GAS = BigInt(Number.MAX_SAFE_INTEGER)
-const BINARY_WITNESS_FLAGS = EIP_FLAG_6800 | EIP_FLAG_7864
-const AMSTERDAM_DEFER =
-  EIP_FLAG_7708 | EIP_FLAG_7928 | EIP_FLAG_8024 | EIP_FLAG_8037 | EIP_FLAG_8038 | EIP_FLAG_8246
 
 /**
  * Creates a standardized ExecResult for out-of-gas errors.
@@ -220,16 +209,17 @@ export class EVM implements EVMInterface {
 
   public stateManager: StateManagerInterface
   public blockchain: EVMMockBlockchainInterface
-  public journal: Journal | BinaryJournal
+  public journal: Journal
   public binaryAccessWitness?: BinaryTreeAccessWitness
   public systemBinaryAccessWitness?: BinaryTreeAccessWitness
 
-  public readonly transientStorage: TransientStorage | BinaryTransientStorage
+  public readonly transientStorage: TransientStorage
 
   /** Whether frames run on the opt-in `BinaryInterpreter` (see {@link EVMOpts.binary}). */
   public readonly binary: boolean
 
   protected _opcodes!: OpcodeList
+  protected _forkContext!: EVMForkContext
 
   public readonly allowUnlimitedContractSize: boolean
   public readonly allowUnlimitedInitCodeSize: boolean
@@ -424,14 +414,8 @@ export class EVM implements EVMInterface {
     this._customPrecompiles = opts.customPrecompiles
 
     this.binary = opts.binary === true
-    if (this.binary) {
-      this.journal = new BinaryJournal(this.stateManager, this.common)
-      this.transientStorage = new BinaryTransientStorage()
-      getForkConfig(this.common)
-    } else {
-      this.journal = new Journal(this.stateManager, this.common)
-      this.transientStorage = new TransientStorage()
-    }
+    this.journal = new Journal(this.stateManager, this.common)
+    this.transientStorage = new TransientStorage()
 
     this.common.events.on('hardforkChanged', () => {
       this.refreshEipStrategies()
@@ -502,7 +486,21 @@ export class EVM implements EVMInterface {
     this._dynamicGasHandlers = data.dynamicGasHandlers
     this._handlers = data.handlers
     this._opcodeMap = data.opcodeMap
+    this._forkContext = createEVMForkContext(this.common, this._opcodeMap)
     return data.opcodes
+  }
+
+  /**
+   * Returns the cached EVM-derived fork context, refreshing automatically if
+   * {@link Common.configVersion} has advanced.
+   * @internal
+   */
+  getForkContext(): EVMForkContext {
+    if (this._forkContext.configVersion !== this.common.configVersion) {
+      this.refreshEipStrategies()
+      this.getActiveOpcodes()
+    }
+    return this._forkContext
   }
 
   /**
@@ -1333,8 +1331,9 @@ export class EVM implements EVMInterface {
 
     let interpreterRes: InterpreterResult
     let result: RunResult
-    if (this.useBinaryInterpreter(message)) {
-      const binary = new BinaryInterpreter(this, env, message, getForkConfig(this.common))
+    const forkContext = this.binary ? this.getForkContext() : undefined
+    if (forkContext !== undefined && this.useBinaryInterpreter(message, forkContext)) {
+      const binary = new BinaryInterpreter(this, env, message, forkContext)
       if (message.selfdestruct) {
         binary.result.selfdestruct = message.selfdestruct
       }
@@ -1350,7 +1349,7 @@ export class EVM implements EVMInterface {
         this.blockchain,
         env,
         message.gasLimit,
-        this.journal as Journal,
+        this.journal,
         this.performanceLogger,
         this._optsCached.profiler,
       )
@@ -1402,16 +1401,15 @@ export class EVM implements EVMInterface {
    * `message.chargeCodeAccesses` is not checked on its own: `_loadCode` sets it for every
    * contract read from state, and classic only consults it under EIP-6800 / EIP-7864.
    */
-  private useBinaryInterpreter(message: Message): boolean {
+  private useBinaryInterpreter(message: Message, fork: EVMForkContext): boolean {
     if (this.binary !== true) return false
     if (this.events.listenerCount('step') > 0) return false
     if (this.DEBUG === true) return false
     if (this._optsCached.profiler?.enabled === true) return false
     if (this._customOpcodes !== undefined && this._customOpcodes.length > 0) return false
     if (message.gasLimit > BINARY_MAX_GAS || message.gasRefund > BINARY_MAX_GAS) return false
-    const flags = getForkConfig(this.common).eipFlags
-    if ((flags & BINARY_WITNESS_FLAGS) !== BIGINT_0) return false
-    if ((flags & AMSTERDAM_DEFER) !== BIGINT_0) return false
+    if (fork.chargeCodeAccesses) return false
+    if (fork.hasAmsterdamExecutionEips) return false
     return true
   }
 

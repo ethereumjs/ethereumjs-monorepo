@@ -92,6 +92,8 @@
     "arrayContainsArray",
     "balInputToJSON",
     "bigInt64ToBytes",
+    "bigIntBitLength",
+    "bigIntByteLength",
     "bigIntMax",
     "bigIntMin",
     "bigIntToAddressBytes",

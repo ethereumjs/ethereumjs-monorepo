@@ -56,9 +56,13 @@ export class Common {
   public readonly customCrypto: CustomCrypto
 
   protected _paramsCache: ParamsConfig = {}
+  protected _paramsBigIntCache: Map<string, bigint> = new Map()
+  protected _paramsNumberCache: Map<string, number> = new Map()
   protected _activatedEIPsCache: number[] = []
   protected _activatedEIPsSet: Set<number> = new Set()
   protected _hardforkIndexByName: Map<string, number> = new Map()
+  protected _hardforkRank: number = -1
+  protected _configVersion: number = 0
 
   protected HARDFORK_CHANGES: [string, HardforkConfig][]
 
@@ -80,6 +84,7 @@ export class Common {
     ])
     this._buildHardforkIndex()
     this._hardfork = this.DEFAULT_HARDFORK
+    this._hardforkRank = this._hardforkIndexByName.get(this._hardfork) ?? -1
     this._params = opts.params ? JSON.parse(JSON.stringify(opts.params)) : {} // copy
 
     if (opts.hardfork !== undefined) {
@@ -122,6 +127,7 @@ export class Common {
     }
 
     this._buildParamsCache()
+    this._configVersion++
   }
 
   /**
@@ -141,6 +147,18 @@ export class Common {
   resetParams(params: ParamsDict) {
     this._params = JSON.parse(JSON.stringify(params)) // copy
     this._buildParamsCache()
+    this._configVersion++
+  }
+
+  /**
+   * Monotonic counter incremented whenever the active hardfork, activated EIPs,
+   * or parameter table changes on this {@link Common} instance.
+   *
+   * Consumers that cache derived per-fork views (such as opcode tables or gas
+   * schedules) can compare this counter instead of wrapping mutator methods.
+   */
+  public get configVersion(): number {
+    return this._configVersion
   }
 
   /**
@@ -153,8 +171,10 @@ export class Common {
       if (hfChanges[0] === hardfork) {
         if (this._hardfork !== hardfork) {
           this._hardfork = hardfork
+          this._hardforkRank = this._hardforkIndexByName.get(hardfork) ?? -1
           this._buildParamsCache()
           this._buildActivatedEIPsCache()
+          this._configVersion++
           this.events.emit('hardforkChanged', hardfork)
         }
         existing = true
@@ -293,6 +313,7 @@ export class Common {
     this._eips = eips
     this._buildParamsCache()
     this._buildActivatedEIPsCache()
+    this._configVersion++
 
     for (const eip of eips) {
       if (eipsDict[eip].requiredEIPs !== undefined) {
@@ -328,6 +349,15 @@ export class Common {
   protected _mergeWithParamsCache(params: ParamsConfig) {
     for (const [key, value] of Object.entries(params)) {
       this._paramsCache[key] = value
+      try {
+        const bi = BigInt(value ?? 0)
+        this._paramsBigIntCache.set(key, bi)
+        const num = Number(bi)
+        this._paramsNumberCache.set(key, Number.isSafeInteger(num) ? num : Number.NaN)
+      } catch {
+        this._paramsBigIntCache.delete(key)
+        this._paramsNumberCache.delete(key)
+      }
     }
   }
 
@@ -336,6 +366,8 @@ export class Common {
    */
   protected _buildParamsCache() {
     this._paramsCache = {}
+    this._paramsBigIntCache = new Map()
+    this._paramsNumberCache = new Map()
 
     // Iterate through all hardforks up to hardfork set
     const hardfork = this.hardfork()
@@ -399,13 +431,40 @@ export class Common {
    * @returns The value requested (throws if not found)
    */
   param(name: string): bigint {
-    // TODO: consider the case that different active EIPs
-    // can change the same parameter
+    const cached = this._paramsBigIntCache.get(name)
+    if (cached !== undefined) {
+      return cached
+    }
     if (!(name in this._paramsCache)) {
       throw EthereumJSErrorWithoutCode(`Missing parameter value for ${name}`)
     }
     const value = this._paramsCache[name]
     return BigInt(value ?? 0)
+  }
+
+  /**
+   * Returns a parameter for the current chain setup as a safe JS `number`.
+   *
+   * Throws if the parameter is missing or cannot be represented accurately as a
+   * safe integer (`Number.isSafeInteger`).
+   *
+   * @param name Parameter name (e.g. 'memoryGas')
+   * @returns The cached numeric parameter value
+   */
+  paramNumber(name: string): number {
+    const cached = this._paramsNumberCache.get(name)
+    if (cached !== undefined) {
+      if (Number.isNaN(cached)) {
+        throw EthereumJSErrorWithoutCode(`Parameter value for ${name} is not a safe integer`)
+      }
+      return cached
+    }
+    const raw = this.param(name)
+    const value = Number(raw)
+    if (!Number.isSafeInteger(value)) {
+      throw EthereumJSErrorWithoutCode(`Parameter value for ${name} is not a safe integer`)
+    }
+    return value
   }
 
   /**
@@ -531,14 +590,25 @@ export class Common {
   }
 
   /**
+   * Returns the zero-based sequence rank of the given (or currently active)
+   * hardfork in this chain's hardfork schedule, or `-1` if unknown.
+   */
+  hardforkRank(hardfork?: string | Hardfork): number {
+    if (hardfork === undefined) {
+      return this._hardforkRank
+    }
+    return this._hardforkIndexByName.get(hardfork) ?? -1
+  }
+
+  /**
    * Sequence based check if given or set HF1 is greater than or equal HF2
    * @param hardfork1 Hardfork name or null (if set)
    * @param hardfork2 Hardfork name
    * @returns True if HF1 gte HF2
    */
   hardforkGteHardfork(hardfork1: string | Hardfork | null, hardfork2: string | Hardfork): boolean {
-    hardfork1 = hardfork1 ?? this._hardfork
-    const posHf1 = this._hardforkIndexByName.get(hardfork1) ?? -1
+    const posHf1 =
+      hardfork1 === null ? this._hardforkRank : (this._hardforkIndexByName.get(hardfork1) ?? -1)
     const posHf2 = this._hardforkIndexByName.get(hardfork2) ?? -1
     return posHf1 >= posHf2 && posHf2 !== -1
   }

@@ -12,7 +12,6 @@ import {
 import { keccak_256 } from '@noble/hashes/sha3.js'
 import { assert, describe, it } from 'vitest'
 
-import { BinaryJournal } from '../../src/binary/binaryJournal.ts'
 import { Journal } from '../../src/journal.ts'
 
 import { createRng } from './rng.ts'
@@ -31,166 +30,170 @@ function slot(i: number): Uint8Array {
   return b
 }
 
-function accessSnapshot(journal: Journal | BinaryJournal) {
-  return journal.accessList
-    ? [...journal.accessList.entries()].map(([a, slots]) => [a, [...slots]])
-    : undefined
-}
+/** Simple snapshot-cloning oracle to verify the flat undo-log Journal under randomized checkpoints. */
+class ReferenceWarmthOracle {
+  private warmStack: Array<Map<string, Set<string>>> = [new Map()]
+  private alwaysWarm: Map<string, Set<string>> = new Map()
 
-function compareWarmth(
-  classic: Journal,
-  binary: BinaryJournal,
-  addresses: Uint8Array[],
-  slots: Uint8Array[],
-) {
-  for (const a of addresses) {
-    assert.strictEqual(binary.isWarmedAddress(a), classic.isWarmedAddress(a))
-    assert.strictEqual(binary.isWarmedAddressBytes(a), classic.isWarmedAddress(a))
+  private top(): Map<string, Set<string>> {
+    return this.warmStack[this.warmStack.length - 1]
   }
-  for (const a of addresses) {
-    for (const s of slots) {
-      assert.strictEqual(binary.isWarmedStorage(a, s), classic.isWarmedStorage(a, s))
-      assert.strictEqual(binary.isWarmedStorageBytes(a, s), classic.isWarmedStorage(a, s))
+
+  checkpoint(): void {
+    const next = new Map<string, Set<string>>()
+    for (const [k, v] of this.top()) {
+      next.set(k, new Set(v))
+    }
+    this.warmStack.push(next)
+  }
+
+  commit(): void {
+    if (this.warmStack.length > 1) {
+      const committed = this.warmStack.pop()!
+      this.warmStack[this.warmStack.length - 1] = committed
     }
   }
-  assert.deepEqual(accessSnapshot(binary), accessSnapshot(classic))
+
+  revert(): void {
+    if (this.warmStack.length > 1) {
+      this.warmStack.pop()
+    }
+  }
+
+  addWarmedAddress(a: Uint8Array): void {
+    const h = bytesToUnprefixedHex(a)
+    if (!this.top().has(h)) this.top().set(h, new Set())
+  }
+
+  addWarmedStorage(a: Uint8Array, s: Uint8Array): void {
+    const h = bytesToUnprefixedHex(a)
+    let set = this.top().get(h)
+    if (!set) {
+      set = new Set()
+      this.top().set(h, set)
+    }
+    set.add(bytesToUnprefixedHex(s))
+  }
+
+  addAlwaysWarmAddress(hex: string): void {
+    if (!this.alwaysWarm.has(hex)) this.alwaysWarm.set(hex, new Set())
+  }
+
+  isWarmedAddress(a: Uint8Array): boolean {
+    const h = bytesToUnprefixedHex(a)
+    return this.top().has(h) || this.alwaysWarm.has(h)
+  }
+
+  isWarmedStorage(a: Uint8Array, s: Uint8Array): boolean {
+    const h = bytesToUnprefixedHex(a)
+    const sh = bytesToUnprefixedHex(s)
+    return (this.top().get(h)?.has(sh) ?? false) || (this.alwaysWarm.get(h)?.has(sh) ?? false)
+  }
 }
 
-describe('[EVM/Binary]: BinaryJournal', () => {
-  it('warm address and slot behavior matches classic', async () => {
+describe('[EVM/Binary]: Flat undo-log Journal', () => {
+  it('warm address and slot revert correctly', async () => {
     const common = new Common({ chain: Mainnet, hardfork: Hardfork.SpuriousDragon })
-    const classic = new Journal(new SimpleStateManager({ common }), common)
-    const binary = new BinaryJournal(new SimpleStateManager({ common }), common)
+    const journal = new Journal(new SimpleStateManager({ common }), common)
     const a = addr(1)
-    classic.addWarmedAddress(a)
-    binary.addWarmedAddress(a)
-    classic.addWarmedAddress(a)
-    binary.addWarmedAddress(a)
-    await classic.checkpoint()
-    await binary.checkpoint()
-    classic.addWarmedStorage(a, slot(1))
-    binary.addWarmedStorage(a, slot(1))
-    await classic.revert()
-    await binary.revert()
-    compareWarmth(classic, binary, [a], [slot(1)])
+    journal.addWarmedAddress(a)
+    journal.addWarmedAddress(a)
+    await journal.checkpoint()
+    journal.addWarmedStorage(a, slot(1))
+    assert.strictEqual(journal.isWarmedStorage(a, slot(1)), true)
+    await journal.revert()
+    assert.strictEqual(journal.isWarmedAddress(a), true)
+    assert.strictEqual(journal.isWarmedStorage(a, slot(1)), false)
   })
 
   it('always-warm survives revert while normal warm inside frame reverts', async () => {
     const common = new Common({ chain: Mainnet, hardfork: Hardfork.SpuriousDragon })
-    const classic = new Journal(new SimpleStateManager({ common }), common)
-    const binary = new BinaryJournal(new SimpleStateManager({ common }), common)
+    const journal = new Journal(new SimpleStateManager({ common }), common)
     const aw = bytesToUnprefixedHex(addr(2))
     const as = bytesToUnprefixedHex(slot(2))
-    classic.addAlwaysWarmSlot(`0x${aw}`, `0x${as}`)
-    binary.addAlwaysWarmSlot(`0x${aw}`, `0x${as}`)
+    journal.addAlwaysWarmSlot(`0x${aw}`, `0x${as}`)
     const normal = addr(3)
-    await classic.checkpoint()
-    await binary.checkpoint()
-    classic.addWarmedAddress(normal)
-    binary.addWarmedAddress(normal)
-    await classic.revert()
-    await binary.revert()
-    assert.strictEqual(binary.isWarmedAddress(unprefixedHexToBytes(aw)), true)
+    await journal.checkpoint()
+    journal.addWarmedAddress(normal)
+    await journal.revert()
+    assert.strictEqual(journal.isWarmedAddress(unprefixedHexToBytes(aw)), true)
     assert.strictEqual(
-      binary.isWarmedStorage(unprefixedHexToBytes(aw), unprefixedHexToBytes(as)),
+      journal.isWarmedStorage(unprefixedHexToBytes(aw), unprefixedHexToBytes(as)),
       true,
     )
-    assert.strictEqual(binary.isWarmedAddress(normal), false)
-    compareWarmth(classic, binary, [unprefixedHexToBytes(aw), normal], [unprefixedHexToBytes(as)])
+    assert.strictEqual(journal.isWarmedAddress(normal), false)
   })
 
   it('nested checkpoint commit keeps child undo records for parent revert', async () => {
     const common = new Common({ chain: Mainnet, hardfork: Hardfork.SpuriousDragon })
-    const classic = new Journal(new SimpleStateManager({ common }), common)
-    const binary = new BinaryJournal(new SimpleStateManager({ common }), common)
+    const journal = new Journal(new SimpleStateManager({ common }), common)
     const a = addr(4)
     const b = addr(5)
 
-    await classic.checkpoint() // parent (depth 1)
-    await binary.checkpoint()
-    await classic.checkpoint() // outer (depth 2)
-    await binary.checkpoint()
-    classic.addWarmedAddress(a)
-    binary.addWarmedAddress(a)
-    await classic.checkpoint() // inner (depth 3)
-    await binary.checkpoint()
-    classic.addWarmedAddress(b)
-    binary.addWarmedAddress(b)
-    await classic.revert() // reverts inner: A stays, B gone
-    await binary.revert()
-    assert.strictEqual(binary.isWarmedAddress(a), true)
-    assert.strictEqual(binary.isWarmedAddress(b), false)
-    compareWarmth(classic, binary, [a, b], [])
+    await journal.checkpoint() // parent (depth 1)
+    await journal.checkpoint() // outer (depth 2)
+    journal.addWarmedAddress(a)
+    await journal.checkpoint() // inner (depth 3)
+    journal.addWarmedAddress(b)
+    await journal.revert() // reverts inner: A stays, B gone
+    assert.strictEqual(journal.isWarmedAddress(a), true)
+    assert.strictEqual(journal.isWarmedAddress(b), false)
 
-    await classic.commit() // commits outer into parent
-    await binary.commit()
-    assert.strictEqual(binary.isWarmedAddress(a), true)
-    await classic.revert() // parent revert drops A too
-    await binary.revert()
-    assert.strictEqual(binary.isWarmedAddress(a), false)
-    compareWarmth(classic, binary, [a, b], [])
+    await journal.commit() // commits outer into parent
+    assert.strictEqual(journal.isWarmedAddress(a), true)
+    await journal.revert() // parent revert drops A too
+    assert.strictEqual(journal.isWarmedAddress(a), false)
   })
 
   it('commit and revert without checkpoint do not throw', async () => {
     const common = new Common({ chain: Mainnet, hardfork: Hardfork.SpuriousDragon })
-    const binary = new BinaryJournal(new SimpleStateManager({ common }), common)
+    const journal = new Journal(new SimpleStateManager({ common }), common)
     const a = addr(6)
-    binary.addWarmedAddress(a)
-    await binary.commit()
-    await binary.revert()
-    assert.strictEqual(binary.isWarmedAddress(a), true)
+    journal.addWarmedAddress(a)
+    await journal.commit()
+    await journal.revert()
+    assert.strictEqual(journal.isWarmedAddress(a), true)
   })
 
   it('RIPEMD-160 touch revert cleanup on SpuriousDragon and Homestead', async () => {
     for (const hf of [Hardfork.SpuriousDragon, Hardfork.Homestead] as const) {
       const common = new Common({ chain: Mainnet, hardfork: hf })
-      const smC = new SimpleStateManager({ common })
-      const smB = new SimpleStateManager({ common })
-      const classic = new Journal(smC, common)
-      const binary = new BinaryJournal(smB, common)
+      const sm = new SimpleStateManager({ common })
+      const journal = new Journal(sm, common)
       const other = new Address(addr(7))
       const ripe = new Address(hexToBytes(`0x${RIPEMD160_ADDRESS_STRING}`))
       const emptyAcct = new Account()
-      await smC.putAccount(other, emptyAcct)
-      await smB.putAccount(other, emptyAcct)
-      await classic.checkpoint()
-      await binary.checkpoint()
-      await classic.putAccount(ripe, emptyAcct)
-      await binary.putAccount(ripe, emptyAcct)
-      await classic.revert()
-      await binary.revert()
-      await classic.cleanup()
-      await binary.cleanup()
-      assert.isDefined(await smC.getAccount(other))
-      assert.isDefined(await smB.getAccount(other))
+      await sm.putAccount(other, emptyAcct)
+      await journal.checkpoint()
+      await journal.putAccount(ripe, emptyAcct)
+      await journal.revert()
+      await journal.cleanup()
+      assert.isDefined(await sm.getAccount(other))
       if (hf === Hardfork.SpuriousDragon) {
-        assert.isUndefined(await smC.getAccount(ripe))
-        assert.isUndefined(await smB.getAccount(ripe))
+        assert.isUndefined(await sm.getAccount(ripe))
       }
     }
   })
 
-  it('access list reporting matches classic', () => {
+  it('access list reporting records only post-start accesses', () => {
     const common = new Common({ chain: Mainnet, hardfork: Hardfork.SpuriousDragon })
-    const classic = new Journal(new SimpleStateManager({ common }), common)
-    const binary = new BinaryJournal(new SimpleStateManager({ common }), common)
+    const journal = new Journal(new SimpleStateManager({ common }), common)
     const pre = addr(8)
     const post = addr(9)
-    classic.addWarmedAddress(pre)
-    binary.addWarmedAddress(pre)
-    classic.startReportingAccessList()
-    binary.startReportingAccessList()
-    classic.addWarmedAddress(post)
-    binary.addWarmedAddress(post)
-    classic.addWarmedStorage(post, slot(8))
-    binary.addWarmedStorage(post, slot(8))
-    assert.deepEqual(accessSnapshot(binary), accessSnapshot(classic))
-    assert.isFalse(binary.accessList!.has(bytesToUnprefixedHex(pre)))
+    journal.addWarmedAddress(pre)
+    journal.startReportingAccessList()
+    journal.addWarmedAddress(post)
+    journal.addWarmedStorage(post, slot(8))
+    assert.isFalse(journal.accessList!.has(bytesToUnprefixedHex(pre)))
+    assert.deepEqual(
+      [...journal.accessList!.get(bytesToUnprefixedHex(post))!],
+      [bytesToUnprefixedHex(slot(8))],
+    )
   })
 
   it('preimages store hashed address when getAppliedKey exists and reject when absent', async () => {
     const common = new Common({ chain: Mainnet, hardfork: Hardfork.SpuriousDragon })
-    const noKey = new BinaryJournal(new SimpleStateManager({ common }), common)
+    const noKey = new Journal(new SimpleStateManager({ common }), common)
     noKey.startReportingPreimages()
     try {
       await noKey.putAccount(new Address(addr(9)), new Account())
@@ -203,7 +206,7 @@ describe('[EVM/Binary]: BinaryJournal', () => {
     const stub = Object.assign(base, {
       getAppliedKey: (addressBytes: Uint8Array) => keccak_256(addressBytes),
     }) as StateManagerInterface
-    const withKey = new BinaryJournal(stub, common)
+    const withKey = new Journal(stub, common)
     withKey.startReportingPreimages()
     const target = new Address(addr(10))
     await withKey.putAccount(target, new Account(1n))
@@ -211,10 +214,10 @@ describe('[EVM/Binary]: BinaryJournal', () => {
     assert.deepEqual(withKey.preimages!.get(expectedHash), target.bytes)
   })
 
-  it('fuzz warmth 150 steps seed 0x0206 matches classic', async () => {
+  it('fuzz warmth 150 steps seed 0x0206 matches reference snapshot oracle', async () => {
     const common = new Common({ chain: Mainnet, hardfork: Hardfork.SpuriousDragon })
-    const classic = new Journal(new SimpleStateManager({ common }), common)
-    const binary = new BinaryJournal(new SimpleStateManager({ common }), common)
+    const journal = new Journal(new SimpleStateManager({ common }), common)
+    const oracle = new ReferenceWarmthOracle()
     const rng = createRng(0x0206)
     const addresses = [addr(10), addr(11), addr(12), addr(13)]
     const slots = [slot(10), slot(11), slot(12), slot(13)]
@@ -222,32 +225,37 @@ describe('[EVM/Binary]: BinaryJournal', () => {
     for (let step = 0; step < 150; step++) {
       const op = rng(6)
       if (op === 0 && depth < 8) {
-        await classic.checkpoint()
-        await binary.checkpoint()
+        await journal.checkpoint()
+        oracle.checkpoint()
         depth++
       } else if (op === 1 && depth > 0) {
-        await classic.commit()
-        await binary.commit()
+        await journal.commit()
+        oracle.commit()
         depth--
       } else if (op === 2 && depth > 0) {
-        await classic.revert()
-        await binary.revert()
+        await journal.revert()
+        oracle.revert()
         depth--
       } else if (op === 3) {
         const a = addresses[rng(4)]
-        classic.addWarmedAddress(a)
-        binary.addWarmedAddress(a)
+        journal.addWarmedAddress(a)
+        oracle.addWarmedAddress(a)
       } else if (op === 4) {
         const a = addresses[rng(4)]
         const s = slots[rng(4)]
-        classic.addWarmedStorage(a, s)
-        binary.addWarmedStorage(a, s)
+        journal.addWarmedStorage(a, s)
+        oracle.addWarmedStorage(a, s)
       } else {
         const aw = bytesToUnprefixedHex(addresses[rng(4)])
-        classic.addAlwaysWarmAddress(aw)
-        binary.addAlwaysWarmAddress(aw)
+        journal.addAlwaysWarmAddress(aw)
+        oracle.addAlwaysWarmAddress(aw)
       }
-      compareWarmth(classic, binary, addresses, slots)
+      for (const a of addresses) {
+        assert.strictEqual(journal.isWarmedAddress(a), oracle.isWarmedAddress(a))
+        for (const s of slots) {
+          assert.strictEqual(journal.isWarmedStorage(a, s), oracle.isWarmedStorage(a, s))
+        }
+      }
     }
   })
 })

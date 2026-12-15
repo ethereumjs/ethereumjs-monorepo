@@ -157,25 +157,44 @@ export const intToBytes = (i: number): Uint8Array => {
 }
 
 /**
- * Convert a bigint to minimal big-endian bytes (optionally little-endian).
+ * Return the minimal bit length of a non-negative bigint (`0` for `0n`).
  *
- * @param littleEndian When true, reverse the output byte order
+ * @throws If `num` is negative
  */
-const bigIntByteLengthBE = (num: bigint): number => {
-  let len = 0
+export const bigIntBitLength = (num: bigint): number => {
+  if (num < 0n) {
+    throw EthereumJSErrorWithoutCode(`Cannot compute bit length of negative bigint. Given: ${num}`)
+  }
+  if (num === 0n) {
+    return 0
+  }
+  let bits = 0
   let n = num
   while (n > 0xffffffffffffffffn) {
-    len += 8
+    bits += 64
     n >>= 64n
   }
   const hi = Number(n >> 32n)
   if (hi > 0) {
-    return len + 4 + ((32 - Math.clz32(hi) + 7) >> 3)
+    return bits + 64 - Math.clz32(hi)
   }
-  const lo = Number(n)
-  return len + ((32 - Math.clz32(lo) + 7) >> 3)
+  return bits + 32 - Math.clz32(Number(n))
 }
 
+/**
+ * Return the minimal big-endian byte length of a non-negative bigint (`0` for `0n`).
+ *
+ * @throws If `num` is negative
+ */
+export const bigIntByteLength = (num: bigint): number => {
+  return (bigIntBitLength(num) + 7) >> 3
+}
+
+/**
+ * Convert a bigint to minimal big-endian bytes (optionally little-endian).
+ *
+ * @param littleEndian When true, reverse the output byte order
+ */
 export const bigIntToBytes = (num: bigint, littleEndian = false): Uint8Array => {
   if (num < 0n) {
     throw EthereumJSErrorWithoutCode(`Cannot convert negative bigint to Uint8Array. Given: ${num}`)
@@ -183,7 +202,7 @@ export const bigIntToBytes = (num: bigint, littleEndian = false): Uint8Array => 
   if (num === 0n) {
     return Uint8Array.of(0)
   }
-  const length = bigIntByteLengthBE(num)
+  const length = bigIntByteLength(num)
   const out = new Uint8Array(length)
   let n = num
   let offset = length

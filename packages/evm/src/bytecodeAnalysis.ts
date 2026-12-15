@@ -1,6 +1,6 @@
 import { bytesToBigInt, bytesToUnprefixedHex, setLengthRight } from '@ethereumjs/util'
 
-import { isEIP8024PairImmediateValid, isEIP8024SingleImmediateValid } from '../eip8024.ts'
+import { isEIP8024PairImmediateValid, isEIP8024SingleImmediateValid } from './eip8024.ts'
 
 export type BytecodeAnalysis = {
   readonly codeLength: number

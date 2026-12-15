@@ -45,30 +45,61 @@ async function assertStableRunCode(
 const simpleEvm = await createEVM({ common })
 const flatState = new FlatStateManager({ common })
 const flatEvm = await createEVM({ common, stateManager: flatState })
+const binarySimpleEvm = await createEVM({ common, binary: true })
+const binaryFlatEvm = await createEVM({
+  common,
+  binary: true,
+  stateManager: new FlatStateManager({ common }),
+})
 
-await assertStableRunCode(simpleEvm, { code: ARITHMETIC_CODE, gasLimit: 2_000_000n }, 10_000n)
-await assertStableRunCode(
-  simpleEvm,
-  { code: MEMORY_4K_CODE, data: MEMORY_CALLDATA, gasLimit: 5_000_000n },
-  5_000n,
-)
-await assertStableRunCode(
-  simpleEvm,
-  { code: MEMORY_32K_CODE, data: MEMORY_CALLDATA, gasLimit: 5_000_000n },
-  5_000n,
-)
-await assertStableRunCode(simpleEvm, { code: KECCAK_64_CODE, gasLimit: 3_000_000n }, 5_000n)
-await assertStableRunCode(simpleEvm, { code: KECCAK_1KIB_CODE, gasLimit: 3_000_000n }, 5_000n)
+const ARITHMETIC_PARAMS = { code: ARITHMETIC_CODE, gasLimit: 2_000_000n }
+const MEMORY_4K_PARAMS = { code: MEMORY_4K_CODE, data: MEMORY_CALLDATA, gasLimit: 5_000_000n }
+const MEMORY_32K_PARAMS = { code: MEMORY_32K_CODE, data: MEMORY_CALLDATA, gasLimit: 5_000_000n }
+const KECCAK_64_PARAMS = { code: KECCAK_64_CODE, gasLimit: 3_000_000n }
+const KECCAK_1KIB_PARAMS = { code: KECCAK_1KIB_CODE, gasLimit: 3_000_000n }
+const TOKEN_PARAMS = {
+  code: TOKEN_CODE,
+  to: TOKEN_ADDR,
+  caller: CALLER_ADDR,
+  data: TRANSFER_CALLDATA,
+  gasLimit: 2_000_000n,
+}
+
+for (const evm of [simpleEvm, binarySimpleEvm]) {
+  await assertStableRunCode(evm, ARITHMETIC_PARAMS, 10_000n)
+  await assertStableRunCode(evm, MEMORY_4K_PARAMS, 5_000n)
+  await assertStableRunCode(evm, MEMORY_32K_PARAMS, 5_000n)
+  await assertStableRunCode(evm, KECCAK_64_PARAMS, 5_000n)
+  await assertStableRunCode(evm, KECCAK_1KIB_PARAMS, 5_000n)
+}
+
+/** The binary EVM must take the binary path and match classic gas on every workload. */
+async function assertBinaryMatchesClassic(
+  params: Parameters<NonNullable<EVM['runCode']>>[0],
+): Promise<void> {
+  const classic = await simpleEvm.runCode!(params)
+  const binary = await binarySimpleEvm.runCode!(params)
+  if (binary.runState?.interpreter !== undefined) {
+    throw new Error('binary smoke: classic interpreter ran (DEBUG=ethjs set?)')
+  }
+  if (binary.executionGasUsed !== classic.executionGasUsed) {
+    throw new Error(`binary smoke gas ${binary.executionGasUsed} vs ${classic.executionGasUsed}`)
+  }
+}
+
+for (const params of [
+  ARITHMETIC_PARAMS,
+  MEMORY_4K_PARAMS,
+  MEMORY_32K_PARAMS,
+  KECCAK_64_PARAMS,
+  KECCAK_1KIB_PARAMS,
+]) {
+  await assertBinaryMatchesClassic(params)
+}
 
 async function smokeContract(evm: EVM): Promise<void> {
   await setupContractState(evm.stateManager)
-  const params = {
-    code: TOKEN_CODE,
-    to: TOKEN_ADDR,
-    caller: CALLER_ADDR,
-    data: TRANSFER_CALLDATA,
-    gasLimit: 2_000_000n,
-  }
+  const params = TOKEN_PARAMS
   await runStable(evm.stateManager, async () => {
     const warmup = await evm.runCode!(params)
     if (warmup.exceptionError !== undefined) {
@@ -104,55 +135,63 @@ async function smokeContract(evm: EVM): Promise<void> {
 
 await smokeContract(simpleEvm)
 await smokeContract(flatEvm)
+await smokeContract(binarySimpleEvm)
+await smokeContract(binaryFlatEvm)
 
-describe('binary-evm classic baseline', () => {
+describe('binary-evm classic vs binary', () => {
   bench('classic arithmetic loop', async () => {
-    await simpleEvm.runCode!({ code: ARITHMETIC_CODE, gasLimit: 2_000_000n })
+    await simpleEvm.runCode!(ARITHMETIC_PARAMS)
+  })
+
+  bench('binary arithmetic loop', async () => {
+    await binarySimpleEvm.runCode!(ARITHMETIC_PARAMS)
   })
 
   bench('classic memory copy 4kib', async () => {
-    await simpleEvm.runCode!({
-      code: MEMORY_4K_CODE,
-      data: MEMORY_CALLDATA,
-      gasLimit: 5_000_000n,
-    })
+    await simpleEvm.runCode!(MEMORY_4K_PARAMS)
+  })
+
+  bench('binary memory copy 4kib', async () => {
+    await binarySimpleEvm.runCode!(MEMORY_4K_PARAMS)
   })
 
   bench('classic memory copy 32kib', async () => {
-    await simpleEvm.runCode!({
-      code: MEMORY_32K_CODE,
-      data: MEMORY_CALLDATA,
-      gasLimit: 5_000_000n,
-    })
+    await simpleEvm.runCode!(MEMORY_32K_PARAMS)
+  })
+
+  bench('binary memory copy 32kib', async () => {
+    await binarySimpleEvm.runCode!(MEMORY_32K_PARAMS)
   })
 
   bench('classic keccak256 64b', async () => {
-    await simpleEvm.runCode!({ code: KECCAK_64_CODE, gasLimit: 3_000_000n })
+    await simpleEvm.runCode!(KECCAK_64_PARAMS)
+  })
+
+  bench('binary keccak256 64b', async () => {
+    await binarySimpleEvm.runCode!(KECCAK_64_PARAMS)
   })
 
   bench('classic keccak256 1kib', async () => {
-    await simpleEvm.runCode!({ code: KECCAK_1KIB_CODE, gasLimit: 3_000_000n })
+    await simpleEvm.runCode!(KECCAK_1KIB_PARAMS)
+  })
+
+  bench('binary keccak256 1kib', async () => {
+    await binarySimpleEvm.runCode!(KECCAK_1KIB_PARAMS)
   })
 
   bench('classic erc20 simple', async () => {
-    const params = {
-      code: TOKEN_CODE,
-      to: TOKEN_ADDR,
-      caller: CALLER_ADDR,
-      data: TRANSFER_CALLDATA,
-      gasLimit: 2_000_000n,
-    }
-    await runStable(simpleEvm.stateManager, () => simpleEvm.runCode!(params))
+    await runStable(simpleEvm.stateManager, () => simpleEvm.runCode!(TOKEN_PARAMS))
+  })
+
+  bench('binary erc20 simple', async () => {
+    await runStable(binarySimpleEvm.stateManager, () => binarySimpleEvm.runCode!(TOKEN_PARAMS))
   })
 
   bench('classic erc20 flat', async () => {
-    const params = {
-      code: TOKEN_CODE,
-      to: TOKEN_ADDR,
-      caller: CALLER_ADDR,
-      data: TRANSFER_CALLDATA,
-      gasLimit: 2_000_000n,
-    }
-    await runStable(flatEvm.stateManager, () => flatEvm.runCode!(params))
+    await runStable(flatEvm.stateManager, () => flatEvm.runCode!(TOKEN_PARAMS))
+  })
+
+  bench('binary erc20 flat', async () => {
+    await runStable(binaryFlatEvm.stateManager, () => binaryFlatEvm.runCode!(TOKEN_PARAMS))
   })
 })

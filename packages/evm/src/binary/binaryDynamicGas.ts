@@ -1,8 +1,10 @@
+import { bigIntByteLength } from '@ethereumjs/util'
+
 import { EVMError } from '../errors.ts'
 
 import type { EVMErrorType } from '../errors.ts'
-import type { BinaryMemory } from './binaryMemory.ts'
-import type { ForkConfig } from './forkConfig.ts'
+import type { EVMForkContext } from '../evmFeatureFlags.ts'
+import type { Memory } from '../memory.ts'
 
 /** Frame keeps running. */
 export const HALT_NONE = 0
@@ -17,7 +19,8 @@ export const HALT_INVALID_JUMP = 7
 export const HALT_STATIC_STATE_CHANGE = 8
 export const HALT_OUT_OF_RANGE = 9
 export const HALT_REFUND_EXHAUSTED = 10
-export const HALT_INITCODE_SIZE_VIOLATION = 11
+/** Cold delegated opcode threw a canonical {@link EVMError} stored on `frame.delegatedException`. */
+export const HALT_DELEGATED_ERROR = 11
 
 const HALT_MESSAGES: (EVMErrorType | undefined)[] = [
   undefined,
@@ -31,10 +34,10 @@ const HALT_MESSAGES: (EVMErrorType | undefined)[] = [
   EVMError.errorMessages.STATIC_STATE_CHANGE,
   EVMError.errorMessages.OUT_OF_RANGE,
   EVMError.errorMessages.REFUND_EXHAUSTED,
-  EVMError.errorMessages.INITCODE_SIZE_VIOLATION,
+  undefined,
 ]
 
-/** Classic {@link EVMError} message for a halt code (`undefined` for a normal stop). */
+/** Classic {@link EVMError} message for a halt code (`undefined` for a normal stop or delegated error). */
 export function haltErrorMessage(halt: number): EVMErrorType | undefined {
   return HALT_MESSAGES[halt]
 }
@@ -48,33 +51,25 @@ const MAX_SAFE = BigInt(Number.MAX_SAFE_INTEGER)
  * `Infinity`, which the caller charges as an ordinary out-of-gas (`useGas` zeros `gasLeft`).
  */
 export function memoryExpansionGas(
-  mem: BinaryMemory,
+  mem: Memory,
   offset: bigint,
   size: bigint,
-  fork: ForkConfig,
+  fork: EVMForkContext,
 ): number {
   if (size === 0n) return 0
   if (offset > MAX_SAFE || size > MAX_SAFE) return Number.POSITIVE_INFINITY
-  return mem.expandGas(Number(offset), Number(size), fork.memoryGas, fork.quadCoefficientDivGas)
+  const off = Number(offset)
+  const len = Number(size)
+  if (off + len <= mem.wordCount * 32) return 0
+  return mem.expandGas(off, len, fork.memoryGas, fork.quadCoefficientDivGas)
 }
 
 /** `perWord * ceil(length / 32)`; `Infinity` when `length` is not a safe integer. */
 export function wordGas(length: bigint, perWord: number): number {
+  if (length === 0n) return 0
   if (length > MAX_SAFE) return Number.POSITIVE_INFINITY
-  return Math.ceil(Number(length) / 32) * perWord
-}
-
-/** Minimal bit length of a non-negative word (`0n` has length `0`). */
-export function bitLengthOfWord(x: bigint): number {
-  let bits = 0
-  while (x >= 18446744073709551616n) {
-    x >>= 64n
-    bits += 64
-  }
-  const hi = Number(x >> 32n)
-  if (hi !== 0) return bits + 64 - Math.clz32(hi)
-  const lo = Number(x)
-  return lo === 0 ? bits : bits + 32 - Math.clz32(lo)
+  const n = Number(length)
+  return (n <= 0x7fffffe0 ? (n + 31) >>> 5 : Math.ceil(n / 32)) * perWord
 }
 
 /**
@@ -89,8 +84,8 @@ export function syncDynamicGas(
   op: number,
   items: bigint[],
   sp: number,
-  mem: BinaryMemory,
-  fork: ForkConfig,
+  mem: Memory,
+  fork: EVMForkContext,
   isStatic: boolean,
   returnDataLength: number,
 ): number {
@@ -99,7 +94,7 @@ export function syncDynamicGas(
       if (sp < 2) return -HALT_STACK_UNDERFLOW
       const exponent = items[sp - 2]
       if (exponent === 0n) return 0
-      const byteLength = Math.ceil(bitLengthOfWord(exponent) / 8)
+      const byteLength = bigIntByteLength(exponent)
       if (byteLength < 1 || byteLength > 32) return -HALT_OUT_OF_RANGE
       return byteLength * fork.expByteGas
     }
@@ -130,10 +125,11 @@ export function syncDynamicGas(
     case 0x5e: {
       if (sp < 3) return -HALT_STACK_UNDERFLOW
       const length = items[sp - 3]
-      let cost = wordGas(length, 3)
-      cost += memoryExpansionGas(mem, items[sp - 2], length, fork)
-      cost += memoryExpansionGas(mem, items[sp - 1], length, fork)
-      return cost
+      if (length === 0n) return 0
+      const dst = items[sp - 1]
+      const src = items[sp - 2]
+      const maxOff = dst > src ? dst : src
+      return wordGas(length, 3) + memoryExpansionGas(mem, maxOff, length, fork)
     }
     case 0xa0:
     case 0xa1:

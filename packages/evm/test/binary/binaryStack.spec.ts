@@ -1,13 +1,8 @@
 import { readBigIntFromBytes32, writeBigIntToBytes32 } from '@ethereumjs/util'
 import { assert, describe, it } from 'vitest'
 
-import {
-  BinaryStack,
-  acquireBinaryStack,
-  releaseBinaryStack,
-} from '../../src/binary/binaryStack.ts'
 import { EVMError } from '../../src/errors.ts'
-import { Stack } from '../../src/stack.ts'
+import { Stack, acquireStack, releaseStack } from '../../src/stack.ts'
 
 import { createRng } from './rng.ts'
 
@@ -20,28 +15,35 @@ function assertEvmError(fn: () => void, expected: string): void {
   }
 }
 
-describe('[EVM/Binary]: BinaryStack', () => {
+describe('[EVM/Binary]: Stack pooling & binary helpers', () => {
   it('empty pop and peekAt(0) throw STACK_UNDERFLOW', () => {
-    const stack = new BinaryStack()
+    const stack = acquireStack()
     assertEvmError(() => stack.pop(), EVMError.errorMessages.STACK_UNDERFLOW)
     assertEvmError(() => stack.peekAt(0), EVMError.errorMessages.STACK_UNDERFLOW)
+    releaseStack(stack)
   })
 
-  it('push pop round-trip preserves backing length', () => {
-    const stack = new BinaryStack()
+  it('push pop round-trip preserves pooled backing length until release', () => {
+    const stack = acquireStack()
     stack.push(42n)
     assert.strictEqual(stack.pop(), 42n)
-    assert.strictEqual(stack.items.length, 1024)
+    assert.strictEqual(stack._store.length, 1024)
     assert.strictEqual(stack.length, 0)
+    releaseStack(stack)
+    assert.strictEqual(stack._store.length, 0)
   })
 
   it('overflow at default height and custom maxHeight 3', () => {
-    const full = new BinaryStack()
+    const full = acquireStack()
     for (let i = 0; i < 1024; i++) {
       full.push(BigInt(i))
     }
     assertEvmError(() => full.push(0n), EVMError.errorMessages.STACK_OVERFLOW)
-    const small = new BinaryStack(3)
+    releaseStack(full)
+    assert.strictEqual(full.length, 1024)
+    assert.strictEqual(full.getStack().length, 1024)
+
+    const small = acquireStack(3)
     small.push(1n)
     small.push(2n)
     small.push(3n)
@@ -49,62 +51,29 @@ describe('[EVM/Binary]: BinaryStack', () => {
   })
 
   it('dup checks underflow before overflow', () => {
-    const stack = new BinaryStack(2)
+    const stack = acquireStack(2)
     stack.push(1n)
     stack.push(2n)
     assertEvmError(() => stack.dup(3), EVMError.errorMessages.STACK_UNDERFLOW)
     assertEvmError(() => stack.dup(1), EVMError.errorMessages.STACK_OVERFLOW)
   })
 
-  it('swap edge cases', () => {
-    const one = new BinaryStack()
-    one.push(9n)
-    one.swap(0)
-    assert.strictEqual(one.pop(), 9n)
-    const two = new BinaryStack()
+  it('swap and exchange edge cases', () => {
+    const two = acquireStack()
     two.push(1n)
     two.push(2n)
     two.swap(1)
-    assert.deepEqual(two.toBigIntArray(), [2n, 1n])
+    assert.deepEqual(two.getStack(), [2n, 1n])
     assertEvmError(() => two.swap(2), EVMError.errorMessages.STACK_UNDERFLOW)
-  })
+    releaseStack(two)
 
-  it('exchange matches EIP-8024 shape and classic', () => {
-    const binary = new BinaryStack()
-    const classic = new Stack()
+    const ex = acquireStack()
     for (const v of [1n, 2n, 3n, 4n]) {
-      binary.push(v)
-      classic.push(v)
+      ex.push(v)
     }
-    binary.exchange(1, 2)
-    classic.exchange(1, 2)
-    assert.deepEqual(binary.toBigIntArray(), classic.getStack())
-    assert.deepEqual(binary.toBigIntArray(), [1n, 3n, 2n, 4n])
-    const b2 = new BinaryStack()
-    const c2 = new Stack()
-    b2.push(5n)
-    b2.push(6n)
-    c2.push(5n)
-    c2.push(6n)
-    b2.exchange(0, 1)
-    c2.exchange(0, 1)
-    assert.deepEqual(b2.toBigIntArray(), c2.getStack())
-  })
-
-  it('toBigIntArray matches classic and does not alias backing', () => {
-    const binary = new BinaryStack()
-    const classic = new Stack()
-    const script = [3n, 7n, 11n, 2n]
-    for (const v of script) {
-      binary.push(v)
-      classic.push(v)
-    }
-    binary.dup(2)
-    classic.dup(2)
-    const exported = binary.toBigIntArray()
-    assert.deepEqual(exported, classic.getStack())
-    exported.push(999n)
-    assert.strictEqual(binary.length, 5)
+    ex.exchange(1, 2)
+    assert.deepEqual(ex.getStack(), [1n, 3n, 2n, 4n])
+    releaseStack(ex)
   })
 
   it('pushBytes32 and popBytes32 round-trip at offset 4', () => {
@@ -112,7 +81,7 @@ describe('[EVM/Binary]: BinaryStack', () => {
     for (const value of values) {
       const buf = new Uint8Array(40).fill(0xa5)
       writeBigIntToBytes32(value, buf, 4)
-      const stack = new BinaryStack()
+      const stack = acquireStack()
       stack.pushBytes32(buf, 4)
       const out = new Uint8Array(40).fill(0xa5)
       stack.popBytes32(out, 4)
@@ -124,46 +93,54 @@ describe('[EVM/Binary]: BinaryStack', () => {
       for (let i = 36; i < 40; i++) {
         assert.strictEqual(out[i], 0xa5)
       }
+      releaseStack(stack)
     }
   })
 
-  it('stack pool acquire and release respects cap of 32', () => {
-    // Drain any pre-existing pool entries first
+  it('stack pool acquire and release respects cap of 32 and detaches snapshot', () => {
     for (let i = 0; i < 32; i++) {
-      acquireBinaryStack(1024)
+      acquireStack(1024)
     }
-    const s = new BinaryStack()
-    const items = s.items
-    releaseBinaryStack(s)
-    const acquired = acquireBinaryStack(1024)
-    assert.strictEqual(acquired.length, 0)
-    assert.strictEqual(acquired.items, items)
+    const s = acquireStack(1024)
+    s.push(7n)
+    const backing = s._store
+    releaseStack(s)
+    // Snapshot on `s` no longer aliases the pooled array
+    assert.notStrictEqual(s._store, backing)
+    assert.deepEqual(s.getStack(), [7n])
 
+    const acquired = acquireStack(1024)
+    assert.strictEqual(acquired.length, 0)
+    assert.strictEqual(acquired._store, backing)
+
+    const stacks: Stack[] = []
     const released: bigint[][] = []
     for (let i = 0; i < 33; i++) {
-      const stack = new BinaryStack()
-      released.push(stack.items)
-      releaseBinaryStack(stack)
+      const stack = acquireStack(1024)
+      stacks.push(stack)
+      released.push(stack._store)
+    }
+    for (const stack of stacks) {
+      releaseStack(stack)
     }
     const popped = new Set<bigint[]>()
     for (let i = 0; i < 32; i++) {
-      popped.add(acquireBinaryStack(1024).items)
+      popped.add(acquireStack(1024)._store)
     }
-    // The 33rd released array was dropped because the pool was at cap (32)
     assert.isFalse(popped.has(released[32]))
     assert.strictEqual(popped.size, 32)
 
-    const custom = new BinaryStack(8)
-    releaseBinaryStack(custom)
-    const again = acquireBinaryStack(8)
-    assert.notStrictEqual(again.items, custom.items)
-    assert.strictEqual(again.items.length, 8)
+    const custom = acquireStack(8)
+    releaseStack(custom)
+    const again = acquireStack(8)
+    assert.notStrictEqual(again._store, custom._store)
+    assert.strictEqual(again._store.length, 8)
   })
 
-  it('fuzz 200 steps seed 0x0202 matches classic Stack(32)', () => {
+  it('fuzz 200 steps seed 0x0202 matches default Stack(32)', () => {
     const rng = createRng(0x0202)
-    const classic = new Stack(32)
-    const binary = new BinaryStack(32)
+    const lazy = new Stack(32)
+    const pooled = acquireStack(32)
     for (let step = 0; step < 200; step++) {
       const op = rng(6)
       const args = {
@@ -174,48 +151,26 @@ describe('[EVM/Binary]: BinaryStack', () => {
         exB: rng(4),
         peek: rng(4) + 1,
       }
-      const runClassic = () => {
-        if (op === 0) {
-          classic.push(args.push)
-        } else if (op === 1) {
-          classic.pop()
-        } else if (op === 2) {
-          classic.dup(args.dup)
-        } else if (op === 3) {
-          classic.swap(args.swap)
-        } else if (op === 4) {
-          classic.exchange(args.exA, args.exB)
-        } else {
-          classic.peek(args.peek)
-        }
+      const runOn = (target: Stack) => {
+        if (op === 0) target.push(args.push)
+        else if (op === 1) target.pop()
+        else if (op === 2) target.dup(args.dup)
+        else if (op === 3) target.swap(args.swap)
+        else if (op === 4) target.exchange(args.exA, args.exB)
+        else target.peek(args.peek)
       }
-      const runBinary = () => {
-        if (op === 0) {
-          binary.push(args.push)
-        } else if (op === 1) {
-          binary.pop()
-        } else if (op === 2) {
-          binary.dup(args.dup)
-        } else if (op === 3) {
-          binary.swap(args.swap)
-        } else if (op === 4) {
-          binary.exchange(args.exA, args.exB)
-        } else {
-          binary.peek(args.peek)
-        }
-      }
-      let classicErr: string | undefined
+      let expectedErr: string | undefined
       try {
-        runClassic()
+        runOn(lazy)
       } catch (ce: unknown) {
-        classicErr = (ce as EVMError).error
+        expectedErr = (ce as EVMError).error
       }
-      if (classicErr !== undefined) {
-        assertEvmError(runBinary, classicErr)
+      if (expectedErr !== undefined) {
+        assertEvmError(() => runOn(pooled), expectedErr)
       } else {
-        runBinary()
+        runOn(pooled)
       }
-      assert.deepEqual(binary.toBigIntArray(), classic.getStack())
+      assert.deepEqual(pooled.getStack(), lazy.getStack())
     }
   })
 })

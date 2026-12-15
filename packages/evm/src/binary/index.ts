@@ -1,59 +1,4 @@
-export {
-  BinaryStack,
-  acquireBinaryStack,
-  releaseBinaryStack,
-} from './binaryStack.ts'
-export { BinaryMemory } from './binaryMemory.ts'
-export {
-  analyzeBytecode,
-  getBytecodeAnalysis,
-  getBytecodeAnalysisByHash,
-  type BytecodeAnalysis,
-} from './bytecodeAnalysis.ts'
-export {
-  compileForkConfig,
-  getForkConfig,
-  forkAtLeast,
-  EIP_FLAG_145,
-  EIP_FLAG_150,
-  EIP_FLAG_161,
-  EIP_FLAG_170,
-  EIP_FLAG_1014,
-  EIP_FLAG_1052,
-  EIP_FLAG_1153,
-  EIP_FLAG_1283,
-  EIP_FLAG_1344,
-  EIP_FLAG_1884,
-  EIP_FLAG_2200,
-  EIP_FLAG_2929,
-  EIP_FLAG_3198,
-  EIP_FLAG_3529,
-  EIP_FLAG_3541,
-  EIP_FLAG_3651,
-  EIP_FLAG_3855,
-  EIP_FLAG_3860,
-  EIP_FLAG_4399,
-  EIP_FLAG_4844,
-  EIP_FLAG_5656,
-  EIP_FLAG_6780,
-  EIP_FLAG_6800,
-  EIP_FLAG_7516,
-  EIP_FLAG_7610,
-  EIP_FLAG_7702,
-  EIP_FLAG_7708,
-  EIP_FLAG_7843,
-  EIP_FLAG_7864,
-  EIP_FLAG_7928,
-  EIP_FLAG_7939,
-  EIP_FLAG_8024,
-  EIP_FLAG_8037,
-  EIP_FLAG_8038,
-  EIP_FLAG_8246,
-  type ForkConfig,
-  type ForkRankName,
-} from './forkConfig.ts'
-export { BinaryJournal } from './binaryJournal.ts'
-export { BinaryTransientStorage } from './binaryTransientStorage.ts'
+export { BinaryInterpreter } from './binaryInterpreter.ts'
 export {
   HALT_NONE,
   HALT_STOP,
@@ -66,10 +11,9 @@ export {
   HALT_STATIC_STATE_CHANGE,
   HALT_OUT_OF_RANGE,
   HALT_REFUND_EXHAUSTED,
-  HALT_INITCODE_SIZE_VIOLATION,
+  HALT_DELEGATED_ERROR,
   haltErrorMessage,
   memoryExpansionGas,
   wordGas,
-  bitLengthOfWord,
   syncDynamicGas,
 } from './binaryDynamicGas.ts'

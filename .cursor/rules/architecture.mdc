@@ -1,0 +1,25 @@
+---
+description: Package responsibility boundaries, single-owner canonical primitives, and non-redundancy across EthereumJS libraries
+alwaysApply: true
+---
+
+# Architecture & canonical ownership
+
+Each `@ethereumjs/*` package owns one clear responsibility ([ARCHITECTURE.md](../../ARCHITECTURE.md)). When adding features or performance fast paths, place every primitive in its owning library and upgrade canonical internals rather than maintaining shadow copies.
+
+## Library responsibility boundaries
+
+| Package | Owns | Do not put in downstream consumers |
+| --- | --- | --- |
+| `@ethereumjs/util` | Low-level byte, hex, word, and `bigint` math primitives (`bytesToBigInt`, `bigIntBitLength`, `bigIntByteLength`, 32-byte word I/O, `BinaryAccount` layout) | Re-implemented bit/byte helpers or duplicate word codecs in `evm`, `vm`, or `statemanager` |
+| `@ethereumjs/common` | Hardfork ordering (`hardforkRank`), EIP activation, gas/protocol parameter caches (`param`, `paramNumber`), configuration invalidation (`configVersion`), and shared cross-package interfaces (`StateManagerInterface`) | Hardcoded hardfork lists, EIP bitmask catalogs, duplicate parameter lookups, or monkey-patching `Common` methods (`setHardfork`, `setEIPs`, `updateParams`) in other packages |
+| `@ethereumjs/statemanager` | World-state storage, checkpoint/commit/revert, warm read/write caching, and optional sync/binary fast paths | State caches or state overlays inside `@ethereumjs/evm`, or manual overlay flush hooks inside `@ethereumjs/vm` |
+| `@ethereumjs/evm` | EVM execution (interpreters, opcodes, precompiles, `Stack`, `Memory`, `Journal`, `TransientStorage`, `BytecodeAnalysis`, `EVMForkContext`) | World-state caching or fork-catalog ownership |
+| `@ethereumjs/vm` | Block/tx execution orchestration (`runBlock`, `runTx`, receipts, withdrawals, BAL assembly) | Low-level EVM opcode tables or state-cache lifecycle coupling |
+
+## Canonicalness & non-redundancy
+
+1. **Upgrade internal classes in place.** When an internal class (`Stack`, `Memory`, `Journal`, `TransientStorage`, etc.) needs a faster data structure or helper, improve the canonical class directly (preserving public/existing semantics and tests) instead of shipping a parallel `Fast*` or `Binary*` duplicate.
+2. **Share derived views and analyzers.** Build derived views (such as `EVMForkContext` keyed by `common.configVersion` or `BytecodeAnalysis`) once in the owning package so every execution path shares the same cache and invariants.
+3. **Restrict parallel code to genuinely distinct execution models.** A parallel execution loop (such as `BinaryInterpreter`'s synchronous inner loop) is justified only where the control-flow model fundamentally differs from the classic path. Keep it lean and **delegate cold, consensus-heavy paths** (e.g. `CREATE`, `CREATE2`, `SELFDESTRUCT`, `BLOCKHASH`) back to canonical implementations rather than duplicating complex consensus rules.
+4. **Never monkey-patch another package's instances.** If a consumer needs change notification, fast numeric reads, or optional sync hooks, add the minimal backwards-compatible primitive to the owning library (`common.configVersion`, `common.paramNumber`, optional `?` methods on `StateManagerInterface`) instead of wrapping methods at runtime.

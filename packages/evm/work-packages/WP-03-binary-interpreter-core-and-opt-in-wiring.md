@@ -1,11 +1,11 @@
 # WP-03: `BinaryInterpreter` Core Loop (Frontier → Osaka) & Opt-In `createEVM({ binary: true })` Wiring
 
-- **Status:** `PLANNED` *(2026-12-15, Grok 4.7)*
+- **Status:** `DONE` *(2026-12-15, Composer 2.5 + Coordinator `D-009` consolidation)*
 - **Dependencies:** `WP-02` (`DONE`)
-- **Packages Touched:** `@ethereumjs/evm`
+- **Packages Touched:** `@ethereumjs/util`, `@ethereumjs/common`, `@ethereumjs/evm`
 - **Coordinator:** Gemini 4 Neon
 - **Planner:** Grok 4.7
-- **Implementer:** Composer 2.5 *(next)*
+- **Implementer:** Composer 2.5 *(initial)* / Gemini 4 Neon *(D-009 consolidation & tuning)*
 
 ---
 
@@ -351,6 +351,14 @@ Fallback must not change results versus `binary: false` on that same common.
 
 ---
 
-## 3. Implementation Notes & Deviations (Implementer — Composer 2.5)
+## 3. Implementation Notes & Deviations (Implementer & Coordinator)
 
-*(To be filled by Composer 2.5 upon completing `WP-03`.)*
+- **Shipped under `D-009` architectural consolidation:** Instead of keeping 5 shadow data-structure files (`forkConfig.ts`, `binaryStack.ts`, `binaryMemory.ts`, `binaryJournal.ts`, `binaryTransientStorage.ts`) beside the classic files, all four internal primitives (`Stack`, `Memory`, `Journal`, `TransientStorage`) were upgraded in place, `bytecodeAnalysis.ts` was promoted to `packages/evm/src/bytecodeAnalysis.ts`, and `EVMForkContext` was added to `packages/evm/src/evmFeatureFlags.ts` keyed by `@ethereumjs/common`'s new `Common.configVersion` / `paramNumber()` / `hardforkRank()` (zero monkey-patching, zero hardcoded hardfork/EIP tables). `bigIntBitLength` / `bigIntByteLength` live canonically in `@ethereumjs/util`.
+- **Cold async opcode delegation:** `BLOCKHASH` (`0x40`), `CREATE` (`0xf0`), `CREATE2` (`0xf5`), and `SELFDESTRUCT` (`0xff`) delegate directly from `BinaryInterpreter.delegateClassicStep` to canonical `Interpreter.runStep`, sharing the unified `Stack`, `Memory`, `Journal`, and `RunResult` with zero copying. Hot async opcodes (`BALANCE`, `EXTCODE*`, `SLOAD`, `SSTORE`, `CALL`/`CALLCODE`/`DELEGATECALL`/`STATICCALL`) stay fast-pathed in `binaryCalls.ts`.
+- **Node v22.24.0 benchmark results (Apple M5, Prague):**
+  - Arithmetic & bitwise loop: **1,325 ops/s** vs 104 ops/s WP-01 baseline (**12.7×**; **12.4×** vs current classic)
+  - Memory & ABI copy (4 KiB): **9,178 ops/s** vs 968 ops/s baseline (**9.5×**; classic also gained ~2% from unified `Memory`)
+  - Memory & ABI copy (32 KiB): **8,796 ops/s** vs 967 ops/s baseline (**9.1×**)
+  - `KECCAK256` 64 B / 1 KiB: **3,547 ops/s (1.57×)** / **1,110 ops/s (1.11×)** (pure-JS noble keccak dominates until `WP-06`)
+  - Multi-`CALL` ERC-20 (`SimpleStateManager` / `FlatStateManager`): **29,422 ops/s (1.79×)** / **4,389 ops/s (1.17×)** (async state boundary dominates until `WP-04`)
+- **Verification:** `npm run tsc` (util, common, evm, vm), `npm test` (424 util, 93 common, 3,376 evm incl. 2,113 binary/differential/fallback specs, 253 vm API), `scripts/public-api-snapshot.spec.mjs` (17/17), `npm run lint:diff`, and `npm run spellcheck` all pass.

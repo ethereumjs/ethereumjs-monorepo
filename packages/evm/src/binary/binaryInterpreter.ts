@@ -1,22 +1,25 @@
 import { ConsensusAlgorithm } from '@ethereumjs/common'
 import {
   EthereumJSErrorWithoutCode,
+  bigIntBitLength,
   bigIntToBytes,
   bytesToBigInt,
   bytesToHex,
-  readBigIntFromBytes32,
   setLengthRight,
   writeBigIntToBytes32,
 } from '@ethereumjs/util'
 import { keccak_256 } from '@noble/hashes/sha3.js'
 
-import { EVMError } from '../errors.ts'
+import { getBytecodeAnalysis } from '../bytecodeAnalysis.ts'
+import { EVMError, EVMErrorTypeString } from '../errors.ts'
+import { Interpreter } from '../interpreter.ts'
 import { Memory } from '../memory.ts'
 import { exponentiation } from '../opcodes/util.ts'
-import { Stack } from '../stack.ts'
+import { acquireStack, releaseStack } from '../stack.ts'
 
 import { runAsyncOpcode } from './binaryCalls.ts'
 import {
+  HALT_DELEGATED_ERROR,
   HALT_INVALID_JUMP,
   HALT_INVALID_OPCODE,
   HALT_NONE,
@@ -26,18 +29,14 @@ import {
   HALT_STACK_UNDERFLOW,
   HALT_STATIC_STATE_CHANGE,
   HALT_STOP,
-  bitLengthOfWord,
   haltErrorMessage,
-  memoryExpansionGas,
   syncDynamicGas,
 } from './binaryDynamicGas.ts'
-import { BinaryMemory } from './binaryMemory.ts'
-import { acquireBinaryStack, releaseBinaryStack } from './binaryStack.ts'
-import { getBytecodeAnalysis } from './bytecodeAnalysis.ts'
-import { EIP_FLAG_4399, EIP_FLAG_8024 } from './forkConfig.ts'
 
 import type { Common } from '@ethereumjs/common'
+import type { BytecodeAnalysis } from '../bytecodeAnalysis.ts'
 import type { EVM } from '../evm.ts'
+import type { EVMForkContext } from '../evmFeatureFlags.ts'
 import type {
   Env,
   InterpreterOpts,
@@ -45,16 +44,14 @@ import type {
   RunResult,
   RunState,
 } from '../interpreter.ts'
+import type { Journal } from '../journal.ts'
 import type { Message } from '../message.ts'
+import type { Stack } from '../stack.ts'
 import type { Log } from '../types.ts'
 import type { BinaryFrame } from './binaryCalls.ts'
-import type { BinaryJournal } from './binaryJournal.ts'
-import type { BinaryStack } from './binaryStack.ts'
-import type { BinaryTransientStorage } from './binaryTransientStorage.ts'
-import type { BytecodeAnalysis } from './bytecodeAnalysis.ts'
-import type { ForkConfig } from './forkConfig.ts'
 
 const MAX_256 = (1n << 256n) - 1n
+const MAX_SAFE_BIGINT = BigInt(Number.MAX_SAFE_INTEGER)
 const STACK_MAX = 1024
 const EMPTY = new Uint8Array(0)
 
@@ -88,12 +85,12 @@ for (const op of [
 export class BinaryInterpreter implements BinaryFrame {
   readonly evm: EVM
   readonly common: Common
-  readonly fork: ForkConfig
+  readonly fork: EVMForkContext
   readonly env: Env
   readonly result: RunResult
-  readonly stack: BinaryStack
-  readonly mem: BinaryMemory
-  readonly journal: BinaryJournal
+  readonly stack: Stack
+  readonly mem: Memory
+  readonly journal: Journal
   readonly addressBytes: Uint8Array
   gasLeft: number
   gasRefund: number
@@ -104,6 +101,8 @@ export class BinaryInterpreter implements BinaryFrame {
   private analysis: BytecodeAnalysis | undefined
   private lastOp = 0xfe
   private haltPc = 0
+  private delegatedException: EVMError | undefined
+  private classicDelegate: Interpreter | undefined
 
   private _addressWord: bigint | undefined
   private _coinbase: bigint | undefined
@@ -111,7 +110,7 @@ export class BinaryInterpreter implements BinaryFrame {
   private _baseFee: bigint | undefined
   private _blobBaseFee: bigint | undefined
 
-  constructor(evm: EVM, env: Env, message: Message, fork: ForkConfig) {
+  constructor(evm: EVM, env: Env, message: Message, fork: EVMForkContext) {
     this.evm = evm
     this.common = evm.common
     this.fork = fork
@@ -121,7 +120,7 @@ export class BinaryInterpreter implements BinaryFrame {
         'Must include cliqueSigner function if clique/poa is being used for consensus type',
       )
     }
-    this.journal = evm.journal as BinaryJournal
+    this.journal = evm.journal
     this.addressBytes = env.address.bytes
     this.gasLeft = Number(message.gasLimit)
     this.gasRefund = Number(env.gasRefund)
@@ -130,8 +129,64 @@ export class BinaryInterpreter implements BinaryFrame {
       returnValue: undefined,
       selfdestruct: new Map(),
     }
-    this.stack = acquireBinaryStack()
-    this.mem = new BinaryMemory()
+    this.stack = acquireStack()
+    this.mem = new Memory()
+  }
+
+  async delegateClassicStep(op: number, opPc: number): Promise<number> {
+    let delegate = this.classicDelegate
+    if (delegate === undefined) {
+      delegate = new Interpreter(
+        this.evm,
+        this.evm.stateManager,
+        this.evm.blockchain,
+        this.env,
+        BigInt(this.gasLeft),
+        this.journal,
+        this.evm['performanceLogger'],
+        this.evm['_optsCached'].profiler,
+      )
+      const rs = delegate['_runState']
+      rs.code = this.code
+      rs.stack = this.stack
+      rs.memory = this.mem
+      delegate._result = this.result
+      this.classicDelegate = delegate
+    }
+    const rs = delegate['_runState']
+    rs.programCounter = opPc
+    rs.opCode = op
+    rs.gasLeft = BigInt(this.gasLeft)
+    rs.gasRefund = BigInt(this.gasRefund)
+    rs.memoryWordCount = BigInt(this.mem.wordCount)
+    rs.highestMemCost = BigInt(this.mem.highestCost)
+    rs.returnBytes = this.returnBytes
+    try {
+      await delegate.runStep(this.evm['_opcodeMap'][op])
+      return HALT_NONE
+    } catch (e: unknown) {
+      if (
+        typeof e !== 'object' ||
+        e === null ||
+        !('errorType' in e) ||
+        (e as { errorType: unknown }).errorType !== EVMErrorTypeString
+      ) {
+        throw e
+      }
+      const evmError = e as EVMError
+      if (evmError.error === EVMError.errorMessages.STOP) {
+        return HALT_STOP
+      }
+      this.delegatedException = evmError
+      return HALT_DELEGATED_ERROR
+    } finally {
+      this.pc = rs.programCounter
+      this.gasLeft = Number(rs.gasLeft)
+      this.gasRefund = Number(rs.gasRefund)
+      this.mem.wordCount = Number(rs.memoryWordCount)
+      this.mem.highestCost = Number(rs.highestMemCost)
+      this.returnBytes = rs.returnBytes
+    }
   }
 
   async run(code: Uint8Array, opts: InterpreterOpts = {}): Promise<InterpreterResult> {
@@ -142,7 +197,7 @@ export class BinaryInterpreter implements BinaryFrame {
         throw EthereumJSErrorWithoutCode('Internal error: program counter not in range')
       }
       this.pc = pc
-      this.analysis = getBytecodeAnalysis(code, (this.fork.eipFlags & EIP_FLAG_8024) !== 0n)
+      this.analysis = getBytecodeAnalysis(code, this.fork.hasEip8024)
       let halt: number
       for (;;) {
         halt = this.runSync()
@@ -153,13 +208,15 @@ export class BinaryInterpreter implements BinaryFrame {
       }
       return this.snapshot(halt)
     } finally {
-      releaseBinaryStack(this.stack)
+      releaseStack(this.stack)
     }
   }
 
   private snapshot(halt: number): InterpreterResult {
     let exceptionError: EVMError | undefined
-    if (halt !== HALT_NONE && halt !== HALT_STOP) {
+    if (halt === HALT_DELEGATED_ERROR) {
+      exceptionError = this.delegatedException
+    } else if (halt !== HALT_NONE && halt !== HALT_STOP) {
       let message = haltErrorMessage(halt)!
       if (halt === HALT_INVALID_JUMP) {
         const keccak = this.common.customCrypto.keccak256 ?? keccak_256
@@ -169,24 +226,13 @@ export class BinaryInterpreter implements BinaryFrame {
       exceptionError = new EVMError(message)
     }
 
-    const stack = new Stack(STACK_MAX)
-    const items = this.stack.items
-    for (let i = 0; i < this.stack.sp; i++) {
-      stack.push(items[i])
-    }
-    const memory = new Memory()
-    const byteLength = this.mem.byteLength()
-    if (byteLength > 0) {
-      memory.write(0, byteLength, this.mem.readSliceCopy(0, byteLength))
-    }
-
     const runState = {
       programCounter: this.pc,
       opCode: this.lastOp,
-      memory,
+      memory: this.mem,
       memoryWordCount: BigInt(this.mem.wordCount),
       highestMemCost: BigInt(this.mem.highestCost),
-      stack,
+      stack: this.stack,
       code: this.code,
       shouldDoJumpAnalysis: false,
       validJumps: EMPTY,
@@ -209,6 +255,7 @@ export class BinaryInterpreter implements BinaryFrame {
   private runSync(): number {
     const code = this.code
     const codeLength = code.length
+    const codeLengthBigInt = BigInt(codeLength)
     const fork = this.fork
     const baseGas = fork.opcodeBaseGas
     const analysis = this.analysis!
@@ -217,14 +264,18 @@ export class BinaryInterpreter implements BinaryFrame {
     const pushValues = analysis.pushValues
     const mem = this.mem
     const stack = this.stack
-    const items = stack.items
+    const items = stack._store
     const env = this.env
+    const callData = env.callData
+    const callDataLengthBigInt = BigInt(callData.length)
+    let callDataView: DataView | undefined
 
-    let sp = stack.sp
+    let sp = stack._len
     let pc = this.pc
     let gasLeft = this.gasLeft
     let op = this.lastOp
     let halt = HALT_NONE
+    let memOff = 0
 
     loop: while (pc < codeLength) {
       const opPc = pc
@@ -248,7 +299,18 @@ export class BinaryInterpreter implements BinaryFrame {
             halt = HALT_STACK_UNDERFLOW
             break
           }
-          dynamic = memoryExpansionGas(mem, items[sp - 1], op === 0x53 ? 1n : 32n, fork)
+          const offBig = items[sp - 1]
+          const size = op === 0x53 ? 1 : 32
+          const memBytes = mem.wordCount * 32
+          if (offBig <= MAX_SAFE_BIGINT) {
+            memOff = Number(offBig)
+            dynamic =
+              memOff + size <= memBytes
+                ? 0
+                : mem.expandGas(memOff, size, fork.memoryGas, fork.quadCoefficientDivGas)
+          } else {
+            dynamic = Number.POSITIVE_INFINITY
+          }
         } else {
           dynamic = syncDynamicGas(op, items, sp, mem, fork, env.isStatic, this.returnBytes.length)
           if (dynamic < 0) {
@@ -488,7 +550,7 @@ export class BinaryInterpreter implements BinaryFrame {
             halt = HALT_STACK_UNDERFLOW
             break loop
           }
-          items[sp - 1] = BigInt(256 - bitLengthOfWord(items[sp - 1]))
+          items[sp - 1] = BigInt(256 - bigIntBitLength(items[sp - 1]))
           break
         case 0x20: {
           sp--
@@ -536,16 +598,27 @@ export class BinaryInterpreter implements BinaryFrame {
             break loop
           }
           const pos = items[sp - 1]
-          const callData = env.callData
-          if (pos >= BigInt(callData.length)) {
+          if (pos >= callDataLengthBigInt) {
             items[sp - 1] = 0n
           } else {
             const i = Number(pos)
             const remaining = callData.length - i
-            items[sp - 1] =
-              remaining >= 32
-                ? readBigIntFromBytes32(callData, i)
-                : bytesToBigInt(callData.subarray(i)) << BigInt(8 * (32 - remaining))
+            if (remaining >= 32) {
+              if (callDataView === undefined) {
+                callDataView = new DataView(
+                  callData.buffer,
+                  callData.byteOffset,
+                  callData.byteLength,
+                )
+              }
+              items[sp - 1] =
+                (callDataView.getBigUint64(i, false) << 192n) |
+                (callDataView.getBigUint64(i + 8, false) << 128n) |
+                (callDataView.getBigUint64(i + 16, false) << 64n) |
+                callDataView.getBigUint64(i + 24, false)
+            } else {
+              items[sp - 1] = bytesToBigInt(callData.subarray(i)) << BigInt(8 * (32 - remaining))
+            }
           }
           break
         }
@@ -555,9 +628,15 @@ export class BinaryInterpreter implements BinaryFrame {
           sp -= 3
           const length = items[sp]
           if (length !== 0n) {
-            const src = op === 0x37 ? env.callData : op === 0x39 ? code : this.returnBytes
+            const src = op === 0x37 ? callData : op === 0x39 ? code : this.returnBytes
+            const srcLenBig =
+              op === 0x37
+                ? callDataLengthBigInt
+                : op === 0x39
+                  ? codeLengthBigInt
+                  : BigInt(src.length)
             const srcOffset = items[sp + 1]
-            const from = srcOffset > BigInt(src.length) ? src.length : Number(srcOffset)
+            const from = srcOffset > srcLenBig ? src.length : Number(srcOffset)
             mem.writeSlice(Number(items[sp + 2]), src, from, Number(length))
           }
           break
@@ -580,7 +659,7 @@ export class BinaryInterpreter implements BinaryFrame {
           sp--
           break
         case 0x51:
-          items[sp - 1] = mem.readWord32(Number(items[sp - 1]))
+          items[sp - 1] = mem.readWord32(memOff)
           break
         case 0x52:
           if (sp < 2) {
@@ -588,7 +667,7 @@ export class BinaryInterpreter implements BinaryFrame {
             break loop
           }
           sp -= 2
-          mem.writeWord32(Number(items[sp + 1]), items[sp])
+          mem.writeWord32(memOff, items[sp])
           break
         case 0x53:
           if (sp < 2) {
@@ -596,7 +675,7 @@ export class BinaryInterpreter implements BinaryFrame {
             break loop
           }
           sp -= 2
-          mem.writeByte(Number(items[sp + 1]), Number(items[sp] & 0xffn))
+          mem.writeByte(memOff, Number(items[sp] & 0xffn))
           break
         case 0x56: {
           if (sp < 1) {
@@ -604,7 +683,7 @@ export class BinaryInterpreter implements BinaryFrame {
             break loop
           }
           const dest = items[--sp]
-          if (dest >= BigInt(codeLength)) {
+          if (dest >= codeLengthBigInt) {
             halt = HALT_INVALID_JUMP
             this.haltPc = opPc
             break loop
@@ -626,7 +705,7 @@ export class BinaryInterpreter implements BinaryFrame {
           sp -= 2
           if (items[sp] !== 0n) {
             const dest = items[sp + 1]
-            if (dest >= BigInt(codeLength)) {
+            if (dest >= codeLengthBigInt) {
               halt = HALT_INVALID_JUMP
               this.haltPc = opPc
               break loop
@@ -650,7 +729,7 @@ export class BinaryInterpreter implements BinaryFrame {
           }
           const key = new Uint8Array(32)
           writeBigIntToBytes32(items[sp - 1], key, 0)
-          const transient = this.evm.transientStorage as BinaryTransientStorage
+          const transient = this.evm.transientStorage
           const value = transient.getBytes(this.addressBytes, key)
           items[sp - 1] = value.length > 0 ? bytesToBigInt(value) : 0n
           break
@@ -668,7 +747,7 @@ export class BinaryInterpreter implements BinaryFrame {
           const key = new Uint8Array(32)
           writeBigIntToBytes32(items[sp + 1], key, 0)
           const word = items[sp]
-          const transient = this.evm.transientStorage as BinaryTransientStorage
+          const transient = this.evm.transientStorage
           transient.putBytes(this.addressBytes, key, word === 0n ? EMPTY : bigIntToBytes(word))
           break
         }
@@ -789,7 +868,7 @@ export class BinaryInterpreter implements BinaryFrame {
       }
     }
 
-    stack.sp = sp
+    stack._len = sp
     this.gasLeft = gasLeft
     this.lastOp = op
     this.pc = pc
@@ -823,7 +902,7 @@ export class BinaryInterpreter implements BinaryFrame {
       case 0x43:
         return header.number
       case 0x44:
-        if ((this.fork.eipFlags & EIP_FLAG_4399) !== 0n) {
+        if (this.fork.hasEip4399) {
           return (this._prevRandao ??= bytesToBigInt(header.prevRandao))
         }
         return header.difficulty
