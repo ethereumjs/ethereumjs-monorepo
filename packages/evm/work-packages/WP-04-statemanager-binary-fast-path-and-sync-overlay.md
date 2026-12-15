@@ -62,7 +62,7 @@ Extend `StateManagerInterface` in `packages/common/src/interfaces.ts` with optio
 ### Track C — Sync Fast-Path Consumption in `BinaryInterpreter` (`@ethereumjs/evm`)
 
 1. **Consume optional `StateManagerInterface` sync hooks inside `BinaryInterpreter` (`binaryInterpreter.ts` / `binaryCalls.ts`):**
-   - On `SLOAD`, `SSTORE`, `BALANCE`, `EXTCODESIZE`, `EXTCODEHASH`, `EXTCODECOPY`, and `CALL`-family target account checks: probe the optional sync hooks first (using reusable 20-byte / 32-byte / 104-byte scratch buffers on the interpreter frame — zero `Address` / `Account` wrapper allocations).
+   - On the hot leaf state opcodes (`SLOAD`, Istanbul+ `SSTORE`, `BALANCE`, `EXTCODESIZE`, `EXTCODEHASH`, `EXTCODECOPY`): probe the optional sync hooks first (using reusable 20-byte / 32-byte / 104-byte scratch buffers on the interpreter frame — zero `Address` / `Account` wrapper allocations).
    - When the sync hook hits (e.g. resident `FlatStateManager`, any `SimpleStateManager`, or warm `MerkleStateManager` cache), execute **synchronously inside `runSync()` without yielding to the microtask queue**!
    - When a hook is absent or returns `undefined` / `false`, fall through seamlessly to the existing `PENDING_ASYNC` → `runAsyncOpcode` path.
 2. **Eliminate redundant post-`SSTORE` account re-reads** in `BinaryInterpreter` (classic `Interpreter.storageStore` does `await stateManager.getAccount(this._env.address)` after every `SSTORE`).

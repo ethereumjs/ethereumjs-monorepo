@@ -145,12 +145,9 @@ export class BinaryInterpreter implements BinaryFrame {
         this.journal,
         this.evm['performanceLogger'],
         this.evm['_optsCached'].profiler,
+        { stack: this.stack, memory: this.mem, result: this.result },
       )
-      const rs = delegate['_runState']
-      rs.code = this.code
-      rs.stack = this.stack
-      rs.memory = this.mem
-      delegate._result = this.result
+      delegate['_runState'].code = this.code
       this.classicDelegate = delegate
     }
     const rs = delegate['_runState']

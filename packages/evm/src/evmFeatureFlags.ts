@@ -21,16 +21,10 @@ export type EVMForkContext = EVMFeatureFlags & {
   readonly configVersion: number
   readonly hardfork: string
   readonly opcodeBaseGas: Int32Array
-  // Hardfork gates used by EVM execution paths
-  readonly isTangerineWhistle: boolean
-  readonly isSpuriousDragon: boolean
-  readonly isConstantinople: boolean
-  readonly isPetersburg: boolean
+  // Hardfork & EIP gates used by hot EVM execution paths
   readonly isIstanbul: boolean
-  // Active EIP gates used by EVM execution paths
   readonly hasEip2929: boolean
   readonly hasEip4399: boolean
-  readonly hasEip7702: boolean
   readonly hasEip8024: boolean
   /** Temporary WP-03 deferral gate until WP-05 implements Amsterdam/Hegota execution parity. */
   readonly hasAmsterdamExecutionEips: boolean
@@ -45,9 +39,7 @@ export type EVMForkContext = EVMFeatureFlags & {
   readonly coldAccountAccessGas: number
   readonly coldSloadGas: number
   readonly warmStorageReadGas: number
-  readonly sstoreSetGas: number
   readonly sstoreResetGas: number
-  readonly sstoreClearRefundGas: number
   readonly sstoreInitGasEIP2200: number
   readonly sstoreCleanGasEIP2200: number
   readonly sstoreDirtyGasEIP2200: number
@@ -56,17 +48,6 @@ export type EVMForkContext = EVMFeatureFlags & {
   readonly sstoreReentryGasEIP2200: number
   readonly sstoreInitRefundEIP2200: number
   readonly sstoreCleanRefundEIP2200: number
-  readonly netSstoreNoopGas: number
-  readonly netSstoreInitGas: number
-  readonly netSstoreCleanGas: number
-  readonly netSstoreDirtyGas: number
-  readonly netSstoreClearRefundGas: number
-  readonly netSstoreResetClearRefundGas: number
-  readonly netSstoreResetRefundGas: number
-  readonly callValueTransferGas: number
-  readonly callNewAccountGas: number
-  readonly callStipendGas: number
-  readonly stackLimit: number
 }
 
 function optionalParamNumber(common: Common, name: string): number {
@@ -109,14 +90,9 @@ export function createEVMForkContext(common: Common, opcodeMap: OpcodeMap): EVMF
     configVersion: common.configVersion,
     hardfork: common.hardfork(),
     opcodeBaseGas,
-    isTangerineWhistle: common.gteHardfork(Hardfork.TangerineWhistle),
-    isSpuriousDragon: common.gteHardfork(Hardfork.SpuriousDragon),
-    isConstantinople: common.gteHardfork(Hardfork.Constantinople),
-    isPetersburg: common.gteHardfork(Hardfork.Petersburg),
     isIstanbul: common.gteHardfork(Hardfork.Istanbul),
     hasEip2929: common.isActivatedEIP(2929),
     hasEip4399: common.isActivatedEIP(4399),
-    hasEip7702: common.isActivatedEIP(7702),
     hasEip8024: common.isActivatedEIP(8024),
     hasAmsterdamExecutionEips:
       common.isActivatedEIP(7708) ||
@@ -135,9 +111,7 @@ export function createEVMForkContext(common: Common, opcodeMap: OpcodeMap): EVMF
     coldAccountAccessGas: optionalParamNumber(common, 'coldaccountaccessGas'),
     coldSloadGas: optionalParamNumber(common, 'coldsloadGas'),
     warmStorageReadGas: optionalParamNumber(common, 'warmstoragereadGas'),
-    sstoreSetGas: optionalParamNumber(common, 'sstoreSetGas'),
     sstoreResetGas: optionalParamNumber(common, 'sstoreResetGas'),
-    sstoreClearRefundGas: optionalParamNumber(common, 'sstoreRefundGas'),
     sstoreInitGasEIP2200: optionalParamNumber(common, 'sstoreInitEIP2200Gas'),
     sstoreCleanGasEIP2200: optionalParamNumber(common, 'sstoreCleanEIP2200Gas'),
     sstoreDirtyGasEIP2200: optionalParamNumber(common, 'sstoreDirtyEIP2200Gas'),
@@ -146,16 +120,5 @@ export function createEVMForkContext(common: Common, opcodeMap: OpcodeMap): EVMF
     sstoreReentryGasEIP2200: optionalParamNumber(common, 'sstoreSentryEIP2200Gas'),
     sstoreInitRefundEIP2200: optionalParamNumber(common, 'sstoreInitRefundEIP2200Gas'),
     sstoreCleanRefundEIP2200: optionalParamNumber(common, 'sstoreCleanRefundEIP2200Gas'),
-    netSstoreNoopGas: optionalParamNumber(common, 'netSstoreNoopGas'),
-    netSstoreInitGas: optionalParamNumber(common, 'netSstoreInitGas'),
-    netSstoreCleanGas: optionalParamNumber(common, 'netSstoreCleanGas'),
-    netSstoreDirtyGas: optionalParamNumber(common, 'netSstoreDirtyGas'),
-    netSstoreClearRefundGas: optionalParamNumber(common, 'netSstoreClearRefundGas'),
-    netSstoreResetClearRefundGas: optionalParamNumber(common, 'netSstoreResetClearRefundGas'),
-    netSstoreResetRefundGas: optionalParamNumber(common, 'netSstoreResetRefundGas'),
-    callValueTransferGas: optionalParamNumber(common, 'callValueTransferGas'),
-    callNewAccountGas: optionalParamNumber(common, 'callNewAccountGas'),
-    callStipendGas: optionalParamNumber(common, 'callStipendGas'),
-    stackLimit: optionalParamNumber(common, 'stackLimit'),
   })
 }

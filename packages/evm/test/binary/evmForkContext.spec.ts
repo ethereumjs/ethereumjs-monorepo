@@ -45,7 +45,6 @@ describe('[EVM/Binary]: EVMForkContext', () => {
     assert.strictEqual(csCtx.opcodeBaseGas[0x1b], -1)
     assert.strictEqual(csCtx.opcodeBaseGas[0xfe], -1)
     assert.strictEqual(csCtx.isIstanbul, false)
-    assert.strictEqual(csCtx.isSpuriousDragon, false)
     assert.strictEqual(csCtx.hasEip2929, false)
 
     const constantinople = withEvmParams(
@@ -53,8 +52,7 @@ describe('[EVM/Binary]: EVMForkContext', () => {
     )
     const constCtx = createEVMForkContext(constantinople, getOpcodesForHF(constantinople).opcodeMap)
     assert.strictEqual(constCtx.opcodeBaseGas[0x1b], 3)
-    assert.strictEqual(constCtx.isConstantinople, true)
-    assert.strictEqual(constCtx.isPetersburg, false)
+    assert.strictEqual(constCtx.isIstanbul, false)
 
     const berlin = withEvmParams(new Common({ chain: Mainnet, hardfork: Hardfork.Berlin }))
     const berlinCtx = createEVMForkContext(berlin, getOpcodesForHF(berlin).opcodeMap)

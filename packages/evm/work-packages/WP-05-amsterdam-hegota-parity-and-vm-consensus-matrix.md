@@ -23,19 +23,18 @@ Bring `BinaryInterpreter` to **100% hardfork parity** through **Amsterdam and He
 
 ### Track A — Amsterdam & Hegota Execution Parity in `BinaryInterpreter` (`packages/evm/src/binary/`)
 
-*(Note from `D-009`: Cold async opcodes `BLOCKHASH`, `CREATE`, `CREATE2`, and `SELFDESTRUCT` already delegate directly to canonical `Interpreter.runStep`, so they inherit Amsterdam/Hegota EIP-7708, EIP-7928, EIP-8037, EIP-8038, and EIP-8246 semantics automatically! Track A focuses solely on the hot opcodes handled natively by `BinaryInterpreter` / `binaryCalls.ts`.)*
+*(Note from `D-009`: `BLOCKHASH`, `CREATE`, `CREATE2`, `SELFDESTRUCT`, `CALL`, `CALLCODE`, `DELEGATECALL`, `STATICCALL`, and pre-Istanbul `SSTORE` already delegate directly to canonical `Interpreter.runStep`, so they inherit Amsterdam/Hegota EIP-7708, EIP-7928 post-target OOG, EIP-8037 call/create state-gas reservoir/spill/LIFO refunds, EIP-8038, and EIP-8246 semantics automatically! Track A focuses solely on the lean hot opcodes handled natively by `BinaryInterpreter` / `binaryCalls.ts`.)*
 
 1. **EIP-8024 (`DUPN` `0xe6`, `SWAPN` `0xe7`, `EXCHANGE` `0xe8`):**
    - Implement direct inline opcode handlers using `isEIP8024SingleImmediateValid` / `isEIP8024PairImmediateValid` and `decodeEIP8024*` helpers against unified `Stack.dup` / `swap` / `exchange`.
    - `BytecodeAnalysis` (`packages/evm/src/bytecodeAnalysis.ts`) already skips valid EIP-8024 immediate bytes during `JUMPDEST` scanning when `fork.hasEip8024` is active.
 2. **EIP-7708 & EIP-8246 (ETH Transfer & Selfdestruct Logs):**
-   - Preserve `initialLogs` passed from `evm.ts` on value-bearing `CALL` (`SELFDESTRUCT` already delegates canonically).
-3. **EIP-7928 (Block-Level Access List — BAL Recording & Post-Target OOG Semantics):**
-   - Record address accesses, storage reads, and storage writes (with pre-tx original no-op detection) via `this.evm.blockLevelAccessList` on hot opcodes (`BALANCE`, `EXTCODE*`, `SLOAD`, `SSTORE`, `CALL`-family) when EIP-7928 is active (zero overhead when inactive — gated on a single `fork.hasEip7928` boolean!).
-   - Match exact EIP-7928 post-target `CALL` OOG ordering (`consumeEip7928PostTargetCallOog`, output zeroing; `CREATE`/`CREATE2` already delegate canonically).
+   - Already handled canonically (`CALL`/`CREATE`/`SELFDESTRUCT` delegate; `BinaryInterpreter` already preserves `env.initialLogs` on `this.result.logs`). Verify with dedicated binary-mode tests.
+3. **EIP-7928 (Block-Level Access List — BAL Recording):**
+   - Record address accesses, storage reads, and storage writes (with pre-tx original no-op detection) via `this.evm.blockLevelAccessList` on hot leaf opcodes (`BALANCE`, `EXTCODE*`, `SLOAD`, Istanbul+ `SSTORE`) when EIP-7928 is active (gated on a single `fork.hasEip7928` boolean; `CALL`/`CREATE` post-target OOG already delegates canonically).
 4. **EIP-8037 & EIP-8038 (Multidimensional State Gas & Updated Access Pricing):**
-   - Implement exact `stateGasSpilled`, `stateGasReservoir`, `executionStateGasUsed`, LIFO `creditStateGasRefund`, cross-frame `repayStateGasSpillFromReservoir`, `SSTORE` state-gas charges/clears (`createdAccountStateGas`), and `CALL` new-account state-gas pre-charge & fail-fast refunds (`CREATE`/`CREATE2`/`SELFDESTRUCT` already delegate canonically).
-   - Match EIP-8038 cold/warm access costs on hot opcodes.
+   - Implement `stateGasSpilled` / `SSTORE` state-gas charges & clears (`createdAccountStateGas`) on Istanbul+ `SSTORE` and sync `stateGasSpilled` across `delegateClassicStep` + `snapshot()` (`CALL`/`CREATE`/`SELFDESTRUCT` state gas already delegates canonically).
+   - Match EIP-8038 cold/warm access costs on hot leaf opcodes (`BALANCE`, `EXTCODE*`, `SLOAD`, `SSTORE`).
 5. **Remove Temporary Fallback Exclusion:**
    - Remove `hasAmsterdamExecutionEips` from `EVMForkContext` and `EVM.useBinaryInterpreter` so `BinaryInterpreter` handles all hardforks from Chainstart through Amsterdam and Hegota (retaining fallback only for `step` listeners, `DEBUG`, `profiler`, `customOpcodes`, `gasLimit > MAX_SAFE_INTEGER`, and EIP-6800/7864 Verkle witnesses).
 
