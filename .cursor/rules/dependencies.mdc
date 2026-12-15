@@ -44,10 +44,10 @@ Add a row when a new habit sticks. Do not paste package inventories here.
 | New runtime dependency | Explicit human ask. Default answer is no. Prefer a bump of a library already in the category. |
 | Shipped range bump | Same commit as the lockfile. Note user-facing bumps in CHANGELOG ([releases.mdc](releases.mdc)). |
 | Dev toolchain bump | Dependabot or an explicit bump. A dev-only advisory is classified, not forced onto a library release. |
-| npm advisory | Classify **runtime vs dev** and **active vs deprecated/archive** before a root `overrides` entry. |
+| npm advisory | Classify **runtime vs dev** and **active vs deprecated/archive** before a root `overrides` entry. Dependabot security-update PRs (repo setting) get the same classification before merge. |
 | CI gate | `npm audit --omit=dev --audit-level=high` (runtime tree). |
 | Install cooldown | Root `.npmrc`: `min-release-age=3` for third parties in **this** repo. `@ethereumjs/*` is excluded so same-day publish smokes work. Downstream installs do not inherit it. |
-| GitHub Actions | Pin the commit SHA. Bump by changing that SHA. |
+| GitHub Actions | Pin the commit SHA (the repo setting rejects tag refs). Bump by changing that SHA; Dependabot opens one grouped bump PR a week ([`.github/dependabot.yml`](../../.github/dependabot.yml)). |
 | TypeScript 6 / 7 | `typescript` is the npm alias `@typescript/typescript6` (TS 6 API for typescript-eslint and TypeDoc). `@typescript/native` is TS 7 and owns the `tsc` binary. Do not point tooling at TS 7 until it ships a programmatic API (7.1+) and typescript-eslint supports it. |
 
 ## Do not

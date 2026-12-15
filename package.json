@@ -85,8 +85,10 @@
     "tmp": "^0.2.6",
     "vite": "^7.3.7",
     "esbuild": "^0.28.1",
+    "cross-spawn": "^7.1.1",
+    "ws": "^8.23.0",
     "@typescript-eslint/typescript-estree": {
-      "minimatch": "^11.0.1"
+      "minimatch": "^11.0.10"
     }
   },
   "engines": {
