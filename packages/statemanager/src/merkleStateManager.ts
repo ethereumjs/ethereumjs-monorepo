@@ -326,7 +326,10 @@ export class MerkleStateManager implements StateManagerInterface {
     }
     const cachedValue = this._caches?.storage?.get(address, key)
     if (cachedValue !== undefined) {
-      const decoded = RLP.decode(cachedValue ?? new Uint8Array(0)) as Uint8Array
+      // Missing storage is cached/encoded as 0x80 (RLP empty string), not a zero-length buffer.
+      const encoded =
+        cachedValue.length === 0 ? hexToBytes('0x80') : cachedValue
+      const decoded = RLP.decode(encoded) as Uint8Array
       return decoded
     }
 
@@ -337,7 +340,9 @@ export class MerkleStateManager implements StateManagerInterface {
     const trie = this._getStorageTrie(address, account)
     const value = await trie.get(key)
     this._caches?.storage?.put(address, key, value ?? hexToBytes('0x80'))
-    const decoded = RLP.decode(value ?? new Uint8Array(0)) as Uint8Array
+    const encoded =
+      value == null || value.length === 0 ? hexToBytes('0x80') : value
+    const decoded = RLP.decode(encoded) as Uint8Array
     return decoded
   }
 
@@ -520,7 +525,9 @@ export class MerkleStateManager implements StateManagerInterface {
       const keyBytes = unprefixedHexToBytes(keyHex)
       const value = item[2]
 
-      const decoded = RLP.decode(value ?? new Uint8Array(0)) as Uint8Array
+      const encoded =
+        value == null || value.length === 0 ? hexToBytes('0x80') : value
+      const decoded = RLP.decode(encoded) as Uint8Array
       const account = await this.getAccount(address)
       if (account) {
         await this._writeContractStorage(address, account, keyBytes, decoded)

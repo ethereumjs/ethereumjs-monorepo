@@ -261,10 +261,11 @@ export async function verifyMerkleStateProof(
       root: storageRoot,
       useKeyHashing: true,
     })
-    const reportedValue = setLengthLeft(
-      RLP.decode(proofValue ?? new Uint8Array(0)) as Uint8Array,
-      32,
-    )
+    const encoded =
+      proofValue == null || proofValue.length === 0
+        ? hexToBytes('0x80')
+        : proofValue
+    const reportedValue = setLengthLeft(RLP.decode(encoded) as Uint8Array, 32)
     if (!equalsBytes(reportedValue, storageValue)) {
       throw EthereumJSErrorWithoutCode(
         `Reported trie value does not match storage, key: ${stProof.key}, reported: ${bytesToHex(
