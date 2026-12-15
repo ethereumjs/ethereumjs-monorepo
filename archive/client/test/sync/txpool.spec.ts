@@ -1,6 +1,3 @@
-import * as http from 'http'
-import * as url from 'url'
-import type { BlockHeader } from '@ethereumjs/block'
 import { createBlock } from '@ethereumjs/block'
 import { Common, Hardfork, Mainnet } from '@ethereumjs/common'
 import { MerkleStateManager } from '@ethereumjs/statemanager'
@@ -17,12 +14,16 @@ import {
   privateToAddress,
   privateToPublic,
 } from '@ethereumjs/util'
+import * as http from 'http'
 import * as promClient from 'prom-client'
+import * as url from 'url'
 import { assert, describe, it } from 'vitest'
+
 import { Config } from '../../src/config.ts'
 import { PeerPool } from '../../src/net/peerpool.ts'
 import { TxPool } from '../../src/service/txpool.ts'
 
+import type { BlockHeader } from '@ethereumjs/block'
 import type { PrometheusMetrics } from '../../src/types.ts'
 
 let prometheusMetrics: PrometheusMetrics | undefined

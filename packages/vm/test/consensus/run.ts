@@ -11,6 +11,7 @@ import {
 } from './progress.ts'
 import { buildReport, printListCounts, printReport, writeReportJSON } from './report.ts'
 import { selectTestCases } from './select.ts'
+
 import type { ConsensusTestCase } from './types.ts'
 
 async function loadRerunCases(path: string): Promise<Partial<ConsensusTestCase>[]> {

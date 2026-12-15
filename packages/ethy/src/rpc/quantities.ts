@@ -1,23 +1,18 @@
-import { bytesToHex, hexToBigInt, hexToBytes, setLengthLeft } from '@ethereumjs/util'
+import {
+  bytesToHex,
+  parseRpcData,
+  parseRpcQuantity,
+  setLengthLeft,
+  toRpcData,
+  toRpcQuantity,
+} from '@ethereumjs/util'
 
-export function quantityHex(n: bigint): string {
-  if (n <= 0n) return '0x0'
-  return `0x${n.toString(16)}`
-}
+export { parseRpcData, parseRpcQuantity, toRpcData, toRpcQuantity }
 
-export function parseQuantityHex(hex: string): bigint | undefined {
-  try {
-    if (!hex.startsWith('0x')) return undefined
-    return hexToBigInt(hex as `0x${string}`)
-  } catch {
-    return undefined
-  }
-}
+export const quantityHex = toRpcQuantity
+export const parseQuantityHex = parseRpcQuantity
 
-export function dataHex(bytes: Uint8Array): string {
-  if (bytes.length === 0) return '0x'
-  return bytesToHex(bytes)
-}
+export const dataHex = toRpcData
 
 export function data32Hex(bytes: Uint8Array): string {
   return bytesToHex(setLengthLeft(bytes, 32))
@@ -25,30 +20,18 @@ export function data32Hex(bytes: Uint8Array): string {
 
 export function parseDataHex(hex: unknown): Uint8Array | undefined {
   if (typeof hex !== 'string') return undefined
-  try {
-    const normalized = (hex.startsWith('0x') ? hex : `0x${hex}`) as `0x${string}`
-    return hexToBytes(normalized)
-  } catch {
-    return undefined
-  }
+  return parseRpcData(hex.startsWith('0x') ? hex : `0x${hex}`)
 }
 
 export function parseData32Hex(hex: string): Uint8Array | undefined {
-  try {
-    const normalized = (hex.startsWith('0x') ? hex : `0x${hex}`) as `0x${string}`
-    const raw = hexToBytes(normalized)
-    return setLengthLeft(raw, 32)
-  } catch {
-    return undefined
-  }
+  if (typeof hex !== 'string') return undefined
+  const stripped = hex.startsWith('0x') || hex.startsWith('0X') ? hex.slice(2) : hex
+  if (stripped.length > 64 || !/^[0-9a-fA-F]*$/.test(stripped)) return undefined
+  const even = stripped.length % 2 === 1 ? `0${stripped}` : stripped
+  const raw = parseRpcData(`0x${even}`, { maxBytes: 32 })
+  return raw === undefined ? undefined : setLengthLeft(raw, 32)
 }
 
 export function parseAddressHex(hex: string): Uint8Array | undefined {
-  try {
-    const raw = hexToBytes(hex as `0x${string}`)
-    if (raw.length !== 20) return undefined
-    return raw
-  } catch {
-    return undefined
-  }
+  return parseRpcData(hex, { exactBytes: 20 })
 }

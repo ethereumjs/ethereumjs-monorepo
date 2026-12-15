@@ -1,7 +1,9 @@
 import { createSnapBuckets } from '../spine/buckets.ts'
-import type { SnapBucket } from '../spine/types.ts'
+
 import { CANONICAL_PIVOT_GRID_BLOCKS } from './canonicalPivotGrid.ts'
 import { macroGenerationBlock } from './swarmGenerationPolicy.ts'
+
+import type { SnapBucket } from '../spine/types.ts'
 
 /**
  * Maximum blocks behind head where the current 1024-block macro-generation grid

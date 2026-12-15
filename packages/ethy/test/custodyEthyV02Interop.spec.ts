@@ -1,9 +1,7 @@
 import * as fs from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
-
 import { EthyMessageCodes } from '@ethereumjs/devp2p'
-import type { WorkerPeerSnapshot } from '@ethereumjs/devp2p'
 import { MerklePatriciaTrie } from '@ethereumjs/mpt'
 import { RLP } from '@ethereumjs/rlp'
 import { createFlatStateManager } from '@ethereumjs/statemanager'
@@ -21,6 +19,8 @@ import { networkGenesisHash } from '../src/net/genesisStatus.ts'
 import { SnapPivotStore } from '../src/persist/snapStore.ts'
 import { createSpine } from '../src/spine/createSpine.ts'
 import { EthyCodeStorageSynchronizer } from '../src/sync/ethyCodeStorageSync.ts'
+
+import type { WorkerPeerSnapshot } from '@ethereumjs/devp2p'
 
 /** Legacy ETHY/0 STATUS (9-tuple): accounts bitmask only; code/storage default to 0. */
 function legacyAccountsOnlyPeer(peerId: string, bucket: number): WorkerPeerSnapshot {

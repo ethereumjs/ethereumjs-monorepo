@@ -18,7 +18,7 @@ export const eip5656: OpcodeEipModule = {
           const data = runState.memory.read(Number(src), Number(length), true)
           runState.memory.write(Number(dst), Number(length), data)
         },
-        gas: async function (runState, gas, common) {
+        async gas(runState, gas, common) {
           const [dst, src, length] = runState.stack.peek(3)
           const wordsCopied = (length! + BIGINT_31) / BIGINT_32
           gas += BIGINT_3 * wordsCopied

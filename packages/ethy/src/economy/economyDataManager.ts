@@ -1,7 +1,3 @@
-import type { ChainConfig } from '@ethereumjs/common'
-import type { FlatStateManager } from '@ethereumjs/statemanager'
-import type { BALJSONBlockAccessList } from '@ethereumjs/util'
-
 import {
   type ContractAddressAgg,
   archetypeLabelFromCode,
@@ -14,16 +10,14 @@ import { IdentityResolver } from '../contracts/identityResolver.ts'
 import { knownContractName } from '../contracts/knownContracts.ts'
 import { formatCalldataPreview, formatLogPreview } from '../contracts/localAbi.ts'
 import { TOPIC } from '../contracts/signatureCatalog.ts'
-import type { EthySandbox } from '../evm/sandbox.ts'
-import type { EthySpine } from '../spine/types.ts'
-import type { TwoColumnPair } from '../tui/layout.ts'
+import { hardforkForHeaderRlp } from '../net/chainHardfork.ts'
+
 import { economyCockpitPairs } from './cockpitPairs.ts'
 import { decodeBundle } from './decodeBundle.ts'
 import { formatBaseFeeNumber, formatEthFromWei } from './format.ts'
 import { detectBlockMoments } from './momentDetector.ts'
 import { SlotTrendTracker, buildL2RollupStats, detectEconomySignals } from './signalDetector.ts'
 import { MacroRollupRing } from './timeSeries.ts'
-import type { BlockEconomyRecord, BlockMoment, EconomySnapshot, TopContractRow } from './types.ts'
 import {
   ECONOMY_ADDRESS_MAP_CAP,
   ECONOMY_CLASSIFY_POOL,
@@ -35,6 +29,14 @@ import {
   ECONOMY_WINDOW_BLOCKS,
   SLOT_SECONDS,
 } from './types.ts'
+
+import type { ChainConfig } from '@ethereumjs/common'
+import type { FlatStateManager } from '@ethereumjs/statemanager'
+import type { BALJSONBlockAccessList } from '@ethereumjs/util'
+import type { EthySandbox } from '../evm/sandbox.ts'
+import type { EthySpine } from '../spine/types.ts'
+import type { TwoColumnPair } from '../tui/layout.ts'
+import type { BlockEconomyRecord, BlockMoment, EconomySnapshot, TopContractRow } from './types.ts'
 
 type AddressAgg = {
   blocksActive: number
@@ -84,7 +86,7 @@ function emptyContractAgg(): ContractAddressAgg {
 export class ETHEconomyDataManager {
   private readonly spine: EthySpine
   private readonly chain: ChainConfig
-  private readonly hardfork: string
+  private _hardfork: string
   private readonly stateManager?: FlatStateManager
   private readonly ring: BlockEconomyRecord[] = []
   private readonly addressAgg = new Map<string, AddressAgg>()
@@ -99,7 +101,7 @@ export class ETHEconomyDataManager {
   constructor(opts: ETHEconomyDataManagerOpts) {
     this.spine = opts.spine
     this.chain = opts.chain
-    this.hardfork = opts.hardfork
+    this._hardfork = opts.hardfork
     this.stateManager = opts.stateManager
     this.identity = new IdentityResolver({
       chain: opts.chain,
@@ -120,7 +122,11 @@ export class ETHEconomyDataManager {
 
   /** Active decode hardfork label for AI briefs. */
   getHardfork(): string {
-    return this.hardfork
+    return this._hardfork
+  }
+
+  setHardfork(name: string): void {
+    this._hardfork = name
   }
 
   getSlotTracker(): SlotTrendTracker {
@@ -140,7 +146,7 @@ export class ETHEconomyDataManager {
       const record = decodeBundle({
         ...input,
         chain: this.chain,
-        hardfork: this.hardfork,
+        hardfork: hardforkForHeaderRlp(input.headerRlp, this.chain, this._hardfork),
       })
       const existingIdx = this.ring.findIndex((r) => r.blockNumber === input.blockNumber)
       if (existingIdx >= 0) {

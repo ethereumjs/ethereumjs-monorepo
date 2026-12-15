@@ -1,6 +1,5 @@
 import { RLP } from '@ethereumjs/rlp'
 import { balSimpleJSON } from '@ethereumjs/testdata'
-import type { BALJSONBlockAccessList, PrefixedHexString } from '@ethereumjs/util'
 import {
   KECCAK256_NULL,
   bytesToUnprefixedHex,
@@ -22,6 +21,8 @@ import {
   consumeBALBatch,
   mergeBALs,
 } from '../src/index.ts'
+
+import type { BALJSONBlockAccessList, PrefixedHexString } from '@ethereumjs/util'
 
 describe('[StateManager/consumeBAL]: apply block access list', () => {
   it('consumeBAL() applies balance and storage changes from balSimpleJSON', async () => {

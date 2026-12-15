@@ -26,7 +26,6 @@ import {
   consumeBALBatch as consumeBALBatchUtil,
   consumeBAL as consumeBALUtil,
 } from './consumeBAL.ts'
-import type { Caches, MerkleStateManagerOpts } from './index.ts'
 import { modifyAccountFields } from './util.ts'
 
 import type {
@@ -37,6 +36,7 @@ import type {
 } from '@ethereumjs/common'
 import type { Address, BALInput, DB } from '@ethereumjs/util'
 import type { Debugger } from 'debug'
+import type { Caches, MerkleStateManagerOpts } from './index.ts'
 
 /**
  * Prefix to distinguish between a contract deployed with code `0x80`

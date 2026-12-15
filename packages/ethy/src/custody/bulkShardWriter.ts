@@ -1,9 +1,8 @@
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 
-import type { BinaryPathBatchOp, BinaryPathNodeStore } from '@ethereumjs/mpt'
-
 import { ethyKeccak256 } from '../crypto/keccak.ts'
+
 import {
   DUAL_HEADER_BYTES,
   INDEX_HEADER_BYTES,
@@ -12,6 +11,8 @@ import {
   encodeDualHeader,
   encodeRecordFrame,
 } from './segmentFrame.ts'
+
+import type { BinaryPathBatchOp, BinaryPathNodeStore } from '@ethereumjs/mpt'
 
 const ZERO_ACCOUNT = new Uint8Array(32)
 const SEG_FLUSH_BYTES = 4 * 1024 * 1024 // 4 MiB sequential write chunks

@@ -1,5 +1,4 @@
 import * as fs from 'node:fs'
-
 import { binaryAccountToRLP, bytesToUnprefixedHex } from '@ethereumjs/util'
 
 import {
@@ -7,6 +6,7 @@ import {
   BINARY_ACCOUNT_JOURNAL_RECORD_SIZE,
   isBinaryAccountJournalFile,
 } from '../persist/journal.ts'
+
 import type { SnapPivotStore } from '../persist/snapStore.ts'
 
 export type SubtreeSlabRow = { key: Uint8Array; value: Uint8Array }

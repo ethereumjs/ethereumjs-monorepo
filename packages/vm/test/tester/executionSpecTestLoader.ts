@@ -8,6 +8,7 @@ export {
   parseStateTest,
 } from '../consensus/forkCommon.ts'
 export { estForkToCommonHardfork as normalizeForkName } from '../consensus/forks.ts'
+
 export type {
   BlockchainTestFixtureData,
   ExecutionSpecFixture,

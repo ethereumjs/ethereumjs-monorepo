@@ -1,8 +1,8 @@
 import { HARD_PREFER_SNAP_AGE_BLOCKS, SOFT_REFRESH_AGE_BLOCKS } from './swarmGenerationPolicy.ts'
 
-export type SyncMode = 'auto' | 'ethy' | 'snap'
+export type SyncMode = 'auto' | 'ethy' | 'snap' | 'genesis-bal'
 
-export type SyncTransport = 'unset' | 'ethy' | 'snap'
+export type SyncTransport = 'unset' | 'ethy' | 'snap' | 'genesis-bal'
 
 export const ETHY_DISCOVERY_GRACE_MS = 2_500
 export const ETHY_DISCOVERY_EXTENDED_GRACE_MS = 10_000
@@ -30,7 +30,7 @@ export function isUsableEthySeeder(
   opts: IsUsableEthySeederOpts = {},
 ): boolean {
   if (seeder.bucketsBitmask === 0) return false
-  if (syncMode === 'ethy') return true
+  if (syncMode === 'ethy' || syncMode === 'genesis-bal') return true
   if (seeder.basePivotBlock === 0n) return false
   if (bestPeerHead > seeder.basePivotBlock) {
     const tail = bestPeerHead - seeder.basePivotBlock
@@ -105,7 +105,14 @@ export function preferCanonicalSnapOverEthy(opts: {
   hasSnapPeer: boolean
   inFlightMintVerified?: boolean
 }): boolean {
-  if (opts.syncMode === 'ethy' || opts.explicitConnect || !opts.hasSnapPeer) return false
+  if (
+    opts.syncMode === 'ethy' ||
+    opts.syncMode === 'genesis-bal' ||
+    opts.explicitConnect ||
+    !opts.hasSnapPeer
+  ) {
+    return false
+  }
   if (opts.syncMode !== 'auto') return false
   if (opts.inFlightMintVerified) return false
   if (opts.freshestEthyPivotBlock === undefined) return false
@@ -130,7 +137,7 @@ export function shouldLockSnapAfterGrace(
 ): boolean {
   if (syncTransport !== 'unset') return false
   if (syncMode === 'snap') return true
-  if (syncMode === 'ethy') return false
+  if (syncMode === 'ethy' || syncMode === 'genesis-bal') return false
   if (hasUsableSeeder) return false
   const limit = ethyDialInFlight ? ETHY_DISCOVERY_EXTENDED_GRACE_MS : ETHY_DISCOVERY_GRACE_MS
   return graceElapsedMs >= limit

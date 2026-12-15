@@ -1,5 +1,6 @@
-import type { InvestigationContext } from '../ai/investigationTools.ts'
 import { probeContractViewLive } from '../ai/investigationTools.ts'
+
+import type { InvestigationContext } from '../ai/investigationTools.ts'
 import type { ContractDossierProbes, ContractDossierStore } from './contractDossierStore.ts'
 import type { ForensicStaticScan } from './contractForensics.ts'
 

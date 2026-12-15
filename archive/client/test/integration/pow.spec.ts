@@ -1,18 +1,17 @@
-import { rmSync } from 'fs'
 import {
   type GethGenesis,
   Hardfork,
   createCommonFromGethGenesis,
   parseGethGenesisState,
 } from '@ethereumjs/common'
+import { SIGNER_A } from '@ethereumjs/testdata'
+import { type Address } from '@ethereumjs/util'
+import { rmSync } from 'fs'
 import { assert, describe, it } from 'vitest'
 
 import { Config } from '../../src/index.ts'
-import { createInlineClient } from '../../src/util/index.ts'
-
-import { SIGNER_A } from '@ethereumjs/testdata'
-import { type Address } from '@ethereumjs/util'
 import { getLogger } from '../../src/logging.ts'
+import { createInlineClient } from '../../src/util/index.ts'
 
 const pk = SIGNER_A.privateKey
 const minerAddress = SIGNER_A.address

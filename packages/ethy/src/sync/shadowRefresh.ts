@@ -1,5 +1,6 @@
-import type { EthyPhase } from '../spine/types.ts'
 import { MACRO_GENERATION_GRID_BLOCKS, SOFT_REFRESH_AGE_BLOCKS } from './swarmGenerationPolicy.ts'
+
+import type { EthyPhase } from '../spine/types.ts'
 
 export type ShadowRefreshMode = 'idle' | 'ethy-shadow' | 'snap-mint' | 'waiting-election'
 
@@ -39,8 +40,17 @@ export function evaluateShadowRefreshEligibility(opts: {
   balEarliest: bigint
   enabled: boolean
   inProgress?: boolean
+  diskPaused?: boolean
 }): ShadowRefreshEligibility {
   const requiredFreeBytes = requiredShadowFreeBytes(opts.pivotBytes, opts.inProgress === true)
+  if (opts.diskPaused === true) {
+    return {
+      eligible: false,
+      blockedReason: 'low-disk',
+      freeBytes: opts.freeBytes,
+      requiredFreeBytes,
+    }
+  }
   if (!opts.enabled) {
     return {
       eligible: false,
@@ -92,6 +102,7 @@ export function shouldStartShadowRefresh(opts: {
   balEarliest: bigint
   enabled: boolean
   inProgress?: boolean
+  diskPaused?: boolean
 }): boolean {
   return evaluateShadowRefreshEligibility(opts).eligible
 }

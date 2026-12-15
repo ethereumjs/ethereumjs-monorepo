@@ -1,5 +1,6 @@
-import type { ManagedAiState } from '../spine/types.ts'
 import { formatModelBytes } from './modelBytes.ts'
+
+import type { ManagedAiState } from '../spine/types.ts'
 
 export function modelBootstrapNote(managed?: ManagedAiState): string | undefined {
   if (managed === undefined) return undefined

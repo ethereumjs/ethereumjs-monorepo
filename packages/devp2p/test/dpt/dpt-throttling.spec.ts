@@ -1,8 +1,7 @@
+import { Common, Mainnet } from '@ethereumjs/common'
+import { randomBytes } from '@ethereumjs/util'
 import { assert, describe, it, vi } from 'vitest'
 
-import { randomBytes } from '@ethereumjs/util'
-
-import { Common, Mainnet } from '@ethereumjs/common'
 import { DPT, genPrivateKey } from '../../src/index.ts'
 import { ETH } from '../../src/protocol/index.ts'
 import { Peer } from '../../src/rlpx/peer.ts'

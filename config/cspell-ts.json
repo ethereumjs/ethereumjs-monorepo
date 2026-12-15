@@ -12,7 +12,12 @@
         "ubiq",
         "gwhale",
         "prichain",
-        "zfill"
+        "zfill",
+        "extip",
+        "upnp",
+        "ssdp",
+        "WANIP",
+        "WANPPP"
       ]
     },
     {
@@ -25,6 +30,8 @@
     {
       "filename": "**/packages/beacon-light/**",
       "ignoreWords": [
+        "fulu",
+        "gloas",
         "gindex",
         "gindices",
         "Gindex",
@@ -38,8 +45,10 @@
       "filename": "**/packages/ethy/**",
       "ignoreWords": [
         "Dencun",
+        "extip",
+        "mixtral",
         "rollups",
-        "mixtral"
+        "upnp"
       ]
     }
   ],

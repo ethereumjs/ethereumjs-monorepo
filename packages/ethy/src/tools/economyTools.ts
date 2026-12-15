@@ -1,4 +1,5 @@
 import { formatSignedEthFromWei, shortAddress } from '../economy/format.ts'
+
 import type { EthySpine, WidgetSpec } from '../spine/types.ts'
 
 export function economyDeepViewWidget(spine: EthySpine): WidgetSpec {

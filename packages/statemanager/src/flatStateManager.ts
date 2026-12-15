@@ -3,6 +3,8 @@ import {
   Address,
   type BALInput,
   BINARY_ACCOUNT_SIZE,
+  type BinaryAccount,
+  type CompactBinaryBAL,
   EthereumJSErrorWithoutCode,
   KECCAK256_NULL,
   KECCAK256_RLP,
@@ -11,15 +13,12 @@ import {
   bytesToBigInt,
   bytesToHex,
   bytesToUnprefixedHex,
-  createAddressFromString,
   decodeBALToBinary,
   equalsBytes,
   getBinaryAccountBalance,
   getBinaryAccountCodeHash,
   getBinaryAccountNonce,
   getBinaryAccountStorageRoot,
-  hexToBigInt,
-  hexToBytes,
   mergeBALsBinary,
   setBinaryAccountBalance,
   setBinaryAccountCodeHash,
@@ -28,7 +27,6 @@ import {
   setLengthLeft,
   unprefixedHexToBytes,
 } from '@ethereumjs/util'
-import type { BinaryAccount, CompactBinaryBAL } from '@ethereumjs/util'
 import { keccak_256 } from '@noble/hashes/sha3.js'
 
 import { BinaryAccountArena } from './binaryAccountArena.ts'
@@ -37,6 +35,13 @@ import {
   consumeBALBatch as consumeBALBatchUtil,
   consumeBAL as consumeBALUtil,
 } from './consumeBAL.ts'
+import {
+  type AccountMissResult,
+  type CodeMissResult,
+  StateMissUnavailableError,
+  type StateResolutionPolicy,
+  type StorageMissResult,
+} from './stateMiss.ts'
 import { modifyAccountFields } from './util.ts'
 
 import type {
@@ -45,14 +50,7 @@ import type {
   ConsumeBALOptions,
   StateManagerInterface,
 } from '@ethereumjs/common'
-import type { PrefixedHexString } from '@ethereumjs/util'
-import {
-  type AccountMissResult,
-  type CodeMissResult,
-  StateMissUnavailableError,
-  type StateResolutionPolicy,
-  type StorageMissResult,
-} from './stateMiss.ts'
+import type { BalUnresolvedUndo } from './balUndo.ts'
 import type { FlatStateManagerOpts } from './types.ts'
 
 const DEFAULT_CLOSED_BUCKETS_MASK = 0xffff
@@ -1063,6 +1061,51 @@ export class FlatStateManager implements StateManagerInterface {
     const key = this.accountHashHex(address)
     this._pinnedKeys.delete(key)
     await this.putAccount(address, undefined)
+  }
+
+  /**
+   * Evict open-world BAL undo keys from resident cache without tombstones or dirty flush.
+   * Used after {@link revertBalUndo} when {@link BalUndoFrame.unresolved} keys were left at post-block values.
+   */
+  forgetUnresolvedKeys(unresolved: BalUnresolvedUndo | undefined): void {
+    if (unresolved === undefined) return
+    for (const address of unresolved.accounts) {
+      this.dropCachedAccountKey(this.accountHashHex(address))
+    }
+    for (const { address, slot } of unresolved.storage) {
+      const ah = this.accountHashHex(address)
+      const sk = this.storageKey(ah, this.slotHashHex(slot))
+      this.dropCachedStorageKey(address, slot, sk)
+    }
+  }
+
+  private dropCachedAccountKey(key: string): void {
+    if (this._parent !== undefined) {
+      this.overlayShard(key).delete(key)
+      this._localAccountKeys.delete(key)
+      return
+    }
+    const shard = this.slotShard(key)
+    if (shard.has(key)) {
+      const slot = shard.get(key)!
+      this._arena!.release(slot)
+      shard.delete(key)
+      this._residentCount--
+      this._logicalAccountCount--
+    }
+    this._tombstones.delete(key)
+    this.clearProvenEmptyAccount(key)
+    this._pinnedKeys.delete(key)
+    this._dirtyAccounts.delete(key)
+  }
+
+  private dropCachedStorageKey(address: Address, slot: Uint8Array, storageKey: string): void {
+    this._storage.delete(storageKey)
+    this._coldHydratedStorageKeys.delete(storageKey)
+    this._storageTombstones.delete(storageKey)
+    this.clearProvenEmptyStorage(storageKey)
+    this._dirtyStorage.delete(storageKey)
+    this.originalStorageCache.forget(address, slot)
   }
 
   async modifyAccountFields(address: Address, accountFields: AccountFields): Promise<void> {

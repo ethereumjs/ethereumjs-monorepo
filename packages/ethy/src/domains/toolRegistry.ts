@@ -1,4 +1,5 @@
 import { SLASH_COMMANDS } from '../ai/slashComplete.ts'
+
 import type { DomainPermission } from './types.ts'
 
 export type SlashToolDescriptor = {

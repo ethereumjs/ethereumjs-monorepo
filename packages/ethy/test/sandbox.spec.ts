@@ -1,8 +1,9 @@
 import { Common } from '@ethereumjs/common'
 import { createFlatStateManager } from '@ethereumjs/statemanager'
-import { createAddressFromString, createZeroAddress } from '@ethereumjs/util'
+import { createAddressFromString, createZeroAddress, hexToBytes } from '@ethereumjs/util'
 import { assert, describe, it } from 'vitest'
 
+import { formatExecutionReverted } from '../src/evm/revertReason.ts'
 import { createEthySandbox } from '../src/evm/sandbox.ts'
 import { activeHardfork, chainConfigForNetwork } from '../src/net/chainHardfork.ts'
 import { RpcBlockWindowStore } from '../src/rpc/blockWindowStore.ts'
@@ -107,5 +108,31 @@ describe('[Ethy/sandbox]: WP-08b overlays', () => {
       .result
     assert.isArray(result.accessList)
     assert.isTrue(result.accessList.some((row) => row.address.toLowerCase() === to.toLowerCase()))
+  })
+
+  it('eth_estimateGas accepts non-empty calldata and returns code 3 with revert data on revert', async () => {
+    const sm = createFlatStateManager()
+    const sandbox = buildSandbox(sm)
+    const to = '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
+
+    // Succeeds with non-empty calldata (guards against double 0x0x hex prefix in buildUnsignedTx)
+    const ok = await sandbox.runEstimateGas(
+      { to, data: '0xa9059cbb' },
+      { [to]: { code: '0x600160005260206000f3' } },
+    )
+    assert.isUndefined((ok as { error?: unknown }).error)
+    assert.match((ok as { result: string }).result, /^0x[0-9a-f]+$/)
+
+    // Reverts with custom 4-byte selector -> code 3 + hex data + selector lookup
+    const revertCode = '0x63a9059cbb6000526004601cfd'
+    const rev = await sandbox.runEstimateGas({ to, data: '0x' }, { [to]: { code: revertCode } })
+    const revErr = (rev as { error: { code: number; message: string; data?: string } }).error
+    assert.equal(revErr.code, 3)
+    assert.equal(revErr.data, '0xa9059cbb')
+    assert.include(revErr.message, 'transfer(address,uint256)')
+    assert.equal(
+      formatExecutionReverted(hexToBytes('0xa9059cbb')),
+      'execution reverted: transfer(address,uint256)',
+    )
   })
 })

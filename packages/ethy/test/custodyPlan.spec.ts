@@ -48,7 +48,7 @@ describe('custodyPlan', () => {
     )
   })
 
-  it('loadOrAssignCustody migrates legacy private-key active.json to public nodeId while preserving buckets', () => {
+  it('loadOrAssignCustody migrates legacy private-key active.json and re-derives buckets from public nodeId', () => {
     const legacyPrivHex = '11'.repeat(32)
     const publicId = new Uint8Array(64).fill(0x22)
     const migrated = loadOrAssignCustody(
@@ -61,7 +61,7 @@ describe('custodyPlan', () => {
       2,
       { legacyNodeIdHex: legacyPrivHex },
     )
-    assert.deepEqual(migrated.buckets, [3, 11])
+    assert.deepEqual(migrated.buckets, selectCustodyBuckets(publicId, 2))
     assert.equal(migrated.nodeIdHex, '22'.repeat(64))
   })
 

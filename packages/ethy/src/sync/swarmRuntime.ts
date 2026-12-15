@@ -1,13 +1,9 @@
 import * as fs from 'node:fs'
 import * as os from 'node:os'
 
-import type { Devp2pWorkerClient } from '@ethereumjs/devp2p'
-import type { WorkerPeerSnapshot } from '@ethereumjs/devp2p'
-
 import { readBalTailManifest } from '../persist/balTailArchive.ts'
-import type { SnapPivotStore } from '../persist/snapStore.ts'
-import type { EthySpine, SpineSwarmSnapshot } from '../spine/types.ts'
-import type { StatyWriteIndex } from '../staty/writeIndex.ts'
+import { diskWritesPaused } from '../persist/diskWatchdog.ts'
+
 import { seederFromWorkerStatus } from './ethySeederSchedule.ts'
 import { type MinterHeaderBook, minterHeaderMatchesStatus } from './minterHeaderBook.ts'
 import {
@@ -32,6 +28,11 @@ import {
   macroGenerationBlock,
 } from './swarmGenerationPolicy.ts'
 import { isUsableEthySeeder } from './syncSourceSelector.ts'
+
+import type { Devp2pWorkerClient, WorkerPeerSnapshot } from '@ethereumjs/devp2p'
+import type { SnapPivotStore } from '../persist/snapStore.ts'
+import type { EthySpine, SpineSwarmSnapshot } from '../spine/types.ts'
+import type { StatyWriteIndex } from '../staty/writeIndex.ts'
 
 export function minHealPruneBlock(
   snapStore: SnapPivotStore | undefined,
@@ -98,6 +99,7 @@ export function refreshSpineSwarmTelemetry(opts: {
       balEarliest,
       enabled: opts.shadowRefreshEnabled,
       inProgress: opts.shadowRefreshInProgress === true,
+      diskPaused: diskWritesPaused(spine),
     })
   }
   if (eligibility?.eligible === true) {

@@ -74,13 +74,7 @@ export const readEntry = (bytes: Uint8Array): e2StoreEntry => {
  *
  * @param entry Type tag and uncompressed payload (compressed unless total difficulty / version)
  */
-export const formatEntry = async ({
-  type,
-  data,
-}: {
-  type: Uint8Array
-  data: Uint8Array
-}) => {
+export const formatEntry = async ({ type, data }: { type: Uint8Array; data: Uint8Array }) => {
   const compressed = equalsBytes(type, Era1Types.TotalDifficulty)
     ? data
     : equalsBytes(type, Era1Types.AccumulatorRoot)

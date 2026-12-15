@@ -1,4 +1,5 @@
 import { economyCockpitPairs } from '../economy/cockpitPairs.ts'
+import { reachabilityCockpitTag } from '../net/reachabilityFormat.ts'
 import {
   computeAccountRangeFraction,
   computeSnapProgressPct,
@@ -8,7 +9,7 @@ import {
 } from '../spine/buckets.ts'
 import { localVerifiedBlock, resolveChainHeadClock } from '../spine/chainHead.ts'
 import { type P2pCitizenship, evaluateP2pCitizenship } from '../spine/createSpine.ts'
-import type { CapabilityId, EthySpine, TuiViewState } from '../spine/types.ts'
+
 import { BOLD, DIM, RESET } from './ansi.ts'
 import { CAPABILITY_FG, capabilityMark } from './capabilityMark.ts'
 import { economyForCockpitDisplay } from './economyCockpitBuffer.ts'
@@ -19,6 +20,8 @@ import {
   widthsFromWeights,
 } from './layout.ts'
 import { innerRowWidth, joinBoxColumns, renderBox } from './roundedBox.ts'
+
+import type { CapabilityId, EthySpine, TuiViewState } from '../spine/types.ts'
 
 const BOX_LABEL: Record<CapabilityId, string> = {
   state: 'State',
@@ -374,7 +377,11 @@ function nodePulsePairs(spine: EthySpine): TwoColumnPair[] {
         ? 'CL verified'
         : spine.clStatus === 'p2p_only'
           ? 'p2p only'
-          : undefined
+          : spine.clStatus === 'ws_expired'
+            ? 'CL expired'
+            : spine.clStatus === 'unsupported_fork'
+              ? 'CL upgrade'
+              : undefined
     const headParts: string[] = []
     if (head !== undefined) headParts.push(formatBlockNum(head))
     if (lag >= 2n) headParts.push(`-${lag.toString()} blk`)
@@ -788,10 +795,11 @@ function p2pMetricsPairs(spine: EthySpine): TwoColumnPair[] {
   const breakdown = showSnap
     ? `${spine.peers.size}c (${ethy} ethy · ${ethHead} eth · ${snapN} snap)`
     : `${spine.peers.size}c (${ethy} ethy · ${ethHead} eth)`
+  const reachTag = reachabilityCockpitTag(spine.nat)
   return [
     { label: 'Role', value: p2pRoleRow(spine, c, ethy, snapN) },
     { label: 'Custody', value: p2pCustodyRow(spine, c) },
-    { label: 'Peers', value: `${rttText} · ${breakdown}` },
+    { label: 'Peers', value: `${reachTag}${rttText} · ${breakdown}` },
     { label: 'Served', value: servedMetric(spine, c) },
   ]
 }

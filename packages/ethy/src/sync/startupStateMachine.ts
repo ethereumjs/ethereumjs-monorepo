@@ -1,6 +1,7 @@
-import type { EthyPhase, PivotBridgingProgress, SnapBucket } from '../spine/types.ts'
 import { planResumeStart } from './resumeCoordinator.ts'
 import { type SnapResumeSaved, decideSnapResume } from './resumePolicy.ts'
+
+import type { EthyPhase, PivotBridgingProgress, SnapBucket } from '../spine/types.ts'
 
 /**
  * Classification of local on-disk pivot/state before a live network head is known.

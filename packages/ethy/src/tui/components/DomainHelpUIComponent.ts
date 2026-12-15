@@ -1,5 +1,4 @@
 import { getCommandAvailability } from '../../domains/commandAvailability.ts'
-import type { CapabilityId, EthySpine, WidgetSpec } from '../../spine/types.ts'
 import { BOLD, DIM, RESET } from '../ansi.ts'
 import { CAPABILITY_FG, capabilityMark } from '../capabilityMark.ts'
 import { COCKPIT_COLUMN_GAP } from '../cockpit.ts'
@@ -11,6 +10,8 @@ import {
   maxLabelWidth,
 } from '../layout.ts'
 import { innerRowWidth } from '../roundedBox.ts'
+
+import type { CapabilityId, EthySpine, WidgetSpec } from '../../spine/types.ts'
 
 export type DomainHelpColumnMetrics = {
   /** Outer width of top-left Economy box (`w0`). */

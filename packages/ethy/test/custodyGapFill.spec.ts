@@ -27,12 +27,13 @@ import {
 } from '../src/sync/machineOrchestrator.ts'
 import { shouldEnsureSnapSync } from '../src/sync/resumePolicy.ts'
 import { SnapPeerFlightTracker } from '../src/sync/snapFlight.ts'
-import type { SnapTransport } from '../src/sync/snapTransport.ts'
 import { SnapVerifyPool } from '../src/sync/snapVerifyWorker.ts'
 import { machineMicroscopeWidget } from '../src/tools/machineTools.ts'
 import { stripAnsi } from '../src/tui/ansi.ts'
 import { renderCockpit } from '../src/tui/cockpit.ts'
 import { createInitialViewState } from '../src/tui/prompt.ts'
+
+import type { SnapTransport } from '../src/sync/snapTransport.ts'
 
 function mockSnapTransport(overrides: Partial<SnapTransport> = {}): SnapTransport {
   return {

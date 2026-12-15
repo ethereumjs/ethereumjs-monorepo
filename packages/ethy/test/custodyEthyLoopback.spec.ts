@@ -1,14 +1,12 @@
 import * as fs from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
-
 import { createBlockHeader } from '@ethereumjs/block'
 import { Common, Mainnet } from '@ethereumjs/common'
 import {
   EthMessageCodes,
   EthyChunkStore,
   EthyMessageCodeNames,
-  EthyMessageCodes,
   EthyStorageStore,
   EthySubtreeRootBook,
   EthyWitnessStore,
@@ -26,12 +24,15 @@ import { secp256k1 } from '@noble/curves/secp256k1.js'
 import { assert, describe, it } from 'vitest'
 
 import { loadOrAssignCustody } from '../src/custody/custodyPlan.ts'
+import { activeHardfork } from '../src/net/chainHardfork.ts'
 import { networkGenesisHash } from '../src/net/genesisStatus.ts'
 import { encodeBlockHeadersReply, startPeerCoordinator } from '../src/net/peerCoordinator.ts'
 import { peerIdToBytes } from '../src/net/pivotHeader.ts'
 import { SnapPivotStore } from '../src/persist/snapStore.ts'
 import { createSpine } from '../src/spine/createSpine.ts'
 import { seedDemoEthyPivot } from '../src/sync/seedDemoState.ts'
+
+import type { EthyMessageCodes } from '@ethereumjs/devp2p'
 
 const MAINNET_STATUS_JSON = {
   td: '0x040000000000',
@@ -91,6 +92,7 @@ describe('[Ethy/Net]: custody zero-snap ETHY loopback', () => {
       inProcess: true,
       privateKey: keyB,
       chain: 'mainnet',
+      hardfork: activeHardfork(Mainnet),
       maxPeers: 4,
       capabilities: ['eth71', 'ethy0'],
       endpoint: { address: '127.0.0.1', udpPort: BASE + 1, tcpPort: BASE + 1 },

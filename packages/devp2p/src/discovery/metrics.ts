@@ -4,6 +4,7 @@ import {
   type DiscoveryMode,
   type NetworkProfile,
 } from '../types.ts'
+
 import { type HandshakeRejectKey } from './handshakeReject.ts'
 
 /** `Geth/v1.16.1-stable-…/linux` → `Geth/v1.16.1 eth/72`. */

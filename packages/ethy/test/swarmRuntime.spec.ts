@@ -1,8 +1,6 @@
 import * as fs from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
-
-import type { WorkerPeerSnapshot } from '@ethereumjs/devp2p'
 import { assert, describe, it } from 'vitest'
 
 import { networkGenesisHash } from '../src/net/genesisStatus.ts'
@@ -19,6 +17,8 @@ import {
   ensureGenerationElectionArmed,
   refreshSpineSwarmTelemetry,
 } from '../src/sync/swarmRuntime.ts'
+
+import type { WorkerPeerSnapshot } from '@ethereumjs/devp2p'
 
 describe('[Ethy/Sync]: swarmRuntime election lock, telemetry & shadow store', () => {
   it('ensureGenerationElectionArmed locks the initial deadline instead of sliding it forward', () => {

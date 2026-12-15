@@ -26,7 +26,7 @@ export function parseEthySnapPolicy(opts: {
   if (opts.snapBootstrap || opts.syncMode === 'snap') {
     return { gapFill: true, immediate: true }
   }
-  if (opts.syncMode === 'ethy') {
+  if (opts.syncMode === 'ethy' || opts.syncMode === 'genesis-bal') {
     return { gapFill: false, immediate: false }
   }
   const gapFill = opts.defaultGapFill ?? DEFAULT_SNAP_GAP_FILL

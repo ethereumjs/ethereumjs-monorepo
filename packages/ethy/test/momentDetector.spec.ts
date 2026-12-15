@@ -1,9 +1,9 @@
-import { assert, describe, it } from 'vitest'
-
 import { hexToBytes } from '@ethereumjs/util'
+import { assert, describe, it } from 'vitest'
 
 import { SELECTOR } from '../src/contracts/signatureCatalog.ts'
 import { detectBlockMoments } from '../src/economy/momentDetector.ts'
+
 import type { BlockEconomyRecord } from '../src/economy/types.ts'
 
 function baseRecord(over: Partial<BlockEconomyRecord> = {}): BlockEconomyRecord {

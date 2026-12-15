@@ -304,7 +304,7 @@ describe('[Ethy/RPC]: method matrix widget', () => {
       recentCalls: [],
     }
     const rows = rpcGroupRows(spine)
-    assert.lengthOf(rows, 7)
+    assert.lengthOf(rows, 8)
     assert.include(
       rows.map((r) => r.label),
       'Chain & Net',
@@ -345,7 +345,7 @@ describe('[Ethy/RPC]: method matrix widget', () => {
     const w = rpcMicroscopeWidget(spine)
     assert.equal(w.kind, 'table')
     if (w.kind === 'table') {
-      assert.lengthOf(w.rows, 7)
+      assert.lengthOf(w.rows, 8)
     }
   })
 

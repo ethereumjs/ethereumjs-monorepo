@@ -1,11 +1,12 @@
-import type { ChainConfig } from '@ethereumjs/common'
-import type { FlatStateManager } from '@ethereumjs/statemanager'
-
 import { bytesToBigInt, bytesToHex, createAddressFromString, hexToBytes } from '@ethereumjs/util'
+
 import { ethyKeccak256 } from '../crypto/keccak.ts'
 import { type EnqueueSandboxOpts, enqueueSandbox } from '../evm/queue.ts'
-import type { EthySandbox } from '../evm/sandbox.ts'
 import { quantityHex } from '../rpc/quantities.ts'
+
+import type { ChainConfig } from '@ethereumjs/common'
+import type { FlatStateManager } from '@ethereumjs/statemanager'
+import type { EthySandbox } from '../evm/sandbox.ts'
 import type { EthySpine } from '../spine/types.ts'
 
 const NAME_SEL = hexToBytes('0x06fdde03')

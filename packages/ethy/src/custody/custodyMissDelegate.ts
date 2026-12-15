@@ -4,7 +4,6 @@ import type {
   StateResolutionPolicy,
   StorageMissResult,
 } from '@ethereumjs/statemanager'
-
 import type { CustodyMissHookBundle } from './custodyMissHooks.ts'
 
 /** Mutable miss-hook target wired after P2P starts (WP-16d). */

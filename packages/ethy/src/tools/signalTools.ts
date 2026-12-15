@@ -1,5 +1,6 @@
 import { knownContractName } from '../contracts/knownContracts.ts'
 import { formatBaseFeeNumber, formatEthFromWei, shortAddress } from '../economy/format.ts'
+
 import type { EthySpine, WidgetSpec } from '../spine/types.ts'
 
 export function signalsDeepViewWidget(spine: EthySpine): WidgetSpec {

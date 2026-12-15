@@ -1,9 +1,14 @@
-import type { WorkerDiscoverySnapshot, WorkerServingSnapshot } from '@ethereumjs/devp2p'
+import type {
+  WorkerDiscoverySnapshot,
+  WorkerNatSnapshot,
+  WorkerServingSnapshot,
+} from '@ethereumjs/devp2p'
 import type { BALJSONBlockAccessList } from '@ethereumjs/util'
-
 import type { HardwareSnapshot } from '../ai/hardwareCheck.ts'
 import type { DiscoveredLocalModel } from '../ai/localProviders.ts'
 import type { EconomySnapshot } from '../economy/types.ts'
+import type { CustodyReason } from '../net/networkConfig.ts'
+import type { DiskPressure } from '../persist/diskWatchdog.ts'
 import type { EthyAiMode } from '../persist/userConfig.ts'
 import type { DiskResumeKind } from '../sync/startupStateMachine.ts'
 
@@ -19,7 +24,7 @@ export const MAX_VIEW_HISTORY = 12
 
 export type EthyPhase = 'BOOTING' | 'P2P_WARMUP' | 'SNAP_SYNCING' | 'BAL_CATCHUP' | 'HEAD_FOLLOWING'
 
-export type SyncTransport = 'unset' | 'ethy' | 'snap'
+export type SyncTransport = 'unset' | 'ethy' | 'snap' | 'genesis-bal'
 
 export type CapabilityReadiness = 'locked' | 'partial' | 'ready'
 
@@ -108,7 +113,16 @@ export interface SnapBucket {
   subRanges?: SnapRangeCursor[]
 }
 
-export type DiagnosticSubsystem = 'devp2p' | 'snap' | 'ethy' | 'bal' | 'mpt' | 'cl' | 'ai'
+export type DiagnosticSubsystem =
+  | 'devp2p'
+  | 'snap'
+  | 'ethy'
+  | 'bal'
+  | 'mpt'
+  | 'cl'
+  | 'ai'
+  | 'disk'
+  | 'persist'
 
 export interface DiagnosticEvent {
   timestamp: number
@@ -184,6 +198,8 @@ export interface EthySpine {
   syncTransport?: SyncTransport
   /** Classification of local disk state at startup (`cold` when fresh/empty). */
   diskResumeKind?: DiskResumeKind
+  /** Free-space watchdog (`--min-disk-gb`, WP-25). */
+  diskPressure?: DiskPressure
   /** Local block number peeked from disk before/during hydrate (display only; never a network head). */
   diskResumeBlock?: bigint
   /** False while on-disk journals are still being replayed into memory. */
@@ -198,6 +214,10 @@ export interface EthySpine {
   ethyCodeBucketsBitmask?: number
   /** Effective `--custody` / config dial (1..16). */
   custodyDialCount?: number
+  /** Why custody count was chosen (WP-23a). */
+  custodyReason?: CustodyReason
+  /** Pre-Amsterdam wait state (WP-23a). */
+  amsterdamWait?: { hardfork: string; activateAt?: bigint }
   /** Assigned custody buckets for this node (WP-16d). */
   custodyBuckets?: number[]
   closedBucketsMask?: number
@@ -213,6 +233,8 @@ export interface EthySpine {
     ethyProof: number
     ethyChunk: number
     snap: number
+    rotatedQueries?: number
+    distinctCustodiansQueried?: number
   }
   /** Last verified root-branch assembly note for /ethy (WP-16g). */
   custodyLastAssembly?: {
@@ -252,6 +274,10 @@ export interface EthySpine {
   demoClock?: boolean
   headBlockNumber?: bigint
   headStateRoot?: Uint8Array
+  /** Newest K=32 grid anchor with verified trie proofs (`eth_getProof`, WP-24). */
+  latestProofAnchorBlock?: string
+  onPhaseChange?: (phase: EthyPhase) => void
+  clPrivacy?: 'local' | 'public_rest' | 'p2p_only'
   /** Last block whose header+BAL were verified and applied (persisted on disk). */
   lastVerifiedBlockNumber?: bigint
   /** Best peer head from telemetry (Node Pulse drift). */
@@ -284,6 +310,8 @@ export interface EthySpine {
   peers: Map<string, PeerTelemetry>
   /** Latest worker discovery counters (live P2P only). */
   discovery?: WorkerDiscoverySnapshot
+  /** NAT / reachability telemetry mirrored from the worker (WP-22). */
+  nat?: WorkerNatSnapshot
   /** Rolling-window eth serve telemetry from the worker (live P2P only). */
   serving?: WorkerServingSnapshot
   snapBuckets: SnapBucket[]
@@ -318,8 +346,17 @@ export interface EthySpine {
   /** When true, deriveCapabilities shows AI pill as Local LLM (WP-07c pulse). */
   llmPulseReady?: boolean
   diagnosticRingBuffer: DiagnosticEvent[]
+  /** Live EL hardfork identity (WP-23). */
+  activeHardfork?: string
+  activeForkHash?: string
+  nextHardforkName?: string
+  nextHardforkTimestamp?: bigint
+  forkRolloverCount?: number
+  dataFormatLabel?: string
   /** Consensus light client witness (WP-05b). */
-  clStatus?: 'verified' | 'syncing' | 'p2p_only' | 'mismatch'
+  clStatus?: 'verified' | 'syncing' | 'p2p_only' | 'mismatch' | 'ws_expired' | 'unsupported_fork'
+  clBootstrapSource?: 'restored' | 'checkpoint' | 'quorum' | 'single_endpoint'
+  clStatusReason?: string
   clFinalizedBlockNumber?: bigint
   clOptimisticBlockNumber?: bigint
   clFinalizedSlot?: number
@@ -409,12 +446,24 @@ export type RpcRecentCall = {
   durationMs: number
 }
 
+export type RpcSecurityPosture = {
+  bind: string
+  hosts: string
+  cors: string
+}
+
 export type RpcTelemetry = {
   enabled: boolean
   listening: boolean
   host: string
   port: number
   url: string
+  wsUrl?: string
+  wsClients?: number
+  activeSubscriptions?: number
+  activeFilters?: number
+  pendingTxCount?: number
+  security?: RpcSecurityPosture
   totalRequests: number
   totalErrors: number
   lastMethod?: string

@@ -10,11 +10,13 @@ import { RLP } from '@ethereumjs/rlp'
 import { bigIntToUnpaddedBytes, bytesToUnprefixedHex, intToUnpaddedBytes } from '@ethereumjs/util'
 
 import { peerIdToBytes } from '../net/pivotHeader.ts'
+
+import { buildLiveWitnessGroup } from './subtreeProofServer.ts'
+
 import type { EthySpine } from '../spine/types.ts'
 import type { StatyMultiProofGroup } from '../staty/multiProofVerify.ts'
 import type { StateRootRing } from '../sync/stateRootRing.ts'
 import type { SubtreeCustodyRegistry } from './subtreeCustodyRegistry.ts'
-import { buildLiveWitnessGroup } from './subtreeProofServer.ts'
 import type { WitnessBuildQuery } from './subtreeProofServer.ts'
 
 const MAX_WITNESS_RESPONSE_BYTES = 512 * 1024

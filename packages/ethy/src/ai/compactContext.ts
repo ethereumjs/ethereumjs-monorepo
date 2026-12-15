@@ -1,4 +1,5 @@
 import { readDomainSnapshots } from '../domains/domainManagers.ts'
+
 import type { EthySpine } from '../spine/types.ts'
 
 export function buildCompactDomainContext(spine: EthySpine): Record<string, unknown> {

@@ -1,4 +1,7 @@
 import { type SlashDispatchCtx, dispatchSlashWidget } from '../ai/deterministicEngine.ts'
+import { MAX_VIEW_HISTORY } from '../spine/types.ts'
+import { buildDomainHelpWidget, buildHelpWidget } from '../tools/help.ts'
+
 import type {
   AiOverviewSections,
   EthySpine,
@@ -7,8 +10,6 @@ import type {
   TuiViewState,
   WidgetSpec,
 } from '../spine/types.ts'
-import { MAX_VIEW_HISTORY } from '../spine/types.ts'
-import { buildDomainHelpWidget, buildHelpWidget } from '../tools/help.ts'
 
 export function openPlazaView(
   view: TuiViewState,

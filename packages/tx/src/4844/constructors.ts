@@ -21,6 +21,7 @@ import {
 import { paramsTx } from '../params.ts'
 import { TransactionType } from '../types.ts'
 import { accessListBytesToJSON } from '../util/access.ts'
+import { txTypeBytes, validateNotArray } from '../util/internal.ts'
 
 import { Blob4844Tx, NetworkWrapperType, assertBlobNetworkWrapperVersion } from './tx.ts'
 
@@ -31,7 +32,6 @@ import type {
   JSONBlobTxNetworkWrapper,
   TxOptions,
 } from '../types.ts'
-import { txTypeBytes, validateNotArray } from '../util/internal.ts'
 import type { TxData, TxValuesArray } from './tx.ts'
 
 const validateBlobTransactionNetworkWrapper = (

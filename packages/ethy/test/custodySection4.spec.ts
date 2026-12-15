@@ -1,7 +1,6 @@
 import * as fs from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
-
 import {
   EthyChunkStore,
   EthyStorageStore,
@@ -9,7 +8,6 @@ import {
   SharedCodeDisk,
 } from '@ethereumjs/devp2p'
 import { createMerkleProof } from '@ethereumjs/mpt'
-import type { BALInput } from '@ethereumjs/util'
 import { Address, bytesToHex, equalsBytes, setLengthLeft } from '@ethereumjs/util'
 import { keccak_256 } from '@noble/hashes/sha3.js'
 import { assert, describe, it } from 'vitest'
@@ -21,12 +19,15 @@ import { activeHardfork, chainConfigForNetwork } from '../src/net/chainHardfork.
 import { RpcBlockWindowStore } from '../src/rpc/blockWindowStore.ts'
 import { type RpcHandlerContext, dispatchRpcMethod } from '../src/rpc/methods.ts'
 import { createSpine } from '../src/spine/createSpine.ts'
-import type { EthySpine } from '../src/spine/types.ts'
 import { StatyWriteIndex } from '../src/staty/writeIndex.ts'
 import { seedDemoEthyPivot } from '../src/sync/seedDemoState.ts'
 import { verifyProvenStorageKind1Job } from '../src/sync/snapVerifyJob.ts'
 import { SyntheticSnapPeer } from '../src/sync/syntheticPeer.ts'
+
 import { createCustodyLoopback, stubCustodianPeer } from './helpers/custodyLoopbackHarness.ts'
+
+import type { BALInput } from '@ethereumjs/util'
+import type { EthySpine } from '../src/spine/types.ts'
 
 function buildRpcCtx(
   sm: ReturnType<typeof createCustodyLoopback>['stateManager'],

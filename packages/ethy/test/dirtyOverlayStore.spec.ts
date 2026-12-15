@@ -1,7 +1,6 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-
 import { BINARY_ACCOUNT_SIZE } from '@ethereumjs/util'
 import { assert, describe, it } from 'vitest'
 

@@ -1,11 +1,13 @@
 import { isNodeAtChainHead, raiseBestPeerHead, resolveChainHeadClock } from '../spine/chainHead.ts'
-import type { EthySpine } from '../spine/types.ts'
+
 import { BOLD, DIM, RESET } from './ansi.ts'
+
+import type { EthySpine } from '../spine/types.ts'
 
 const CLOCK_INNER_GAP = 6
 
-export { isNodeAtChainHead, raiseBestPeerHead, resolveChainHeadClock }
 export type { ChainHeadClock } from '../spine/chainHead.ts'
+export { isNodeAtChainHead, raiseBestPeerHead, resolveChainHeadClock }
 
 function formatBlockLabel(block: bigint, atHead: boolean): string {
   const num = block.toLocaleString('en-US')

@@ -13,8 +13,9 @@ import { formatHumanCallPreview, renderPromptFacts } from '../src/ai/forensicDos
 import { InvestigationJournal, UserInterestRing } from '../src/ai/investigationJournal.ts'
 import { buildSignalDigest, digestForPrompt } from '../src/ai/signalDigest.ts'
 import { ETHEconomyDataManager } from '../src/economy/economyDataManager.ts'
-import type { SignalCandidate } from '../src/economy/types.ts'
 import { createSpine } from '../src/spine/createSpine.ts'
+
+import type { SignalCandidate } from '../src/economy/types.ts'
 import type { AiOverviewSections } from '../src/spine/types.ts'
 
 const sampleSignal: SignalCandidate = {

@@ -9,14 +9,17 @@ import {
 
 import { MAX_ETHY_RESPONSE_BYTES } from '../protocol/ethy/codec.ts'
 import { EthyMessageCodes } from '../protocol/ethy/codes.ts'
+import { isPublicRoutableIp } from '../rlpx/subnet.ts'
 import { type EthyKnownPeerRow, selectEthyPexPeers } from '../worker/ethyPex.ts'
+
+import { type EthyWitnessServeThrottle, allowWitnessServe } from './ethyWitnessThrottle.ts'
+import { SERVE_SOFT_RESPONSE_BYTES } from './serveGovernor.ts'
+
 import type { EthyChunkStore } from './ethyChunkStore.ts'
 import type { EthyStorageStore } from './ethyStorageStore.ts'
 import type { EthySubtreeRootBook } from './ethySubtreeRootBook.ts'
 import type { EthyWitnessQuery, EthyWitnessStore } from './ethyWitnessStore.ts'
-import { type EthyWitnessServeThrottle, allowWitnessServe } from './ethyWitnessThrottle.ts'
 import type { RollingBlockStore } from './rollingBlockStore.ts'
-import { SERVE_SOFT_RESPONSE_BYTES } from './serveGovernor.ts'
 import type { SharedCodeDisk } from './sharedCodeDisk.ts'
 
 export type { EthyWitnessServeThrottle } from './ethyWitnessThrottle.ts'
@@ -34,10 +37,15 @@ function safeBigInt(raw: unknown): bigint | undefined {
   return bytesToBigInt(raw)
 }
 
+const MAX_ETHY_REQ_ID_BYTES = 32
+const MAX_KIND2_PAIRS = 64
+const MAX_WITNESS_SLOTS_PER_QUERY = 128
+const MAX_WITNESS_SLOTS_PER_PACKET = 512
+
 function reqIdFromPayload(decoded: unknown): bigint {
   if (!Array.isArray(decoded) || decoded.length === 0) return 0n
   const id = decoded[0]
-  if (!(id instanceof Uint8Array)) return 0n
+  if (!(id instanceof Uint8Array) || id.length === 0 || id.length > MAX_ETHY_REQ_ID_BYTES) return 0n
   return bytesToBigInt(id)
 }
 
@@ -70,6 +78,8 @@ export type TryServeEthyGetOptions = {
   subtreeBook: EthySubtreeRootBook
   remoteBucketsBitmask: number
   witnessThrottle: EthyWitnessServeThrottle
+  allowPrivatePexTargets?: boolean
+  ethyServeChunks?: boolean
 }
 
 export function tryServeEthyGet(
@@ -86,6 +96,10 @@ export function tryServeEthyGet(
 ): EthyServedReply | undefined {
   const reqId = reqIdFromPayload(decoded)
   const reqIdB = bigIntToUnpaddedBytes(reqId)
+  const serveChunks = opts.ethyServeChunks !== false
+  if (!serveChunks && msgName !== 'GET_ETHY_PEERS' && msgName.startsWith('GET_')) {
+    return undefined
+  }
 
   if (msgName === 'GET_BUCKET_MANIFEST') {
     if (!Array.isArray(decoded) || decoded.length < 2) return undefined
@@ -255,6 +269,7 @@ export function tryServeEthyGet(
       const pairsRaw = decoded[2]
       if (!Array.isArray(pairsRaw)) return undefined
       const pairs = pairsRaw
+        .slice(0, MAX_KIND2_PAIRS)
         .filter(
           (p): p is [Uint8Array, Uint8Array] =>
             Array.isArray(p) &&
@@ -291,14 +306,18 @@ export function tryServeEthyGet(
       const b = blocks.getByNumber(n)
       if (b !== undefined) {
         const bal = b.balRlp ?? new Uint8Array(0)
+        const nextBytes = bytes + b.headerRlp.length + bal.length
+        if (tuples.length > 0 && nextBytes > MAX_ETHY_RESPONSE_BYTES) break
         tuples.push([bigIntToUnpaddedBytes(n), b.headerRlp, bal])
-        bytes += b.headerRlp.length + bal.length
+        bytes = nextBytes
         continue
       }
       const diskBundle = chunks.getBalBundleFromDisk(n)
       if (diskBundle === undefined) break
+      const nextBytes = bytes + diskBundle.headerRlp.length + diskBundle.balRlp.length
+      if (tuples.length > 0 && nextBytes > MAX_ETHY_RESPONSE_BYTES) break
       tuples.push([bigIntToUnpaddedBytes(n), diskBundle.headerRlp, diskBundle.balRlp])
-      bytes += diskBundle.headerRlp.length + diskBundle.balRlp.length
+      bytes = nextBytes
     }
     return {
       code: EthyMessageCodes.BAL_RANGE,
@@ -321,7 +340,10 @@ export function tryServeEthyGet(
       if (excludeHex !== undefined && idHex === excludeHex) return false
       return true
     })
-    const selected = selectEthyPexPeers(candidates, maxPeers, desiredBucketsMask)
+    let selected = selectEthyPexPeers(candidates, maxPeers, desiredBucketsMask)
+    if (opts.allowPrivatePexTargets !== true) {
+      selected = selected.filter((p) => isPublicRoutableIp(p.address))
+    }
     const rows: unknown[] = []
     for (const p of selected) {
       rows.push([
@@ -359,13 +381,20 @@ export function tryServeEthyGet(
     const rawQueries = decoded[3]
     if (!Array.isArray(rawQueries)) return undefined
     const queries: EthyWitnessQuery[] = []
+    let slotBudget = MAX_WITNESS_SLOTS_PER_PACKET
     for (const q of rawQueries.slice(0, 64)) {
       if (!Array.isArray(q) || q.length < 2) continue
       if (!(q[0] instanceof Uint8Array) || q[0].length !== 32) continue
       const slotHashes = Array.isArray(q[1])
-        ? q[1].filter((h): h is Uint8Array => h instanceof Uint8Array && h.length === 32)
+        ? q[1]
+            .filter((h): h is Uint8Array => h instanceof Uint8Array && h.length === 32)
+            .slice(0, MAX_WITNESS_SLOTS_PER_QUERY)
         : []
-      queries.push({ accountHash: q[0], slotHashes })
+      if (slotHashes.length === 0 && slotBudget <= 0) continue
+      const take = Math.min(slotHashes.length, slotBudget)
+      queries.push({ accountHash: q[0], slotHashes: slotHashes.slice(0, take) })
+      slotBudget -= take
+      if (slotBudget <= 0) break
     }
     const groups = opts.witnessStore.resolveWitnesses(minAnchor, budget, queries)
     let actualBytes = 0

@@ -1,9 +1,8 @@
-import { bytesToHex, hexToBytes } from '@ethereumjs/util'
-import { assert, describe, it } from 'vitest'
-import { ethyKeccak256 } from '../src/crypto/keccak.ts'
-
 import { Common } from '@ethereumjs/common'
 import { createFlatStateManager } from '@ethereumjs/statemanager'
+import { bytesToHex, hexToBytes } from '@ethereumjs/util'
+import { assert, describe, it } from 'vitest'
+
 import { DeterministicIntentEngine } from '../src/ai/deterministicEngine.ts'
 import { fingerprintBytecode } from '../src/contracts/bytecodeFingerprint.ts'
 import {
@@ -19,6 +18,7 @@ import {
   catalogSelectorForSignature,
   catalogTopic0ForSignature,
 } from '../src/contracts/signatureCatalog.ts'
+import { ethyKeccak256 } from '../src/crypto/keccak.ts'
 import { ETHEconomyDataManager } from '../src/economy/economyDataManager.ts'
 import { activeHardfork, chainConfigForNetwork } from '../src/net/chainHardfork.ts'
 import { createSpine } from '../src/spine/createSpine.ts'

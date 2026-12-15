@@ -2,8 +2,11 @@ import * as fs from 'node:fs'
 import * as path from 'node:path'
 
 import { computeSnapProgressPct, snapBucketsDoneCount } from '../spine/buckets.ts'
-import type { DiagnosticEvent, EthySpine } from '../spine/types.ts'
+
+import { diskWritesPaused } from './diskWatchdog.ts'
 import { networkPersistDir } from './peerBook.ts'
+
+import type { DiagnosticEvent, EthySpine } from '../spine/types.ts'
 
 /** Cap each log file at 4 MiB, rotating once (`*.log` -> `*.1.log`). */
 export const MAX_LOG_FILE_BYTES = 4 * 1024 * 1024
@@ -280,6 +283,7 @@ export class EthyFlightRecorder {
   }
 
   private scheduleFlush(): void {
+    if (diskWritesPaused(this.spine)) return
     if (this.flushScheduled) return
     this.flushScheduled = true
     setTimeout(() => {
@@ -289,6 +293,7 @@ export class EthyFlightRecorder {
   }
 
   private async flushAsync(): Promise<void> {
+    if (diskWritesPaused(this.spine)) return
     if (this.generalQueue.length > 0) {
       const batch = this.generalQueue.join('')
       this.generalQueue = []

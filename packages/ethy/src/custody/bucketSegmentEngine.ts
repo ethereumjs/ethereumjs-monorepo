@@ -1,11 +1,10 @@
 import * as fs from 'node:fs'
 import * as fsp from 'node:fs/promises'
 import * as path from 'node:path'
-
-import type { BinaryPathBatchOp, BinaryPathNodeStore } from '@ethereumjs/mpt'
 import { bytesToUnprefixedHex, equalsBytes } from '@ethereumjs/util'
 
 import { ethyKeccak256 } from '../crypto/keccak.ts'
+
 import { GlobalNodeCache } from './globalNodeCache.ts'
 import {
   DUAL_HEADER_BYTES,
@@ -19,6 +18,8 @@ import {
   pickValidHeader,
   scanRecordFrames,
 } from './segmentFrame.ts'
+
+import type { BinaryPathBatchOp, BinaryPathNodeStore } from '@ethereumjs/mpt'
 
 export type TrieNamespace = {
   nsKind: number
@@ -112,6 +113,24 @@ export class BucketSegmentEngine {
     const key = BucketSegmentEngine.shardsDirForBucket(dataDir, bucket)
     engineCache.delete(key)
     syncEngineCache.delete(key)
+  }
+
+  /** Flush only already-open cached bucket engines for `dataDir` in parallel (never creates fresh dirs on shutdown). */
+  static async flushOpenBuckets(dataDir: string, buckets: readonly number[]): Promise<void> {
+    const tasks: Promise<void>[] = []
+    for (const bucket of buckets) {
+      const key = BucketSegmentEngine.shardsDirForBucket(dataDir, bucket)
+      const syncCached = syncEngineCache.get(key)
+      if (syncCached !== undefined) {
+        tasks.push(syncCached.flushBackground().catch(() => {}))
+        continue
+      }
+      const pending = engineCache.get(key)
+      if (pending !== undefined) {
+        tasks.push(pending.then((eng) => eng.flushBackground()).catch(() => {}))
+      }
+    }
+    await Promise.all(tasks)
   }
 
   /**

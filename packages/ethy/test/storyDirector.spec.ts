@@ -2,8 +2,9 @@ import { describe, expect, it } from 'vitest'
 
 import { InvestigationJournal } from '../src/ai/investigationJournal.ts'
 import { isDecodedPreview, isInterestingProposerGraffiti } from '../src/ai/storyBeats.ts'
-import type { StoryBrief } from '../src/ai/storyBrief.ts'
 import { directStory, parseLensOverride } from '../src/ai/storyDirector.ts'
+
+import type { StoryBrief } from '../src/ai/storyBrief.ts'
 
 const brief = (over: Partial<StoryBrief> = {}): StoryBrief => ({
   network: 'mainnet',

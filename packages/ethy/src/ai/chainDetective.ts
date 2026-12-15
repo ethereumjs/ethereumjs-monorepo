@@ -1,13 +1,7 @@
-import type { ChainConfig } from '@ethereumjs/common'
-import type { FlatStateManager } from '@ethereumjs/statemanager'
-
-import type { ContractDossierStore } from '../contracts/contractDossierStore.ts'
-import type { ETHEconomyDataManager } from '../economy/economyDataManager.ts'
-import type { SignalCandidate } from '../economy/types.ts'
-import type { EthySandbox } from '../evm/sandbox.ts'
 import { deriveCapabilities } from '../spine/createSpine.ts'
 import { recordDiagnostic } from '../spine/diagnostics.ts'
-import type { AiOverviewSections, ChainDispatchCard, EthySpine } from '../spine/types.ts'
+import { sanitizeTerminalText } from '../tui/ansi.ts'
+
 import {
   type AiRunLog,
   type AiRunTraceRecord,
@@ -15,14 +9,12 @@ import {
   createAiRunLog,
 } from './aiRunTrace.ts'
 import { selectLoreCards } from './ethereumLore.ts'
-import type { LlmTransport } from './fixtureEngine.ts'
 import {
   type ForensicDossier,
   buildForensicDossier,
   renderPromptFacts,
   stripInternalDossierFields,
 } from './forensicDossierBuilder.ts'
-import { InvestigationJournal, UserInterestRing } from './investigationJournal.ts'
 import {
   INVESTIGATION_TOOL_NAMES,
   type InvestigationContext,
@@ -33,7 +25,6 @@ import { parseLlmJSONObject } from './llmClient.ts'
 import { LlmWireError, llmErrorKindFromUnknown } from './llmWireError.ts'
 import { type ModelTier, inferModelTier, maxLoreCards, maxStoryTokens } from './modelTier.ts'
 import { parseStoryOutput } from './parseStoryOutput.ts'
-import type { StoryBeatKind } from './storyBeats.ts'
 import { buildStoryBrief } from './storyBrief.ts'
 import {
   type StoryLens,
@@ -44,6 +35,17 @@ import {
 } from './storyDirector.ts'
 import { buildDeterministicFieldNote } from './storyFallback.ts'
 import { buildScoutSystem, buildStorytellerSystem, cardFromProse } from './storyNarrator.ts'
+
+import type { ChainConfig } from '@ethereumjs/common'
+import type { FlatStateManager } from '@ethereumjs/statemanager'
+import type { ContractDossierStore } from '../contracts/contractDossierStore.ts'
+import type { ETHEconomyDataManager } from '../economy/economyDataManager.ts'
+import type { SignalCandidate } from '../economy/types.ts'
+import type { EthySandbox } from '../evm/sandbox.ts'
+import type { AiOverviewSections, ChainDispatchCard, EthySpine } from '../spine/types.ts'
+import type { LlmTransport } from './fixtureEngine.ts'
+import type { InvestigationJournal, UserInterestRing } from './investigationJournal.ts'
+import type { StoryBeatKind } from './storyBeats.ts'
 
 function safeJSON(obj: unknown): string {
   return JSON.stringify(obj, (_key, val) => (typeof val === 'bigint' ? val.toString() : val))
@@ -129,17 +131,36 @@ export function parseDetectiveTriage(obj: Record<string, unknown>): DetectiveTri
   return undefined
 }
 
+function stripDispatchUrls(raw: string): string {
+  return raw
+    .replace(/https?:\/\/[^\s<>"')]+/gi, '[link removed]')
+    .replace(/\bwww\.[a-z0-9.-]+\.[a-z]{2,}(?:\/[^\s]*)?/gi, '[link removed]')
+}
+
+function sanitizeDispatchField(raw: string, maxLen: number): string {
+  return stripDispatchUrls(sanitizeTerminalText(raw, { allowNewlines: true }))
+    .trim()
+    .slice(0, maxLen)
+}
+
 function dispatchCardFromRecord(obj: Record<string, unknown>): ChainDispatchCard | undefined {
-  const headline = typeof obj.headline === 'string' ? obj.headline.trim().slice(0, 84) : ''
-  const body = typeof obj.body === 'string' ? obj.body.trim() : ''
+  const headline = typeof obj.headline === 'string' ? sanitizeDispatchField(obj.headline, 84) : ''
+  const body = typeof obj.body === 'string' ? sanitizeDispatchField(obj.body, 2000) : ''
   if (headline.length === 0 || body.length === 0) return undefined
+  const suggestedAction =
+    typeof obj.suggestedAction === 'string'
+      ? sanitizeDispatchField(obj.suggestedAction, 512)
+      : undefined
+  const rawAddr = typeof obj.relatedAddress === 'string' ? obj.relatedAddress.trim() : undefined
+  const relatedAddress =
+    rawAddr !== undefined && /^0x[0-9a-fA-F]{40}$/.test(rawAddr) ? rawAddr : undefined
   return {
     category: typeof obj.category === 'string' ? obj.category : 'watch',
     severity: typeof obj.severity === 'string' ? obj.severity : 'notable',
     headline,
-    body: body.slice(0, 2000),
-    relatedAddress: typeof obj.relatedAddress === 'string' ? obj.relatedAddress : undefined,
-    suggestedAction: typeof obj.suggestedAction === 'string' ? obj.suggestedAction : undefined,
+    body,
+    relatedAddress,
+    suggestedAction: suggestedAction && suggestedAction.length > 0 ? suggestedAction : undefined,
     atMs: Date.now(),
     deterministic: false,
   }

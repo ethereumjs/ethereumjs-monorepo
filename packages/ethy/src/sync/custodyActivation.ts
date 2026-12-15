@@ -1,5 +1,7 @@
 import { bytesToUnprefixedHex } from '@ethereumjs/util'
+
 import { ethyKeccak256 } from '../crypto/keccak.ts'
+
 import type { EthySpine } from '../spine/types.ts'
 
 export type CustodyBucketProgress = {

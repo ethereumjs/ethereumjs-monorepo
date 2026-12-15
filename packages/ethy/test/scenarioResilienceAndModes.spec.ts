@@ -1,4 +1,4 @@
-import { assert, afterEach, describe, it } from 'vitest'
+import { afterEach, assert, describe, it } from 'vitest'
 
 import {
   type ScenarioNode,
@@ -70,7 +70,7 @@ describe('[Ethy/Scenario]: Resilience, modes & TUI honesty', () => {
       node: re,
     })
     await assertNodeHonesty(re)
-  })
+  }, 15_000)
 
   it('2. empty SNAP replies quarantine bad peer; healthy peer completes custody', async () => {
     const world = await createWorld({ initialHead: 10_601_700n, historyBlocks: 130 })

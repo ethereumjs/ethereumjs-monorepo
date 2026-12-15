@@ -1,4 +1,3 @@
-import type { ChainConfig } from '@ethereumjs/common'
 import {
   type BALJSONBlockAccessList,
   createBlockLevelAccessListFromRLP,
@@ -20,6 +19,10 @@ import {
   parseBlockReceiptsBatchPayload,
   peerIdToBytes,
 } from '../net/pivotHeader.ts'
+
+import { verifyBundleRoots } from './verifyBundleRoots.ts'
+
+import type { ChainConfig } from '@ethereumjs/common'
 import type { EthySpine, PeerTelemetry } from '../spine/types.ts'
 
 export const BAL_BATCH_SIZE = 32
@@ -286,7 +289,7 @@ export function advanceBalBatchEthMessage(
   }
   if (msg.code === EthMessageCodes.BLOCK_BODIES && batch.stage === 'bodies') {
     if (!requestIdMatches(batch.ethVersion, msg.payload, batch.bodiesRequestId)) return 'ignore'
-    const bodies = parseBlockBodiesBatchPayload(msg.payload)
+    const bodies = parseBlockBodiesBatchPayload(batch.ethVersion, msg.payload)
     if (bodies === null || bodies.length === 0) return 'failed'
     batch.bodiesRlp = bodies
     batch.stage = 'receipts'
@@ -404,6 +407,26 @@ export function materializeBalBatch(
     })
   }
   return { ok: true, blocks }
+}
+
+/** Verify tx/withdrawal/receipt roots for full batches before state/serve commits. */
+export async function verifyMaterializedBalBatchBlocks(
+  blocks: VerifiedBalBatchBlock[],
+  chain: ChainConfig,
+  hardfork: string,
+): Promise<{ ok: true } | { ok: false; reason: string }> {
+  for (const row of blocks) {
+    if (row.bodyRlp === undefined || row.receiptsEth69Rlp === undefined) continue
+    const verified = await verifyBundleRoots({
+      headerRlp: row.header.headerRlp,
+      bodyRlp: row.bodyRlp,
+      receiptsEth69Rlp: row.receiptsEth69Rlp,
+      chain,
+      hardfork,
+    })
+    if (!verified.ok) return verified
+  }
+  return { ok: true }
 }
 
 export function sendBalBatchFromClient(

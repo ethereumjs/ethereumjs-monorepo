@@ -1,7 +1,8 @@
 import { formatRamGiB } from '../../ai/hardwareCheck.ts'
-import type { WidgetSpec } from '../../spine/types.ts'
 import { BOLD, DIM, FG, RESET, truncateVisible, visibleWidth } from '../ansi.ts'
 import { fixedLine } from '../layout.ts'
+
+import type { WidgetSpec } from '../../spine/types.ts'
 
 function centerLine(text: string, width: number): string {
   const vis = visibleWidth(text)

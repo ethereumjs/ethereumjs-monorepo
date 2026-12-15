@@ -1,7 +1,6 @@
 import * as fs from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
-
 import { MerklePatriciaTrie } from '@ethereumjs/mpt'
 import {
   BINARY_ACCOUNT_SIZE,
@@ -29,8 +28,9 @@ import {
   type BinaryAccountJournalRecord,
   encodeBinaryAccountJournalBatch,
 } from '../src/persist/journal.ts'
-import type { SnapPivotStore } from '../src/persist/snapStore.ts'
 import { enqueueProtocol } from '../src/runtime/lanes.ts'
+
+import type { SnapPivotStore } from '../src/persist/snapStore.ts'
 
 const BUCKET = 1
 

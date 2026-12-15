@@ -76,6 +76,16 @@ LimitNOFILE=65535
 WantedBy=multi-user.target
 ```
 
+## Day-0 origin seeders (`N = 3 → 50 → 1,000+`)
+
+Graduate an Ethy custody swarm from a handful of operator seeders to organic discovery without shipping new runtime dependencies.
+
+1. **Origin custodians (2–4 VPS):** `ethy <network> --headless --full --snap-bootstrap --public --datadir …` with router TCP/UDP `30303` forwarded (or `--nat extip:<ip>`).
+2. **Rendezvous seeds (1–2):** `ethy <network> --rendezvous --nat auto --port 30303` (stateless; no pivot dirs, JSON-RPC, or model runner). Optional `--export-enr /var/lib/ethy/rendezvous-export.json` every 60s.
+3. **DNS tree (optional):** `tsx packages/ethy/scripts/ethy-dns-tree.ts --domain ethy.<network>.example --seq 1 --key <hex> --input /var/lib/ethy/rendezvous-export.json` then publish TXT records; point joiners at `--ethy-dns` with your signed EIP-1459 DNS tree URL.
+4. **Health:** watch public-node ratio in telemetry; target `>15%` public custodians before retiring `--snap-bootstrap` on laptops.
+5. **Rendezvous RSS check (operator):** after 60s, `process.memoryUsage().rss` should stay **under 30 MiB** and no `pivots/` tree should appear under the rendezvous datadir.
+
 ## What is not working
 
 - Most reachable Sepolia ENRs answer HELLO and then disconnect with `TOO_MANY_PEERS`. That is their peer cap, not our fork id.

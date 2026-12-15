@@ -1,16 +1,17 @@
+import { Common, Hoodi } from '@ethereumjs/common'
 import { assert, describe, it } from 'vitest'
 
-import { Common, Hoodi } from '@ethereumjs/common'
 import { parseBeaconLightArgs } from '../src/cli/args.ts'
 import { createBeaconLightClient } from '../src/client.ts'
 import { LightClientRunner } from '../src/runner.ts'
-import type { BeaconLightTransport } from '../src/transport.ts'
 
 import {
   buildBootstrap,
   buildTestSyncCommittee,
   signAttestedHeader,
 } from './fixtures/syntheticCommittee.ts'
+
+import type { BeaconLightTransport } from '../src/transport.ts'
 
 describe('[BeaconLight]: CLI args and demo path', () => {
   it('parses network and flags', () => {
@@ -27,7 +28,7 @@ describe('[BeaconLight]: CLI args and demo path', () => {
     assert.ok(client.getHeadExecution()?.blockNumber === 42)
   })
 
-  it('LightClientRunner.pollOnce() re-bootstraps when stored snapshot is multiple sync committee periods behind', async () => {
+  it('LightClientRunner.pollOnce() stays on stored anchor when catch-up cannot verify live optimistic update', async () => {
     const common = new Common({ chain: Hoodi })
     const client = createBeaconLightClient({ common })
     // Bootstrap at slot 100_000 (period 12) with an empty nextSyncCommittee
@@ -64,9 +65,9 @@ describe('[BeaconLight]: CLI args and demo path', () => {
     })
 
     const res = await runner.pollOnce()
-    assert.equal(res.optimisticApplied, true)
-    assert.isUndefined(res.error)
-    assert.equal(client.getHeadExecution()?.slot, liveOptSlot)
+    assert.equal(res.optimisticApplied, false)
+    assert.isDefined(res.error)
+    assert.equal(client.getHeadExecution()?.slot, 100_000)
     assert.equal(client.getHeadExecution()?.blockNumber, 42)
   })
 })

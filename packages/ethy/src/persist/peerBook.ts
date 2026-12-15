@@ -1,9 +1,11 @@
 import * as fs from 'node:fs'
 import * as path from 'node:path'
-
-import type { PeerInfo, WorkerPeerSnapshot } from '@ethereumjs/devp2p'
+import { type PeerInfo, type WorkerPeerSnapshot, subnetKeyForIp } from '@ethereumjs/devp2p'
 
 import { peerIdToBytes } from '../net/pivotHeader.ts'
+import { sanitizeTerminalText } from '../tui/ansi.ts'
+
+import { writeJSONAtomicDurable } from './atomicFile.ts'
 
 /** One remembered RLPx peer for this chain (session quality, not UDP bonds). */
 export type PeerBookRow = {
@@ -58,6 +60,29 @@ export function timeoutHoldMs(streak: number): number {
 
 /** Remembered peers dialed at boot and on each VIP pass. Kept small so the table is not filled before snap starts. */
 export const PEER_BOOK_STARTUP_DIALS = 6
+export const PEER_BOOK_MAX_PER_SUBNET = 4
+export const PEER_BOOK_MAX_DIALS_PER_SUBNET = 2
+
+function peerBookSubnetKey(row: PeerBookRow): string | undefined {
+  return subnetKeyForIp(row.address)
+}
+
+function applySubnetDialCap(rows: PeerBookRow[], maxPerSubnet: number): PeerBookRow[] {
+  const perSubnet = new Map<string, number>()
+  const out: PeerBookRow[] = []
+  for (const row of rows) {
+    const key = peerBookSubnetKey(row)
+    if (key === undefined) {
+      out.push(row)
+      continue
+    }
+    const n = perSubnet.get(key) ?? 0
+    if (n >= maxPerSubnet) continue
+    perSubnet.set(key, n + 1)
+    out.push(row)
+  }
+  return out
+}
 /** Backoff cap for peers with no successful snap responses (WP-04a). */
 export const PEER_TOO_MANY_PEERS_HOLD_MAX_MS = 5 * 60 * 1000
 /** Backoff cap for HELLO-verified snapCapable peers that have not landed a slot yet. */
@@ -83,10 +108,10 @@ export function peerBookFilePath(dataDir: string, network: string): string {
 }
 
 export function clientFamilyFromClientId(clientId: string): string | undefined {
-  const trimmed = clientId.trim()
+  const trimmed = sanitizeTerminalText(clientId).trim()
   if (trimmed.length === 0) return undefined
   const slash = trimmed.indexOf('/')
-  return slash > 0 ? trimmed.slice(0, slash) : trimmed.split(/\s+/)[0]
+  return (slash > 0 ? trimmed.slice(0, slash) : trimmed.split(/\s+/)[0])?.slice(0, 48)
 }
 
 function lastSuccessAt(row: PeerBookRow): number | undefined {
@@ -241,7 +266,10 @@ export type PeerBookOpenOptions = {
 }
 
 export class PeerBookStore {
-  readonly expectedForkHash: string
+  private _expectedForkHash: string
+  get expectedForkHash(): string {
+    return this._expectedForkHash
+  }
   private readonly _path: string
   private readonly _enabled: boolean
   private readonly _rows = new Map<string, PeerBookRow>()
@@ -251,7 +279,7 @@ export class PeerBookStore {
   private _persistTimer: ReturnType<typeof setTimeout> | undefined
 
   private constructor(opts: PeerBookOpenOptions, rows: Map<string, PeerBookRow>) {
-    this.expectedForkHash = opts.expectedForkHash
+    this._expectedForkHash = opts.expectedForkHash
     this._path = peerBookFilePath(opts.dataDir, opts.network)
     this._enabled = opts.enabled
     this._rows = rows
@@ -275,6 +303,20 @@ export class PeerBookStore {
 
   discoveryNodeStorePath(dataDir: string, network: string): string {
     return discoveryNodeStorePath(dataDir, network)
+  }
+
+  /** Rewrite stored fork hashes after a live hardfork rollover (WP-23). */
+  updateExpectedForkHash(forkHash: string): void {
+    if (forkHash === this._expectedForkHash) return
+    const prev = this._expectedForkHash
+    this._expectedForkHash = forkHash
+    for (const row of this._rows.values()) {
+      if (row.forkHash === prev) {
+        row.forkHash = forkHash
+        this._dirty = true
+      }
+    }
+    this.schedulePersist()
   }
 
   /** Drop stale, alien-chain, or fork-mismatched rows before redial. */
@@ -362,7 +404,10 @@ export class PeerBookStore {
     limit = PEER_BOOK_STARTUP_DIALS,
     opts?: { requireSnap?: boolean },
   ): PeerInfo[] {
-    const ranked = rankPeerRows(this._rows.values(), now, opts).slice(0, limit)
+    const ranked = applySubnetDialCap(
+      rankPeerRows(this._rows.values(), now, opts),
+      PEER_BOOK_MAX_DIALS_PER_SUBNET,
+    ).slice(0, limit)
     return ranked.map((row) => this._rowToPeerInfo(row))
   }
 
@@ -372,7 +417,10 @@ export class PeerBookStore {
     limit = PEER_BOOK_STARTUP_DIALS,
     opts?: { requireSnap?: boolean },
   ): PeerInfo[] {
-    const ranked = rankPeerRows(this._rows.values(), now, opts)
+    const ranked = applySubnetDialCap(
+      rankPeerRows(this._rows.values(), now, opts),
+      PEER_BOOK_MAX_DIALS_PER_SUBNET,
+    )
     return ranked.slice(0, limit).map((row) => this._rowToPeerInfo(row))
   }
 
@@ -616,7 +664,7 @@ export class PeerBookStore {
     for (const [id, row] of this._rows) {
       obj[id] = row
     }
-    fs.writeFileSync(this._path, JSON.stringify(obj))
+    writeJSONAtomicDurable(this._path, obj)
   }
 
   /** Test and inspection hook. */
@@ -637,7 +685,7 @@ export class PeerBookStore {
     const udpPort = peer.udpPort ?? peer.tcpPort
     let row = this._rows.get(id)
     if (row === undefined) {
-      row = {
+      const candidate: PeerBookRow = {
         id,
         address: peer.address,
         udpPort,
@@ -648,6 +696,15 @@ export class PeerBookStore {
         resetStreak: 0,
         tooManyPeersStreak: 0,
       }
+      const subnetKey = peerBookSubnetKey(candidate)
+      if (subnetKey !== undefined) {
+        let onSubnet = 0
+        for (const existing of this._rows.values()) {
+          if (peerBookSubnetKey(existing) === subnetKey) onSubnet++
+        }
+        if (onSubnet >= PEER_BOOK_MAX_PER_SUBNET) return undefined
+      }
+      row = candidate
       this._rows.set(id, row)
     } else {
       row.address = peer.address

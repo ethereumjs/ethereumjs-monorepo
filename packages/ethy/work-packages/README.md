@@ -428,8 +428,7 @@ Every Work Package delivers a **runnable, observable, and live-testable incremen
                                           ┌─────────────────────────────────────────┐
                                           │ WP-19: Mainnet Load, Memory Stability,  │
                                           │        P2P Serving Hardening & 4-Tier   │
-                                          │        Scale Assurance                  │
-                                          │        (READY_FOR_PLANNING)             │
+                                          │        Scale Assurance (DONE)           │
                                           └───────────────────┬─────────────────────┘
                                                               │
                                                               ▼
@@ -447,36 +446,60 @@ Every Work Package delivers a **runnable, observable, and live-testable incremen
                                           │         Smoke Gate (DONE)               │
                                           └───────────────────┬─────────────────────┘
                                                               │
-                                                              ▼ (Holistic Pre-Beta / v1 Tracks — SKETCH)
+                                                              ▼ (Holistic Pre-Beta / v1 Tracks)
                                           ┌─────────────────────────────────────────┐
                                           │ WP-21: Security, Threat Model &         │
-                                          │        Supply-Chain Hardening (SKETCH)  │
+                                          │        Supply-Chain Hardening           │
+                                          │        (DONE)                           │
+                                          └───────────────────┬─────────────────────┘
+                                                              │
+                                                              ▼
+                                          ┌─────────────────────────────────────────┐
+                                          │ WP-21a: Code-Level Cryptographic,       │
+                                          │         Protocol Verification & DoS     │
+                                          │         Hardening (DONE)                │
+                                          └───────────────────┬─────────────────────┘
+                                                              │
+                                                              ▼
+                                          ┌─────────────────────────────────────────┐
+                                          │ WP-21b: Upstream Library Graduation —   │
+                                          │         Core Primitives, Verification,  │
+                                          │         Execution & Scale Tooling       │
+                                          │         (DONE)                          │
                                           └───────────────────┬─────────────────────┘
                                                               │
                                                               ▼
                                           ┌─────────────────────────────────────────┐
                                           │ WP-22: Home-Router NAT Topology &       │
-                                          │        Day-0 Mainnet Bootstrap (SKETCH, │
-                                          │        absorbs WP-09)                   │
+                                          │        Day-0 Mainnet Bootstrap          │
+                                          │        (DONE, + WP-09)                  │
                                           └───────────────────┬─────────────────────┘
                                                               │
                                                               ▼
                                           ┌─────────────────────────────────────────┐
                                           │ WP-23: Live Hardfork Rollover, CL Weak  │
                                           │        Subjectivity & Schema Versioning │
-                                          │        (SKETCH)                         │
+                                          │        (DONE)                           │
+                                          └───────────────────┬─────────────────────┘
+                                                              │
+                                                              ▼
+                                          ┌─────────────────────────────────────────┐
+                                          │ WP-23a: Arbitrary & Preset Networks,    │
+                                          │         Genesis → BAL & Local --dev     │
+                                          │         (DONE)                          │
                                           └───────────────────┬─────────────────────┘
                                                               │
                                                               ▼
                                           ┌─────────────────────────────────────────┐
                                           │ WP-24: Wallet/Dapp/Dev RPC Ecosystem &  │
-                                          │        Privacy Boundaries (SKETCH)      │
+                                          │        Privacy Boundaries               │
+                                          │        (DONE)                           │
                                           └───────────────────┬─────────────────────┘
                                                               │
                                                               ▼
                                           ┌─────────────────────────────────────────┐
                                           │ WP-25: Data Lifecycle, Crash Recovery,  │
-                                          │        Disk Guardrails & Ops (SKETCH)   │
+                                          │        Disk Guardrails & Ops (PLANNED)  │
                                           └───────────────────┬─────────────────────┘
                                                               │
                                                               ▼

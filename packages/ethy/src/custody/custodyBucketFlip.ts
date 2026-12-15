@@ -1,10 +1,11 @@
+import { refreshEthyWorkerAdvertisement } from '../net/ethyAdvertise.ts'
+
+import { closedMaskFromCustodyPlanes } from './custodyPlan.ts'
+
 import type { Devp2pWorkerClient } from '@ethereumjs/devp2p'
 import type { FlatStateManager } from '@ethereumjs/statemanager'
-
-import { refreshEthyWorkerAdvertisement } from '../net/ethyAdvertise.ts'
 import type { SnapPivotStore } from '../persist/snapStore.ts'
 import type { EthySpine } from '../spine/types.ts'
-import { closedMaskFromCustodyPlanes } from './custodyPlan.ts'
 import type { SubtreeCustodyRegistry } from './subtreeCustodyRegistry.ts'
 
 export type CustodyPlane = 'accounts' | 'code' | 'storage'

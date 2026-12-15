@@ -1,8 +1,9 @@
-import type { FlatStateManager } from '@ethereumjs/statemanager'
 import { KECCAK256_NULL, bytesToHex, equalsBytes } from '@ethereumjs/util'
 
-import type { SnapPivotStore } from '../persist/snapStore.ts'
 import { snapBucketsDoneCount } from '../spine/buckets.ts'
+
+import type { FlatStateManager } from '@ethereumjs/statemanager'
+import type { SnapPivotStore } from '../persist/snapStore.ts'
 import type { EthySpine, WidgetSpec } from '../spine/types.ts'
 
 function shortHex(bytes: Uint8Array): string {
@@ -25,7 +26,7 @@ function sampleAccountRows(
   opts: { prefixHex?: string; limit: number; sortByBalanceDesc?: boolean },
   spine?: EthySpine,
 ) {
-  let rows = stateManager
+  const rows = stateManager
     .sampleAccounts(opts)
     .filter((row) => rowInClosedCustody(row.accountHash, spine))
   if (rows.length < opts.limit && snapStore !== undefined) {

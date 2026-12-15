@@ -1,8 +1,8 @@
 import { readDomainSnapshots } from '../domains/domainManagers.ts'
 import { deriveCapabilities } from '../spine/createSpine.ts'
 import { type AiOverviewSections, DOMAIN_ORDER, type EthySpine } from '../spine/types.ts'
+
 import { buildCompactDomainContext } from './compactContext.ts'
-import type { LlmTransport } from './fixtureEngine.ts'
 import { parseLlmJSONObject } from './llmClient.ts'
 import {
   MAX_AI_TOTAL_CHARS,
@@ -10,6 +10,8 @@ import {
   clampOverviewSections,
 } from './overviewNarrator.ts'
 import { ETHY_USAGE_PLAYBOOK } from './usagePlaybook.ts'
+
+import type { LlmTransport } from './fixtureEngine.ts'
 
 export const AI_PULSE_INTERVAL_MS = 45_000
 

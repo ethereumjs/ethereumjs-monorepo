@@ -1,5 +1,9 @@
 import { ETHY_CLIENT_NAME, getEthyClientVersion } from '../clientMeta.ts'
 
+import { createSnapBuckets, formatSnapCapabilityLabel } from './buckets.ts'
+
+import type { CapabilityReadiness, EthyPhase, EthySpine } from './types.ts'
+
 function countBits16(mask: number): number {
   let n = 0
   for (let i = 0; i < 16; i++) {
@@ -7,8 +11,6 @@ function countBits16(mask: number): number {
   }
   return n
 }
-import { createSnapBuckets, formatSnapCapabilityLabel } from './buckets.ts'
-import type { CapabilityReadiness, EthyPhase, EthySpine } from './types.ts'
 
 export type P2pCitizenshipKind =
   | 'offline'
@@ -301,6 +303,8 @@ export function createSpine(network: string, chainId: bigint): EthySpine {
 }
 
 export function setPhase(spine: EthySpine, phase: EthyPhase): void {
+  const prev = spine.phase
   spine.phase = phase
   deriveCapabilities(spine)
+  if (phase !== prev) spine.onPhaseChange?.(phase)
 }

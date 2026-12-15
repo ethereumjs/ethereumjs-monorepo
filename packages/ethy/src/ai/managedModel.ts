@@ -37,6 +37,7 @@ export const DEFAULT_MANAGED_MODEL_SPEC: ManagedModelSpec = {
   downloadUrl: DEFAULT_URL,
   expectedBytes: 1_280_835_840,
   minValidBytes: 100 * 1024 * 1024,
+  sha256: 'aaf42c8b7c3cab2bf3d69c355048d4a0ee9973d48f16c731c0520ee914699223',
   downloadHint: 'Auto-installs local runner (~17 MB) + Qwen3.5-2B (~1.28 GB) on first use',
   ollamaFamilyHints: ['qwen3.5:2b', 'qwen3.5', 'qwen3:4b', 'qwen3'],
 }

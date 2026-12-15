@@ -2,8 +2,9 @@ import { describe, expect, it } from 'vitest'
 
 import { SlotTrendTracker, detectEconomySignals } from '../src/economy/signalDetector.ts'
 import { MacroRollupRing } from '../src/economy/timeSeries.ts'
-import type { BlockEconomyRecord } from '../src/economy/types.ts'
 import { MACRO_BLOCKS_PER_BUCKET } from '../src/economy/types.ts'
+
+import type { BlockEconomyRecord } from '../src/economy/types.ts'
 
 function emptyRecord(n: bigint): BlockEconomyRecord {
   return {

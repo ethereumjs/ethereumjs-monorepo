@@ -1,17 +1,19 @@
 import * as fs from 'node:fs'
 
-import type { EthyNode } from '../core/createEthyNode.ts'
-import type { EthyAiConfig } from '../persist/userConfig.ts'
 import { writeUserConfig } from '../persist/userConfig.ts'
 import { deriveCapabilities } from '../spine/createSpine.ts'
 import { recordDiagnostic } from '../spine/diagnostics.ts'
-import type { EthySpine, ManagedAiPhase } from '../spine/types.ts'
+
 import { FetchLlmTransport, type LlmTransport, RecordingTransport } from './fixtureEngine.ts'
-import type { HybridIntentEngine } from './hybridEngine.ts'
 import { assertLlmBaseUrl, normalizeLlmBase, probeLlmHealth } from './llmClient.ts'
 import { DEFAULT_OLLAMA_BASE } from './localProviders.ts'
 import { modelBootstrapNote } from './managedAiUi.ts'
 import { type ManagedModelRunner, createManagedModelRunner } from './managedRunner.ts'
+
+import type { EthyNode } from '../core/createEthyNode.ts'
+import type { EthyAiConfig } from '../persist/userConfig.ts'
+import type { EthySpine, ManagedAiPhase } from '../spine/types.ts'
+import type { HybridIntentEngine } from './hybridEngine.ts'
 
 export type ManagedAiRuntimeSnapshot = {
   phase: ManagedAiPhase
@@ -68,6 +70,7 @@ export function createAiRuntimeController(opts: {
   initial: EthyAiConfig
   recordFixturePath?: string
   sessionNoSave: boolean
+  allowUnverifiedDownload?: boolean
 }): AiRuntimeController {
   let current = { ...opts.initial }
   let epoch = 0
@@ -109,6 +112,7 @@ export function createAiRuntimeController(opts: {
       dataDir: opts.dataDir,
       spine: opts.node.spine,
       signal: downloadAbort.signal,
+      allowUnverifiedDownload: opts.allowUnverifiedDownload,
       getEpoch: () => epoch,
       onPhase: (update) => {
         if (epoch !== myEpoch) return

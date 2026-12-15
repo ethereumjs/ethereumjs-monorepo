@@ -28,7 +28,7 @@ export function contiguousRange(
 ): ContiguousBalRange | undefined {
   if (presentBlocksSorted.length === 0) return undefined
   const sorted = [...presentBlocksSorted].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
-  let latest = sorted[sorted.length - 1]!
+  const latest = sorted[sorted.length - 1]!
   let earliest = latest
   for (let i = sorted.length - 2; i >= 0; i--) {
     const b = sorted[i]!

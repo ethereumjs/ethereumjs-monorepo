@@ -1,6 +1,5 @@
 import * as fs from 'node:fs'
 import * as path from 'node:path'
-
 import { bytesToUnprefixedHex, equalsBytes } from '@ethereumjs/util'
 
 import { SERVE_SOFT_RESPONSE_BYTES } from './serveGovernor.ts'

@@ -1,6 +1,7 @@
-import type { Socket } from 'net'
 import type { Common } from '@ethereumjs/common'
 import type { NestedUint8Array } from '@ethereumjs/rlp'
+import type { Socket } from 'net'
+import type { ExternalEndpointSnapshot } from './dpt/externalEndpoint.ts'
 import type { DPT } from './dpt/index.ts'
 import type { NodeStore } from './dpt/nodeStore.ts'
 import type { EthMessageCodes } from './protocol/eth.ts'
@@ -56,6 +57,7 @@ export interface DPTEvent {
   'peer:added': [peer: PeerInfo]
   'peer:new': [peer: PeerInfo]
   'peer:removed': [peer: PeerInfo]
+  'endpoint:updated': [snapshot: ExternalEndpointSnapshot]
 }
 
 export interface ServerEvent {
@@ -63,6 +65,7 @@ export interface ServerEvent {
   close: undefined
   error: [error: Error]
   peers: any[]
+  'endpoint:updated': [snapshot: ExternalEndpointSnapshot]
 }
 interface ProtocolConstructor {
   new (...args: any[]): Protocol
@@ -117,6 +120,9 @@ export type DNSOptions = {
    * Common instance to allow for crypto primitive (e.g. keccak) replacement
    */
   common?: Common
+
+  /** Injectable TXT resolver for offline EIP-1459 round-trip tests. */
+  resolveTxt?: (hostname: string) => Promise<string[][]>
 }
 
 export interface DPTOptions {
@@ -275,6 +281,8 @@ export interface NetworkProfile {
   preferEthyDiscovery?: boolean
   /** Bucket mask for outbound `GET_ETHY_PEERS` (custody dial hint). */
   desiredEthyBucketsMask?: number
+  /** Max simultaneous peers per IPv4 /16 or IPv6 /32 (loopback exempt). Unset = no cap. */
+  maxPeersPerSubnet?: number
 }
 
 export type ProtocolType = (typeof ProtocolType)[keyof typeof ProtocolType]
@@ -333,6 +341,9 @@ export interface PeerInfo {
   ethForkId?: { forkHash: string; nextFork: bigint }
   /** ENR contains EIP-778 `ethy` key (ETHY/0 capable). */
   ethyCapable?: boolean
+  ipv6?: string
+  tcp6Port?: number
+  udp6Port?: number
 }
 
 export interface Contact extends PeerInfo {
@@ -397,6 +408,26 @@ export interface RLPxOptions {
   maxGuestEthyPeers?: number
 
   discoveryMetrics?: import('./discovery/metrics.ts').DiscoveryMetrics
+  /** Max simultaneous peers per IPv4 /16 or IPv6 /32 (loopback exempt). Unset = no cap. */
+  maxPeersPerSubnet?: number
+  /** Outbound dial ids exempt from {@link maxPeersPerSubnet} deferral (unprefixed hex). */
+  subnetExemptPeerIds?: string[]
+  /** Test seam: refuse inbound TCP before handshake (simulated home NAT). */
+  refuseInboundTcp?: boolean
 }
 
 export type SendMethod = (code: number, data: Uint8Array) => any
+
+/** Dynamic hardfork update applied to an isolated DevP2P {@link Common} copy. */
+export interface ForkContextUpdate {
+  blockNumber?: bigint
+  timestamp?: bigint
+  hardfork?: string
+}
+
+/** Active fork identity advertised by RLPx / ETH / Discv4 ENR. */
+export interface ForkContextSnapshot {
+  hardfork: string
+  forkHash: string
+  nextFork: bigint | null
+}

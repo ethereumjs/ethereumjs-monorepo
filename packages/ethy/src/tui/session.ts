@@ -2,22 +2,19 @@ import { stdin as input, stdout as output } from 'node:process'
 import readline from 'node:readline'
 
 import { ChainDetectiveNarrator } from '../ai/chainDetective.ts'
-import type { SlashDispatchCtx } from '../ai/deterministicEngine.ts'
 import { probeHardware } from '../ai/hardwareCheck.ts'
 import { managedPhaseBlocksOverview } from '../ai/managedAiUi.ts'
 import {
   buildDeterministicOverviewSections,
   clampOverviewSections,
 } from '../ai/overviewNarrator.ts'
-import type { EthyNode } from '../core/createEthyNode.ts'
 import { advanceDemo } from '../demo/advanceDemo.ts'
 import { readDomainSnapshots } from '../domains/domainManagers.ts'
-import { chainConfigForNetwork } from '../net/chainHardfork.ts'
 import { describeNotice } from '../notify/board.ts'
 import { deriveCapabilities } from '../spine/createSpine.ts'
-import type { AiOverviewSections, InteractionHistoryEntry, TuiViewState } from '../spine/types.ts'
 import { parseHelpDomainArg } from '../tools/help.ts'
 import { parseStorySlashTrigger, storyWidgetFromCard } from '../tools/storyTools.ts'
+
 import {
   applyOnboardingCommit,
   buildOnboardingWidget,
@@ -47,6 +44,10 @@ import {
   pushViewHistory,
   snapshotFlipWidget,
 } from './viewHistory.ts'
+
+import type { SlashDispatchCtx } from '../ai/deterministicEngine.ts'
+import type { EthyNode } from '../core/createEthyNode.ts'
+import type { AiOverviewSections, InteractionHistoryEntry, TuiViewState } from '../spine/types.ts'
 
 const ASKING_LLM_NOTE = 'Asking the local model…'
 
@@ -100,7 +101,7 @@ export async function runEthySession(node: EthyNode, opts?: EthySessionOpts): Pr
     snapStore: node.snapStore,
     disconnectPeer: node.disconnectPeer,
     economy: node.economy,
-    chain: chainConfigForNetwork(node.spine.network),
+    chain: node.chain,
     journal: node.investigationJournal,
     dataDir: node.dataDir,
     dossierStore: node.dossierStore,
@@ -413,7 +414,7 @@ export async function runEthySession(node: EthyNode, opts?: EthySessionOpts): Pr
     if (node.demo || node.headless) return
     if (node.spine.aiMode === 'off' || node.llm === undefined) return
     detectiveNarrator?.stop()
-    const chain = chainConfigForNetwork(node.spine.network)
+    const chain = node.chain
     detectiveNarrator = new ChainDetectiveNarrator({
       transport: node.llm.transport,
       economy: node.economy,
@@ -484,6 +485,9 @@ export async function runEthySession(node: EthyNode, opts?: EthySessionOpts): Pr
     const onSignal = () => finish()
     process.once('SIGINT', onSignal)
     process.once('SIGTERM', onSignal)
+    if (process.platform === 'win32') {
+      process.once('SIGBREAK', onSignal)
+    }
 
     const handleAction = (action: KeyAction): boolean => {
       const onboardingStep = reduceOnboardingKey(view, action)
@@ -610,6 +614,9 @@ export async function runEthySession(node: EthyNode, opts?: EthySessionOpts): Pr
       clearEscTimer()
       process.off('SIGINT', onSignal)
       process.off('SIGTERM', onSignal)
+      if (process.platform === 'win32') {
+        process.off('SIGBREAK', onSignal)
+      }
       clearInterval(refreshTimer)
       output.off('resize', onResize)
       input.off('data', onData)
@@ -617,9 +624,17 @@ export async function runEthySession(node: EthyNode, opts?: EthySessionOpts): Pr
       void node.aiRuntime?.stop()
       unsubscribeManagedAi?.()
       node.hybridEngine?.clearMemory()
-      if (input.isTTY) input.setRawMode(false)
-      output.write(CURSOR_SHOW)
-      output.write(ALT_SCREEN_OFF)
+      try {
+        if (input.isTTY) input.setRawMode(false)
+      } catch {
+        // TTY may already be closed
+      }
+      try {
+        output.write(CURSOR_SHOW)
+        output.write(ALT_SCREEN_OFF)
+      } catch {
+        // ignore
+      }
     }
 
     input.on('data', onData)

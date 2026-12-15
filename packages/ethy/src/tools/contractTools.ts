@@ -1,7 +1,5 @@
-import type { ChainConfig } from '@ethereumjs/common'
-import type { FlatStateManager } from '@ethereumjs/statemanager'
 import { bytesToUnprefixedHex, hexToBytes, isHexString } from '@ethereumjs/util'
-import type { ContractDossierStore } from '../contracts/contractDossierStore.ts'
+
 import {
   buildCodeLookup,
   buildContractProfile,
@@ -13,9 +11,13 @@ import {
 import { lookupFunctionSelector } from '../contracts/signatureCatalog.ts'
 import { ethyKeccak256 } from '../crypto/keccak.ts'
 import { provenanceLabelForAccountHash } from '../custody/provenance.ts'
-import type { ETHEconomyDataManager } from '../economy/economyDataManager.ts'
 import { formatSignedEthFromWei, shortAddress } from '../economy/format.ts'
 import { ECONOMY_LEADERBOARD_SIZE } from '../economy/types.ts'
+
+import type { ChainConfig } from '@ethereumjs/common'
+import type { FlatStateManager } from '@ethereumjs/statemanager'
+import type { ContractDossierStore } from '../contracts/contractDossierStore.ts'
+import type { ETHEconomyDataManager } from '../economy/economyDataManager.ts'
 import type { EthySpine, WidgetSpec } from '../spine/types.ts'
 
 export function resolveContractTarget(spine: EthySpine, arg: string): string | undefined {

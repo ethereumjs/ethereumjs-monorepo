@@ -1,9 +1,9 @@
 import { createBlock } from '@ethereumjs/block'
+import { debugData } from '@ethereumjs/testdata'
 import { createTx } from '@ethereumjs/tx'
 import { bytesToHex } from '@ethereumjs/util'
 import { assert, describe, expect, expectTypeOf, it } from 'vitest'
 
-import { debugData } from '@ethereumjs/testdata'
 import { toRPCTx } from '../../../src/rpc/types.ts'
 import {
   createClient,

@@ -1,20 +1,22 @@
-import type { ChainConfig } from '@ethereumjs/common'
-import type { FlatStateManager } from '@ethereumjs/statemanager'
-
 import { runDossierViewProbes } from '../contracts/contractDossierProbes.ts'
-import type {
-  ContractDossierProbes,
-  ContractDossierStore,
-} from '../contracts/contractDossierStore.ts'
 import { scanBytecodeForensics } from '../contracts/contractForensics.ts'
 import { buildCodeLookup, resolveCodeForAddress } from '../contracts/contractIntelligence.ts'
 import { type KnownContractMeta, knownContractMeta } from '../contracts/knownContracts.ts'
 import { EIP1967_IMPLEMENTATION_SLOT } from '../contracts/signatureCatalog.ts'
+
+import { isDecodedPreview } from './storyBeats.ts'
+import { wrapUntrustedData } from './untrustedText.ts'
+
+import type { ChainConfig } from '@ethereumjs/common'
+import type { FlatStateManager } from '@ethereumjs/statemanager'
+import type {
+  ContractDossierProbes,
+  ContractDossierStore,
+} from '../contracts/contractDossierStore.ts'
 import type { ETHEconomyDataManager } from '../economy/economyDataManager.ts'
 import type { EthySandbox } from '../evm/sandbox.ts'
 import type { EthySpine } from '../spine/types.ts'
 import type { InvestigationContext } from './investigationTools.ts'
-import { isDecodedPreview } from './storyBeats.ts'
 import type { StoryBrief } from './storyBrief.ts'
 import type { StoryLead } from './storyDirector.ts'
 
@@ -276,11 +278,13 @@ export function renderPromptFacts(opts: {
   }
   if (id?.ensName !== undefined) {
     lines.push(
-      `ENS primary name (reverse+forward verified): ${id.ensName} (self-set by address owner, not an official protocol badge).`,
+      `ENS primary name (reverse+forward verified): ${wrapUntrustedData('ensName', id.ensName, 128)} (self-set by address owner, not an official protocol badge).`,
     )
   }
   if (dossier.relatedEnsNames !== undefined && dossier.relatedEnsNames.length > 0) {
-    const pairs = dossier.relatedEnsNames.map((r) => `${r.address} -> ${r.ensName}`).join(', ')
+    const pairs = dossier.relatedEnsNames
+      .map((r) => `${r.address} -> ${wrapUntrustedData('ensName', r.ensName, 128)}`)
+      .join(', ')
     lines.push(`Embedded addresses with verified ENS names: ${pairs}`)
   }
 
@@ -326,7 +330,7 @@ export function renderPromptFacts(opts: {
       lines.push(
         `Strings inside bytecode: ${s.embeddedStrings
           .slice(0, 4)
-          .map((x) => `"${x}"`)
+          .map((x) => wrapUntrustedData('bytecodeString', x, 128))
           .join(', ')}.`,
       )
     }
@@ -343,8 +347,10 @@ export function renderPromptFacts(opts: {
 
   if (dossier.probes !== undefined) {
     const probeBits: string[] = []
-    if (dossier.probes.name !== undefined) probeBits.push(`name="${dossier.probes.name}"`)
-    if (dossier.probes.symbol !== undefined) probeBits.push(`symbol="${dossier.probes.symbol}"`)
+    if (dossier.probes.name !== undefined)
+      probeBits.push(`name=${wrapUntrustedData('tokenName', dossier.probes.name, 128)}`)
+    if (dossier.probes.symbol !== undefined)
+      probeBits.push(`symbol=${wrapUntrustedData('tokenSymbol', dossier.probes.symbol, 64)}`)
     if (dossier.probes.owner !== undefined) probeBits.push(`owner=${dossier.probes.owner}`)
     if (dossier.probes.paused !== undefined)
       probeBits.push(`paused=${String(dossier.probes.paused)}`)
@@ -367,7 +373,9 @@ export function renderPromptFacts(opts: {
     const decodedCalls = dossier.callPreviews
       .filter(isDecodedPreview)
       .slice(0, 3)
-      .map((c) => formatHumanCallPreview(c, decimals, symbol))
+      .map((c) =>
+        wrapUntrustedData('callPreview', formatHumanCallPreview(c, decimals, symbol), 200),
+      )
     const rawSelectors = dossier.callPreviews.filter((c) => !isDecodedPreview(c)).slice(0, 2)
     if (decodedCalls.length > 0) {
       lines.push(`Decoded calls into this contract: ${decodedCalls.join(' | ')}.`)
@@ -378,13 +386,18 @@ export function renderPromptFacts(opts: {
     }
   }
   if (dossier.eventPreviews !== undefined && dossier.eventPreviews.length > 0) {
-    const decodedEvents = dossier.eventPreviews.filter(isDecodedPreview).slice(0, 3)
+    const decodedEvents = dossier.eventPreviews
+      .filter(isDecodedPreview)
+      .slice(0, 3)
+      .map((ev) => wrapUntrustedData('eventPreview', ev, 200))
     if (decodedEvents.length > 0) {
       lines.push(`Decoded events emitted: ${decodedEvents.join(' | ')}.`)
     }
   }
   if (dossier.priorHypothesis !== undefined) {
-    lines.push(`Earlier note on this address: ${dossier.priorHypothesis}`)
+    lines.push(
+      `Earlier note on this address: ${wrapUntrustedData('priorNote', dossier.priorHypothesis, 200)}`,
+    )
   }
 
   // Only include block proposer graffiti when this story is specifically about it
@@ -392,12 +405,14 @@ export function renderPromptFacts(opts: {
     lead.subjectKey.startsWith('proposer_graffiti:') &&
     brief.head.proposerGraffiti !== undefined
   ) {
-    lines.push(`Block extraData graffiti: "${brief.head.proposerGraffiti}"`)
+    lines.push(
+      `Block extraData graffiti: ${wrapUntrustedData('proposerGraffiti', brief.head.proposerGraffiti, 256)}`,
+    )
   }
 
   if (toolResults !== undefined && toolResults.length > 0) {
     for (const tr of toolResults.slice(0, 2)) {
-      lines.push(`Extra check (${tr.tool}): ${tr.result.slice(0, 360)}`)
+      lines.push(`Extra check (${tr.tool}): ${wrapUntrustedData('toolResult', tr.result, 360)}`)
     }
   }
 

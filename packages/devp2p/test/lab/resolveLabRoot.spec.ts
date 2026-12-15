@@ -2,7 +2,6 @@ import { realpathSync } from 'node:fs'
 import { mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-
 import { afterEach, describe, expect, it } from 'vitest'
 
 import { LAB_DIR_ENV } from '../../src/lab/constants.ts'

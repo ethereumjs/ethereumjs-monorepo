@@ -1,6 +1,7 @@
 import { bytesToUnprefixedHex } from '@ethereumjs/util'
 
 import { verifyMerkleProof } from '../proof/proof.ts'
+
 import { decodeRlpToBinaryNode, encodeBinaryNodeToRlp, unpackBinaryRecord } from './nodeCodec.ts'
 import {
   appendNibble,

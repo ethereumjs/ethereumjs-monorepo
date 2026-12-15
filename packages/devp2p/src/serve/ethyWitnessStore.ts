@@ -1,6 +1,5 @@
 import * as fs from 'node:fs'
 import * as path from 'node:path'
-
 import { RLP } from '@ethereumjs/rlp'
 import { bytesToUnprefixedHex } from '@ethereumjs/util'
 
@@ -179,6 +178,8 @@ export class EthyWitnessStore {
         proofNodes,
       }
       this._witnesses.set(hex, [rec])
+      this._witnessCacheBytes += this.estimateRecordBytes(rec)
+      this.trimWitnessCache()
       return [rec]
     } catch {
       return []

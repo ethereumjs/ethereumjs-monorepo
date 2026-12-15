@@ -1,6 +1,7 @@
 import { assert, describe, it } from 'vitest'
 
 import { compareStorageSlotKeys } from '../../src/bal/compareStorageSlotKeys.ts'
+
 import type { PrefixedHexString } from '../../src/types.ts'
 
 describe('[Util]: compareStorageSlotKeys', () => {

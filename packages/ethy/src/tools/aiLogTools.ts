@@ -1,4 +1,5 @@
 import { createAiRunLog, llamaServerLogPath, tailTextFile } from '../ai/aiRunTrace.ts'
+
 import type { EthySpine, WidgetSpec } from '../spine/types.ts'
 
 export function aiLogWidget(spine: EthySpine, dataDir: string | undefined, limit = 8): WidgetSpec {

@@ -1,6 +1,7 @@
 import { parentPort } from 'node:worker_threads'
 
 import { initEthyKeccak } from '../crypto/keccak.ts'
+
 import {
   verifyAccountRangeJob,
   verifyByteCodesJob,

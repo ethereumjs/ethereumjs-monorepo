@@ -15,6 +15,7 @@
     "byteTypeToNibbleType",
     "bytesToNibbles",
     "compactBytesToNibbles",
+    "computeSortedTrieRoot",
     "createBinaryPathMPT",
     "createMPT",
     "createMPTFromProof",
@@ -32,6 +33,7 @@
     "updateMPTFromMerkleProof",
     "verifyMPTWithMerkleProof",
     "verifyMerkleProof",
-    "verifyMerkleRangeProof"
+    "verifyMerkleRangeProof",
+    "verifyMultiProof"
   ]
 }

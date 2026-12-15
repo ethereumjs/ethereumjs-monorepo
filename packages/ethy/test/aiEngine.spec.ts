@@ -1,9 +1,7 @@
-import { assert, describe, it, vi } from 'vitest'
-
 import { Common, Hardfork, Mainnet } from '@ethereumjs/common'
 import { createFlatStateManager } from '@ethereumjs/statemanager'
+import { assert, describe, it, vi } from 'vitest'
 
-import type { AiRuntimeController } from '../src/ai/aiRuntime.ts'
 import { buildCompactDomainContext } from '../src/ai/compactContext.ts'
 import { composeViewFromRequest } from '../src/ai/composeView.ts'
 import { FixtureReplayTransport } from '../src/ai/fixtureEngine.ts'
@@ -27,6 +25,8 @@ import { advanceDemo } from '../src/demo/advanceDemo.ts'
 import { readDomainSnapshots } from '../src/domains/domainManagers.ts'
 import { ETHEconomyDataManager } from '../src/economy/economyDataManager.ts'
 import { createSpine } from '../src/spine/createSpine.ts'
+
+import type { AiRuntimeController } from '../src/ai/aiRuntime.ts'
 import type { AiOverviewSections } from '../src/spine/types.ts'
 
 describe('[Ethy/AI]: llm client', () => {

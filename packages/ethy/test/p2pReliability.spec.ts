@@ -1,7 +1,6 @@
 import * as fs from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
-
 import { EthMessageCodes } from '@ethereumjs/devp2p'
 import { RLP } from '@ethereumjs/rlp'
 import { createFlatStateManager } from '@ethereumjs/statemanager'
@@ -472,6 +471,7 @@ describe('[Ethy/Persist]: VIP peer backoff', () => {
       book.putRow(
         sampleRow({
           id: nmIds[i]!,
+          address: `203.${i}.0.10`,
           clientFamily: 'Nethermind',
           lastSnapSuccessAt: now - i,
           snapResponsesOk: 10 - i,

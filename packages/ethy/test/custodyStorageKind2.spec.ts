@@ -9,8 +9,10 @@ import {
   parseProvenStorageKind2Entries,
   storageSlotsFromKindSlab,
 } from '../src/custody/custodyStorageCodec.ts'
-import { verifyProvenStorageKind1Job } from '../src/sync/snapVerifyJob.ts'
-import { verifyProvenStorageKind2Slab } from '../src/sync/snapVerifyJob.ts'
+import {
+  verifyProvenStorageKind1Job,
+  verifyProvenStorageKind2Slab,
+} from '../src/sync/snapVerifyJob.ts'
 
 describe('custody storage kind-2', () => {
   it('verifyProvenStorageKind1Job accepts synthetic single-slot complete trie', async () => {

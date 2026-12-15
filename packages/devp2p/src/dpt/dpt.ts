@@ -5,10 +5,10 @@ import {
   randomBytes,
 } from '@ethereumjs/util'
 import { secp256k1 } from '@noble/curves/secp256k1.js'
-import { keccak_256 } from '@noble/hashes/sha3.js'
 import { EventEmitter } from 'eventemitter3'
 import { LRUCache } from 'lru-cache'
 
+import { cloneCommon, extractDevp2pCrypto } from '../crypto.ts'
 import { markChainDirectoryPeer } from '../discovery/directoryPeer.ts'
 import { DNS } from '../dns/index.ts'
 import { devp2pDebug, pk2id } from '../util.ts'
@@ -20,7 +20,16 @@ import { Server as DPTServer } from './server.ts'
 
 import type { Common } from '@ethereumjs/common'
 import type { Debugger } from 'debug'
-import type { DPTEvent, DPTOptions, DiscoveryMode, PeerInfo } from '../types.ts'
+import type { DiscoveryMetrics } from '../discovery/metrics.ts'
+import type {
+  DPTEvent,
+  DPTOptions,
+  DiscoveryMode,
+  ForkContextSnapshot,
+  ForkContextUpdate,
+  PeerInfo,
+} from '../types.ts'
+import type { ExternalEndpointSnapshot } from './externalEndpoint.ts'
 import type { NodeStore } from './nodeStore.ts'
 
 const DEBUG_BASE_NAME = 'dpt'
@@ -90,7 +99,7 @@ export class DPT {
   protected _discoveryMode: DiscoveryMode = 'active'
   protected _peerBatchQueue: PeerInfo[] = []
   protected _inFlightPings = 0
-  protected _discoveryMetrics: import('../discovery/metrics.ts').DiscoveryMetrics | undefined
+  protected _discoveryMetrics: DiscoveryMetrics | undefined
   protected _common: Common | undefined
 
   private DEBUG: boolean
@@ -109,13 +118,13 @@ export class DPT {
     this._dnsNetworks = options.dnsNetworks ?? []
     this._dnsAddr = options.dnsAddr ?? ''
     this._discoveryMetrics = options.discoveryMetrics
-    this._common = options.common
+    this._common = options.common !== undefined ? cloneCommon(options.common) : undefined
     this._discoveryMetrics?.setDnsResolver(
       options.dnsAddr !== undefined && options.dnsAddr.length > 0 ? options.dnsAddr : 'system',
     )
 
     this._dns = new DNS({
-      common: options.common,
+      common: this._common,
       ...(options.dnsAddr !== undefined && options.dnsAddr.length > 0
         ? { dnsServerAddress: options.dnsAddr }
         : {}),
@@ -134,7 +143,7 @@ export class DPT {
     this._pendingEnrPeers = new LRUCache({ max: 2048, ttl: 30_000 })
     this._maxInFlightPings = options.maxInFlightPings
 
-    this._keccakFunction = options.common?.customCrypto.keccak256 ?? keccak_256
+    this._keccakFunction = extractDevp2pCrypto(this._common).keccak256
 
     this._kbucket = new KBucket(this.id)
     this._kbucket.events.on('added', (peer: PeerInfo) => this.events.emit('peer:added', peer))
@@ -179,7 +188,7 @@ export class DPT {
       timeout: options.timeout,
       endpoint: options.endpoint,
       createSocket: options.createSocket,
-      common: options.common,
+      common: this._common,
       discoveryMetrics: options.discoveryMetrics,
       ethyDiscoveryTag: options.ethyDiscoveryTag,
     })
@@ -202,6 +211,7 @@ export class DPT {
     })
     this._server.events.once('close', () => this.events.emit('close'))
     this._server.events.on('error', (err) => this.events.emit('error', err))
+    this._server.events.on('endpoint:updated', (snap) => this.events.emit('endpoint:updated', snap))
     this._debug = devp2pDebug.extend(DEBUG_BASE_NAME)
     // When not using peer neighbour discovery we don't add peers here
     // because it results in duplicate calls for the same targets
@@ -631,7 +641,21 @@ export class DPT {
 
   /** Refresh discv4 `from` endpoint from the bound UDP socket and TCP listen port. */
   syncEndpointFromSocket(tcpListenPort: number): PeerInfo {
-    return this._server.syncEndpointFromSocket(tcpListenPort)
+    const ep = this._server.syncEndpointFromSocket(tcpListenPort)
+    this._server.noteAdvertisedEndpoint({
+      address: ep.address ?? '0.0.0.0',
+      udpPort: ep.udpPort ?? 0,
+      tcpPort: ep.tcpPort ?? tcpListenPort,
+    })
+    return ep
+  }
+
+  setNatPin(ip: string, udpPort?: number): void {
+    this._server.setNatPin(ip, udpPort)
+  }
+
+  externalEndpointSnapshot(): ExternalEndpointSnapshot {
+    return this._server.externalEndpointTracker().snapshot()
   }
 
   async getDnsPeers(): Promise<PeerInfo[]> {
@@ -767,5 +791,34 @@ export class DPT {
         void this.bootstrap(peer).catch(() => {})
       }
     }
+  }
+
+  /** Active fork identity when DPT was initialized with a {@link Common} instance. */
+  getForkContext(): ForkContextSnapshot | undefined {
+    if (this._common === undefined) return undefined
+    return {
+      hardfork: this._common.hardfork(),
+      forkHash: this._common.forkHash(),
+      nextFork: this._common.nextHardforkBlockOrTimestamp(),
+    }
+  }
+
+  /**
+   * Advance DPT's isolated {@link Common} copy across a hardfork transition so
+   * EIP-868 ENR `eth` advertisement and forkHash filtering stay current.
+   */
+  updateForkContext(update: ForkContextUpdate): ForkContextSnapshot | undefined {
+    if (this._common === undefined) return undefined
+    if (update.hardfork !== undefined) {
+      this._common.setHardfork(update.hardfork)
+    } else if (update.blockNumber !== undefined || update.timestamp !== undefined) {
+      this._common.setHardforkBy({
+        blockNumber: update.blockNumber,
+        timestamp: update.timestamp,
+      })
+    }
+    const ctx = this.getForkContext()
+    this._server.noteAdvertisedEndpoint(this._server.advertisedEndpointFields())
+    return ctx
   }
 }

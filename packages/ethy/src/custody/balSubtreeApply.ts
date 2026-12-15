@@ -1,4 +1,3 @@
-import type { BinaryPathBatchEntry } from '@ethereumjs/mpt'
 import { RLP } from '@ethereumjs/rlp'
 import {
   type BALInput,
@@ -15,6 +14,8 @@ import {
 } from '@ethereumjs/util'
 
 import { ethyKeccak256 } from '../crypto/keccak.ts'
+
+import type { BinaryPathBatchEntry } from '@ethereumjs/mpt'
 import type { SnapPivotStore } from '../persist/snapStore.ts'
 import type { BucketSubtreeTrie } from './bucketSubtreeTrie.ts'
 

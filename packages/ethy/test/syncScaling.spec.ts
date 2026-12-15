@@ -1,7 +1,6 @@
 import * as fs from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
-
 import { createFlatStateManager } from '@ethereumjs/statemanager'
 import { accountToBinaryAccount, createAccount } from '@ethereumjs/util'
 import { assert, describe, it, vi } from 'vitest'
@@ -9,16 +8,6 @@ import { assert, describe, it, vi } from 'vitest'
 import { networkGenesisHash } from '../src/net/genesisStatus.ts'
 import { isBinaryAccountJournalFile } from '../src/persist/journal.ts'
 import { SnapPivotStore } from '../src/persist/snapStore.ts'
-
-function openStore(dir: string): SnapPivotStore {
-  return SnapPivotStore.open({
-    dataDir: dir,
-    network: 'sepolia',
-    chainId: 11155111n,
-    genesisHash: networkGenesisHash('sepolia'),
-    enabled: true,
-  })
-}
 import { createSnapBuckets } from '../src/spine/buckets.ts'
 import { createSpine } from '../src/spine/createSpine.ts'
 import { SnapAccountSynchronizer } from '../src/sync/accountSync.ts'
@@ -41,6 +30,16 @@ import {
   rankSnapPeers,
   responseBytesForPeer,
 } from '../src/sync/snapSchedulePolicy.ts'
+
+function openStore(dir: string): SnapPivotStore {
+  return SnapPivotStore.open({
+    dataDir: dir,
+    network: 'sepolia',
+    chainId: 11155111n,
+    genesisHash: networkGenesisHash('sepolia'),
+    enabled: true,
+  })
+}
 
 const provenPeer = {
   id: 'fast',

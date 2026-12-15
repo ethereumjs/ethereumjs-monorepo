@@ -1,4 +1,3 @@
-import type { EthySpine, TuiViewState } from '../spine/types.ts'
 import { BOLD, DIM, RESET } from './ansi.ts'
 import { capabilityMark } from './capabilityMark.ts'
 import { COCKPIT_COLUMN_GAP, cockpitColumnWidths } from './cockpit.ts'
@@ -11,6 +10,8 @@ import {
 import { fixedLine } from './layout.ts'
 import { innerRowWidth, renderBox } from './roundedBox.ts'
 import { type SuggestionMarks, defaultCarousel } from './widgets.ts'
+
+import type { EthySpine, TuiViewState } from '../spine/types.ts'
 
 function buildVariableBox(
   boxW: number,

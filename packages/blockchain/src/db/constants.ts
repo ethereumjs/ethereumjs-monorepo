@@ -61,13 +61,13 @@ const hashToNumberKey = (hash: Uint8Array) => concatBytes(BLOCK_HASH_PREFIX, has
  * @hidden
  */
 export {
+  HEADS_KEY,
+  HEAD_BLOCK_KEY,
+  HEAD_HEADER_KEY,
   bodyKey,
   bytesBE8,
   hashToNumberKey,
-  HEAD_BLOCK_KEY,
-  HEAD_HEADER_KEY,
   headerKey,
-  HEADS_KEY,
   numberToHashKey,
   tdKey,
 }

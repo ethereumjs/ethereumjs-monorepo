@@ -1,5 +1,4 @@
 import { RLP } from '@ethereumjs/rlp'
-import type { FlatStateManager } from '@ethereumjs/statemanager'
 import {
   bigIntToUnpaddedBytes,
   bytesToBigInt,
@@ -7,8 +6,7 @@ import {
   setLengthLeft,
 } from '@ethereumjs/util'
 
-import type { PeerBookStore } from '../persist/peerBook.ts'
-import type { SnapPivotStore } from '../persist/snapStore.ts'
+import { diskWritesPaused } from '../persist/diskWatchdog.ts'
 import { enqueueProtocol } from '../runtime/lanes.ts'
 import {
   bucketCursorsPendingVerify,
@@ -26,16 +24,7 @@ import {
 } from '../spine/buckets.ts'
 import { setPhase } from '../spine/createSpine.ts'
 import { recordDiagnostic } from '../spine/diagnostics.ts'
-import type { EthySpine, SnapBucket, SnapRangeCursor } from '../spine/types.ts'
 
-function bucketList(opts: {
-  spine: EthySpine
-  accountBuckets?: SnapBucket[]
-}): SnapBucket[] {
-  return opts.accountBuckets ?? opts.spine.snapBuckets
-}
-import type { SnapPeerFlightTracker } from './snapFlight.ts'
-import type { SnapSchedulePeer } from './snapSchedulePolicy.ts'
 import {
   isPeerQuarantineRangeFailure,
   maxInFlightForPeer,
@@ -45,7 +34,6 @@ import {
   rankSnapPeers,
   responseBytesForPeer,
 } from './snapSchedulePolicy.ts'
-import type { SnapTransport } from './snapTransport.ts'
 import { snapReplyRequestId } from './snapVerifyJob.ts'
 import { SnapVerifyPool } from './snapVerifyWorker.ts'
 import {
@@ -53,6 +41,18 @@ import {
   ingestedMetaFromBinarySlab,
   peekAccountRangeLastKey,
 } from './syntheticPeer.ts'
+
+import type { FlatStateManager } from '@ethereumjs/statemanager'
+import type { PeerBookStore } from '../persist/peerBook.ts'
+import type { SnapPivotStore } from '../persist/snapStore.ts'
+import type { EthySpine, SnapBucket, SnapRangeCursor } from '../spine/types.ts'
+import type { SnapPeerFlightTracker } from './snapFlight.ts'
+import type { SnapSchedulePeer } from './snapSchedulePolicy.ts'
+import type { SnapTransport } from './snapTransport.ts'
+
+function bucketList(opts: { spine: EthySpine; accountBuckets?: SnapBucket[] }): SnapBucket[] {
+  return opts.accountBuckets ?? opts.spine.snapBuckets
+}
 
 const STALL_BASE_MS = 2_000
 const STALL_MAX_MS = 15_000
@@ -583,6 +583,7 @@ export class SnapAccountSynchronizer {
   }
 
   private schedule(): void {
+    if (diskWritesPaused(this.spine)) return
     if (this.spine.snapPaused && !this.backgroundMode) return
     if (!this.backgroundMode && this.spine.pivotBridging !== undefined) return
     if (this.pivotRoot() === undefined) return

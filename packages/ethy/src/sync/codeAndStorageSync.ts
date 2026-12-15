@@ -1,8 +1,6 @@
 import * as fs from 'node:fs'
 import * as path from 'node:path'
-
 import { RLP } from '@ethereumjs/rlp'
-import type { FlatStateManager } from '@ethereumjs/statemanager'
 import {
   type BALJSONBlockAccessList,
   KECCAK256_NULL,
@@ -15,6 +13,7 @@ import {
   hexToBytes,
   setLengthLeft,
 } from '@ethereumjs/util'
+
 import { ethyKeccak256 } from '../crypto/keccak.ts'
 import { storageSlotsToKindSlab } from '../custody/custodyStorageCodec.ts'
 import {
@@ -24,16 +23,19 @@ import {
 } from '../persist/snapStore.ts'
 import { enqueueProtocol } from '../runtime/lanes.ts'
 import { recordDiagnostic } from '../spine/diagnostics.ts'
-import type { EthySpine } from '../spine/types.ts'
-import type { IngestedAccountMeta } from './accountSync.ts'
+
 import { CONTRACT_SPILL_ROW_BYTES, MAX_IN_MEMORY_CONTRACT_TASKS } from './contractSpillFile.ts'
-import type { SnapPeerFlightTracker } from './snapFlight.ts'
 import { type SnapSchedulePeer, maxCodeStorageInFlightForPeer } from './snapSchedulePolicy.ts'
-import type { SnapTransport } from './snapTransport.ts'
 import { snapReplyRequestId, verifyStorageRangeJob } from './snapVerifyJob.ts'
 import { SnapVerifyPool } from './snapVerifyWorker.ts'
 import { isAccountHashSynced } from './syncedAccountHash.ts'
 import { incrementKey32 } from './syntheticPeer.ts'
+
+import type { FlatStateManager } from '@ethereumjs/statemanager'
+import type { EthySpine } from '../spine/types.ts'
+import type { IngestedAccountMeta } from './accountSync.ts'
+import type { SnapPeerFlightTracker } from './snapFlight.ts'
+import type { SnapTransport } from './snapTransport.ts'
 
 export { MAX_IN_MEMORY_CONTRACT_TASKS } from './contractSpillFile.ts'
 

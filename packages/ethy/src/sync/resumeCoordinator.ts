@@ -1,5 +1,6 @@
-import type { PivotBridgingProgress } from '../spine/types.ts'
 import { type SnapResumeDecision, shouldUnpauseSnapBridge } from './resumePolicy.ts'
+
+import type { PivotBridgingProgress } from '../spine/types.ts'
 
 export type ResumeStartPlan = {
   startSnap: boolean

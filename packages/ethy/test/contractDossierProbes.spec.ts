@@ -1,11 +1,11 @@
 import * as fs from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
-
 import { describe, expect, it } from 'vitest'
 
 import { planDossierProbes } from '../src/contracts/contractDossierProbes.ts'
 import { ContractDossierStore } from '../src/contracts/contractDossierStore.ts'
+
 import type { ForensicStaticScan } from '../src/contracts/contractForensics.ts'
 
 function minimalScan(

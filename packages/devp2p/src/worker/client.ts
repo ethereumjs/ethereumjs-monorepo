@@ -1,15 +1,15 @@
+import { bytesToUnprefixedHex } from '@ethereumjs/util'
 import { EventEmitter } from 'eventemitter3'
 
-import { bytesToUnprefixedHex } from '@ethereumjs/util'
-
 import type { MessagePort, Worker } from 'node:worker_threads'
-import type { PeerInfo } from '../types.ts'
+import type { ForkContextUpdate, PeerInfo } from '../types.ts'
 import type {
   ThreadedNetworkInitOptions,
   WorkerCommand,
   WorkerEthyLocalStatus,
   WorkerEvent,
   WorkerTelemetrySnapshot,
+  WorkerVerifiedEndpoint,
 } from './protocol.ts'
 
 export interface Devp2pWorkerClientEvents {
@@ -45,6 +45,11 @@ export class Devp2pWorkerClient {
   private readonly _transport: Transport
   private _started = false
   private _stopped = false
+  private _verifiedEndpointsSeq = 0
+  private readonly _verifiedEndpointsWaiters = new Map<
+    number,
+    { resolve: (endpoints: WorkerVerifiedEndpoint[]) => void; reject: (err: Error) => void }
+  >()
 
   constructor(transport: Transport) {
     this._transport = transport
@@ -83,10 +88,14 @@ export class Devp2pWorkerClient {
       case 'telemetry':
         this.events.emit('telemetry', event.snapshot)
         break
+      case 'verifiedEndpoints':
+        this._resolveVerifiedEndpoints(event.requestId, event.endpoints)
+        break
       case 'error':
         this.events.emit('error', new Error(event.message))
         break
       case 'stopped':
+        this._rejectVerifiedEndpointsWaiters('worker stopped')
         this.events.emit('stopped')
         break
     }
@@ -112,6 +121,7 @@ export class Devp2pWorkerClient {
   stop(): void {
     if (this._stopped) return
     this._stopped = true
+    this._rejectVerifiedEndpointsWaiters('worker stopped')
     try {
       this._send({ type: 'stop' })
     } catch {
@@ -332,6 +342,18 @@ export class Devp2pWorkerClient {
     this._send({ type: 'setNetworkProfile', profile })
   }
 
+  /** Advance the worker's isolated Common copy across a live hardfork transition. */
+  updateForkContext(update: ForkContextUpdate): void {
+    this._send({
+      type: 'updateForkContext',
+      update: {
+        ...(update.blockNumber !== undefined ? { blockNumber: update.blockNumber.toString() } : {}),
+        ...(update.timestamp !== undefined ? { timestamp: update.timestamp.toString() } : {}),
+        ...(update.hardfork !== undefined ? { hardfork: update.hardfork } : {}),
+      },
+    })
+  }
+
   /** When true, outbound ETH STATUS and BLOCK_RANGE_UPDATE use the rolling store window. */
   setAdvertiseBlockRange(enabled: boolean): void {
     this._send({ type: 'setAdvertiseBlockRange', enabled })
@@ -390,6 +412,44 @@ export class Devp2pWorkerClient {
       },
       transfer,
     )
+  }
+
+  /** Verified inbound-reachable ETHY endpoints from the worker peer book (rendezvous export). */
+  exportVerifiedEndpoints(timeoutMs = 5_000): Promise<WorkerVerifiedEndpoint[]> {
+    const requestId = ++this._verifiedEndpointsSeq
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this._verifiedEndpointsWaiters.delete(requestId)
+        reject(new Error('exportVerifiedEndpoints timed out'))
+      }, timeoutMs)
+      timer.unref?.()
+      this._verifiedEndpointsWaiters.set(requestId, {
+        resolve: (endpoints) => {
+          clearTimeout(timer)
+          resolve(endpoints)
+        },
+        reject: (err) => {
+          clearTimeout(timer)
+          reject(err)
+        },
+      })
+      this._send({ type: 'exportVerifiedEndpoints', requestId })
+    })
+  }
+
+  private _resolveVerifiedEndpoints(requestId: number, endpoints: WorkerVerifiedEndpoint[]): void {
+    const waiter = this._verifiedEndpointsWaiters.get(requestId)
+    if (waiter === undefined) return
+    this._verifiedEndpointsWaiters.delete(requestId)
+    waiter.resolve(endpoints)
+  }
+
+  private _rejectVerifiedEndpointsWaiters(reason: string): void {
+    const err = new Error(reason)
+    for (const waiter of this._verifiedEndpointsWaiters.values()) {
+      waiter.reject(err)
+    }
+    this._verifiedEndpointsWaiters.clear()
   }
 
   /** @internal Test helper */

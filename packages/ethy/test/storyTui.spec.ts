@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest'
 
 import { createSpine } from '../src/spine/createSpine.ts'
-import type { AiOverviewSections, ChainDispatchCard } from '../src/spine/types.ts'
 import { BG, FG, visibleWidth } from '../src/tui/ansi.ts'
 import { renderStoryUIComponent } from '../src/tui/components/StoryUIComponent.ts'
 import { renderAiOverviewSections } from '../src/tui/interactionContent.ts'
+
+import type { AiOverviewSections, ChainDispatchCard } from '../src/spine/types.ts'
 
 const sampleCard: ChainDispatchCard = {
   category: 'l2',

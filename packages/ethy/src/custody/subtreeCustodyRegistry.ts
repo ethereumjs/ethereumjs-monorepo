@@ -1,14 +1,13 @@
-import type { BALInput } from '@ethereumjs/util'
 import { equalsBytes } from '@ethereumjs/util'
 
 import { ethyKeccak256 } from '../crypto/keccak.ts'
-import type { SnapPivotStore } from '../persist/snapStore.ts'
 import { enqueueProtocol } from '../runtime/lanes.ts'
 import {
   CANONICAL_PIVOT_GRID_BLOCKS,
   FINALITY_SAFETY_DEPTH_BLOCKS,
   REORG_SAFETY_LAG_BLOCKS,
 } from '../sync/blockCalendar.ts'
+
 import { applyBalToBucketSubtree } from './balSubtreeApply.ts'
 import { BucketSegmentEngine, removeLegacyTrieLayout } from './bucketSegmentEngine.ts'
 import { BucketSubtreeTrie } from './bucketSubtreeTrie.ts'
@@ -19,8 +18,12 @@ import {
   assembleRootBranch,
   encodeRootBranch,
   noteSubtreeRootCandidate,
+  verifyRootBranch,
 } from './rootBranchAssembler.ts'
 import { streamSortedSubtreeSlabRows } from './subtreeSlabBuild.ts'
+
+import type { BALInput } from '@ethereumjs/util'
+import type { SnapPivotStore } from '../persist/snapStore.ts'
 
 const MAX_TRACKED_ANCHORS = 16
 const MAX_PENDING_BAL_QUEUE = 128
@@ -448,6 +451,38 @@ export class SubtreeCustodyRegistry {
 
   verifiedAnchor(anchorBlock: bigint): VerifiedAnchor | undefined {
     return this._verified.get(anchorBlock.toString())
+  }
+
+  latestVerifiedAnchor(): VerifiedAnchor | undefined {
+    return this.latestVerifiedAnchorAtOrAbove(0n)
+  }
+
+  proofRootAt(
+    blockNumber: bigint,
+    stateRoot: Uint8Array,
+  ): { rootNodeRlp: Uint8Array; anchorId?: bigint } | undefined {
+    const grid = this.verifiedAnchor(blockNumber)
+    if (grid !== undefined && equalsBytes(grid.stateRoot, stateRoot)) {
+      return { rootNodeRlp: grid.rootNodeRlp, anchorId: grid.anchorBlock }
+    }
+    if (this._tries.size !== 16) return undefined
+    if (this._lastAppliedBlock === undefined || this._lastAppliedBlock !== blockNumber) {
+      return undefined
+    }
+    const subtrees: BucketSubtreeTrie[] = []
+    for (let b = 0; b < 16; b++) {
+      const trie = this._tries.get(b)
+      if (trie === undefined) return undefined
+      subtrees.push(trie)
+    }
+    const slots = SubtreeCustodyRegistry.slotsFromClassicSubtrees(subtrees)
+    if (!verifyRootBranch(slots, stateRoot, ethyKeccak256)) return undefined
+    return { rootNodeRlp: SubtreeCustodyRegistry.rootRlpFromSlots(slots) }
+  }
+
+  /** Test-only: inject a verified anchor without running full verifyAnchor. */
+  noteVerifiedAnchorForTests(anchor: VerifiedAnchor): void {
+    this._verified.set(anchor.anchorBlock.toString(), anchor)
   }
 
   /** Return the newest verified anchor with `anchorBlock >= minAnchor`. */

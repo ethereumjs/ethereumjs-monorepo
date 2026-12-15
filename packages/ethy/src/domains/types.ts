@@ -1,8 +1,6 @@
 import type { DomainPermission, EconomySnapshot } from '../economy/types.ts'
 
-export type { EconomySnapshot }
-
-export type { DomainPermission }
+export type { DomainPermission, EconomySnapshot }
 
 export type NodePulseSnapshot = {
   phase: string

@@ -1,5 +1,3 @@
-import type { ChainConfig } from '@ethereumjs/common'
-import type { FlatStateManager } from '@ethereumjs/statemanager'
 import { bytesToBigInt, bytesToHex, hexToBytes } from '@ethereumjs/util'
 
 import { fingerprintBytecode } from '../contracts/bytecodeFingerprint.ts'
@@ -15,11 +13,14 @@ import {
   lookupFunctionSelector,
 } from '../contracts/signatureCatalog.ts'
 import { ethyKeccak256 } from '../crypto/keccak.ts'
-import type { ETHEconomyDataManager } from '../economy/economyDataManager.ts'
 import { formatEthFromWei } from '../economy/format.ts'
+import { quantityHex } from '../rpc/quantities.ts'
+
+import type { ChainConfig } from '@ethereumjs/common'
+import type { FlatStateManager } from '@ethereumjs/statemanager'
+import type { ETHEconomyDataManager } from '../economy/economyDataManager.ts'
 import type { BlockMomentKind } from '../economy/types.ts'
 import type { EthySandbox } from '../evm/sandbox.ts'
-import { quantityHex } from '../rpc/quantities.ts'
 import type { EthySpine } from '../spine/types.ts'
 
 export type InvestigationToolName =

@@ -10,6 +10,7 @@ import type { Capabilities as Devp2pCapabilities, Peer as Devp2pRlpxPeer } from 
 import type { Protocol } from '../protocol/index.ts'
 import type { RlpxServer } from '../server/index.ts'
 import type { PeerOptions } from './peer.ts'
+
 const devp2pCapabilities = {
   snap1: Devp2pSNAP.snap,
   eth66: Devp2pETH.eth66,

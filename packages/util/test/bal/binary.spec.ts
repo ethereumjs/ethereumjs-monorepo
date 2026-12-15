@@ -1,6 +1,7 @@
 import { RLP } from '@ethereumjs/rlp'
 import { balSimpleRLP } from '@ethereumjs/testdata'
 import { assert, describe, it } from 'vitest'
+
 import {
   compactBinaryToJSON,
   createBlockLevelAccessListFromRLP,
@@ -23,7 +24,7 @@ describe('[Util/BAL]: binary wire helpers', () => {
   it('custom keccak256Fn is used for wire hash', () => {
     const rlp = hexToBytes(balSimpleRLP)
     let called = 0
-    const stub = (data: Uint8Array) => {
+    const stub = (_data: Uint8Array) => {
       called++
       return new Uint8Array(32).fill(called as number)
     }

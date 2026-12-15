@@ -1,5 +1,8 @@
-import type { SignalKind } from '../economy/types.ts'
+import { sanitizeTerminalText } from '../tui/ansi.ts'
+
 import { stripThinkingBlocks } from './llmClient.ts'
+
+import type { SignalKind } from '../economy/types.ts'
 
 const SIGNAL_KINDS: SignalKind[] = [
   'delegation_surge',
@@ -104,6 +107,10 @@ export function sanitizeStoryText(text: string): string {
   )
   out = out.replace(/\bin\s+the\s+dossier\b/gi, 'on-chain')
   out = out.replace(/\bfrom\s+the\s+dossier\b/gi, 'from live execution')
+  out = out
+    .replace(/https?:\/\/[^\s<>"')]+/gi, '[link removed]')
+    .replace(/\bwww\.[a-z0-9.-]+\.[a-z]{2,}(?:\/[^\s]*)?/gi, '[link removed]')
+  out = sanitizeTerminalText(out, { allowNewlines: true })
   return out
     .replace(/\r\n/g, '\n')
     .replace(/[ \t]{2,}/g, ' ')

@@ -1,9 +1,8 @@
 import * as fs from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
-import { assert, afterEach, describe, it } from 'vitest'
+import { afterEach, assert, describe, it } from 'vitest'
 
-import type { EthyCliArgs } from '../src/cli/args.ts'
 import { parseEthyArgs } from '../src/cli/args.ts'
 import {
   readUserConfig,
@@ -11,6 +10,8 @@ import {
   userConfigFilePath,
   writeUserConfig,
 } from '../src/persist/userConfig.ts'
+
+import type { EthyCliArgs } from '../src/cli/args.ts'
 
 const baseCli = (): EthyCliArgs => parseEthyArgs(['node', 'ethy'])
 

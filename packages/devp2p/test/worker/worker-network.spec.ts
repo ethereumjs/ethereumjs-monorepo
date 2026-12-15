@@ -11,6 +11,7 @@ import {
 import { MAINNET_STATUS_JSON } from '../../src/lab/inProcessMesh.ts'
 import { SnapMessageCodes } from '../../src/protocol/snap.ts'
 import { pk2id } from '../../src/util.ts'
+
 import type { WorkerTelemetrySnapshot } from '../../src/worker/protocol.ts'
 
 const workerModuleUrl = resolveThreadedNetworkModuleUrl(import.meta.url)
@@ -45,6 +46,7 @@ describe('[Devp2p/Worker]: createThreadedNetwork', () => {
       inProcess: true,
       privateKey: genPrivateKey(),
       chain: 'mainnet',
+      hardfork: 'london',
       maxPeers: 2,
       capabilities: ['eth68'],
       endpoint: { address: '127.0.0.1', udpPort: 30700, tcpPort: 30700 },
@@ -71,6 +73,7 @@ describe('[Devp2p/Worker]: createThreadedNetwork', () => {
       inProcess: true,
       privateKey: keyA,
       chain: 'mainnet',
+      hardfork: 'london',
       maxPeers: 2,
       capabilities: ['eth68'],
       endpoint: { address: '127.0.0.1', udpPort: BASE_PORT, tcpPort: BASE_PORT },
@@ -84,6 +87,7 @@ describe('[Devp2p/Worker]: createThreadedNetwork', () => {
       inProcess: true,
       privateKey: keyB,
       chain: 'mainnet',
+      hardfork: 'london',
       maxPeers: 2,
       capabilities: ['eth68'],
       endpoint: { address: '127.0.0.1', udpPort: BASE_PORT + 1, tcpPort: BASE_PORT + 1 },
@@ -139,6 +143,7 @@ describe('[Devp2p/Worker]: createThreadedNetwork', () => {
       inProcess: true,
       privateKey: keyA,
       chain: 'mainnet',
+      hardfork: 'london',
       maxPeers: 2,
       capabilities: ['eth68', 'snap1'],
       endpoint: { address: '127.0.0.1', udpPort: BASE_PORT, tcpPort: BASE_PORT },
@@ -153,6 +158,7 @@ describe('[Devp2p/Worker]: createThreadedNetwork', () => {
       inProcess: true,
       privateKey: keyB,
       chain: 'mainnet',
+      hardfork: 'london',
       maxPeers: 2,
       capabilities: ['eth68', 'snap1'],
       endpoint: { address: '127.0.0.1', udpPort: BASE_PORT + 1, tcpPort: BASE_PORT + 1 },
@@ -215,6 +221,7 @@ describe('[Devp2p/Worker]: createThreadedNetwork', () => {
       inProcess: true,
       privateKey: keyA,
       chain: 'mainnet',
+      hardfork: 'london',
       maxPeers: 2,
       capabilities: ['eth68', 'snap1'],
       endpoint: { address: '127.0.0.1', udpPort: BASE_PORT, tcpPort: BASE_PORT },
@@ -229,6 +236,7 @@ describe('[Devp2p/Worker]: createThreadedNetwork', () => {
       inProcess: true,
       privateKey: keyB,
       chain: 'mainnet',
+      hardfork: 'london',
       maxPeers: 2,
       capabilities: ['eth68', 'snap1'],
       endpoint: { address: '127.0.0.1', udpPort: BASE_PORT + 1, tcpPort: BASE_PORT + 1 },
@@ -292,6 +300,7 @@ describe('[Devp2p/Worker]: createThreadedNetwork', () => {
       {
         privateKey: keyB,
         chain: 'mainnet',
+        hardfork: 'london',
         maxPeers: 2,
         capabilities: ['eth68', 'snap1'],
         endpoint: { address: '127.0.0.1', udpPort: BASE_PORT + 1, tcpPort: BASE_PORT + 1 },
@@ -308,6 +317,7 @@ describe('[Devp2p/Worker]: createThreadedNetwork', () => {
       inProcess: true,
       privateKey: keyA,
       chain: 'mainnet',
+      hardfork: 'london',
       maxPeers: 2,
       capabilities: ['eth68', 'snap1'],
       endpoint: { address: '127.0.0.1', udpPort: BASE_PORT, tcpPort: BASE_PORT },

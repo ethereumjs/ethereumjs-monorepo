@@ -31,6 +31,9 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.head_ref || github.run_id }}-examples
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 jobs:
   test-examples:
     runs-on: ubuntu-latest
@@ -39,12 +42,18 @@ jobs:
         if: ${{ inputs.run-examples == false }}
         run: echo "No affected packages — skipping examples."
 
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
         if: ${{ inputs.run-examples != false }}
       - uses: ./.github/actions/setup-ethereumjs
         if: ${{ inputs.run-examples != false }}
         with:
           dep-cache-key: ${{ inputs.dep-cache-key }}
+
+      - name: Check README snippets match examples/
+        if: ${{ inputs.run-examples != false }}
+        run: npm run examples:check
 
       - name: Run examples
         if: ${{ inputs.run-examples != false }}

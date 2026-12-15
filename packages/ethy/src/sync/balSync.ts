@@ -1,7 +1,4 @@
-import { createBlockHeaderFromBytesArray } from '@ethereumjs/block'
-import { type ChainConfig, Common } from '@ethereumjs/common'
-import type { Devp2pWorkerClient } from '@ethereumjs/devp2p'
-import { RLP } from '@ethereumjs/rlp'
+import { peekBlockHeaderRlp } from '@ethereumjs/block'
 import { type FlatStateManager, consumeBALBatch } from '@ethereumjs/statemanager'
 import {
   type Address,
@@ -12,15 +9,12 @@ import {
 } from '@ethereumjs/util'
 
 import { ethyKeccak256 } from '../crypto/keccak.ts'
-import type { ETHEconomyDataManager } from '../economy/economyDataManager.ts'
-import type { BalTailBatchEntry } from '../persist/balTailArchive.ts'
 import { compareBytes32 } from '../spine/buckets.ts'
 import { raiseBestPeerHead } from '../spine/chainHead.ts'
 import { setPhase } from '../spine/createSpine.ts'
-import type { EthySpine, SnapBucket } from '../spine/types.ts'
-import type { StatyWriteIndex } from '../staty/writeIndex.ts'
+import { recordDiagnostic } from '../spine/diagnostics.ts'
 import { noteBalApplyMs } from '../telemetry/runtimeTelemetry.ts'
-import type { SnapAccountSynchronizer } from './accountSync.ts'
+
 import {
   type BalBatchMode,
   type InFlightBalBatch,
@@ -34,6 +28,7 @@ import {
   restBalCatchUpPeer,
   shouldUseBalBatch,
   startBalBatch,
+  verifyMaterializedBalBatchBlocks,
 } from './balBatch.ts'
 import {
   MAX_FLIGHTS_PER_PEER,
@@ -56,7 +51,7 @@ import {
   startBlockBundleByNumber,
 } from './blockBundle.ts'
 import { nextCanonicalPivotBlock } from './canonicalPivotGrid.ts'
-import type { SnapCodeAndStorageSynchronizer } from './codeAndStorageSync.ts'
+import { GENESIS_BAL_EMPTY_DIAGNOSTIC } from './genesisBalBootstrap.ts'
 import {
   type ReorgTruncationHooks,
   type ReorgUndoLog,
@@ -65,6 +60,17 @@ import {
   truncateAfterRewind,
 } from './reorgCoordinator.ts'
 import { accountHashFromAddress, isAccountHashSynced } from './syncedAccountHash.ts'
+
+import type { ChainConfig } from '@ethereumjs/common'
+import type { Devp2pWorkerClient } from '@ethereumjs/devp2p'
+import type { SubtreeCustodyRegistry } from '../custody/subtreeCustodyRegistry.ts'
+import type { ETHEconomyDataManager } from '../economy/economyDataManager.ts'
+import type { BalTailBatchEntry } from '../persist/balTailArchive.ts'
+import type { RpcBundleNote } from '../rpc/types.ts'
+import type { EthySpine, SnapBucket } from '../spine/types.ts'
+import type { StatyWriteIndex } from '../staty/writeIndex.ts'
+import type { SnapAccountSynchronizer } from './accountSync.ts'
+import type { SnapCodeAndStorageSynchronizer } from './codeAndStorageSync.ts'
 
 export const PIVOT_HEAL_BLOCK_GAP = 64n
 export const PIVOT_STEP_BLOCKS = 32n
@@ -75,6 +81,10 @@ export const BUNDLE_IN_FLIGHT_TIMEOUT_MS = 10_000
 export const LAPTOP_WAKE_BLOCK_GAP = 16n
 
 function balBatchEnabled(spine: EthySpine): boolean {
+  const tip = spine.lastVerifiedBlockNumber ?? spine.pivotBlockNumber ?? 0n
+  if (spine.syncTransport === 'genesis-bal' && tip === 0n) {
+    return false
+  }
   if (spine.phase === 'BAL_CATCHUP') return true
   if (spine.pivotBridging !== undefined) return true
   if (spine.phase === 'HEAD_FOLLOWING') return true
@@ -115,7 +125,7 @@ function balJsonForBlock(block: VerifiedBalBlock): BALJSONBlockAccessList | unde
 export async function replayAppliedBalBlocksForSlab(
   blocks: VerifiedBalBlock[],
   stateManager: FlatStateManager,
-  buckets: SnapBucket[],
+  _buckets: SnapBucket[],
   origin: Uint8Array,
   lastKey: Uint8Array,
 ): Promise<void> {
@@ -126,7 +136,6 @@ export async function replayAppliedBalBlocksForSlab(
     if (balJson === undefined) continue
     await stateManager.consumeBAL(balJson, {
       shouldApplyAccount: (address) => {
-        if (!shouldApplySyncedAccount(address, buckets)) return false
         const hash = accountHashFromAddress(address.toString())
         return inRange(hash)
       },
@@ -159,18 +168,10 @@ export function extractBlockAccessListHashFromHeaderRlp(
   chain: ChainConfig,
   hardfork: string,
 ): Uint8Array | null {
-  const common = new Common({ chain, hardfork })
-  try {
-    const raw = RLP.decode(headerRlp)
-    const header = createBlockHeaderFromBytesArray(raw as never, {
-      common,
-      skipConsensusFormatValidation: true,
-    })
-    const balHash = header.blockAccessListHash
-    return balHash !== undefined && balHash.length > 0 ? balHash : null
-  } catch {
-    return null
-  }
+  void chain
+  void hardfork
+  const balHash = peekBlockHeaderRlp(headerRlp)?.blockAccessListHash
+  return balHash !== undefined && balHash.length > 0 ? balHash : null
 }
 
 export async function applyBlockBal(
@@ -182,15 +183,10 @@ export async function applyBlockBal(
   syncBuckets?: SnapBucket[],
   opts?: { includeBalJson?: boolean },
 ): Promise<{ ok: boolean; applied: boolean; balJson?: BALJSONBlockAccessList; reason?: string }> {
-  const common = new Common({ chain, hardfork })
-  const raw = headerRlp instanceof Uint8Array ? RLP.decode(headerRlp) : headerRlp
-  let header
-  try {
-    header = createBlockHeaderFromBytesArray(raw as never, {
-      common,
-      skipConsensusFormatValidation: true,
-    })
-  } catch {
+  void chain
+  void hardfork
+  const header = peekBlockHeaderRlp(headerRlp)
+  if (header === undefined) {
     return { ok: true, applied: false, reason: 'header parse skipped' }
   }
   const balHash = header.blockAccessListHash
@@ -198,7 +194,7 @@ export async function applyBlockBal(
     return { ok: true, applied: false }
   }
   if (balRlp === undefined || balRlp.length === 0) {
-    return { ok: true, applied: false, reason: 'missing BAL (fallback)' }
+    return { ok: false, applied: false, reason: 'missing BAL for non-empty header hash' }
   }
   if (!equalsBytes(hashBlockAccessListRLP(balRlp, ethyKeccak256), balHash)) {
     return { ok: false, applied: false, reason: 'BAL hash mismatch' }
@@ -287,7 +283,7 @@ export type HeadFollowerOpts = {
   spine: EthySpine
   stateManager: FlatStateManager
   chain: ChainConfig
-  hardfork: string
+  hardfork: string | (() => string)
   getClient: () => Devp2pWorkerClient
   sendEthMessage: (peerId: string, code: number, payload: Uint8Array) => void
   pickEthPeer: () => { id: string; ethVersion: number; latestBlock?: number } | undefined
@@ -312,9 +308,13 @@ export type HeadFollowerOpts = {
   onBalBlockBuffered?: (entry: VerifiedBalBlock) => void
   /** WP-05b: cross-check EL block hash against consensus light client. */
   onVerifiedExecutionHeader?: (blockNumber: bigint, blockHash: Uint8Array) => void
+  /** WP-23: advance HardforkTracker on verified head header timestamps. */
+  onVerifiedHeader?: (blockNumber: bigint, timestamp: bigint) => void
   onDiagnostic?: (severity: 'info' | 'warn' | 'error', message: string, peerId?: string) => void
+  /** WP-23a: empty eth/71 BAL at block #1 during genesis-bal bootstrap. */
+  onGenesisBalEmpty?: (peerId: string, blockNumber: bigint) => 'continue' | 'exhausted'
   economy?: ETHEconomyDataManager
-  onRpcBundle?: (note: import('../rpc/types.ts').RpcBundleNote) => void
+  onRpcBundle?: (note: RpcBundleNote) => void
   reorgUndoLog?: ReorgUndoLog
   statyWriteIndex?: StatyWriteIndex
   reorgTruncationHooks?: ReorgTruncationHooks
@@ -842,6 +842,19 @@ export class BalChainStreamer {
     blocks: VerifiedBalBatchBlock[],
   ): Promise<void> {
     const { spine } = this.opts
+    const liveHardfork =
+      typeof this.opts.hardfork === 'function' ? this.opts.hardfork() : this.opts.hardfork
+    const roots = await verifyMaterializedBalBatchBlocks(blocks, this.opts.chain, liveHardfork)
+    if (!roots.ok) {
+      throw new Error(roots.reason ?? 'batch bundle root verification failed')
+    }
+    const lastBatchBlock = blocks[blocks.length - 1]
+    if (lastBatchBlock !== undefined) {
+      const peek = peekBlockHeaderRlp(lastBatchBlock.header.headerRlp)
+      if (peek !== undefined) {
+        this.opts.onVerifiedHeader?.(peek.number, peek.timestamp)
+      }
+    }
     const snapStreaming = spine.phase === 'SNAP_SYNCING'
     const persistHeal = true
     const batchBalRlp = blocks
@@ -911,11 +924,11 @@ export class BalChainStreamer {
         row.bodyRlp !== undefined &&
         row.receiptsEth69Rlp !== undefined
       ) {
-        await finalizeBlockBundle({
+        const finalized = await finalizeBlockBundle({
           spine,
           stateManager: this.opts.stateManager,
           chain: this.opts.chain,
-          hardfork: this.opts.hardfork,
+          hardfork: liveHardfork,
           bundle,
           putServableBlock: (b) => this.opts.putServableBlock(b),
           onBalApplied: undefined,
@@ -927,7 +940,11 @@ export class BalChainStreamer {
           economy: this.opts.economy,
           preDecodedBalJson: row.balJson,
           onRpcBundle: this.opts.onRpcBundle,
+          onVerifiedHeader: this.opts.onVerifiedHeader,
         })
+        if (!finalized.ok) {
+          throw new Error(finalized.reason ?? 'bundle finalize rejected')
+        }
       } else {
         const note = {
           blockNumber: row.header.number,
@@ -1091,6 +1108,28 @@ export class BalChainStreamer {
     const bundle = seq?.inFlight
     if (seq === undefined || bundle === undefined) return
     const { spine } = this.opts
+    const balMissing = bundle.balRlp === undefined || bundle.balRlp.length === 0
+    if (
+      spine.syncTransport === 'genesis-bal' &&
+      bundle.blockNumber === 1n &&
+      bundle.hasBalHash === true &&
+      balMissing
+    ) {
+      restBalCatchUpPeer(this.peerRestUntil, bundle.peerId, Date.now(), this.peerFailureStreak)
+      const outcome = this.opts.onGenesisBalEmpty?.(bundle.peerId, bundle.blockNumber) ?? 'continue'
+      seq.inFlight = undefined
+      if (outcome === 'exhausted') {
+        if (spine.syncTransport === 'genesis-bal') {
+          spine.syncTransport = 'unset'
+        }
+        this.opts.onDiagnostic?.('warn', GENESIS_BAL_EMPTY_DIAGNOSTIC, bundle.peerId)
+        return
+      }
+      if (pickBalCatchUpPeer(spine, this.peerRestUntil, 1n) !== undefined) {
+        queueMicrotask(() => this.tick())
+      }
+      return
+    }
     const snapStreaming = spine.phase === 'SNAP_SYNCING'
     const fin = this.opts.clFinalizedBlock?.()
     const p2pOnly = spine.clStatus === 'p2p_only' || spine.clStatus === undefined
@@ -1120,11 +1159,13 @@ export class BalChainStreamer {
         this.opts.statyWriteIndex,
       )
     }
-    await finalizeBlockBundle({
+    const liveHardfork =
+      typeof this.opts.hardfork === 'function' ? this.opts.hardfork() : this.opts.hardfork
+    const finalized = await finalizeBlockBundle({
       spine,
       stateManager: this.opts.stateManager,
       chain: this.opts.chain,
-      hardfork: this.opts.hardfork,
+      hardfork: liveHardfork,
       bundle,
       putServableBlock: (b) => this.opts.putServableBlock(b),
       onBalApplied: snapStreaming ? undefined : this.opts.onBalApplied,
@@ -1135,13 +1176,24 @@ export class BalChainStreamer {
       persistHeal: true,
       economy: this.opts.economy,
       onRpcBundle: this.opts.onRpcBundle,
+      onVerifiedHeader: this.opts.onVerifiedHeader,
     })
+    if (!finalized.ok) {
+      seq.inFlight = undefined
+      recordDiagnostic(spine, {
+        subsystem: 'bal',
+        severity: 'warn',
+        message: `Block bundle #${bundle.blockNumber.toString()} rejected: ${finalized.reason ?? 'finalize failed'}`,
+        peerId: bundle.peerId,
+      })
+      return
+    }
     if (liveUndoFrame !== undefined) {
       this.opts.reorgUndoLog?.recordFrame(liveUndoFrame)
     }
     const fields =
       bundle.headerRlp !== undefined
-        ? headFieldsFromHeaderRlp(bundle.headerRlp, this.opts.chain, this.opts.hardfork)
+        ? headFieldsFromHeaderRlp(bundle.headerRlp, this.opts.chain, liveHardfork)
         : null
     if (fields !== null) {
       spine.headBlockNumber = fields.number
@@ -1607,6 +1659,69 @@ export function growBalCatchUpTarget(spine: EthySpine, liveHead: bigint): void {
 }
 
 /** Re-seed catch-up after laptop wake or handoff gap. Requires a network-observed head (> 0n). */
+export type CommitVerifiedLocalBlockOpts = {
+  spine: EthySpine
+  stateManager: FlatStateManager
+  chain: ChainConfig
+  hardfork: string | (() => string)
+  bundle: InFlightBlockBundle
+  putServableBlock: HeadFollowerOpts['putServableBlock']
+  economy?: ETHEconomyDataManager
+  onRpcBundle?: HeadFollowerOpts['onRpcBundle']
+  onBalApplied?: HeadFollowerOpts['onBalApplied']
+  appendHealBal?: HeadFollowerOpts['appendHealBal']
+  appendHealBundle?: HeadFollowerOpts['appendHealBundle']
+  syncBuckets?: SnapBucket[]
+  subtreeRegistry?: SubtreeCustodyRegistry
+  onVerifiedHeader?: HeadFollowerOpts['onVerifiedHeader']
+}
+
+/** Single-path commit for dev sealing and verified BAL bundles (WP-23a). */
+export async function commitVerifiedLocalBlock(
+  opts: CommitVerifiedLocalBlockOpts,
+): Promise<{ ok: boolean; reason?: string }> {
+  const liveHardfork = typeof opts.hardfork === 'function' ? opts.hardfork() : opts.hardfork
+  const finalized = await finalizeBlockBundle({
+    spine: opts.spine,
+    stateManager: opts.stateManager,
+    chain: opts.chain,
+    hardfork: liveHardfork,
+    bundle: opts.bundle,
+    putServableBlock: opts.putServableBlock,
+    onBalApplied: opts.onBalApplied,
+    appendHealBal: opts.appendHealBal,
+    appendHealBundle: opts.appendHealBundle,
+    syncBuckets: opts.syncBuckets,
+    economy: opts.economy,
+    onRpcBundle: opts.onRpcBundle,
+    onVerifiedHeader: opts.onVerifiedHeader,
+  })
+  if (!finalized.ok) return finalized
+  if (opts.bundle.headerRlp === undefined) return { ok: true }
+  const fields = headFieldsFromHeaderRlp(opts.bundle.headerRlp, opts.chain, liveHardfork)
+  if (fields === null) return { ok: true }
+  opts.spine.lastVerifiedBlockNumber = fields.number
+  opts.spine.headBlockNumber = fields.number
+  opts.spine.headStateRoot = fields.stateRoot
+  raiseBestPeerHead(opts.spine, fields.number)
+  opts.subtreeRegistry?.noteChainHead(fields.number)
+  if (opts.spine.balCatchUp !== undefined) {
+    const base = opts.spine.balCatchUp.fromBlock - 1n
+    const applied = Number(fields.number - base)
+    if (applied > opts.spine.balCatchUp.applied) {
+      opts.spine.balCatchUp.applied = applied
+    }
+  }
+  const peerHead = opts.spine.bestPeerHead ?? fields.number
+  if (fields.number >= peerHead) {
+    setPhase(opts.spine, 'HEAD_FOLLOWING')
+    opts.spine.balCatchUp = undefined
+  } else {
+    setPhase(opts.spine, 'BAL_CATCHUP')
+  }
+  return { ok: true }
+}
+
 export function seedBalCatchUp(spine: EthySpine, bestPeerHead: bigint): void {
   if (bestPeerHead <= 0n) return
   const last = spine.lastVerifiedBlockNumber ?? spine.pivotBlockNumber

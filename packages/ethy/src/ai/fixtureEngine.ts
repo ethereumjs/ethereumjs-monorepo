@@ -1,6 +1,7 @@
+import { postChatCompletion } from './llmClient.ts'
+
 import type { LocalLlmProviderKind } from '../persist/userConfig.ts'
 import type { ChatMessage, LlmCompletionKind, LlmRequestOverrides } from './llmClient.ts'
-import { postChatCompletion } from './llmClient.ts'
 
 export type LlmTransportRequest = {
   kind: LlmCompletionKind

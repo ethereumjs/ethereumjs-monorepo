@@ -1,6 +1,5 @@
-import { assert, describe, it } from 'vitest'
-
 import { hexToBytes } from '@ethereumjs/util'
+import { assert, describe, it } from 'vitest'
 
 import {
   HARD_PREFER_SNAP_AGE_BLOCKS,

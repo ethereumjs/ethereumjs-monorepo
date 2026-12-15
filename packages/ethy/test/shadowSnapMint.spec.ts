@@ -12,9 +12,10 @@ import {
   shadowSnapMintReadyToFlip,
 } from '../src/sync/shadowSnapMint.ts'
 import { SnapPeerFlightTracker } from '../src/sync/snapFlight.ts'
-import type { SnapTransport } from '../src/sync/snapTransport.ts'
 import { SnapVerifyPool } from '../src/sync/snapVerifyWorker.ts'
 import { SyntheticSnapPeer } from '../src/sync/syntheticPeer.ts'
+
+import type { SnapTransport } from '../src/sync/snapTransport.ts'
 
 describe('[Ethy/Sync]: shadow SNAP mint pacing', () => {
   it('createShadowMintBuckets starts bucket 0 only', () => {

@@ -4,8 +4,10 @@ import { accountToBinaryAccount } from '@ethereumjs/util'
 import { networkGenesisHash } from '../net/genesisStatus.ts'
 import { SnapPivotStore } from '../persist/snapStore.ts'
 import { createSnapBuckets, syncBucketCursorFields } from '../spine/buckets.ts'
-import type { SnapBucket } from '../spine/types.ts'
+
 import { SyntheticSnapPeer } from './syntheticPeer.ts'
+
+import type { SnapBucket } from '../spine/types.ts'
 
 export type SeedDemoStateResult = {
   pivotBlock: bigint

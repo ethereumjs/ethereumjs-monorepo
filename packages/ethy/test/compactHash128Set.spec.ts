@@ -1,12 +1,10 @@
 import * as fs from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
-
-import { createFlatStateManager } from '@ethereumjs/statemanager'
+import { CompactHash128Set, createFlatStateManager } from '@ethereumjs/statemanager'
 import { afterEach, describe, expect, it } from 'vitest'
 
 import { networkGenesisHash } from '../src/net/genesisStatus.ts'
-import { CompactHash128Set } from '../src/persist/compactHash128Set.ts'
 import { SnapPivotStore } from '../src/persist/snapStore.ts'
 import { createSpine } from '../src/spine/createSpine.ts'
 

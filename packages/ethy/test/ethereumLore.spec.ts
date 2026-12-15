@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { ETHEREUM_LORE_CARDS, selectLoreCards } from '../src/ai/ethereumLore.ts'
+
 import type { StoryBrief } from '../src/ai/storyBrief.ts'
 
 const miniBrief = (over: Partial<StoryBrief> = {}): StoryBrief => ({
