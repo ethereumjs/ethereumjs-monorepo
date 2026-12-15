@@ -262,7 +262,7 @@ export async function verifyMerkleStateProof(
       useKeyHashing: true,
     })
     const encoded =
-      proofValue == null || proofValue.length === 0
+      proofValue === null || proofValue === undefined || proofValue.length === 0
         ? hexToBytes('0x80')
         : proofValue
     const reportedValue = setLengthLeft(RLP.decode(encoded) as Uint8Array, 32)

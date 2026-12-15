@@ -429,8 +429,7 @@ export class StatefulBinaryTreeStateManager
     const cachedValue = this._caches?.storage?.get(address, key)
     if (cachedValue !== undefined) {
       // Missing storage is cached/encoded as 0x80 (RLP empty string), not a zero-length buffer.
-      const encoded =
-        cachedValue.length === 0 ? hexToBytes('0x80') : cachedValue
+      const encoded = cachedValue.length === 0 ? hexToBytes('0x80') : cachedValue
       const decoded = RLP.decode(encoded) as Uint8Array
       return decoded
     }
@@ -519,7 +518,7 @@ export class StatefulBinaryTreeStateManager
       const value = item[2]
 
       const encoded =
-        value == null || value.length === 0 ? hexToBytes('0x80') : value
+        value === null || value === undefined || value.length === 0 ? hexToBytes('0x80') : value
       const decoded = RLP.decode(encoded) as Uint8Array
       const account = await this.getAccount(address)
       if (account) {
