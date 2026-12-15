@@ -86,7 +86,19 @@ describe('binary fallback to the classic interpreter', () => {
   it('Amsterdam common', async () => {
     const common = new Common({ chain: Mainnet, hardfork: Hardfork.Amsterdam })
     const res = await runPair({ common }, STOP_CODE)
-    assertClassicFallback(res)
+    if (!res.binaryEvm.DEBUG) {
+      assert.isUndefined(res.binary.runState?.interpreter, 'binary interpreter ran')
+    }
+    assert.strictEqual(res.binary.executionGasUsed, res.classic.executionGasUsed)
+  })
+
+  it('Hegota common', async () => {
+    const common = new Common({ chain: Mainnet, hardfork: Hardfork.Hegota })
+    const res = await runPair({ common }, STOP_CODE)
+    if (!res.binaryEvm.DEBUG) {
+      assert.isUndefined(res.binary.runState?.interpreter, 'binary interpreter ran')
+    }
+    assert.strictEqual(res.binary.executionGasUsed, res.classic.executionGasUsed)
   })
 
   it('binary engine runs when no fallback applies', async () => {

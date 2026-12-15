@@ -42,6 +42,7 @@ function getKzg(): microEthKZG {
 }
 
 export type RunCasesHooks = {
+  binary?: boolean
   onCaseComplete?: (result: CaseResult, index: number, total: number) => void
 }
 
@@ -60,13 +61,14 @@ export async function runCases(
     const relPath = testCase.filePath
     try {
       if (testCase.legacy === true) {
-        await runLegacyBlockchainTest(testCase, kzg)
+        await runLegacyBlockchainTest(testCase, kzg, hooks?.binary === true)
       } else if (testCase.format === 'state_tests') {
         await runStateTestCase(
           testCase.fork,
           testCase.data as import('../types.ts').StateTestFixtureData,
           {
             kzg,
+            binary: hooks?.binary === true,
           },
         )
       } else {
@@ -75,6 +77,7 @@ export async function runCases(
           testCase.data as import('../types.ts').BlockchainTestFixtureData,
           kzg,
           testCase.filePath,
+          hooks?.binary === true,
         )
       }
       const ok: CaseResult = {

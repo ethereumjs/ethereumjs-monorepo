@@ -1409,7 +1409,6 @@ export class EVM implements EVMInterface {
     if (this._customOpcodes !== undefined && this._customOpcodes.length > 0) return false
     if (message.gasLimit > BINARY_MAX_GAS || message.gasRefund > BINARY_MAX_GAS) return false
     if (fork.chargeCodeAccesses) return false
-    if (fork.hasAmsterdamExecutionEips) return false
     return true
   }
 

@@ -2,6 +2,7 @@ import {
   EthereumJSErrorWithoutCode,
   bigIntToBytes,
   bytesToBigInt,
+  bytesToHex,
   equalsBytes,
   getBinaryAccountBalance,
   getBinaryAccountCodeHash,
@@ -46,6 +47,7 @@ export interface BinaryFrame {
   readonly accountScratch: Uint8Array
   gasLeft: number
   gasRefund: number
+  stateGasSpilled: bigint
   pc: number
   returnBytes: Uint8Array
   delegateClassicStep(op: number, opPc: number): Promise<number>
@@ -65,12 +67,6 @@ function slotFromStackWord(frame: BinaryFrame, word: bigint): void {
   writeBigIntToBytes32(word, frame.slotScratch, 0)
 }
 
-function storageKey(word: bigint): Uint8Array {
-  const key = new Uint8Array(32)
-  writeBigIntToBytes32(word, key, 0)
-  return key
-}
-
 /** Charge `cost`, advance `frame.pc` past `opPc`, or halt on OOG. */
 function charge(frame: BinaryFrame, cost: number, opPc: number): number {
   const next = frame.gasLeft - cost
@@ -80,6 +76,130 @@ function charge(frame: BinaryFrame, cost: number, opPc: number): number {
   }
   frame.gasLeft = next
   frame.pc = opPc + 1
+  return HALT_NONE
+}
+
+function extcodeReadingSurcharge(fork: EVMForkContext): number {
+  return fork.hasEip8038 ? fork.warmStorageReadGas : 0
+}
+
+function recordBalAddress(frame: BinaryFrame, addressBytes: Uint8Array): void {
+  if (frame.fork.hasEip7928) {
+    frame.evm.blockLevelAccessList?.addAddress(bytesToHex(addressBytes))
+  }
+}
+
+function recordBalStorageRead(frame: BinaryFrame): void {
+  if (frame.fork.hasEip7928) {
+    frame.evm.blockLevelAccessList?.addStorageRead(
+      bytesToHex(frame.addressBytes),
+      frame.slotScratch,
+    )
+  }
+}
+
+function recordBalStorageWrite(
+  frame: BinaryFrame,
+  valueBytes: Uint8Array,
+  originalRaw: Uint8Array,
+): void {
+  if (!frame.fork.hasEip7928) return
+  const list = frame.evm.blockLevelAccessList
+  if (list === undefined) return
+  list.addStorageWrite(
+    bytesToHex(frame.addressBytes),
+    frame.slotScratch,
+    valueBytes,
+    list.blockAccessIndex,
+    originalRaw,
+  )
+}
+
+/** EIP-8038 access gate; returns access fee or a halt code (gas unchanged on gate failure). */
+function sstoreAccessGate8038(frame: BinaryFrame, slotWord: bigint, isWarm: boolean): number {
+  const fork = frame.fork
+  const accessFee = isWarm ? fork.warmStorageReadGas : fork.coldSloadGas
+  const gate = Math.max(accessFee, fork.sstoreReentryGasEIP2200 + 1)
+  if (frame.gasLeft < gate) return -HALT_OUT_OF_GAS
+  if (fork.hasEip2929 && !isWarm) {
+    frame.journal.addWarmedStorageWord(frame.addressHex, slotWord)
+  }
+  return accessFee
+}
+
+/**
+ * EIP-8038 write fee and refunds after the access gate passed.
+ * Returns write gas to add, or `-halt` for refund exhaustion.
+ */
+function sstoreWriteFee8038(
+  frame: BinaryFrame,
+  current: bigint,
+  original: bigint,
+  value: bigint,
+): number {
+  const fork = frame.fork
+  let writeFee = 0
+  if (original === current && current !== value) {
+    writeFee += fork.storageWriteGas
+  }
+  if (current !== value) {
+    if (original !== 0n && current !== 0n && value === 0n) {
+      frame.gasRefund += fork.refundStorageClearGas
+    }
+    if (original !== 0n && current === 0n && value !== 0n) {
+      frame.gasRefund -= fork.refundStorageClearGas
+      if (frame.gasRefund < 0) {
+        frame.gasRefund = 0
+        return -HALT_REFUND_EXHAUSTED
+      }
+    }
+    if (value === original && current !== value) {
+      frame.gasRefund += fork.storageWriteGas
+    }
+  }
+  return writeFee
+}
+
+function applySstoreStateGas8037(
+  frame: BinaryFrame,
+  original: bigint,
+  current: bigint,
+  value: bigint,
+): number {
+  if (!frame.fork.hasEip8037 || original !== 0n) return HALT_NONE
+  const amount =
+    BigInt(frame.fork.stateBytesPerStorageSet) *
+    frame.evm.stateGasAccountant.costPerStateByte(frame.env.block.header.gasLimit)
+  const addrKey = bytesToHex(frame.addressBytes)
+  const evm = frame.evm
+  if (current === 0n && value !== 0n) {
+    let remaining = amount
+    if (evm.stateGasReservoir > 0n) {
+      const fromReservoir = remaining < evm.stateGasReservoir ? remaining : evm.stateGasReservoir
+      evm.stateGasReservoir -= fromReservoir
+      remaining -= fromReservoir
+    }
+    if (remaining > 0n) {
+      if (frame.gasLeft < Number(remaining)) {
+        frame.gasLeft = 0
+        return HALT_OUT_OF_GAS
+      }
+      frame.gasLeft -= Number(remaining)
+      frame.stateGasSpilled += remaining
+    }
+    evm.executionStateGasUsed += amount
+    const prior = evm.createdAccountStateGas.get(addrKey) ?? 0n
+    evm.createdAccountStateGas.set(addrKey, prior + amount)
+  } else if (current !== 0n && value === 0n) {
+    const fromGasLeft = amount < frame.stateGasSpilled ? amount : frame.stateGasSpilled
+    frame.gasLeft += Number(fromGasLeft)
+    frame.stateGasSpilled -= fromGasLeft
+    evm.stateGasReservoir += amount - fromGasLeft
+    evm.executionStateGasUsed -= amount
+    const prior = evm.createdAccountStateGas.get(addrKey) ?? 0n
+    const next = prior > amount ? prior - amount : 0n
+    evm.createdAccountStateGas.set(addrKey, next)
+  }
   return HALT_NONE
 }
 
@@ -124,6 +244,7 @@ export function trySyncLeaf(
       if (equalsBytes(frame.addressScratch, frame.addressBytes)) {
         const halt = charge(frame, base + accountAccessGas(frame, frame.addressScratch), opPc)
         if (halt !== HALT_NONE) return halt
+        recordBalAddress(frame, frame.addressScratch)
         stack._len = sp - 1
         push(frame, frame.env.contract.balance)
         return HALT_NONE
@@ -136,6 +257,7 @@ export function trySyncLeaf(
       if (accountView === undefined) return PENDING_ASYNC
       const halt = charge(frame, base + accountAccessGas(frame, frame.addressScratch), opPc)
       if (halt !== HALT_NONE) return halt
+      recordBalAddress(frame, frame.addressScratch)
       stack._len = sp - 1
       push(frame, accountView === null ? 0n : getBinaryAccountBalance(accountView))
       return HALT_NONE
@@ -155,8 +277,13 @@ export function trySyncLeaf(
         )
         if (accountView !== null) return PENDING_ASYNC
       }
-      const halt = charge(frame, base + accountAccessGas(frame, frame.addressScratch), opPc)
+      const halt = charge(
+        frame,
+        base + accountAccessGas(frame, frame.addressScratch) + extcodeReadingSurcharge(fork),
+        opPc,
+      )
       if (halt !== HALT_NONE) return halt
+      recordBalAddress(frame, frame.addressScratch)
       stack._len = sp - 1
       push(frame, codeLen)
       return HALT_NONE
@@ -172,6 +299,7 @@ export function trySyncLeaf(
       if (accountView === undefined) return PENDING_ASYNC
       const halt = charge(frame, base + accountAccessGas(frame, frame.addressScratch), opPc)
       if (halt !== HALT_NONE) return halt
+      recordBalAddress(frame, frame.addressScratch)
       stack._len = sp - 1
       if (accountView === null || isBinaryAccountEmpty(accountView)) {
         push(frame, 0n)
@@ -201,17 +329,21 @@ export function trySyncLeaf(
         }
         let cost = base + memoryExpansionGas(frame.mem, memOffset, length, fork)
         cost += accountAccessGas(frame, frame.addressScratch)
+        cost += extcodeReadingSurcharge(fork)
         cost += wordGas(length, fork.copyGas)
         const halt = charge(frame, cost, opPc)
         if (halt !== HALT_NONE) return halt
+        recordBalAddress(frame, frame.addressScratch)
         stack._len = sp - 4
         const src = codeOffset > BigInt(code.length) ? code.length : Number(codeOffset)
         frame.mem.writeSlice(Number(memOffset), code, src, Number(length))
         return HALT_NONE
       }
-      const cost = base + accountAccessGas(frame, frame.addressScratch)
+      const cost =
+        base + accountAccessGas(frame, frame.addressScratch) + extcodeReadingSurcharge(fork)
       const halt = charge(frame, cost, opPc)
       if (halt !== HALT_NONE) return halt
+      recordBalAddress(frame, frame.addressScratch)
       stack._len = sp - 4
       return HALT_NONE
     }
@@ -232,6 +364,7 @@ export function trySyncLeaf(
       }
       const halt = charge(frame, cost, opPc)
       if (halt !== HALT_NONE) return halt
+      recordBalStorageRead(frame)
       stack._len = sp - 1
       push(frame, stored.length > 0 ? bytesToBigInt(stored) : 0n)
       return HALT_NONE
@@ -256,13 +389,26 @@ export function trySyncLeaf(
       const isWarm = fork.hasEip2929
         ? frame.journal.isWarmedStorageWord(frame.addressHex, slotWord)
         : false
-      const dynamic = sstoreGas2200Words(frame, currentVal, originalVal, word, isWarm)
-      if (dynamic < 0) return -dynamic
-      let cost = base + dynamic
-      if (fork.hasEip2929 && !isWarm) {
-        frame.journal.addWarmedStorageWord(frame.addressHex, slotWord)
-        cost += fork.coldSloadGas
+
+      let cost: number
+      if (fork.hasEip8038) {
+        const accessFee = sstoreAccessGate8038(frame, slotWord, isWarm)
+        if (accessFee < 0) return -accessFee
+        const writeFee = sstoreWriteFee8038(frame, currentVal, originalVal, word)
+        if (writeFee < 0) return -writeFee
+        cost = base + accessFee + writeFee
+      } else {
+        const dynamic = sstoreGas2200Words(frame, currentVal, originalVal, word, isWarm)
+        if (dynamic < 0) return -dynamic
+        cost = base + dynamic
+        if (fork.hasEip2929 && !isWarm) {
+          frame.journal.addWarmedStorageWord(frame.addressHex, slotWord)
+          cost += fork.coldSloadGas
+        }
       }
+
+      if (fork.hasEip7928) recordBalStorageRead(frame)
+
       const halt = charge(frame, cost, opPc)
       if (halt !== HALT_NONE) return halt
       const valueBytes = word === 0n ? EMPTY : bigIntToBytes(word)
@@ -270,6 +416,9 @@ export function trySyncLeaf(
       if (!stored) {
         throw EthereumJSErrorWithoutCode('putStorage() called on non-existing account')
       }
+      recordBalStorageWrite(frame, valueBytes, originalRaw)
+      const stateGasHalt = applySstoreStateGas8037(frame, originalVal, currentVal, word)
+      if (stateGasHalt !== HALT_NONE) return stateGasHalt
       stack._len = sp - 2
       return HALT_NONE
     }
@@ -323,8 +472,11 @@ async function accountRead(frame: BinaryFrame, op: number, opPc: number, base: n
   const stack = frame.stack
   if (stack._len < 1) return HALT_STACK_UNDERFLOW
   const address = createAddressFromStackBigInt(stack._store[stack._len - 1])
-  const halt = charge(frame, base + accountAccessGas(frame, address.bytes), opPc)
+  let accessCost = base + accountAccessGas(frame, address.bytes)
+  if (op === 0x3b) accessCost += extcodeReadingSurcharge(frame.fork)
+  const halt = charge(frame, accessCost, opPc)
   if (halt !== HALT_NONE) return halt
+  recordBalAddress(frame, address.bytes)
   stack._len--
   const stateManager = frame.evm.stateManager
   if (op === 0x31) {
@@ -355,9 +507,11 @@ async function extCodeCopy(frame: BinaryFrame, opPc: number, base: number) {
   const length = items[sp - 4]
   let cost = base + memoryExpansionGas(frame.mem, memOffset, length, frame.fork)
   cost += accountAccessGas(frame, address.bytes)
+  cost += extcodeReadingSurcharge(frame.fork)
   if (length !== 0n) cost += wordGas(length, frame.fork.copyGas)
   const halt = charge(frame, cost, opPc)
   if (halt !== HALT_NONE) return halt
+  recordBalAddress(frame, address.bytes)
   stack._len = sp - 4
   if (length !== 0n) {
     const code = await frame.evm.stateManager.getCode(address)
@@ -371,7 +525,8 @@ async function sload(frame: BinaryFrame, opPc: number, base: number) {
   const stack = frame.stack
   if (stack._len < 1) return HALT_STACK_UNDERFLOW
   const slotWord = stack._store[stack._len - 1]!
-  const key = storageKey(slotWord)
+  slotFromStackWord(frame, slotWord)
+  const key = frame.slotScratch
   let cost = base
   if (frame.fork.hasEip2929) {
     if (frame.journal.isWarmedStorageWord(frame.addressHex, slotWord)) {
@@ -383,6 +538,7 @@ async function sload(frame: BinaryFrame, opPc: number, base: number) {
   }
   const halt = charge(frame, cost, opPc)
   if (halt !== HALT_NONE) return halt
+  recordBalStorageRead(frame)
   stack._len--
   const value = await frame.evm.stateManager.getStorage(frame.env.address, key)
   push(frame, value.length > 0 ? bytesToBigInt(value) : 0n)
@@ -469,7 +625,8 @@ async function sstore(frame: BinaryFrame, opPc: number, base: number) {
   if (sp < 2) return HALT_STACK_UNDERFLOW
   const slotWord = stack._store[sp - 1]!
   const word = stack._store[sp - 2]!
-  const key = storageKey(slotWord)
+  slotFromStackWord(frame, slotWord)
+  const key = frame.slotScratch
   const value = word === 0n ? EMPTY : bigIntToBytes(word)
   const stateManager = frame.evm.stateManager
   const address = frame.env.address
@@ -481,17 +638,33 @@ async function sstore(frame: BinaryFrame, opPc: number, base: number) {
   const isWarm = fork.hasEip2929
     ? frame.journal.isWarmedStorageWord(frame.addressHex, slotWord)
     : false
-  const dynamic = sstoreGas2200Words(frame, currentVal, originalVal, word, isWarm)
-  if (dynamic < 0) return -dynamic
-  let cost = base + dynamic
-  if (fork.hasEip2929 && !isWarm) {
-    frame.journal.addWarmedStorageWord(frame.addressHex, slotWord)
-    cost += fork.coldSloadGas
+
+  let cost: number
+  if (fork.hasEip8038) {
+    const accessFee = sstoreAccessGate8038(frame, slotWord, isWarm)
+    if (accessFee < 0) return -accessFee
+    const writeFee = sstoreWriteFee8038(frame, currentVal, originalVal, word)
+    if (writeFee < 0) return -writeFee
+    cost = base + accessFee + writeFee
+  } else {
+    const dynamic = sstoreGas2200Words(frame, currentVal, originalVal, word, isWarm)
+    if (dynamic < 0) return -dynamic
+    cost = base + dynamic
+    if (fork.hasEip2929 && !isWarm) {
+      frame.journal.addWarmedStorageWord(frame.addressHex, slotWord)
+      cost += fork.coldSloadGas
+    }
   }
+
+  if (fork.hasEip7928) recordBalStorageRead(frame)
+
   const halt = charge(frame, cost, opPc)
   if (halt !== HALT_NONE) return halt
   stack._len = sp - 2
   await stateManager.putStorage(address, key, value)
+  recordBalStorageWrite(frame, value, originalRaw)
+  const stateGasHalt = applySstoreStateGas8037(frame, originalVal, currentVal, word)
+  if (stateGasHalt !== HALT_NONE) return stateGasHalt
   const account = await stateManager.getAccount(address)
   if (!account) {
     throw EthereumJSErrorWithoutCode('could not read account while persisting memory')

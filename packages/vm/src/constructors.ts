@@ -59,6 +59,12 @@ export async function createVM(opts: VMOpts = {}): Promise<VM> {
       enableProfiler = true
     }
     const evmOpts = opts.evmOpts ?? {}
+    const nestedBinary =
+      opts.binary === true || opts.binary === false
+        ? opts.binary
+        : evmOpts.binary !== undefined
+          ? evmOpts.binary
+          : globalThis.process?.env?.BINARY_EVM === '1'
     opts.evm = await createEVM({
       common: opts.common,
       stateManager: opts.stateManager,
@@ -67,6 +73,7 @@ export async function createVM(opts: VMOpts = {}): Promise<VM> {
         enabled: enableProfiler,
       },
       ...evmOpts,
+      binary: nestedBinary,
     })
   }
 

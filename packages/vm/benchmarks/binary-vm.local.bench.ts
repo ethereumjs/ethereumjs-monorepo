@@ -62,6 +62,8 @@ const flatSm = new FlatBenchStateManager({ common })
 const merkleSm = new MerkleStateManager({ common })
 const flatVm = await buildVm(flatSm)
 const merkleVm = await buildVm(merkleSm)
+const flatVmBinary = await createVM({ common, stateManager: flatSm, binary: true })
+const merkleVmBinary = await createVM({ common, stateManager: merkleSm, binary: true })
 
 const transactions = Array.from({ length: 20 }, (_, nonce) =>
   createLegacyTx(
@@ -148,6 +150,30 @@ describe('binary-vm classic baseline', () => {
   bench('classic runBlock 20tx merkle', async () => {
     await runStable(merkleVm.stateManager, async () => {
       await runBlock(merkleVm, {
+        block,
+        skipBlockValidation: true,
+        setHardfork: false,
+        generate: true,
+      })
+    })
+  })
+})
+
+describe('binary-vm binary interpreter', () => {
+  bench('binary runBlock 20tx flat', async () => {
+    await runStable(flatVmBinary.stateManager, async () => {
+      await runBlock(flatVmBinary, {
+        block,
+        skipBlockValidation: true,
+        setHardfork: false,
+        generate: true,
+      })
+    })
+  })
+
+  bench('binary runBlock 20tx merkle', async () => {
+    await runStable(merkleVmBinary.stateManager, async () => {
+      await runBlock(merkleVmBinary, {
         block,
         skipBlockValidation: true,
         setHardfork: false,

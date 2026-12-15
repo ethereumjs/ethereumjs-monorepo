@@ -12,6 +12,12 @@ import {
 import { keccak_256 } from '@noble/hashes/sha3.js'
 
 import { getBytecodeAnalysis } from '../bytecodeAnalysis.ts'
+import {
+  decodeEIP8024PairImmediate,
+  decodeEIP8024SingleImmediate,
+  isEIP8024PairImmediateValid,
+  isEIP8024SingleImmediateValid,
+} from '../eip8024.ts'
 import { EVMError, EVMErrorTypeString } from '../errors.ts'
 import { Interpreter } from '../interpreter.ts'
 import { Memory } from '../memory.ts'
@@ -78,7 +84,7 @@ for (const op of [0x40, 0xf0, 0xf1, 0xf2, 0xf4, 0xf5, 0xfa, 0xff]) {
 }
 
 /**
- * Synchronous binary interpreter for one frame (Frontier through Osaka).
+ * Synchronous binary interpreter for one frame (Frontier through Hegota).
  *
  * Internal to `@ethereumjs/evm`: reached through `createEVM({ binary: true })`.
  */
@@ -94,6 +100,7 @@ export class BinaryInterpreter implements BinaryFrame {
   readonly addressBytes: Uint8Array
   gasLeft: number
   gasRefund: number
+  stateGasSpilled = 0n
   pc = 0
   returnBytes: Uint8Array = EMPTY
 
@@ -165,6 +172,7 @@ export class BinaryInterpreter implements BinaryFrame {
     rs.opCode = op
     rs.gasLeft = BigInt(this.gasLeft)
     rs.gasRefund = BigInt(this.gasRefund)
+    rs.stateGasSpilled = this.stateGasSpilled
     rs.memoryWordCount = BigInt(this.mem.wordCount)
     rs.highestMemCost = BigInt(this.mem.highestCost)
     rs.returnBytes = this.returnBytes
@@ -190,6 +198,7 @@ export class BinaryInterpreter implements BinaryFrame {
       this.pc = rs.programCounter
       this.gasLeft = Number(rs.gasLeft)
       this.gasRefund = Number(rs.gasRefund)
+      this.stateGasSpilled = rs.stateGasSpilled
       this.mem.wordCount = Number(rs.memoryWordCount)
       this.mem.highestCost = Number(rs.highestMemCost)
       this.returnBytes = rs.returnBytes
@@ -249,7 +258,7 @@ export class BinaryInterpreter implements BinaryFrame {
       env: this.env,
       gasRefund: BigInt(this.gasRefund),
       gasLeft: BigInt(this.gasLeft),
-      stateGasSpilled: 0n,
+      stateGasSpilled: this.stateGasSpilled,
       returnBytes: this.returnBytes,
     }
     return { runState: runState as unknown as RunState, exceptionError }
@@ -865,6 +874,57 @@ export class BinaryInterpreter implements BinaryFrame {
               : mem.readSliceCopy(Number(items[sp + 1]), Number(length))
           halt = op === 0xf3 ? HALT_STOP : HALT_REVERT
           break loop
+        }
+        case 0xe6:
+        case 0xe7:
+        case 0xe8: {
+          const immediate = code[pc] ?? 0
+          pc++
+          if (op === 0xe8) {
+            if (!isEIP8024PairImmediateValid(immediate)) {
+              halt = HALT_INVALID_OPCODE
+              break loop
+            }
+            const [n, m] = decodeEIP8024PairImmediate(immediate)
+            const i1 = sp - 1 - n
+            const i2 = sp - 1 - m
+            if (i1 < 0 || i2 < 0) {
+              halt = HALT_STACK_UNDERFLOW
+              break loop
+            }
+            const tmp = items[i1]!
+            items[i1] = items[i2]!
+            items[i2] = tmp
+            break
+          }
+          if (!isEIP8024SingleImmediateValid(immediate)) {
+            halt = HALT_INVALID_OPCODE
+            break loop
+          }
+          const depth = decodeEIP8024SingleImmediate(immediate)
+          if (op === 0xe6) {
+            if (sp < depth) {
+              halt = HALT_STACK_UNDERFLOW
+              break loop
+            }
+            if (sp >= STACK_MAX) {
+              halt = HALT_STACK_OVERFLOW
+              break loop
+            }
+            items[sp] = items[sp - depth]!
+            sp++
+          } else {
+            if (sp <= depth) {
+              halt = HALT_STACK_UNDERFLOW
+              break loop
+            }
+            const top = sp - 1
+            const other = top - depth
+            const tmp = items[top]!
+            items[top] = items[other]!
+            items[other] = tmp
+          }
+          break
         }
         default:
           if (op >= 0x60 && op <= 0x7f) {

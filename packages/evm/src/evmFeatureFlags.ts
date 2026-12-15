@@ -26,8 +26,12 @@ export type EVMForkContext = EVMFeatureFlags & {
   readonly hasEip2929: boolean
   readonly hasEip4399: boolean
   readonly hasEip8024: boolean
-  /** Temporary WP-03 deferral gate until WP-05 implements Amsterdam/Hegota execution parity. */
-  readonly hasAmsterdamExecutionEips: boolean
+  readonly hasEip7928: boolean
+  readonly hasEip8037: boolean
+  readonly hasEip8038: boolean
+  readonly storageWriteGas: number
+  readonly refundStorageClearGas: number
+  readonly stateBytesPerStorageSet: number
   // Cached numeric EVM gas parameters (pulled from Common.paramNumber)
   readonly memoryGas: number
   readonly quadCoefficientDivGas: number
@@ -94,13 +98,12 @@ export function createEVMForkContext(common: Common, opcodeMap: OpcodeMap): EVMF
     hasEip2929: common.isActivatedEIP(2929),
     hasEip4399: common.isActivatedEIP(4399),
     hasEip8024: common.isActivatedEIP(8024),
-    hasAmsterdamExecutionEips:
-      common.isActivatedEIP(7708) ||
-      common.isActivatedEIP(7928) ||
-      common.isActivatedEIP(8024) ||
-      common.isActivatedEIP(8037) ||
-      common.isActivatedEIP(8038) ||
-      common.isActivatedEIP(8246),
+    hasEip7928: common.isActivatedEIP(7928),
+    hasEip8037: common.isActivatedEIP(8037),
+    hasEip8038: common.isActivatedEIP(8038),
+    storageWriteGas: optionalParamNumber(common, 'storageWriteGas'),
+    refundStorageClearGas: optionalParamNumber(common, 'refundStorageClearGas'),
+    stateBytesPerStorageSet: optionalParamNumber(common, 'stateBytesPerStorageSet'),
     memoryGas: optionalParamNumber(common, 'memoryGas'),
     quadCoefficientDivGas: optionalParamNumber(common, 'quadCoefficientDivGas'),
     copyGas: optionalParamNumber(common, 'copyGas'),

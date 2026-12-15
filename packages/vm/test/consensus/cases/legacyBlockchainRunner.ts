@@ -123,6 +123,7 @@ export async function runBlockchainTest(options: any, testData: any) {
     common,
     setHardfork: true,
     evmOpts,
+    binary: options.binary === true,
     profilerOpts: {
       reportAfterBlock: options.profile,
     },

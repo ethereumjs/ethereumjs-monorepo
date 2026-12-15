@@ -32,6 +32,7 @@ const RUNNER_KNOWN_LONG_FLAGS = new Set([
   '--debug',
   '--profile',
   '--legacy-fork',
+  '--binary',
 ])
 
 function flagNameFromArgvToken(arg: string): string | undefined {
@@ -79,6 +80,7 @@ export type RunnerCliOptions = {
   jsontrace: boolean
   debug: boolean
   profile: boolean
+  binary: boolean
 }
 
 export function parseRunnerArgv(argv: string[]): RunnerCliOptions {
@@ -111,6 +113,7 @@ export function parseRunnerArgv(argv: string[]): RunnerCliOptions {
         jsontrace: { type: 'boolean', default: false },
         debug: { type: 'boolean', default: false },
         profile: { type: 'boolean', default: false },
+        binary: { type: 'boolean', default: false },
         'legacy-fork': { type: 'string' },
       },
       strict: true,
@@ -184,5 +187,6 @@ export function parseRunnerArgv(argv: string[]): RunnerCliOptions {
     jsontrace: values.jsontrace === true,
     debug: values.debug === true,
     profile: values.profile === true,
+    binary: values.binary === true || process.env.BINARY_EVM === '1',
   }
 }

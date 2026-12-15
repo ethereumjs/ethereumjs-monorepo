@@ -45,7 +45,7 @@ async function main(): Promise<number> {
 
   const progress = new ConsensusRunProgress(summary.total, options.jobs)
   const start = performance.now()
-  const results = await runCasePool(cases, rootLabel, options.jobs, progress)
+  const results = await runCasePool(cases, rootLabel, options.jobs, progress, options)
   progress.finish()
   const durationMs = performance.now() - start
 
