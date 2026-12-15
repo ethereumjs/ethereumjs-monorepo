@@ -83,6 +83,7 @@ const DEFAULT_MAX_HASH_TO_ADDRESS = 200_000
 const DEFAULT_MAX_ACCOUNT_TOMBSTONES = 131_072
 const DEFAULT_MAX_STORAGE_TOMBSTONES = 262_144
 const ADDRESS_HASH_CACHE_MAX = 4096
+const SLOT_HASH_CACHE_MAX = 4096
 const EMPTY_STORAGE_VALUE = new Uint8Array(0)
 
 function accountShardIndex(key: string): number {
@@ -181,7 +182,8 @@ export class FlatStateManager implements StateManagerInterface {
   private readonly _dirtyCode = new Set<string>()
   private _dirtyEpoch = 0
   private _trackedCodeBytes = 0
-  private _addressHashCache?: Map<string, { hash: Uint8Array; hex: string }>
+  private _addressHashCache?: Map<bigint, { hash: Uint8Array; hex: string }>
+  private _slotHashCache?: Map<bigint, { hash: Uint8Array; hex: string }>
 
   constructor(opts: FlatStateManagerOpts = {}, parent?: FlatStateManager) {
     this.common = opts.common ?? parent?.common
@@ -483,24 +485,45 @@ export class FlatStateManager implements StateManagerInterface {
 
   private addressHash(addressBytes: Uint8Array): { hash: Uint8Array; hex: string } {
     const root = this.root()
-    const addrHex = bytesToUnprefixedHex(addressBytes)
+    const addrId = bytesToBigInt(addressBytes)
     let cache = root._addressHashCache
     if (cache === undefined) {
       cache = new Map()
       root._addressHashCache = cache
     }
-    const hit = cache.get(addrHex)
+    const hit = cache.get(addrId)
     if (hit !== undefined) {
-      cache.delete(addrHex)
-      cache.set(addrHex, hit)
       return hit
     }
     const hash = this._keccak(addressBytes)
     const hex = bytesToUnprefixedHex(hash)
     const entry = { hash, hex }
-    cache.set(addrHex, entry)
-    while (cache.size > ADDRESS_HASH_CACHE_MAX) {
-      const oldest = cache.keys().next().value as string
+    cache.set(addrId, entry)
+    if (cache.size > ADDRESS_HASH_CACHE_MAX) {
+      const oldest = cache.keys().next().value as bigint
+      cache.delete(oldest)
+    }
+    return entry
+  }
+
+  private slotHash(rawSlot: Uint8Array): { hash: Uint8Array; hex: string } {
+    const root = this.root()
+    const slotId = bytesToBigInt(rawSlot)
+    let cache = root._slotHashCache
+    if (cache === undefined) {
+      cache = new Map()
+      root._slotHashCache = cache
+    }
+    const hit = cache.get(slotId)
+    if (hit !== undefined) {
+      return hit
+    }
+    const hash = this._keccak(rawSlot)
+    const hex = bytesToUnprefixedHex(hash)
+    const entry = { hash, hex }
+    cache.set(slotId, entry)
+    if (cache.size > SLOT_HASH_CACHE_MAX) {
+      const oldest = cache.keys().next().value as bigint
       cache.delete(oldest)
     }
     return entry
@@ -519,7 +542,7 @@ export class FlatStateManager implements StateManagerInterface {
   }
 
   private slotHashHex(rawSlot: Uint8Array): string {
-    return bytesToUnprefixedHex(this._keccak(rawSlot))
+    return this.slotHash(rawSlot).hex
   }
 
   private topFrame(): DeltaFrame | undefined {
@@ -1187,8 +1210,7 @@ export class FlatStateManager implements StateManagerInterface {
       return EMPTY_STORAGE_VALUE
     }
     const { hash: accountHash, hex: ah } = this.addressHash(address.bytes)
-    const slotHashHex = this.slotHashHex(key)
-    const slotHash = unprefixedHexToBytes(slotHashHex)
+    const { hash: slotHash, hex: slotHashHex } = this.slotHash(key)
     const sk = this.storageKey(ah, slotHashHex)
     const hit = this.readStorageKey(sk)
     if (hit !== undefined) return hit
@@ -1206,17 +1228,15 @@ export class FlatStateManager implements StateManagerInterface {
   }
 
   private applyPutStorageResident(
-    address: Address,
     key: Uint8Array,
     value: Uint8Array,
     ah: string,
     accountHash: Uint8Array,
   ): void {
-    const slotHashHex = this.slotHashHex(key)
+    const { hash: slotHash, hex: slotHashHex } = this.slotHash(key)
     const sk = this.storageKey(ah, slotHashHex)
     if (this._parent === undefined) {
       if (value.length === 0) {
-        const slotHash = unprefixedHexToBytes(slotHashHex)
         this.markStorageEmpty(accountHash, slotHash)
       } else {
         this.clearProvenEmptyStorage(sk)
@@ -1238,7 +1258,7 @@ export class FlatStateManager implements StateManagerInterface {
     }
     const { hash: accountHash, hex: ah } = this.addressHash(address.bytes)
     this.pinKey(ah)
-    this.applyPutStorageResident(address, key, value, ah, accountHash)
+    this.applyPutStorageResident(key, value, ah, accountHash)
   }
 
   async clearStorage(address: Address): Promise<void> {
@@ -1799,42 +1819,35 @@ export class FlatStateManager implements StateManagerInterface {
     this.originalStorageCache.clear()
   }
 
-  private readResidentBinaryAccountKey(
+  /**
+   * Read-only resident inspection returning a zero-copy arena/overlay view when present,
+   * `null` when definitely absent, or `undefined` when cold/open-world async resolution is needed.
+   */
+  private inspectResidentAccount(
     key: string,
-    target?: Uint8Array,
-    offset = 0,
+    accountHash: Uint8Array,
   ): BinaryAccount | null | undefined {
     if (this._parent !== undefined) {
       const shard = this.overlayShard(key)
       if (shard.has(key)) {
         const v = shard.get(key)
-        if (v === undefined) return null
-        const out = target ?? new Uint8Array(BINARY_ACCOUNT_SIZE)
-        const off = target !== undefined ? offset : 0
-        out.set(v, off)
-        return out.subarray(off, off + BINARY_ACCOUNT_SIZE)
+        return v === undefined ? null : v
       }
-      return this._parent.readResidentBinaryAccountKey(key, target, offset)
+      return this._parent.inspectResidentAccount(key, accountHash)
     }
     if (this.hasAccountTombstone(key)) return null
-    const accountHash = unprefixedHexToBytes(key)
     const slot = this.slotShard(key).get(key)
     if (slot !== undefined) {
-      const out = target ?? new Uint8Array(BINARY_ACCOUNT_SIZE)
-      const off = target !== undefined ? offset : 0
-      this._arena!.copyOut(slot, out, off)
-      return out.subarray(off, off + BINARY_ACCOUNT_SIZE)
+      return this._arena!.view(slot)
     }
     if (this.isProvenEmptyAccountKey(key)) return null
+    if (this._coldAccountLookup !== undefined) return undefined
     if (this.bucketClosedForHash(accountHash)) return null
-    if (this._resolveAccountMiss !== undefined || this._coldAccountLookup !== undefined) {
-      return undefined
-    }
-    return null
+    return undefined
   }
 
   private readStorageKeyResident(key: string): Uint8Array | undefined {
-    if (this.hasStorageTombstone(key)) return EMPTY_STORAGE_VALUE
+    if (this._storageTombstones.has(key)) return EMPTY_STORAGE_VALUE
     if (this._storage.has(key)) return this._storage.get(key)
     if (this._parent !== undefined) return this._parent.readStorageKeyResident(key)
     if (this.isProvenEmptyStorageKey(key)) return EMPTY_STORAGE_VALUE
@@ -1852,8 +1865,13 @@ export class FlatStateManager implements StateManagerInterface {
     target?: Uint8Array,
     offset = 0,
   ): BinaryAccount | null | undefined {
-    const { hex: key } = this.addressHash(addressBytes)
-    return this.readResidentBinaryAccountKey(key, target, offset)
+    const { hash: accountHash, hex: key } = this.addressHash(addressBytes)
+    const view = this.inspectResidentAccount(key, accountHash)
+    if (view === undefined || view === null) return view
+    const out = target ?? new Uint8Array(BINARY_ACCOUNT_SIZE)
+    const off = target !== undefined ? offset : 0
+    out.set(view, off)
+    return out.subarray(off, off + BINARY_ACCOUNT_SIZE)
   }
 
   getStorageSync(addressBytes: Uint8Array, slotBytes32: Uint8Array): Uint8Array | undefined {
@@ -1861,16 +1879,18 @@ export class FlatStateManager implements StateManagerInterface {
       throw EthereumJSErrorWithoutCode('Storage key must be 32 bytes long')
     }
     const { hash: accountHash, hex: ah } = this.addressHash(addressBytes)
-    const accountView = this.readResidentBinaryAccountKey(ah)
+    const accountView = this.inspectResidentAccount(ah, accountHash)
     if (accountView === undefined) return undefined
     if (accountView === null) return EMPTY_STORAGE_VALUE
-    const slotHashHex = this.slotHashHex(slotBytes32)
+    const { hex: slotHashHex } = this.slotHash(slotBytes32)
     const sk = this.storageKey(ah, slotHashHex)
     const hit = this.readStorageKeyResident(sk)
     if (hit !== undefined) return hit
-    if (this.bucketClosedForHash(accountHash)) return EMPTY_STORAGE_VALUE
     const storageRoot = getBinaryAccountStorageRoot(accountView)
     if (equalsBytes(storageRoot, KECCAK256_RLP)) return EMPTY_STORAGE_VALUE
+    const root = this.root()
+    if (root._coldStorageLookup !== undefined) return undefined
+    if (root.bucketClosedForHash(accountHash)) return EMPTY_STORAGE_VALUE
     return undefined
   }
 
@@ -1882,11 +1902,10 @@ export class FlatStateManager implements StateManagerInterface {
       throw EthereumJSErrorWithoutCode('Storage value cannot be longer than 32 bytes')
     }
     const { hash: accountHash, hex: ah } = this.addressHash(addressBytes)
-    const accountView = this.readResidentBinaryAccountKey(ah)
+    const accountView = this.inspectResidentAccount(ah, accountHash)
     if (accountView === undefined || accountView === null) return false
     this.pinKey(ah)
-    const address = this._hashToAddress.get(ah) ?? new Address(addressBytes)
-    this.applyPutStorageResident(address, slotBytes32, value, ah, accountHash)
+    this.applyPutStorageResident(slotBytes32, value, ah, accountHash)
     return true
   }
 
@@ -1904,15 +1923,17 @@ export class FlatStateManager implements StateManagerInterface {
 
   getCodeSync(addressBytes: Uint8Array): Uint8Array | undefined {
     const { hash: accountHash, hex: ah } = this.addressHash(addressBytes)
-    const accountView = this.readResidentBinaryAccountKey(ah)
+    const accountView = this.inspectResidentAccount(ah, accountHash)
     if (accountView === undefined) return undefined
     if (accountView === null) return EMPTY_STORAGE_VALUE
     const codeHash = getBinaryAccountCodeHash(accountView)
     if (equalsBytes(codeHash, KECCAK256_NULL)) return EMPTY_STORAGE_VALUE
-    if (this.bucketClosedForHash(accountHash)) return EMPTY_STORAGE_VALUE
     const codeHashHex = bytesToUnprefixedHex(codeHash)
     const hit = this.readCodeKeyResident(codeHashHex)
     if (hit !== undefined) return hit
+    const root = this.root()
+    if (root._coldCodeLookup !== undefined) return undefined
+    if (root.bucketClosedForHash(accountHash)) return EMPTY_STORAGE_VALUE
     return undefined
   }
 
@@ -1921,9 +1942,14 @@ export class FlatStateManager implements StateManagerInterface {
     const address = new Address(addressBytes)
     this.noteHashToAddress(key, address)
     if (binary === undefined) {
+      this._pinnedKeys.delete(key)
       this.writeBinaryAccountKey(key, undefined, false)
       return
     }
+    if (this._parent === undefined) {
+      this.clearProvenEmptyAccount(key)
+    }
+    this.pinKey(key)
     this.writeBinaryAccountKey(key, binary, false)
   }
 

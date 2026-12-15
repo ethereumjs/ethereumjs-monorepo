@@ -45,6 +45,13 @@ export class BinaryAccountArena {
     target.set(page.subarray(off, off + BINARY_ACCOUNT_SIZE), targetOffset)
   }
 
+  /** Zero-copy read-only 104-byte view directly into the arena page for `slot`. */
+  view(slot: number): Uint8Array {
+    const page = this.pageForSlot(slot)
+    const off = (slot % ARENA_PAGE_ACCOUNTS) * BINARY_ACCOUNT_SIZE
+    return page.subarray(off, off + BINARY_ACCOUNT_SIZE)
+  }
+
   /** Read 104 bytes from `slot` into a fresh owned buffer. */
   copyOutOwned(slot: number): Uint8Array {
     const out = new Uint8Array(BINARY_ACCOUNT_SIZE)

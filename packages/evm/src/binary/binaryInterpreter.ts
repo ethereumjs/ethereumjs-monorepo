@@ -5,6 +5,7 @@ import {
   bigIntToBytes,
   bytesToBigInt,
   bytesToHex,
+  bytesToUnprefixedHex,
   setLengthRight,
   writeBigIntToBytes32,
 } from '@ethereumjs/util'
@@ -104,6 +105,7 @@ export class BinaryInterpreter implements BinaryFrame {
   private classicDelegate: Interpreter | undefined
 
   private _addressWord: bigint | undefined
+  private _addressHex: string | undefined
   private _coinbase: bigint | undefined
   private _prevRandao: bigint | undefined
   private _baseFee: bigint | undefined
@@ -113,6 +115,10 @@ export class BinaryInterpreter implements BinaryFrame {
   readonly slotScratch = new Uint8Array(32)
   readonly wordScratch = new Uint8Array(32)
   readonly accountScratch = new Uint8Array(104)
+
+  get addressHex(): string {
+    return (this._addressHex ??= bytesToUnprefixedHex(this.addressBytes))
+  }
 
   constructor(evm: EVM, env: Env, message: Message, fork: EVMForkContext) {
     this.evm = evm
@@ -291,12 +297,11 @@ export class BinaryInterpreter implements BinaryFrame {
       const opClass = OP_CLASS[op]
       if (opClass !== OP_STATIC) {
         if (opClass === OP_STATE) {
-          const sync = trySyncLeaf(this, op, opPc, base, sp, pc, gasLeft)
-          sp = sync.sp
-          pc = sync.pc
-          gasLeft = sync.gasLeft
-          halt = sync.halt
+          halt = trySyncLeaf(this, op, opPc, base, sp, gasLeft)
           if (halt === PENDING_ASYNC) break
+          sp = stack._len
+          pc = this.pc
+          gasLeft = this.gasLeft
           if (halt !== HALT_NONE) break
           continue
         }

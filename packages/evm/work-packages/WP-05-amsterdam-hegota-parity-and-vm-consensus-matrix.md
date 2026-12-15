@@ -1,10 +1,10 @@
 # WP-05: Amsterdam / Hegota Parity & Full `@ethereumjs/vm` / EST Consensus Matrix
 
-- **Status:** `SCOPED` *(promotes to `READY_FOR_PLANNING` after `WP-04` is `DONE`)*
+- **Status:** `READY_FOR_PLANNING` *(2026-12-15 — next active WP for Grok 4.7 after `WP-04` `DONE`)*
 - **Dependencies:** `WP-04` (`DONE`)
 - **Packages Touched:** `@ethereumjs/evm`, `@ethereumjs/vm`
 - **Coordinator:** Gemini 4 Neon
-- **Planner:** Grok 4.7 *(pending WP-04)*
+- **Planner:** Grok 4.7 *(next)*
 - **Implementer:** Composer 2.5 *(pending plan)*
 
 ---

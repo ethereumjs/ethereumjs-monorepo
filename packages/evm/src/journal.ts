@@ -3,6 +3,7 @@ import {
   Address,
   EthereumJSErrorWithoutCode,
   RIPEMD160_ADDRESS_STRING,
+  bytesToBigInt,
   bytesToHex,
   bytesToUnprefixedHex,
   hexToBytes,
@@ -42,14 +43,14 @@ export class Journal {
   private _addrToId!: Map<AddressString, number>
   private _idToAddr!: AddressString[]
   private _warmAddr!: Uint8Array
-  private _warmSlots!: Map<number, Set<SlotString>>
-  private _alwaysWarm!: Map<AddressString, Set<SlotString>>
+  private _warmSlots!: Map<number, Set<bigint>>
+  private _alwaysWarm!: Map<AddressString, Set<bigint>>
   private _touched!: Set<number>
 
   // Parallel flat undo log arrays (zero object allocation per record)
   private _undoKind!: number[]
   private _undoId!: number[]
-  private _undoSlot!: (SlotString | undefined)[]
+  private _undoSlot!: (bigint | undefined)[]
   private _checkpoints!: number[]
 
   public accessList?: Map<AddressString, Set<SlotString>>
@@ -226,7 +227,8 @@ export class Journal {
     const address = stripHexPrefix(addressStr)
     this.addAlwaysWarmAddress(address, addToAccessList)
     const slot = stripHexPrefix(slotStr)
-    this._alwaysWarm.get(address)!.add(slot)
+    const slotWord = slot.length === 0 ? 0n : BigInt(`0x${slot}`)
+    this._alwaysWarm.get(address)!.add(slotWord)
     if (addToAccessList && this.accessList !== undefined) {
       this.accessList.get(address)!.add(slot)
     }
@@ -269,39 +271,49 @@ export class Journal {
    * Returns true if the storage slot is warm for the given contract address.
    */
   isWarmedStorage(address: Uint8Array, slot: Uint8Array): boolean {
-    const addressHex = bytesToUnprefixedHex(address)
+    return this.isWarmedStorageWord(bytesToUnprefixedHex(address), bytesToBigInt(slot))
+  }
+
+  /**
+   * Fast-path warmth check taking a pre-formatted unprefixed address hex and `bigint` slot word.
+   */
+  isWarmedStorageWord(addressHex: AddressString, slot: bigint): boolean {
     const id = this._addrToId.get(addressHex)
-    const slotHex = bytesToUnprefixedHex(slot)
     if (id !== undefined && this._warmAddr[id] === 1) {
       const slots = this._warmSlots.get(id)
-      if (slots !== undefined && slots.has(slotHex)) {
+      if (slots !== undefined && slots.has(slot)) {
         return true
       }
     }
     const alwaysSlots = this._alwaysWarm.get(addressHex)
-    return alwaysSlots !== undefined && alwaysSlots.has(slotHex)
+    return alwaysSlots !== undefined && alwaysSlots.has(slot)
   }
 
   /**
    * Marks a storage slot as warm for the given contract address.
    */
   addWarmedStorage(address: Uint8Array, slot: Uint8Array): void {
-    const addressHex = bytesToUnprefixedHex(address)
+    this.addWarmedStorageWord(bytesToUnprefixedHex(address), bytesToBigInt(slot))
+  }
+
+  /**
+   * Fast-path warmth mark taking a pre-formatted unprefixed address hex and `bigint` slot word.
+   */
+  addWarmedStorageWord(addressHex: AddressString, slot: bigint): void {
     const id = this.addWarmedAddressHex(addressHex)
     let slots = this._warmSlots.get(id)
     if (slots === undefined) {
       slots = new Set()
       this._warmSlots.set(id, slots)
     }
-    const slotHex = bytesToUnprefixedHex(slot)
-    if (!slots.has(slotHex)) {
-      slots.add(slotHex)
+    if (!slots.has(slot)) {
+      slots.add(slot)
       this._undoKind.push(UNDO_WARM_SLOT)
       this._undoId.push(id)
-      this._undoSlot.push(slotHex)
+      this._undoSlot.push(slot)
     }
     if (this.accessList !== undefined) {
-      this.accessList.get(addressHex)!.add(slotHex)
+      this.accessList.get(addressHex)!.add(slot.toString(16).padStart(64, '0'))
     }
   }
 }

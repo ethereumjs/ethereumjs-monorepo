@@ -9,7 +9,7 @@ import {
   writeBigIntToBytes32,
 } from '@ethereumjs/util'
 
-import { createAddressFromStackBigInt, setLengthLeftStorage } from '../opcodes/util.ts'
+import { createAddressFromStackBigInt } from '../opcodes/util.ts'
 
 import {
   HALT_NONE,
@@ -24,28 +24,22 @@ import {
 import type { Common } from '@ethereumjs/common'
 import type { EVM } from '../evm.ts'
 import type { EVMForkContext } from '../evmFeatureFlags.ts'
-import type { Env, RunResult } from '../interpreter.ts'
+import type { Env } from '../interpreter.ts'
 import type { Journal } from '../journal.ts'
 import type { Memory } from '../memory.ts'
 import type { Stack } from '../stack.ts'
 
-/**
- * Mutable frame state shared by the synchronous loop and the async opcode handlers.
- *
- * The loop keeps `pc`, `gasLeft` and the stack pointer (`stack._len`) in locals and
- * writes them back before handing an opcode to {@link runAsyncOpcode}; it reads them
- * again afterwards.
- */
+/** Minimal frame view shared between `BinaryInterpreter` and leaf state opcode helpers. */
 export interface BinaryFrame {
   readonly evm: EVM
   readonly common: Common
   readonly fork: EVMForkContext
   readonly env: Env
-  readonly result: RunResult
   readonly stack: Stack
   readonly mem: Memory
   readonly journal: Journal
   readonly addressBytes: Uint8Array
+  readonly addressHex: string
   readonly addressScratch: Uint8Array
   readonly slotScratch: Uint8Array
   readonly wordScratch: Uint8Array
@@ -60,18 +54,7 @@ export interface BinaryFrame {
 /** Loop exit when a leaf state opcode must use {@link runAsyncOpcode}. */
 export const PENDING_ASYNC = -1
 
-export type SyncLeafResult = {
-  halt: number
-  sp: number
-  pc: number
-  gasLeft: number
-}
-
 const EMPTY = new Uint8Array(0)
-
-function pending(sp: number, pc: number, gasLeft: number): SyncLeafResult {
-  return { halt: PENDING_ASYNC, sp, pc, gasLeft }
-}
 
 function addressFromStackWord(frame: BinaryFrame, word: bigint): void {
   writeBigIntToBytes32(word, frame.wordScratch, 0)
@@ -88,23 +71,25 @@ function storageKey(word: bigint): Uint8Array {
   return key
 }
 
-/** EIP-2929 account access: warms the address and returns the cold or warm fee. */
-function accountAccessGas(frame: BinaryFrame, address: Uint8Array): number {
-  if (!frame.fork.hasEip2929) return 0
-  if (frame.journal.isWarmedAddress(address)) return frame.fork.warmStorageReadGas
-  frame.journal.addWarmedAddress(address)
-  return frame.fork.coldAccountAccessGas
-}
-
-/** Subtracts `cost`, zeroing `gasLeft` when it does not fit (classic `useGas`). */
+/** Charge `cost`, advance `frame.pc` past `opPc`, or halt on OOG. */
 function charge(frame: BinaryFrame, cost: number, opPc: number): number {
-  if (frame.gasLeft < cost) {
+  const next = frame.gasLeft - cost
+  if (next < 0) {
     frame.gasLeft = 0
     return HALT_OUT_OF_GAS
   }
-  frame.gasLeft -= cost
+  frame.gasLeft = next
   frame.pc = opPc + 1
   return HALT_NONE
+}
+
+/** EIP-2929 account access cost for `BALANCE` / `EXTCODE*` (cold warms the address). */
+function accountAccessGas(frame: BinaryFrame, addressBytes: Uint8Array): number {
+  const fork = frame.fork
+  if (!fork.hasEip2929) return 0
+  if (frame.journal.isWarmedAddress(addressBytes)) return fork.warmStorageReadGas
+  frame.journal.addWarmedAddress(addressBytes)
+  return fork.coldAccountAccessGas
 }
 
 function push(frame: BinaryFrame, value: bigint): void {
@@ -114,6 +99,9 @@ function push(frame: BinaryFrame, value: bigint): void {
 
 /**
  * Synchronous fast path for leaf state opcodes when the state manager returns resident hits.
+ *
+ * Returns `HALT_NONE` on completion (updating `frame.stack._len`, `frame.pc`, `frame.gasLeft`),
+ * `PENDING_ASYNC` with zero side effects when async fallback is required, or an error halt code.
  */
 export function trySyncLeaf(
   frame: BinaryFrame,
@@ -121,9 +109,8 @@ export function trySyncLeaf(
   opPc: number,
   base: number,
   sp: number,
-  pc: number,
   gasLeft: number,
-): SyncLeafResult {
+): number {
   frame.gasLeft = gasLeft
   const stack = frame.stack
   stack._len = sp
@@ -132,168 +119,162 @@ export function trySyncLeaf(
 
   switch (op) {
     case 0x31: {
-      if (sp < 1) return { halt: HALT_STACK_UNDERFLOW, sp, pc: opPc + 1, gasLeft }
+      if (sp < 1) return HALT_STACK_UNDERFLOW
       addressFromStackWord(frame, stack._store[sp - 1]!)
-      const isSelf = equalsBytes(frame.addressScratch, frame.addressBytes)
-      if (isSelf) {
+      if (equalsBytes(frame.addressScratch, frame.addressBytes)) {
         const halt = charge(frame, base + accountAccessGas(frame, frame.addressScratch), opPc)
-        if (halt !== HALT_NONE) {
-          return { halt, sp: stack._len, pc: frame.pc, gasLeft: frame.gasLeft }
-        }
+        if (halt !== HALT_NONE) return halt
         stack._len = sp - 1
         push(frame, frame.env.contract.balance)
-        return { halt: HALT_NONE, sp: stack._len, pc: frame.pc, gasLeft: frame.gasLeft }
+        return HALT_NONE
       }
       const accountView = stateManager.getBinaryAccountSync?.(
         frame.addressScratch,
         frame.accountScratch,
         0,
       )
-      if (accountView === undefined) return pending(sp, opPc, gasLeft)
+      if (accountView === undefined) return PENDING_ASYNC
       const halt = charge(frame, base + accountAccessGas(frame, frame.addressScratch), opPc)
-      if (halt !== HALT_NONE) {
-        return { halt, sp: stack._len, pc: frame.pc, gasLeft: frame.gasLeft }
-      }
+      if (halt !== HALT_NONE) return halt
       stack._len = sp - 1
       push(frame, accountView === null ? 0n : getBinaryAccountBalance(accountView))
-      return { halt: HALT_NONE, sp: stack._len, pc: frame.pc, gasLeft: frame.gasLeft }
+      return HALT_NONE
     }
     case 0x3b: {
-      if (sp < 1) return { halt: HALT_STACK_UNDERFLOW, sp, pc: opPc + 1, gasLeft }
-      addressFromStackWord(frame, stack._store[sp - 1])
-      const accountView = stateManager.getBinaryAccountSync?.(
-        frame.addressScratch,
-        frame.accountScratch,
-        0,
-      )
-      if (accountView === undefined) return pending(sp, opPc, gasLeft)
+      if (sp < 1) return HALT_STACK_UNDERFLOW
+      addressFromStackWord(frame, stack._store[sp - 1]!)
       let codeLen = 0n
-      if (accountView !== null && !isBinaryAccountEmpty(accountView)) {
-        const code = stateManager.getCodeSync?.(frame.addressScratch)
-        if (code === undefined) return pending(sp, opPc, gasLeft)
+      const code = stateManager.getCodeSync?.(frame.addressScratch)
+      if (code !== undefined) {
         codeLen = BigInt(code.length)
+      } else {
+        const accountView = stateManager.getBinaryAccountSync?.(
+          frame.addressScratch,
+          frame.accountScratch,
+          0,
+        )
+        if (accountView !== null) return PENDING_ASYNC
       }
       const halt = charge(frame, base + accountAccessGas(frame, frame.addressScratch), opPc)
-      if (halt !== HALT_NONE) {
-        return { halt, sp: stack._len, pc: frame.pc, gasLeft: frame.gasLeft }
-      }
+      if (halt !== HALT_NONE) return halt
       stack._len = sp - 1
       push(frame, codeLen)
-      return { halt: HALT_NONE, sp: stack._len, pc: frame.pc, gasLeft: frame.gasLeft }
+      return HALT_NONE
     }
     case 0x3f: {
-      if (sp < 1) return { halt: HALT_STACK_UNDERFLOW, sp, pc: opPc + 1, gasLeft }
-      addressFromStackWord(frame, stack._store[sp - 1])
+      if (sp < 1) return HALT_STACK_UNDERFLOW
+      addressFromStackWord(frame, stack._store[sp - 1]!)
       const accountView = stateManager.getBinaryAccountSync?.(
         frame.addressScratch,
         frame.accountScratch,
         0,
       )
-      if (accountView === undefined) return pending(sp, opPc, gasLeft)
+      if (accountView === undefined) return PENDING_ASYNC
       const halt = charge(frame, base + accountAccessGas(frame, frame.addressScratch), opPc)
-      if (halt !== HALT_NONE) {
-        return { halt, sp: stack._len, pc: frame.pc, gasLeft: frame.gasLeft }
-      }
+      if (halt !== HALT_NONE) return halt
       stack._len = sp - 1
       if (accountView === null || isBinaryAccountEmpty(accountView)) {
         push(frame, 0n)
       } else {
         push(frame, bytesToBigInt(getBinaryAccountCodeHash(accountView)))
       }
-      return { halt: HALT_NONE, sp: stack._len, pc: frame.pc, gasLeft: frame.gasLeft }
+      return HALT_NONE
     }
     case 0x3c: {
-      if (sp < 4) return { halt: HALT_STACK_UNDERFLOW, sp, pc: opPc + 1, gasLeft }
+      if (sp < 4) return HALT_STACK_UNDERFLOW
       const items = stack._store
       addressFromStackWord(frame, items[sp - 1]!)
       const memOffset = items[sp - 2]!
       const codeOffset = items[sp - 3]!
       const length = items[sp - 4]!
-      let cost = base + memoryExpansionGas(frame.mem, memOffset, length, fork)
-      cost += accountAccessGas(frame, frame.addressScratch)
       if (length !== 0n) {
-        const code = stateManager.getCodeSync?.(frame.addressScratch)
-        if (code === undefined) return pending(sp, opPc, gasLeft)
+        // Probe code BEFORE mutating memory wordCount or journal warmth!
+        let code = stateManager.getCodeSync?.(frame.addressScratch)
+        if (code === undefined) {
+          const accountView = stateManager.getBinaryAccountSync?.(
+            frame.addressScratch,
+            frame.accountScratch,
+            0,
+          )
+          if (accountView !== null) return PENDING_ASYNC
+          code = EMPTY
+        }
+        let cost = base + memoryExpansionGas(frame.mem, memOffset, length, fork)
+        cost += accountAccessGas(frame, frame.addressScratch)
         cost += wordGas(length, fork.copyGas)
         const halt = charge(frame, cost, opPc)
-        if (halt !== HALT_NONE) {
-          return { halt, sp: stack._len, pc: frame.pc, gasLeft: frame.gasLeft }
-        }
+        if (halt !== HALT_NONE) return halt
         stack._len = sp - 4
         const src = codeOffset > BigInt(code.length) ? code.length : Number(codeOffset)
         frame.mem.writeSlice(Number(memOffset), code, src, Number(length))
-        return { halt: HALT_NONE, sp: stack._len, pc: frame.pc, gasLeft: frame.gasLeft }
+        return HALT_NONE
       }
+      const cost = base + accountAccessGas(frame, frame.addressScratch)
       const halt = charge(frame, cost, opPc)
-      if (halt !== HALT_NONE) {
-        return { halt, sp: stack._len, pc: frame.pc, gasLeft: frame.gasLeft }
-      }
+      if (halt !== HALT_NONE) return halt
       stack._len = sp - 4
-      return { halt: HALT_NONE, sp: stack._len, pc: frame.pc, gasLeft: frame.gasLeft }
+      return HALT_NONE
     }
     case 0x54: {
-      if (sp < 1) return { halt: HALT_STACK_UNDERFLOW, sp, pc: opPc + 1, gasLeft }
-      slotFromStackWord(frame, stack._store[sp - 1]!)
+      if (sp < 1) return HALT_STACK_UNDERFLOW
+      const slotWord = stack._store[sp - 1]!
+      slotFromStackWord(frame, slotWord)
       const stored = stateManager.getStorageSync?.(frame.addressBytes, frame.slotScratch)
-      if (stored === undefined) return pending(sp, opPc, gasLeft)
+      if (stored === undefined) return PENDING_ASYNC
       let cost = base
       if (fork.hasEip2929) {
-        if (frame.journal.isWarmedStorage(frame.addressBytes, frame.slotScratch)) {
+        if (frame.journal.isWarmedStorageWord(frame.addressHex, slotWord)) {
           cost += fork.warmStorageReadGas
         } else {
-          frame.journal.addWarmedStorage(frame.addressBytes, frame.slotScratch)
+          frame.journal.addWarmedStorageWord(frame.addressHex, slotWord)
           cost += fork.coldSloadGas
         }
       }
       const halt = charge(frame, cost, opPc)
-      if (halt !== HALT_NONE) {
-        return { halt, sp: stack._len, pc: frame.pc, gasLeft: frame.gasLeft }
-      }
+      if (halt !== HALT_NONE) return halt
       stack._len = sp - 1
       push(frame, stored.length > 0 ? bytesToBigInt(stored) : 0n)
-      return { halt: HALT_NONE, sp: stack._len, pc: frame.pc, gasLeft: frame.gasLeft }
+      return HALT_NONE
     }
     case 0x55: {
-      if (!fork.isIstanbul) return pending(sp, opPc, gasLeft)
-      if (frame.env.isStatic) return { halt: HALT_STATIC_STATE_CHANGE, sp, pc: opPc + 1, gasLeft }
-      if (sp < 2) return { halt: HALT_STACK_UNDERFLOW, sp, pc: opPc + 1, gasLeft }
-      slotFromStackWord(frame, stack._store[sp - 1]!)
+      if (!fork.isIstanbul) return PENDING_ASYNC
+      if (frame.env.isStatic) return HALT_STATIC_STATE_CHANGE
+      if (sp < 2) return HALT_STACK_UNDERFLOW
+      if (stateManager.putStorageSync === undefined) return PENDING_ASYNC
+      const slotWord = stack._store[sp - 1]!
       const word = stack._store[sp - 2]!
-      const valueBytes = word === 0n ? EMPTY : bigIntToBytes(word)
+      slotFromStackWord(frame, slotWord)
       const currentRaw = stateManager.getStorageSync?.(frame.addressBytes, frame.slotScratch)
-      if (currentRaw === undefined) return pending(sp, opPc, gasLeft)
+      if (currentRaw === undefined) return PENDING_ASYNC
       const originalRaw = stateManager.getOriginalStorageSync?.(
         frame.addressBytes,
         frame.slotScratch,
       )
-      if (originalRaw === undefined) return pending(sp, opPc, gasLeft)
-      if (stateManager.putStorageSync === undefined) return pending(sp, opPc, gasLeft)
-      const current = setLengthLeftStorage(currentRaw)
-      const original = setLengthLeftStorage(originalRaw)
-      const newValue = setLengthLeftStorage(valueBytes)
-      const dynamic = sstoreGas2200(frame, current, original, newValue, frame.slotScratch)
-      if (dynamic < 0) return { halt: -dynamic, sp, pc: opPc + 1, gasLeft: frame.gasLeft }
+      if (originalRaw === undefined) return PENDING_ASYNC
+      const currentVal = currentRaw.length > 0 ? bytesToBigInt(currentRaw) : 0n
+      const originalVal = originalRaw.length > 0 ? bytesToBigInt(originalRaw) : 0n
+      const isWarm = fork.hasEip2929
+        ? frame.journal.isWarmedStorageWord(frame.addressHex, slotWord)
+        : false
+      const dynamic = sstoreGas2200Words(frame, currentVal, originalVal, word, isWarm)
+      if (dynamic < 0) return -dynamic
       let cost = base + dynamic
-      if (
-        fork.hasEip2929 &&
-        !frame.journal.isWarmedStorage(frame.addressBytes, frame.slotScratch)
-      ) {
-        frame.journal.addWarmedStorage(frame.addressBytes, frame.slotScratch)
+      if (fork.hasEip2929 && !isWarm) {
+        frame.journal.addWarmedStorageWord(frame.addressHex, slotWord)
         cost += fork.coldSloadGas
       }
       const halt = charge(frame, cost, opPc)
-      if (halt !== HALT_NONE) {
-        return { halt, sp: stack._len, pc: frame.pc, gasLeft: frame.gasLeft }
-      }
+      if (halt !== HALT_NONE) return halt
+      const valueBytes = word === 0n ? EMPTY : bigIntToBytes(word)
       const stored = stateManager.putStorageSync(frame.addressBytes, frame.slotScratch, valueBytes)
       if (!stored) {
         throw EthereumJSErrorWithoutCode('putStorage() called on non-existing account')
       }
       stack._len = sp - 2
-      return { halt: HALT_NONE, sp: stack._len, pc: frame.pc, gasLeft: frame.gasLeft }
+      return HALT_NONE
     }
     default:
-      return pending(sp, opPc, gasLeft)
+      return PENDING_ASYNC
   }
 }
 
@@ -301,11 +282,9 @@ export function trySyncLeaf(
  * Dynamic gas, charge, `pc` advance and body for hot leaf state opcodes (`BALANCE`,
  * `EXTCODE*`, `SLOAD`, Istanbul+ `SSTORE`).
  *
- * Consensus-heavy frame/lifecycle opcodes (`BLOCKHASH`, `CREATE`, `CREATE2`,
- * `SELFDESTRUCT`, `CALL`, `CALLCODE`, `DELEGATECALL`, `STATICCALL`, and pre-Istanbul
- * `SSTORE`) delegate directly to canonical `Interpreter.runStep`, sharing the unified
- * `Stack`, `Memory`, `Journal`, and `RunResult` with zero buffer allocation; nested
- * `CALL`/`CREATE` child frames re-enter `BinaryInterpreter` automatically via `evm.runCall`.
+ * Cold/consensus-heavy opcodes (`BLOCKHASH`, `CREATE`, `CREATE2`, `SELFDESTRUCT`,
+ * `CALL`/`CALLCODE`/`DELEGATECALL`/`STATICCALL`, and pre-Istanbul `SSTORE`) delegate directly
+ * to canonical `Interpreter.runStep` sharing the unified `Stack`/`Memory`/`Journal`/`RunResult`.
  */
 export async function runAsyncOpcode(
   frame: BinaryFrame,
@@ -391,13 +370,14 @@ async function extCodeCopy(frame: BinaryFrame, opPc: number, base: number) {
 async function sload(frame: BinaryFrame, opPc: number, base: number) {
   const stack = frame.stack
   if (stack._len < 1) return HALT_STACK_UNDERFLOW
-  const key = storageKey(stack._store[stack._len - 1])
+  const slotWord = stack._store[stack._len - 1]!
+  const key = storageKey(slotWord)
   let cost = base
   if (frame.fork.hasEip2929) {
-    if (frame.journal.isWarmedStorage(frame.addressBytes, key)) {
+    if (frame.journal.isWarmedStorageWord(frame.addressHex, slotWord)) {
       cost += frame.fork.warmStorageReadGas
     } else {
-      frame.journal.addWarmedStorage(frame.addressBytes, key)
+      frame.journal.addWarmedStorageWord(frame.addressHex, slotWord)
       cost += frame.fork.coldSloadGas
     }
   }
@@ -412,12 +392,11 @@ async function sload(frame: BinaryFrame, opPc: number, base: number) {
 /** EIP-2929 discount on the EIP-2200 noop and reset refunds when the slot is already warm. */
 function adjustSstoreGas2929(
   frame: BinaryFrame,
-  key: Uint8Array,
+  isWarm: boolean,
   defaultCost: number,
   kind: 'noop' | 'initRefund' | 'cleanRefund',
 ): number {
-  if (!frame.fork.hasEip2929) return defaultCost
-  if (!frame.journal.isWarmedStorage(frame.addressBytes, key)) return defaultCost
+  if (!isWarm) return defaultCost
   const fork = frame.fork
   switch (kind) {
     case 'noop':
@@ -430,44 +409,51 @@ function adjustSstoreGas2929(
 }
 
 /**
- * EIP-2200 net metering (Istanbul and later). Returns the cost, or `-halt` for the stipend
- * sentry (`OUT_OF_GAS`, gas unchanged) and refund underflow (`REFUND_EXHAUSTED`).
+ * EIP-2200 net metering (Istanbul and later) operating directly on 256-bit `bigint` words
+ * (zero 32-byte buffer padding or `equalsBytes` allocations).
+ * Returns the cost, or `-halt` for the stipend sentry (`OUT_OF_GAS`, gas unchanged) and
+ * refund underflow (`REFUND_EXHAUSTED`).
  */
-function sstoreGas2200(
+function sstoreGas2200Words(
   frame: BinaryFrame,
-  current: Uint8Array,
-  original: Uint8Array,
-  value: Uint8Array,
-  key: Uint8Array,
+  current: bigint,
+  original: bigint,
+  value: bigint,
+  isWarm: boolean,
 ): number {
   const fork = frame.fork
   if (frame.gasLeft <= fork.sstoreReentryGasEIP2200) return -HALT_OUT_OF_GAS
-  if (equalsBytes(current, value)) {
-    return adjustSstoreGas2929(frame, key, fork.sstoreNoopGasEIP2200, 'noop')
+  if (current === value) {
+    return adjustSstoreGas2929(frame, isWarm, fork.sstoreNoopGasEIP2200, 'noop')
   }
-  if (equalsBytes(original, current)) {
-    if (original.length === 0) return fork.sstoreInitGasEIP2200
-    if (value.length === 0) frame.gasRefund += fork.sstoreClearRefundEIP2200
+  if (original === current) {
+    if (original === 0n) return fork.sstoreInitGasEIP2200
+    if (value === 0n) frame.gasRefund += fork.sstoreClearRefundEIP2200
     return fork.sstoreCleanGasEIP2200
   }
-  if (original.length > 0) {
-    if (current.length === 0) {
+  if (original !== 0n) {
+    if (current === 0n) {
       frame.gasRefund -= fork.sstoreClearRefundEIP2200
       if (frame.gasRefund < 0) {
         frame.gasRefund = 0
         return -HALT_REFUND_EXHAUSTED
       }
-    } else if (value.length === 0) {
+    } else if (value === 0n) {
       frame.gasRefund += fork.sstoreClearRefundEIP2200
     }
   }
-  if (equalsBytes(original, value)) {
-    if (original.length === 0) {
-      frame.gasRefund += adjustSstoreGas2929(frame, key, fork.sstoreInitRefundEIP2200, 'initRefund')
+  if (original === value) {
+    if (original === 0n) {
+      frame.gasRefund += adjustSstoreGas2929(
+        frame,
+        isWarm,
+        fork.sstoreInitRefundEIP2200,
+        'initRefund',
+      )
     } else {
       frame.gasRefund += adjustSstoreGas2929(
         frame,
-        key,
+        isWarm,
         fork.sstoreCleanRefundEIP2200,
         'cleanRefund',
       )
@@ -481,20 +467,25 @@ async function sstore(frame: BinaryFrame, opPc: number, base: number) {
   const stack = frame.stack
   const sp = stack._len
   if (sp < 2) return HALT_STACK_UNDERFLOW
-  const key = storageKey(stack._store[sp - 1])
-  const word = stack._store[sp - 2]
+  const slotWord = stack._store[sp - 1]!
+  const word = stack._store[sp - 2]!
+  const key = storageKey(slotWord)
   const value = word === 0n ? EMPTY : bigIntToBytes(word)
   const stateManager = frame.evm.stateManager
   const address = frame.env.address
-  const current = setLengthLeftStorage(await stateManager.getStorage(address, key))
-  const original = setLengthLeftStorage(await stateManager.originalStorageCache.get(address, key))
-  const newValue = setLengthLeftStorage(value)
+  const currentRaw = await stateManager.getStorage(address, key)
+  const originalRaw = await stateManager.originalStorageCache.get(address, key)
+  const currentVal = currentRaw.length > 0 ? bytesToBigInt(currentRaw) : 0n
+  const originalVal = originalRaw.length > 0 ? bytesToBigInt(originalRaw) : 0n
   const fork = frame.fork
-  const dynamic = sstoreGas2200(frame, current, original, newValue, key)
+  const isWarm = fork.hasEip2929
+    ? frame.journal.isWarmedStorageWord(frame.addressHex, slotWord)
+    : false
+  const dynamic = sstoreGas2200Words(frame, currentVal, originalVal, word, isWarm)
   if (dynamic < 0) return -dynamic
   let cost = base + dynamic
-  if (fork.hasEip2929 && !frame.journal.isWarmedStorage(frame.addressBytes, key)) {
-    frame.journal.addWarmedStorage(frame.addressBytes, key)
+  if (fork.hasEip2929 && !isWarm) {
+    frame.journal.addWarmedStorageWord(frame.addressHex, slotWord)
     cost += fork.coldSloadGas
   }
   const halt = charge(frame, cost, opPc)
