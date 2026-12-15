@@ -1,11 +1,15 @@
 import { completeSlashDraft } from '../ai/slashComplete.ts'
-import { formatDiscoveryLines } from '../net/discoverySummary.ts'
-import type { LiveNotice } from '../notify/board.ts'
-import { DIAGNOSTIC_RING_CAPACITY } from '../spine/diagnostics.ts'
-import type { CapabilityId, EthySpine, TuiViewState } from '../spine/types.ts'
+import {
+  CAPABILITY_PILL_ORDER,
+  type CapabilityMarkId,
+  type EthySpine,
+  type TuiViewState,
+} from '../spine/types.ts'
+
 import { BOLD, DIM, RESET, visibleWidth } from './ansi.ts'
 import { capabilityMark } from './capabilityMark.ts'
 import { COCKPIT_COLUMN_GAP, cockpitColumnWidths, renderCockpit } from './cockpit.ts'
+import { capabilityBarClockLabel, isRpcReady } from './headerClock.ts'
 import {
   composeBrandAndRightPills,
   composeFixedRow,
@@ -13,15 +17,18 @@ import {
   fixedLine,
   fixedLineRight,
 } from './layout.ts'
-import { renderNoticeLine } from './noticeLine.ts'
-import { layoutPage, measurePage } from './pageLayout.ts'
-import { deepViewCommand } from './prompt.ts'
-import { renderWidgetLines } from './widgets.ts'
+import { renderLowerArea } from './lowerArea.ts'
+import { type HorizontalPadding, bandContentWidth, layoutPage, measurePage } from './pageLayout.ts'
+
+import type { LiveNotice } from '../notify/board.ts'
 
 const DELIMITER_PAD_ROWS = 1
 
+/** Inset header and footer so their left/right edges align with box inner content (`│ ` / ` │`). */
+const HEADER_FOOTER_PADDING: HorizontalPadding = { left: 2, right: 2 }
+
 /** Columns between `Slot N` and the first capability pill. */
-const SLOT_GAP = 8
+const SLOT_GAP = 6
 
 export const PROMPT_PREFIX_WIDTH = 9
 
@@ -30,10 +37,13 @@ function hintSegment(key: string, prose: string): string {
   return `${BOLD}${key}${RESET}${DIM} ${prose}`
 }
 
-function renderFooterHint(domain: CapabilityId): string {
+function renderFooterHint(spine: EthySpine): string {
+  const canPlaza =
+    spine.phase === 'HEAD_FOLLOWING' ||
+    (spine.demoClock === true && spine.economy?.hasBlocks === true)
   return [
-    hintSegment('Enter', `open ${domainHintLabel(domain)} view`),
-    hintSegment('Tab', 'switch domain'),
+    hintSegment('Tab', 'help'),
+    hintSegment('Enter', canPlaza ? 'plaza' : 'home'),
     hintSegment('/', 'command'),
     hintSegment('Esc', 'exit'),
   ].join(`${DIM} · ${RESET}`)
@@ -42,14 +52,20 @@ function renderFooterHint(domain: CapabilityId): string {
 /** Rhythm inside the pill cluster; spacer before cluster stays flexible. */
 const CAPABILITY_PILL_GAP = 2
 
-const CAPABILITY_IDS: readonly CapabilityId[] = ['p2p', 'snap', 'head', 'ai']
-const CAPABILITY_NAMES = ['P2P', 'SNAP', 'HEAD', 'AI'] as const
+const CAPABILITY_LABEL: Record<CapabilityMarkId, string> = {
+  economy: 'Economy',
+  state: 'State',
+  p2p: 'P2P',
+  ai: 'AI',
+}
 
 function capabilityPillWidth(name: string): number {
   return visibleWidth(formatCapabilityPill('●', name))
 }
 
-const CAPABILITY_PILL_WIDTHS = CAPABILITY_NAMES.map((name) => capabilityPillWidth(name))
+function capabilityIdsForSpine(spine: EthySpine): readonly CapabilityMarkId[] {
+  return spine.aiMode === 'off' ? (['economy', 'state', 'p2p'] as const) : CAPABILITY_PILL_ORDER
+}
 
 function formatCapabilityPill(dot: string, name: string): string {
   return `${dot} ${BOLD}${name}${RESET}`
@@ -59,34 +75,17 @@ function formatCapabilityPill(dot: string, name: string): string {
 function renderCapabilityBar(spine: EthySpine, cols: number): string[] {
   const network = spine.network.toUpperCase()
   const brand = `${BOLD}${spine.clientName} v${spine.clientVersion}${RESET} | ${network}`
-  const { p2p, snap, head, ai } = spine.capabilities
-  const statuses = [p2p.status, snap.status, head.status, ai.status]
-  const pillTexts = CAPABILITY_IDS.map((id, i) =>
-    formatCapabilityPill(capabilityMark(id, statuses[i] ?? 'locked'), CAPABILITY_NAMES[i] ?? id),
+  const ids = capabilityIdsForSpine(spine)
+  const pillWidths = ids.map((id) => capabilityPillWidth(CAPABILITY_LABEL[id]))
+  const pillTexts = ids.map((id) =>
+    formatCapabilityPill(capabilityMark(id, spine.capabilities[id].status), CAPABILITY_LABEL[id]),
   )
 
-  const line = composeBrandAndRightPills(
-    cols,
-    brand,
-    pillTexts,
-    CAPABILITY_PILL_WIDTHS,
-    CAPABILITY_PILL_GAP,
-    { text: `Slot ${spine.currentSlot}`, gap: SLOT_GAP },
-  )
+  const line = composeBrandAndRightPills(cols, brand, pillTexts, pillWidths, CAPABILITY_PILL_GAP, {
+    text: capabilityBarClockLabel(spine),
+    gap: SLOT_GAP,
+  })
   return [line]
-}
-
-function domainHintLabel(domain: CapabilityId): string {
-  switch (domain) {
-    case 'p2p':
-      return 'P2P'
-    case 'snap':
-      return 'SNAP'
-    case 'head':
-      return 'HEAD'
-    case 'ai':
-      return 'AI'
-  }
 }
 
 function promptColumnWidths(contentWidth: number): { left: number; right: number } {
@@ -95,12 +94,25 @@ function promptColumnWidths(contentWidth: number): { left: number; right: number
   return { left, right }
 }
 
-function renderLeftHint(domain: CapabilityId, draft: string, leftW: number): string {
-  const leftHint = `${renderFooterHint(domain)}${RESET}`
-  const slash =
-    draft.startsWith('/') && completeSlashDraft(draft) !== null
-      ? `${draft} → ${completeSlashDraft(draft)}`
-      : ''
+function renderRightFooterRpc(spine: EthySpine, width: number): string {
+  const rpc = spine.rpc
+  if (rpc === undefined || rpc.enabled === false) {
+    return fixedField(`${DIM}JSON-RPC off${RESET}`, width)
+  }
+  if (rpc.listening !== true) {
+    return fixedField(`${DIM}JSON-RPC bind failed${RESET}`, width)
+  }
+  const ready = isRpcReady(spine)
+  if (ready) {
+    return fixedLineRight(`${DIM}JSON-RPC${RESET} ${BOLD}${rpc.url}${RESET}`, width)
+  }
+  return fixedLineRight(`${DIM}JSON-RPC ${rpc.url}${RESET}`, width)
+}
+
+function renderLeftHint(spine: EthySpine, draft: string, leftW: number): string {
+  const leftHint = `${renderFooterHint(spine)}${RESET}`
+  const completed = draft.startsWith('/') ? completeSlashDraft(draft) : null
+  const slash = completed !== null && completed !== draft ? `${draft} → ${completed}` : ''
   const hintWidth = visibleWidth(leftHint)
   if (slash.length === 0 || hintWidth + 2 >= leftW) return fixedField(leftHint, leftW)
   const tabWidth = Math.max(0, leftW - hintWidth - 2)
@@ -114,24 +126,19 @@ function renderLeftHint(domain: CapabilityId, draft: string, leftW: number): str
   )
 }
 
-function renderPrompt(
-  spine: EthySpine,
-  view: TuiViewState,
-  cols: number,
-  notice: LiveNotice | null,
-): string[] {
+function renderPrompt(spine: EthySpine, view: TuiViewState, cols: number): string[] {
   const { left, right } = promptColumnWidths(cols)
   const gap = ' '.repeat(Math.min(COCKPIT_COLUMN_GAP, Math.max(0, cols - left - right)))
   const mark = capabilityMark(view.activeDomain, spine.capabilities[view.activeDomain].status)
   const prefix = `${mark} ${BOLD}ethy > ${RESET}`
   const draftWidth = Math.max(0, left - PROMPT_PREFIX_WIDTH)
   const prompt = `${prefix}${fixedField(view.promptDraft, draftWidth)}`
-  const hint = renderLeftHint(view.activeDomain, view.promptDraft, left)
-  const noticeCell = renderNoticeLine(notice, right)
+  const hint = renderLeftHint(spine, view.promptDraft, left)
+  const footerRpc = renderRightFooterRpc(spine, right)
   return [
     fixedLine(`${fixedField(prompt, left)}${gap}${fixedField('', right)}`, cols),
     fixedLine(`${fixedField('', left)}${gap}${fixedField('', right)}`, cols),
-    fixedLine(`${hint}${gap}${noticeCell}`, cols),
+    fixedLine(`${hint}${gap}${footerRpc}`, cols),
   ]
 }
 
@@ -147,12 +154,13 @@ export function promptCaretPosition(
   const safeCols = Math.max(40, cols)
   const safeRows = Math.max(12, rows)
   const page = measurePage(safeCols, safeRows)
-  const { left } = promptColumnWidths(page.contentWidth)
+  const barWidth = bandContentWidth(page, HEADER_FOOTER_PADDING)
+  const { left } = promptColumnWidths(barWidth)
   const draftWidth = Math.max(0, left - PROMPT_PREFIX_WIDTH)
   const shown = Math.min(visibleWidth(draft), draftWidth)
   return {
     row: safeRows - 2,
-    col: 1 + page.padding.left + PROMPT_PREFIX_WIDTH + shown,
+    col: 1 + page.padding.left + HEADER_FOOTER_PADDING.left + PROMPT_PREFIX_WIDTH + shown,
   }
 }
 
@@ -161,39 +169,36 @@ export function renderFrame(
   view: TuiViewState,
   cols: number,
   rows: number,
-  notice: LiveNotice | null = null,
+  _notice: LiveNotice | null = null,
 ): string[] {
   const safeCols = Math.max(40, cols)
   const safeRows = Math.max(12, rows)
   const page = measurePage(safeCols, safeRows)
+  const barWidth = bandContentWidth(page, HEADER_FOOTER_PADDING)
 
-  const capBar = renderCapabilityBar(spine, page.contentWidth)
+  const capBar = renderCapabilityBar(spine, barWidth)
   const cockpit = renderCockpit(spine, view, page.contentWidth)
-  const prompt = renderPrompt(spine, view, page.contentWidth, notice)
-  const widgetLines = view.activeWidget
-    ? renderWidgetLines(view.activeWidget, page.contentWidth)
-    : []
-  const discoveryFooter =
-    view.activeWidget?.kind === 'table' && view.activeWidget.footer === 'discovery'
-      ? formatDiscoveryLines(spine.discovery, page.contentWidth, {
-          size: spine.diagnosticRingBuffer.length,
-          capacity: DIAGNOSTIC_RING_CAPACITY,
-        }).map((line) => `${DIM}${line}${RESET}`)
-      : []
-  const rule = { kind: 'delimiter' as const, open: DIM, close: RESET }
+  const prompt = renderPrompt(spine, view, barWidth)
   const pad = { kind: 'spacer' as const, rows: DELIMITER_PAD_ROWS }
 
+  const reserved =
+    capBar.length +
+    DELIMITER_PAD_ROWS +
+    cockpit.length +
+    DELIMITER_PAD_ROWS +
+    DELIMITER_PAD_ROWS +
+    prompt.length
+  const fillRows = Math.max(0, safeRows - reserved)
+
+  const lowerLines = renderLowerArea(spine, view, page.contentWidth, fillRows)
+
   return layoutPage(page, [
-    { kind: 'content', lines: capBar },
-    rule,
+    { kind: 'content', lines: capBar, padding: HEADER_FOOTER_PADDING },
+    pad,
     { kind: 'content', lines: cockpit },
     pad,
-    { kind: 'fill', lines: widgetLines },
-    { kind: 'content', lines: discoveryFooter },
-    rule,
+    { kind: 'fill', lines: lowerLines },
     pad,
-    { kind: 'content', lines: prompt },
+    { kind: 'content', lines: prompt, padding: HEADER_FOOTER_PADDING },
   ])
 }
-
-export { deepViewCommand }

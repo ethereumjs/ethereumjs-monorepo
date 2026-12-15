@@ -3,6 +3,7 @@
 export * from './ban-list.ts'
 export * from './dpt.ts'
 export * from './discv4Enr.ts'
+export * from './externalEndpoint.ts'
 export * from './kbucket.ts'
 export * from './message.ts'
 export * from './nodeStore.ts'

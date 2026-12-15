@@ -1,9 +1,11 @@
 // https://github.com/eth-clients/e2store-format-specs/blob/main/formats/e2hs.md
 
 import { concatBytes } from '@ethereumjs/util'
+
 import { createBlockIndex, getBlockIndex, readBlockIndex } from '../blockIndex.ts'
 import { formatEntry } from '../e2store.ts'
 import { E2HSTypes, VERSION } from '../types.ts'
+
 import { readE2HSTupleAtOffset } from './blockTuple.ts'
 
 // e2hs := Version | block-tuple* | other-entries* | BlockIndex

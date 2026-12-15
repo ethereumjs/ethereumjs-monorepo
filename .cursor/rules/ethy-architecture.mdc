@@ -24,13 +24,13 @@ Ethy (`@ethereumjs/ethy`) is an **Execution-Free State & Intelligence Node** for
 - **Pure layout rendering (`src/tui/`):**
   - `renderFrame(spine, view, width, height): string[]` is a pure, synchronous function of state and terminal dimensions. Details: [`packages/ethy/.cursor/rules/ethy-tui.mdc`](../../packages/ethy/.cursor/rules/ethy-tui.mdc).
   - The screen is organized into 4 vertical bands:
-    1. **Band 1 — Minimal Top Header:** `Ethy v… | NETWORK` on the left, `Slot N` just left of the right-packed capability marks (`● P2P  ◐ SNAP  ○ HEAD  ◐ AI`), followed by a full-bleed `─` rule. Never show bracketed sub-labels in the top bar.
-    2. **Band 2 — 3-Box Cockpit Row (~6–8 lines high, rounded `╭─╮` boxes):**
-       - **Left Box (`Node Pulse`):** Always-anchored overview (Phase, Pivot/Head block, 16-bucket mini bar, synced accounts).
-       - **Middle Box (`<Mark> <Domain> Commands`):** Slash commands / example prompts for the currently selected `activeDomain`.
-       - **Right Box (`<Mark> <Domain> Metrics [Enter]`):** Key stats for `activeDomain`.
-    3. **Band 3 — Broad Main Interaction Area (`fill` band):** Renders structured `WidgetSpec` payloads (`table`, `key_value`, `bar_chart`, `hex_inspector`) produced by tools or AI responses. Never flips unprompted on background ticks or `Tab` domain switches.
-    4. **Band 4 — Domain-Lens Sticky Prompt:** `● ethy > ` where the leading `●` reflects `activeDomain`. Pressing `Tab` (on empty draft) cycles `activeDomain` (`p2p` → `snap` → `head` → `ai`); pressing `Enter` (on empty draft) opens that domain's deep view in Band 3; typing `/p` + `Enter` or a natural-language question runs via `IntentEngine`.
+    1. **Band 1 — Minimal Top Header:** `Ethy v… | NETWORK` on the left; `Block N` then `Slot N` (when both known) just left of title-case capability pills (`Economy`, `State`, `P2P`), then a full-bleed `─` rule. No bracketed sub-labels in the top bar.
+    2. **Band 2 — 3-Box Cockpit Row (8 visible rows per box, rounded `╭─╮` boxes):**
+       - **Left Box (`Node Pulse`):** Always-anchored overview (Phase, Pivot/Head block, 16-bucket progress bar, throughput summary).
+       - **Middle Box (`Economy`):** Four-row live economic telemetry from `spine.economy` (`economyCockpitPairs`).
+       - **Right Box (`<Mark> <Domain> Metrics`):** Key stats for the selected `activeDomain`.
+    3. **Band 3 — Lower fill band (`renderLowerArea`):** Left **2/3** **Interaction View** (domain help, slash tools, NL widgets, optional `DebugPageUIComponent`); right **1/3** full-height **`AI`** box (`view.aiOverviewSections`, ≤600 chars, `AiPulseNarrator` when `--llm-url`). `viewHistory` (max 12): slash entries refresh live; AI entries are snapshots. **`Ctrl+D`** toggles main ↔ debug when `debugPage` is present.
+    4. **Band 4 — Domain-Lens Sticky Prompt:** `● ethy > ` where the leading mark reflects `activeDomain` (`state` / `economy` / `p2p`). Empty-draft **`Tab`** toggles unified `/help`; **`←`/`→`** walks interaction history; `/p` + `Enter` or natural language runs via `IntentEngine`.
 - **LLMs never draw raw ASCII boxes:**
   - Tools return typed data + a `WidgetSpec`. The TypeScript TUI renderer computes column widths, truncation, and box borders deterministically.
 - **Stable fixed layout (no horizontal jump):**
@@ -70,18 +70,18 @@ Every external I/O boundary must sit behind a lightweight TypeScript interface w
 - **No Beacon Node required for Snap Bootstrap:** Acquire the fresh pivot `stateRoot` and `blockNumber` directly from the best connected `eth` peer's latest block header (staying within the 128-block `snapAvailabilityDepth`).
 - **Continuous Parallel `eth/71` BAL Streaming & Routine Rolling-Pivot Heartbeat (`WP-04k` — supersedes static single-pivot `WP-04a`):**
   - From the moment the initial pivot header `#P_0` is anchored, `BalChainStreamer` runs **in parallel** with `SNAP_SYNCING`, continuously fetching and verifying blocks + `eth/71` Block-Level Access Lists (`#P_k + 1, #P_k + 2, ...`).
-  - Every `PIVOT_STEP_BLOCKS = 16` blocks (keeping target `<= bestPeerHead - 2` so all peers have the root), Ethy steps the active pivot forward (`#P_k → #P_{k+1}`):
+  - Every canonical grid step (`PIVOT_STEP_BLOCKS = 32`, keeping target `<= bestPeerHead - 2` so all peers have the root), Ethy steps the active pivot forward (`#P_k → #P_{k+1}`):
     1. Applies buffered BALs `#P_k + 1 .. #P_{k+1}` only to **already-synced** key-space ranges (`isAccountHashSynced === true`, skipping unsynced `subRanges` that `snap/1` will download directly at `R_{k+1}`).
     2. Keeps in-flight `snap/1` requests alive by verifying each reply against its per-request `flight.stateRoot` (`R_k`) — zero aborted requests!
     3. Updates `pivot.json` / `active.json` in place without wiping `accounts/` journals.
   - When all 16 account buckets (`0x0..0xf`) and code/storage tasks finish, the remaining BAL gap is `0..15` blocks and the node flips into `★ Head Following · Live` (`● HEAD`) with a milestone summary widget in Zone 2.
 - **3-Rule Startup & "Close-the-Laptop" Resume Heuristic (`WP-04a` & `WP-04b`):**
   1. **Fresh (`--fresh` CLI flag or no saved state):** Wipes `pivots/` while preserving `peers.json` (VIP peer book), anchors fresh `#H`, and starts `snap/1` from `0%`.
-  2. **Unfinished `snap/1` on disk (`pivot = #P`):** If `bestPeerHead - #P <= 90` blocks (~18 min), resume `snap/1` against the same `#P`. If `bestPeerHead - #P > 90` blocks (expired on `snap/1` peers), discard the stale partial `pivots/` directory, notify via `NoticeBoard`, and start fresh at `#H`.
+  2. **Unfinished `snap/1` on disk (`pivot = #P`):** If `bestPeerHead - #P <= 90` blocks (~18 min), resume `snap/1` and `BalChainStreamer` together at `#P`. If `90 < gap <= 900` blocks (~3 hours), enter **`bridge-pivot`**: stream `eth/71` BALs to advance `#P` into the live 128-block window (snap schedulers idle via `pivotBridging`), then resume `snap/1` when `head - #P <= 64`. Gap `<= 14_400` when an `ETHY/0` peer serves the BAL tail. Only if the gap exceeds that cap (or bridging stalls with no BAL progress) discard partial `pivots/` and anchor fresh at `#H`.
   3. **Completed base state on disk (`baseSyncComplete: true` at `#L`) or Laptop Wake:** Never re-run `snap/1`! Transition to `BAL_CATCHUP`, fetch and apply `eth/71` EIP-7928 `BlockLevelAccessList` diffs (`consumeBAL`) for `#L + 1 .. #H`, and enter `HEAD_FOLLOWING`.
 - **VIP Peer Retention, Multi-Peer Pipelining & Discovery Pause (`WP-04a` & `WP-04c`):**
   - Peers with `snapResponsesOk > 0` are Tier-S (VIP) peers. Never lock out a VIP peer for 1 hour on `TOO_MANY_PEERS`; use short backoff (`15s → 30s → 60s`, max `120s`) and a periodic VIP Reconnect Loop when active `snap/1` peers `< 4`.
-  - Schedule proven `snap/1` peers first (ordered by lowest RTT), pipeline up to 2 concurrent requests per proven peer, apply a fast 4s timeout to unproven (`snapResponsesOk === 0`) peers, and pause `DPT`/DNS discovery (`setDiscoveryPaused(true)`) while `>= 3` proven `snap/1` peers are actively syncing.
+  - Schedule proven `snap/1` peers first (client affinity + RTT via `rankSnapPeers`), pipeline depth from `snapSchedulePolicy` (1 / 4 / 6 in-flight ranges by peer tier), apply a fast 4s timeout to unproven (`snapResponsesOk === 0`) peers, and pause `DPT`/DNS discovery (`setDiscoveryPaused(true)`) while `>= 3` proven `snap/1` peers are actively syncing.
   - Multi-stage `ETH` bundle fetches (`blockBundle.ts`) must ignore (`'ignore'`) messages from other peers rather than aborting (`'failed'`).
 - **Constant-Time `BinaryAccount` Ingestion & Batched Disk Writes (`WP-04c`):**
   - Use the 104-byte `BinaryAccount` representation from `@ethereumjs/util` inside `FlatStateManager` and `SnapAccountSynchronizer` (single-pass RLP decode, no million-object `new Account()` heap allocations during sync, single `fs.writeSync` per range batch, and throttled metadata flushes).

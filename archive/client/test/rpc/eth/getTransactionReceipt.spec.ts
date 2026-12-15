@@ -1,4 +1,5 @@
 import { Hardfork, createCommonFromGethGenesis } from '@ethereumjs/common'
+import { powData } from '@ethereumjs/testdata'
 import { createBlob4844Tx, createFeeMarket1559Tx, createLegacyTx } from '@ethereumjs/tx'
 import {
   blobsToCommitments,
@@ -11,7 +12,6 @@ import { trustedSetup } from '@paulmillr/trusted-setups/fast-peerdas.js'
 import { KZG as microEthKZG } from 'micro-eth-signer/kzg.js'
 import { assert, describe, it } from 'vitest'
 
-import { powData } from '@ethereumjs/testdata'
 import {
   dummy,
   getRPCClient,

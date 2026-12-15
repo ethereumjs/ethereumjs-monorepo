@@ -19,6 +19,12 @@ import {
 import debugDefault from 'debug'
 import { EventEmitter } from 'eventemitter3'
 
+import {
+  noteCanonicalPut,
+  noteSideChainBody,
+  rewindHeadIfEquals,
+  rewindIteratorHeadsIfEquals,
+} from './chain/heads.ts'
 import { CasperConsensus } from './consensus/casper.ts'
 import {
   DBOp,
@@ -34,12 +40,6 @@ import type { HeaderData } from '@ethereumjs/block'
 import type { CliqueConfig, GenesisState } from '@ethereumjs/common'
 import type { BigIntLike, DB, DBObject } from '@ethereumjs/util'
 import type { Debugger } from 'debug'
-import {
-  noteCanonicalPut,
-  noteSideChainBody,
-  rewindHeadIfEquals,
-  rewindIteratorHeadsIfEquals,
-} from './chain/heads.ts'
 import type { BlockchainHeadState } from './chain/heads.ts'
 import type {
   BlockchainEvent,

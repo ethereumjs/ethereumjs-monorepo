@@ -1,12 +1,9 @@
-import { createBlockHeaderFromBytesArray } from '@ethereumjs/block'
-import type { FlatStateManager } from '@ethereumjs/statemanager'
-
-import type { ChainConfig } from '@ethereumjs/common'
+import { createBlockHeaderFromBytesArray, peekBlockHeaderRlp } from '@ethereumjs/block'
 import { Common } from '@ethereumjs/common'
-import type { Devp2pWorkerClient } from '@ethereumjs/devp2p'
 import { RLP } from '@ethereumjs/rlp'
+import { equalsBytes, intToUnpaddedBytes } from '@ethereumjs/util'
 
-import type { BALJSONBlockAccessList } from '@ethereumjs/util'
+import { hardforkForHeaderRlp } from '../net/chainHardfork.ts'
 import {
   EthMessageCodes,
   type ParsedPivotHeader,
@@ -22,9 +19,18 @@ import {
   parseReceiptsReplyPayload,
   peerIdToBytes,
 } from '../net/pivotHeader.ts'
-import type { EthySpine, SnapBucket } from '../spine/types.ts'
 
 import { applyBlockBal, pushBalWindow } from './balSync.ts'
+import { verifyBundleRoots } from './verifyBundleRoots.ts'
+
+import type { ChainConfig } from '@ethereumjs/common'
+import type { Devp2pWorkerClient } from '@ethereumjs/devp2p'
+import type { FlatStateManager } from '@ethereumjs/statemanager'
+import type { BALJSONBlockAccessList } from '@ethereumjs/util'
+import type { ETHEconomyDataManager } from '../economy/economyDataManager.ts'
+import type { RpcBundleNote } from '../rpc/types.ts'
+import type { EthySpine, SnapBucket } from '../spine/types.ts'
+import type { VerifiedBalBlock } from './balSync.ts'
 
 export type BlockBundleStage = 'headers' | 'bodies' | 'receipts' | 'bal'
 
@@ -43,6 +49,9 @@ export type InFlightBlockBundle = {
   bodiesRequestId?: number
   receiptsRequestId?: number
   balRequestId?: number
+  hasBalHash?: boolean
+  parentHashMismatch?: boolean
+  observedParentHash?: Uint8Array
 }
 
 export type PivotHealSequence = {
@@ -64,15 +73,28 @@ export type FinalizeBlockBundleOpts = {
   hardfork: string
   bundle: InFlightBlockBundle
   putServableBlock: Devp2pWorkerClient['putServableBlock']
-  onBalApplied?: (balJson: BALJSONBlockAccessList) => void
+  onBalApplied?: (
+    balJson: BALJSONBlockAccessList,
+    meta?: { blockNumber?: bigint; stateRoot?: Uint8Array },
+  ) => void
   appendHealBal?: (blockNumber: bigint, balRlp: Uint8Array) => void
+  appendHealBundle?: (entry: VerifiedBalBlock) => void
   syncBuckets?: SnapBucket[]
   /** When true, servable registration runs but state apply is deferred to pivot step. */
   deferStateApply?: boolean
+  /** When false, skip heal RLP / bundle journal writes (WP-07e catch-up). */
+  persistHeal?: boolean
+  economy?: ETHEconomyDataManager
+  /** Pre-decoded BAL JSON when caller already verified and applied the batch (WP-07e). */
+  preDecodedBalJson?: BALJSONBlockAccessList
+  onRpcBundle?: (note: RpcBundleNote) => void
+  onVerifiedHeader?: (blockNumber: bigint, timestamp: bigint) => void
 }
 
 /** Register servable bundle and apply BAL when present. */
-export async function finalizeBlockBundle(opts: FinalizeBlockBundleOpts): Promise<void> {
+export async function finalizeBlockBundle(
+  opts: FinalizeBlockBundleOpts,
+): Promise<{ ok: boolean; reason?: string }> {
   const { bundle } = opts
   if (
     bundle.bodyRlp === undefined ||
@@ -80,19 +102,23 @@ export async function finalizeBlockBundle(opts: FinalizeBlockBundleOpts): Promis
     bundle.hash === undefined ||
     bundle.headerRlp === undefined
   ) {
-    return
+    return { ok: false, reason: 'incomplete bundle' }
   }
-  opts.putServableBlock({
-    number: bundle.blockNumber,
-    hash: bundle.hash,
+  const roots = await verifyBundleRoots({
     headerRlp: bundle.headerRlp,
     bodyRlp: bundle.bodyRlp,
     receiptsEth69Rlp: bundle.receiptsEth69Rlp,
-    balRlp: bundle.balRlp,
+    chain: opts.chain,
+    hardfork: opts.hardfork,
   })
-  if (bundle.balRlp !== undefined && bundle.balRlp.length > 0) {
-    opts.appendHealBal?.(bundle.blockNumber, bundle.balRlp)
+  if (!roots.ok) {
+    return { ok: false, reason: roots.reason }
   }
+  const peeked = peekBlockHeaderRlp(bundle.headerRlp)
+  if (peeked !== undefined) {
+    opts.onVerifiedHeader?.(peeked.number, peeked.timestamp)
+  }
+  let economyBalJson: BALJSONBlockAccessList | undefined = opts.preDecodedBalJson
   if (opts.deferStateApply !== true) {
     const applied = await applyBlockBal(
       opts.stateManager,
@@ -102,27 +128,89 @@ export async function finalizeBlockBundle(opts: FinalizeBlockBundleOpts): Promis
       opts.hardfork,
       opts.syncBuckets,
     )
+    if (!applied.ok) {
+      return { ok: false, reason: applied.reason ?? 'BAL apply failed' }
+    }
     if (applied.balJson !== undefined) {
-      pushBalWindow(opts.spine, bundle.blockNumber, applied.balJson)
-      opts.onBalApplied?.(applied.balJson)
+      economyBalJson = applied.balJson
+      const headerFields = headFieldsFromHeaderRlp(bundle.headerRlp, opts.chain, opts.hardfork)
+      pushBalWindow(opts.spine, bundle.blockNumber, applied.balJson, headerFields?.stateRoot)
+      opts.onBalApplied?.(applied.balJson, {
+        blockNumber: bundle.blockNumber,
+        stateRoot: headerFields?.stateRoot,
+      })
     }
   }
+  opts.putServableBlock({
+    number: bundle.blockNumber,
+    hash: bundle.hash,
+    headerRlp: bundle.headerRlp,
+    bodyRlp: bundle.bodyRlp,
+    receiptsEth69Rlp: bundle.receiptsEth69Rlp,
+    balRlp: bundle.balRlp,
+  })
+  if (bundle.balRlp !== undefined && bundle.balRlp.length > 0 && opts.persistHeal !== false) {
+    opts.appendHealBal?.(bundle.blockNumber, bundle.balRlp)
+  }
+  if (opts.persistHeal !== false && bundle.balRlp !== undefined && bundle.balRlp.length > 0) {
+    const fields = headFieldsFromHeaderRlp(bundle.headerRlp, opts.chain, opts.hardfork)
+    if (fields !== null && bundle.hash !== undefined) {
+      opts.appendHealBundle?.({
+        blockNumber: bundle.blockNumber,
+        blockHash: bundle.hash,
+        stateRoot: fields.stateRoot,
+        headerRlp: bundle.headerRlp,
+        balRlp: bundle.balRlp,
+      })
+    }
+  }
+  const rpcNote: RpcBundleNote = {
+    blockNumber: bundle.blockNumber,
+    headerRlp: bundle.headerRlp,
+    bodyRlp: bundle.bodyRlp,
+    receiptsEth69Rlp: bundle.receiptsEth69Rlp,
+    balJson: economyBalJson,
+  }
+  if (
+    opts.spine.phase === 'HEAD_FOLLOWING' ||
+    opts.spine.phase === 'BAL_CATCHUP' ||
+    opts.spine.demoClock === true
+  ) {
+    opts.economy?.noteBundle({ ...rpcNote, balRlp: bundle.balRlp })
+    opts.onRpcBundle?.(rpcNote)
+  }
+  return { ok: true }
 }
 
 export function headFieldsFromHeaderRlp(
   headerRlp: Uint8Array,
   chain: ChainConfig,
   hardfork: string,
-): { number: bigint; stateRoot: Uint8Array } | null {
-  const common = new Common({ chain, hardfork })
+): { number: bigint; stateRoot: Uint8Array; blockHash: Uint8Array } | null {
+  const blockHardfork = hardforkForHeaderRlp(headerRlp, chain, hardfork)
+  const common = new Common({ chain, hardfork: blockHardfork })
   try {
     const raw = RLP.decode(headerRlp) as never
     const header = createBlockHeaderFromBytesArray(raw, {
       common,
       skipConsensusFormatValidation: true,
     })
-    return { number: header.number, stateRoot: header.stateRoot }
+    return { number: header.number, stateRoot: header.stateRoot, blockHash: header.hash() }
   } catch {
+    try {
+      const raw = RLP.decode(headerRlp)
+      const parsed = parsePivotHeaderFromBlockHeadersPayload(
+        69,
+        RLP.encode([intToUnpaddedBytes(1), [raw]] as never),
+        undefined,
+        chain,
+      )
+      if (parsed !== null) {
+        return { number: parsed.number, stateRoot: parsed.stateRoot, blockHash: parsed.hash }
+      }
+    } catch {
+      // ignore
+    }
     return null
   }
 }
@@ -156,11 +244,19 @@ function requestIdMatches(
   return got === expected
 }
 
+export function parentHashFromHeaderRlp(
+  headerRlp: Uint8Array,
+  _chain?: ChainConfig,
+): Uint8Array | undefined {
+  return peekBlockHeaderRlp(headerRlp)?.parentHash
+}
+
 export function advanceBlockBundleEthMessage(
   chain: ChainConfig,
   bundle: InFlightBlockBundle,
   msg: { peerId: string; code: number; payload: Uint8Array },
   sendEth: (peerId: string, code: number, payload: Uint8Array) => void,
+  expectedParentHash?: Uint8Array,
 ): 'progress' | 'complete' | 'failed' | 'ignore' {
   if (msg.peerId !== bundle.peerId) return 'ignore'
   if (msg.code === EthMessageCodes.BLOCK_HEADERS && bundle.stage === 'headers') {
@@ -177,8 +273,18 @@ export function advanceBlockBundleEthMessage(
     if (headerRlp === null || parsed === null || parsed.number !== bundle.blockNumber) {
       return 'failed'
     }
+    if (expectedParentHash !== undefined) {
+      const parent = parentHashFromHeaderRlp(headerRlp, chain)
+      if (parent === undefined || !equalsBytes(parent, expectedParentHash)) {
+        bundle.parentHashMismatch = true
+        bundle.observedParentHash = parent
+        return 'failed'
+      }
+    }
     bundle.headerRlp = headerRlp
     bundle.hash = parsed.hash
+    bundle.hasBalHash =
+      parsed.blockAccessListHash !== undefined && parsed.blockAccessListHash.length > 0
     bundle.stage = 'bodies'
     bundle.startedAt = Date.now()
     const bodiesRequestId = 2
@@ -194,7 +300,7 @@ export function advanceBlockBundleEthMessage(
     if (!requestIdMatches(bundle.ethVersion, msg.payload, bundle.bodiesRequestId)) {
       return 'ignore'
     }
-    const bodyRlp = parseFirstBodyFromBlockBodiesPayload(msg.payload)
+    const bodyRlp = parseFirstBodyFromBlockBodiesPayload(bundle.ethVersion, msg.payload)
     if (bodyRlp === null) return 'failed'
     bundle.bodyRlp = bodyRlp
     bundle.stage = 'receipts'
@@ -215,7 +321,7 @@ export function advanceBlockBundleEthMessage(
     const parsed = parseReceiptsReplyPayload(bundle.ethVersion, msg.payload)
     if (parsed === null || parsed.lastBlockIncomplete) return 'failed'
     bundle.receiptsEth69Rlp = parsed.receiptsListRlp
-    if (bundle.ethVersion >= 71) {
+    if (bundle.ethVersion >= 71 && bundle.hasBalHash === true) {
       bundle.stage = 'bal'
       bundle.startedAt = Date.now()
       const balRequestId = 4

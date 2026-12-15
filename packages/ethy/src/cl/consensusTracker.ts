@@ -2,30 +2,102 @@ import {
   BeaconLightStore,
   BeaconLightTransport,
   LightClientRunner,
+  UnsupportedConsensusForkError,
+  WeakSubjectivityExpiredError,
   createBeaconLightClient,
   defaultLightClientPath,
+  validateBeaconEndpoint,
 } from '@ethereumjs/beacon-light'
-import { Common } from '@ethereumjs/common'
+import { type ChainConfig, Common } from '@ethereumjs/common'
 import { bytesToHex, equalsBytes } from '@ethereumjs/util'
 
 import { chainConfigForNetwork } from '../net/chainHardfork.ts'
-import type { NoticeBoard } from '../notify/board.ts'
+import { raiseBestPeerHead } from '../spine/chainHead.ts'
 import { recordDiagnostic } from '../spine/diagnostics.ts'
+
+import { classifyClPrivacy, redactUrlCredentials } from './privacy.ts'
+
+import type { NoticeBoard } from '../notify/board.ts'
 import type { EthySpine } from '../spine/types.ts'
 
 export type ConsensusTrackerOpts = {
   spine: EthySpine
   network: string
+  chain?: ChainConfig
   dataDir?: string
   notices?: NoticeBoard
   fetchImpl?: typeof fetch
   disabled?: boolean
   pollIntervalMs?: number
+  checkpointRootHex?: string
+  beaconEndpoints?: string[]
+  nowSlot?: () => number
+  onOptimisticHead?: (blockNumber: bigint, slot: number) => void
+  onClExecutionMismatch?: (blockNumber: bigint) => void
 }
 
 export type ConsensusTrackerHandle = {
   stop: () => void
   notePeerHeader: (blockNumber: bigint, blockHash: Uint8Array) => void
+  setPollIntervalMs: (ms: number) => void
+}
+
+const WS_EXPIRED_NOTICE =
+  'Persisted CL checkpoint expired (>14d). Pass --cl-checkpoint <root> or reconnect >=2 Beacon endpoints to re-bootstrap.'
+
+function clStatusLocked(spine: EthySpine): boolean {
+  return (
+    spine.clStatus === 'mismatch' ||
+    spine.clStatus === 'ws_expired' ||
+    spine.clStatus === 'unsupported_fork'
+  )
+}
+
+/** Maps fatal CL bootstrap / poll errors to spine + notices. Returns true when EL should keep running without CL. */
+export function recordConsensusBootstrapFailure(
+  spine: EthySpine,
+  notices: NoticeBoard | undefined,
+  error: unknown,
+): boolean {
+  if (error instanceof WeakSubjectivityExpiredError) {
+    spine.clStatus = 'ws_expired'
+    spine.clStatusReason = error.message
+    recordDiagnostic(spine, {
+      subsystem: 'cl',
+      severity: 'warn',
+      message: error.message,
+    })
+    notices?.post(
+      {
+        key: 'cl-ws-expired',
+        level: 'warn',
+        text: WS_EXPIRED_NOTICE,
+        relevantForMs: 120_000,
+      },
+      Date.now(),
+    )
+    return true
+  }
+  if (error instanceof UnsupportedConsensusForkError) {
+    spine.clStatus = 'unsupported_fork'
+    spine.clStatusReason = error.message
+    recordDiagnostic(spine, {
+      subsystem: 'cl',
+      severity: 'warn',
+      message: error.message,
+    })
+    notices?.post(
+      {
+        key: 'cl-unsupported-fork',
+        level: 'warn',
+        text: `Consensus fork not supported by this Ethy build: ${error.message}`,
+        relevantForMs: 120_000,
+      },
+      Date.now(),
+    )
+    return true
+  }
+  return false
 }
 
 export function syncSpineFromClient(
@@ -33,7 +105,9 @@ export function syncSpineFromClient(
   common: Common,
   client: ReturnType<typeof createBeaconLightClient>,
   endpoint?: string,
+  onOptimisticHead?: (blockNumber: bigint, slot: number) => void,
 ): void {
+  if (clStatusLocked(spine)) return
   const head = client.getHeadExecution()
   const fin = client.getFinalizedExecution()
   if (head === undefined) {
@@ -42,8 +116,15 @@ export function syncSpineFromClient(
   }
   spine.clStatus = spine.clStatus === 'mismatch' ? 'mismatch' : 'verified'
   spine.clOptimisticSlot = head.slot
+  spine.currentSlot = head.slot
   if (head.blockNumber > 0) {
-    spine.clOptimisticBlockNumber = BigInt(head.blockNumber)
+    const bn = BigInt(head.blockNumber)
+    const prevBest = spine.bestPeerHead ?? 0n
+    spine.clOptimisticBlockNumber = bn
+    if (bn > prevBest) {
+      raiseBestPeerHead(spine, bn)
+      onOptimisticHead?.(bn, head.slot)
+    }
   }
   if (fin !== undefined) {
     spine.clFinalizedSlot = fin.slot
@@ -57,7 +138,7 @@ export function syncSpineFromClient(
   }
   spine.clPeriod = common.syncCommitteePeriodAtSlot(head.slot)
   spine.clHeadBlockHash = new Uint8Array(head.blockHash)
-  spine.clEndpoint = endpoint
+  spine.clEndpoint = endpoint !== undefined ? redactUrlCredentials(endpoint) : spine.clEndpoint
 }
 
 export function witnessPeerExecutionHeader(
@@ -65,6 +146,7 @@ export function witnessPeerExecutionHeader(
   blockNumber: bigint,
   blockHash: Uint8Array,
   notices?: NoticeBoard,
+  onClExecutionMismatch?: (blockNumber: bigint) => void,
 ): void {
   if (
     spine.clFinalizedBlockHash !== undefined &&
@@ -75,8 +157,10 @@ export function witnessPeerExecutionHeader(
   const clHash = spine.clHeadBlockHash
   if (clHash === undefined) return
   if (equalsBytes(blockHash, clHash)) {
-    spine.clOptimisticBlockNumber = blockNumber
-    spine.clStatus = 'verified'
+    if (!clStatusLocked(spine)) {
+      spine.clOptimisticBlockNumber = blockNumber
+      spine.clStatus = 'verified'
+    }
     notices?.post(
       {
         key: 'cl-verify-ok',
@@ -99,6 +183,7 @@ export function witnessPeerExecutionHeader(
     severity: 'error',
     message: `P2P block hash mismatch at #${blockNumber.toString()}: peer ${bytesToHex(blockHash)} vs CL ${bytesToHex(expectedHash)}`,
   })
+  onClExecutionMismatch?.(blockNumber)
 }
 
 export function startConsensusTracker(opts: ConsensusTrackerOpts): ConsensusTrackerHandle {
@@ -106,25 +191,42 @@ export function startConsensusTracker(opts: ConsensusTrackerOpts): ConsensusTrac
     return {
       stop: () => {},
       notePeerHeader: (blockNumber, blockHash) =>
-        witnessPeerExecutionHeader(opts.spine, blockNumber, blockHash, opts.notices),
+        witnessPeerExecutionHeader(
+          opts.spine,
+          blockNumber,
+          blockHash,
+          opts.notices,
+          opts.onClExecutionMismatch,
+        ),
+      setPollIntervalMs: () => {},
     }
   }
 
-  const chain = chainConfigForNetwork(opts.network)
+  const chain = opts.chain ?? chainConfigForNetwork(opts.network)
   if (chain.beaconLightClient === undefined) {
     opts.spine.clStatus = 'p2p_only'
     return {
       stop: () => {},
       notePeerHeader: () => {},
+      setPollIntervalMs: () => {},
     }
   }
 
   const common = new Common({ chain })
   const client = createBeaconLightClient({ common })
+  const beaconEndpoints =
+    opts.beaconEndpoints !== undefined && opts.beaconEndpoints.length > 0
+      ? opts.beaconEndpoints.map((u) => validateBeaconEndpoint(u))
+      : undefined
   const transport = new BeaconLightTransport({
     common,
     fetchImpl: opts.fetchImpl,
+    endpoints: beaconEndpoints,
   })
+  opts.spine.clPrivacy = classifyClPrivacy(
+    beaconEndpoints ?? [],
+    beaconEndpoints !== undefined && beaconEndpoints.length > 0,
+  )
   const storePath =
     opts.dataDir !== undefined
       ? `${opts.dataDir}/cl/light-client.json`
@@ -134,29 +236,65 @@ export function startConsensusTracker(opts: ConsensusTrackerOpts): ConsensusTrac
     client,
     transport,
     store: new BeaconLightStore(storePath),
+    weakSubjectivityRecovery:
+      beaconEndpoints === undefined || beaconEndpoints.length >= 2 ? 'quorum_bootstrap' : 'strict',
+    nowSlot: opts.nowSlot,
   })
 
   opts.spine.clStatus = 'syncing'
   let stopped = false
-  const slotMs = opts.pollIntervalMs ?? (common.beaconLightClient()?.secondsPerSlot ?? 12) * 1000
+  const pollRef = {
+    ms: opts.pollIntervalMs ?? (common.beaconLightClient()?.secondsPerSlot ?? 12) * 1000,
+  }
 
   const notePeerHeader = (blockNumber: bigint, blockHash: Uint8Array) =>
-    witnessPeerExecutionHeader(opts.spine, blockNumber, blockHash, opts.notices)
+    witnessPeerExecutionHeader(
+      opts.spine,
+      blockNumber,
+      blockHash,
+      opts.notices,
+      opts.onClExecutionMismatch,
+    )
 
   void (async () => {
+    let liveVerified = false
     try {
-      await runner.ensureBootstrapped()
-      syncSpineFromClient(opts.spine, common, client, transport.activeEndpoint)
-      opts.notices?.post(
-        {
-          key: 'cl-ready',
-          level: 'info',
-          text: 'Consensus light client bootstrapped',
-          relevantForMs: 8_000,
-        },
-        Date.now(),
-      )
+      await runner.ensureBootstrapped(opts.checkpointRootHex)
+      opts.spine.clBootstrapSource = runner.bootstrapProvenance()
+      if (runner.lastWeakSubjectivityStatus() === 'expiring_soon') {
+        opts.notices?.post(
+          {
+            key: 'cl-ws-expiring',
+            level: 'info',
+            text: 'Persisted CL checkpoint is aging; consider refreshing soon.',
+            relevantForMs: 30_000,
+          },
+          Date.now(),
+        )
+      }
+      if (transport.activeEndpoint !== undefined) {
+        syncSpineFromClient(
+          opts.spine,
+          common,
+          client,
+          transport.activeEndpoint,
+          opts.onOptimisticHead,
+        )
+        liveVerified = true
+        opts.notices?.post(
+          {
+            key: 'cl-ready',
+            level: 'info',
+            text: 'Consensus light client bootstrapped',
+            relevantForMs: 8_000,
+          },
+          Date.now(),
+        )
+      }
     } catch (e) {
+      if (recordConsensusBootstrapFailure(opts.spine, opts.notices, e)) {
+        return
+      }
       opts.spine.clStatus = 'p2p_only'
       recordDiagnostic(opts.spine, {
         subsystem: 'cl',
@@ -168,12 +306,40 @@ export function startConsensusTracker(opts: ConsensusTrackerOpts): ConsensusTrac
 
     while (!stopped) {
       try {
-        await runner.pollOnce()
-        syncSpineFromClient(opts.spine, common, client, transport.activeEndpoint)
-      } catch {
-        opts.spine.clStatus = 'p2p_only'
+        const res = await runner.pollOnce()
+        if (res.error === undefined && transport.activeEndpoint !== undefined) {
+          syncSpineFromClient(
+            opts.spine,
+            common,
+            client,
+            transport.activeEndpoint,
+            opts.onOptimisticHead,
+          )
+          if (!liveVerified) {
+            liveVerified = true
+            opts.notices?.post(
+              {
+                key: 'cl-ready',
+                level: 'info',
+                text: 'Consensus light client synced to live slot',
+                relevantForMs: 8_000,
+              },
+              Date.now(),
+            )
+          }
+        } else if (!liveVerified) {
+          opts.spine.clStatus = 'p2p_only'
+        }
+      } catch (e) {
+        if (recordConsensusBootstrapFailure(opts.spine, opts.notices, e)) {
+          stopped = true
+          break
+        }
+        if (!liveVerified) {
+          opts.spine.clStatus = 'p2p_only'
+        }
       }
-      await new Promise((r) => setTimeout(r, slotMs))
+      await new Promise((r) => setTimeout(r, pollRef.ms))
     }
   })()
 
@@ -183,5 +349,8 @@ export function startConsensusTracker(opts: ConsensusTrackerOpts): ConsensusTrac
       runner.persist()
     },
     notePeerHeader,
+    setPollIntervalMs: (ms: number) => {
+      pollRef.ms = ms
+    },
   }
 }

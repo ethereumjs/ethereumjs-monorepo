@@ -1,10 +1,11 @@
+import { Common, Mainnet } from '@ethereumjs/common'
 import { RLP } from '@ethereumjs/rlp'
 import { assert, describe, it } from 'vitest'
 
-import { Common, Mainnet } from '@ethereumjs/common'
 import { ETH } from '../../src/protocol/index.ts'
 import { SNAP, SnapMessageCodes } from '../../src/protocol/snap.ts'
 import { destroyRLPXs, initTwoPeerRLPXSetup } from '../helpers.ts'
+
 describe('[Devp2p/Protocol]: SNAP snappy', () => {
   it('SNAP GET_ACCOUNT_RANGE round-trips between two peers on base protocol v5', async () => {
     const { rlpxs, peer } = initTwoPeerRLPXSetup(

@@ -1,10 +1,17 @@
+import { Common, Hoodi } from '@ethereumjs/common'
 import { assert, describe, it } from 'vitest'
 
-import { Common, Hoodi } from '@ethereumjs/common'
 import { parseBeaconLightArgs } from '../src/cli/args.ts'
 import { createBeaconLightClient } from '../src/client.ts'
+import { LightClientRunner } from '../src/runner.ts'
 
-import { buildBootstrap } from './fixtures/syntheticCommittee.ts'
+import {
+  buildBootstrap,
+  buildTestSyncCommittee,
+  signAttestedHeader,
+} from './fixtures/syntheticCommittee.ts'
+
+import type { BeaconLightTransport } from '../src/transport.ts'
 
 describe('[BeaconLight]: CLI args and demo path', () => {
   it('parses network and flags', () => {
@@ -19,5 +26,48 @@ describe('[BeaconLight]: CLI args and demo path', () => {
     const client = createBeaconLightClient({ common })
     client.bootstrap(buildBootstrap(12_000))
     assert.ok(client.getHeadExecution()?.blockNumber === 42)
+  })
+
+  it('LightClientRunner.pollOnce() stays on stored anchor when catch-up cannot verify live optimistic update', async () => {
+    const common = new Common({ chain: Hoodi })
+    const client = createBeaconLightClient({ common })
+    // Bootstrap at slot 100_000 (period 12) with an empty nextSyncCommittee
+    client.bootstrap(buildBootstrap(100_000))
+    assert.equal(client.getHeadExecution()?.slot, 100_000)
+
+    // Live chain is now 4 periods ahead at slot 135_000 (period 16)
+    const liveBootSlot = 135_000
+    const liveOptSlot = 135_010
+    const liveSigSlot = 135_011
+    const { secretKeys } = buildTestSyncCommittee()
+    const liveOptHeader = buildBootstrap(liveOptSlot).header
+    const indices = Array.from({ length: 342 }, (_, i) => i)
+    const syncAggregate = signAttestedHeader(liveOptHeader, liveSigSlot, indices, secretKeys)
+
+    const fakeTransport = {
+      fetchOptimisticUpdate: async () => ({
+        attestedHeader: liveOptHeader,
+        syncAggregate,
+        signatureSlot: liveSigSlot,
+      }),
+      fetchUpdates: async () => [],
+      discoverBootstrapBlockRoot: async () => '0x' + '11'.repeat(32),
+      fetchBootstrap: async () => buildBootstrap(liveBootSlot),
+      fetchFinalityUpdate: async () => {
+        throw new Error('skip finality')
+      },
+    } as unknown as BeaconLightTransport
+
+    const runner = new LightClientRunner({
+      common,
+      client,
+      transport: fakeTransport,
+    })
+
+    const res = await runner.pollOnce()
+    assert.equal(res.optimisticApplied, false)
+    assert.isDefined(res.error)
+    assert.equal(client.getHeadExecution()?.slot, 100_000)
+    assert.equal(client.getHeadExecution()?.blockNumber, 42)
   })
 })

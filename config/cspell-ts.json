@@ -12,7 +12,12 @@
         "ubiq",
         "gwhale",
         "prichain",
-        "zfill"
+        "zfill",
+        "extip",
+        "upnp",
+        "ssdp",
+        "WANIP",
+        "WANPPP"
       ]
     },
     {
@@ -25,6 +30,8 @@
     {
       "filename": "**/packages/beacon-light/**",
       "ignoreWords": [
+        "fulu",
+        "gloas",
         "gindex",
         "gindices",
         "Gindex",
@@ -32,6 +39,16 @@
         "supermajority",
         "Json",
         "pubkeys"
+      ]
+    },
+    {
+      "filename": "**/packages/ethy/**",
+      "ignoreWords": [
+        "Dencun",
+        "extip",
+        "mixtral",
+        "rollups",
+        "upnp"
       ]
     }
   ],
@@ -56,7 +73,6 @@
     "jsbt",
     "t8ntool",
     "!Json",
-    "!Rpc",
     "Hardfork",
     "hardfork",
     "Chainstart",
@@ -264,6 +280,7 @@
     "bytecodes",
     "headerfetcher",
     "reverseblockfetcher",
+    "multicall",
     "multiaccount",
     "slotset",
     "hashset",
@@ -373,6 +390,7 @@
     "rlpxs",
     "RLPXs",
     "RLPX",
+    "Rpc",
     "peername",
     "Comfortability",
     "bitstream",
@@ -677,6 +695,22 @@
     "IMPLS",
     "impls",
     "ethy",
-    "Ethy"
+    "Ethy",
+    "staty",
+    "Staty",
+    "dedup",
+    "Ollama",
+    "ollama",
+    "statfs",
+    "bavail",
+    "GGUF",
+    "gguf",
+    "Gguf",
+    "qwen",
+    "Qwen",
+    "nomic",
+    "mxbai",
+    "minilm",
+    "DYLD"
   ]
 }

@@ -1,8 +1,9 @@
 // cspell:ignore xprv xpub
+
+import { EthereumJSErrorWithoutCode } from '@ethereumjs/util'
 import { mnemonicToSeedSync } from 'ethereum-cryptography/bip39/index.js'
 import { HDKey } from 'ethereum-cryptography/hdkey.js'
 
-import { EthereumJSErrorWithoutCode } from '@ethereumjs/util'
 import { Wallet } from './wallet.ts'
 
 export class EthereumHDKey {

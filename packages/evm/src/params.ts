@@ -1,5 +1,6 @@
-import type { ParamsDict } from '@ethereumjs/common'
 import { SYSTEM_ADDRESS } from '@ethereumjs/util'
+
+import type { ParamsDict } from '@ethereumjs/common'
 
 /** Default EVM gas parameters keyed by EIP, passed to {@link @ethereumjs/common!Common} via `opts.params`. */
 export const paramsEVM: ParamsDict = {

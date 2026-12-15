@@ -16,16 +16,37 @@ export type EthServeReply = {
 }
 
 const MAX_HEADER_LIMIT = 64
+const MAX_ETH_REQ_ID_BYTES = 32
+const MAX_HEADER_SKIP = 1_000_000
+const MAX_RECEIPT_FIRST_INDEX = 100_000
+
+function safeBoundedInt(raw: unknown, max: number): number | null {
+  if (!(raw instanceof Uint8Array)) return null
+  if (raw.length === 0) return 0
+  if (raw.length > 8) return max
+  const bi = bytesToBigInt(raw)
+  const cap = BigInt(max)
+  return bi >= cap ? max : Number(bi)
+}
+
+function validRequestId(raw: unknown): Uint8Array | null {
+  if (!(raw instanceof Uint8Array) || raw.length > MAX_ETH_REQ_ID_BYTES) return null
+  return raw
+}
 
 function rlpSizeEstimate(input: Input): number {
   return RLP.encode(input).byteLength
 }
 
 function headerParentHash(headerRlp: Uint8Array): Uint8Array | undefined {
-  const decoded = RLP.decode(headerRlp)
-  if (!Array.isArray(decoded) || decoded.length === 0) return undefined
-  const parent = decoded[0]
-  return parent instanceof Uint8Array && parent.length === 32 ? parent : undefined
+  try {
+    const decoded = RLP.decode(headerRlp)
+    if (!Array.isArray(decoded) || decoded.length === 0) return undefined
+    const parent = decoded[0]
+    return parent instanceof Uint8Array && parent.length === 32 ? parent : undefined
+  } catch {
+    return undefined
+  }
 }
 
 function parseGetBlockHeaders(
@@ -42,21 +63,26 @@ function parseGetBlockHeaders(
   let requestId: Input = intToUnpaddedBytes(1)
   if (ethUsesRequestId(ethVersion)) {
     if (!Array.isArray(payload) || payload.length < 2) return null
-    requestId = payload[0] as Input
+    const req = validRequestId(payload[0])
+    if (req === null) return null
+    requestId = req
     inner = payload[1]
   } else {
     inner = payload
   }
   if (!Array.isArray(inner) || inner.length < 4) return null
   const start = inner[0]
-  if (!(start instanceof Uint8Array)) return null
-  const limit = Number(bytesToBigInt(inner[1] as Uint8Array))
-  const skip = Number(bytesToBigInt(inner[2] as Uint8Array))
-  const reverse = bytesToBigInt(inner[3] as Uint8Array) === 1n
+  if (!(start instanceof Uint8Array) || start.length > 32) return null
+  const limit = safeBoundedInt(inner[1], MAX_HEADER_LIMIT)
+  const skip = safeBoundedInt(inner[2], MAX_HEADER_SKIP)
+  if (limit === null || skip === null) return null
+  const revRaw = inner[3]
+  if (!(revRaw instanceof Uint8Array) || revRaw.length > 8) return null
+  const reverse = bytesToBigInt(revRaw) === 1n
   return {
     requestId,
     startBlock: start,
-    limit: Math.min(Math.max(limit, 0), MAX_HEADER_LIMIT),
+    limit,
     skip,
     reverse,
   }
@@ -155,14 +181,18 @@ function hashListFromGet(
   if (!Array.isArray(payload)) return null
   if (ethUsesRequestId(ethVersion)) {
     if (payload.length < 2) return null
+    const req = validRequestId(payload[0])
+    if (req === null) return null
     const hashesRaw = payload[1]
     if (!Array.isArray(hashesRaw)) return null
-    const hashes = hashesRaw.filter(
-      (h): h is Uint8Array => h instanceof Uint8Array && h.length === 32,
-    )
-    return { requestId: payload[0] as Input, hashes }
+    const hashes = hashesRaw
+      .filter((h): h is Uint8Array => h instanceof Uint8Array && h.length === 32)
+      .slice(0, 256)
+    return { requestId: req, hashes }
   }
-  const hashes = payload.filter((h): h is Uint8Array => h instanceof Uint8Array && h.length === 32)
+  const hashes = payload
+    .filter((h): h is Uint8Array => h instanceof Uint8Array && h.length === 32)
+    .slice(0, 256)
   return { requestId: intToUnpaddedBytes(1), hashes }
 }
 
@@ -210,17 +240,27 @@ function serveReceipts(
   if (!Array.isArray(payload)) return undefined
   if (ethVersion >= 70) {
     if (payload.length < 3) return undefined
-    requestId = payload[0] as Input
-    firstIndex = Number(bytesToBigInt(payload[1] as Uint8Array))
+    const req = validRequestId(payload[0])
+    if (req === null) return undefined
+    requestId = req
+    const parsedFirst = safeBoundedInt(payload[1], MAX_RECEIPT_FIRST_INDEX)
+    if (parsedFirst === null) return undefined
+    firstIndex = parsedFirst
     const hashesRaw = payload[2]
     if (!Array.isArray(hashesRaw)) return undefined
-    hashes = hashesRaw.filter((h): h is Uint8Array => h instanceof Uint8Array && h.length === 32)
+    hashes = hashesRaw
+      .filter((h): h is Uint8Array => h instanceof Uint8Array && h.length === 32)
+      .slice(0, 256)
   } else {
     if (payload.length < 2) return undefined
-    requestId = payload[0] as Input
+    const req = validRequestId(payload[0])
+    if (req === null) return undefined
+    requestId = req
     const hashesRaw = payload[1]
     if (!Array.isArray(hashesRaw)) return undefined
-    hashes = hashesRaw.filter((h): h is Uint8Array => h instanceof Uint8Array && h.length === 32)
+    hashes = hashesRaw
+      .filter((h): h is Uint8Array => h instanceof Uint8Array && h.length === 32)
+      .slice(0, 256)
   }
   if (hashes.length === 0) return undefined
 
@@ -232,8 +272,13 @@ function serveReceipts(
     const b = store.getByHash(hashes[hi]!)
     if (b === undefined) continue
     any = true
-    let receiptList = RLP.decode(b.receiptsEth69Rlp) as Input[]
-    if (!Array.isArray(receiptList)) receiptList = []
+    let receiptList: Input[]
+    try {
+      const decoded = RLP.decode(b.receiptsEth69Rlp)
+      receiptList = Array.isArray(decoded) ? (decoded as Input[]) : []
+    } catch {
+      receiptList = []
+    }
     if (hi === 0 && firstIndex > 0) {
       receiptList = receiptList.slice(firstIndex)
     }

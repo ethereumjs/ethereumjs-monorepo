@@ -260,7 +260,8 @@ Two mechanisms, both per-package:
   (TypeScript 6 hook for TypeDoc; see `DEVELOPER.md` § Tooling) with each package's
   `typedoc.mjs`, which extends [`config/typedoc.mjs`](./config/typedoc.mjs)
   (`typedoc-plugin-markdown`, output to `<package>/docs`).
-- **embedme**: `npm run examples:build` runs `embedme README.md` — README code
+- **README snippets**: `npm run examples:build` runs
+  [`scripts/embed-examples.mjs`](./scripts/embed-examples.mjs) — README code
   blocks are *embedded from* the runnable files in `<package>/examples/`, and
   `npm run examples` executes those examples via
   [`scripts/examples-runner.ts`](./scripts/examples-runner.ts) (tsx), keeping

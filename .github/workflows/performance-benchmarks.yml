@@ -11,6 +11,9 @@ concurrency:
   group: performance-benchmarks-${{ github.ref_name }}-${{ github.sha }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 jobs:
   performance-benchmarks:
     name: Performance benchmarks
@@ -23,7 +26,9 @@ jobs:
       pull-requests: read
       checks: write
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Bench-relevant paths
         id: bench-paths
@@ -68,7 +73,7 @@ jobs:
 
       - name: Run benchmarks
         if: github.event_name == 'workflow_dispatch' || steps.bench-paths.outputs.bench == 'true'
-        uses: CodSpeedHQ/action@f842b9a3ffe213dbb81768fd7f7eeb4dfcf1c369 # v5.4.2
+        uses: CodSpeedHQ/action@ca909ca8b60401c041f627a1d9117aa90dce9524 # v5.8.1
         with:
           mode: simulation
           run: npm run bench

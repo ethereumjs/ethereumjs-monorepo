@@ -10,6 +10,12 @@ import { Protocol } from './protocol.ts'
 import type { Peer } from '../rlpx/peer.ts'
 import type { SendMethod } from '../types.ts'
 
+export {
+  tryDecodeSnapAccountRange,
+  tryDecodeSnapByteCodes,
+  tryDecodeSnapStorageRanges,
+} from './snap/codec.ts'
+
 export const SnapMessageCodes = {
   // snap1
   GET_ACCOUNT_RANGE: 0x00,

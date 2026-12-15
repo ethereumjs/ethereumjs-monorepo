@@ -1,37 +1,25 @@
 import { completeSlashDraft } from '../ai/slashComplete.ts'
-import type { CapabilityId, TuiViewState } from '../spine/types.ts'
+import { DOMAIN_ORDER } from '../spine/types.ts'
 
+import type { CapabilityId, EthySpine, TuiViewState } from '../spine/types.ts'
 export type KeyAction =
   | { type: 'char'; ch: string }
   | { type: 'backspace' }
   | { type: 'tab' }
   | { type: 'shiftTab' }
+  | { type: 'left' }
   | { type: 'right' }
   | { type: 'enter' }
   | { type: 'up' }
   | { type: 'down' }
   | { type: 'exit' }
+  | { type: 'toggleDebug' }
   | { type: 'ignore' }
-
-const DOMAIN_ORDER: readonly CapabilityId[] = ['p2p', 'snap', 'head', 'ai']
 
 export function cycleDomain(id: CapabilityId, direction: 1 | -1): CapabilityId {
   const idx = DOMAIN_ORDER.indexOf(id)
   const next = (idx + direction + DOMAIN_ORDER.length) % DOMAIN_ORDER.length
-  return DOMAIN_ORDER[next] ?? 'p2p'
-}
-
-export function deepViewCommand(domain: CapabilityId): string {
-  switch (domain) {
-    case 'p2p':
-      return '/peers'
-    case 'snap':
-      return '/buckets'
-    case 'head':
-      return '/bal'
-    case 'ai':
-      return '/help'
-  }
+  return DOMAIN_ORDER[next] ?? 'economy'
 }
 
 /**
@@ -42,10 +30,13 @@ export function pushKeyChar(
   escapeBuffer: string,
   ch: string,
 ): { buffer: string; action?: KeyAction } {
+  if (ch === '\u0003') {
+    return { buffer: '', action: { type: 'exit' } }
+  }
+  if (ch === '\u0004') {
+    return { buffer: '', action: { type: 'toggleDebug' } }
+  }
   if (escapeBuffer === '') {
-    if (ch === '\u0003' || ch === '\u0004') {
-      return { buffer: '', action: { type: 'exit' } }
-    }
     if (ch === '\u007f' || ch === '\b') {
       return { buffer: '', action: { type: 'backspace' } }
     }
@@ -80,6 +71,9 @@ export function pushKeyChar(
   if (next === '\u001b[C' || next === '\u001bOC') {
     return { buffer: '', action: { type: 'right' } }
   }
+  if (next === '\u001b[D' || next === '\u001bOD') {
+    return { buffer: '', action: { type: 'left' } }
+  }
   if (next === '\u001b[3~') {
     return { buffer: '', action: { type: 'backspace' } }
   }
@@ -109,15 +103,19 @@ export function decodeKey(buffer: string, chunk: string): { buffer: string; acti
 export interface PromptReduceResult {
   view: TuiViewState
   submittedLine?: string
-  domainCycle?: 1 | -1
-  openDeepView?: true
+  helpToggle?: true
+  viewHistoryNav?: 'left' | 'right'
+  toggleDebug?: true
+  /** Empty Enter: return to plaza or Welcome. */
+  openPlaza?: true
 }
 
 export function reducePromptKey(view: TuiViewState, action: KeyAction): PromptReduceResult {
   const next: TuiViewState = { ...view, history: [...view.history] }
   let submittedLine: string | undefined
-  let domainCycle: 1 | -1 | undefined
-  let openDeepView: true | undefined
+  let helpToggle: true | undefined
+  let viewHistoryNav: 'left' | 'right' | undefined
+  let toggleDebug: true | undefined
   switch (action.type) {
     case 'char':
       next.promptDraft += action.ch
@@ -127,7 +125,7 @@ export function reducePromptKey(view: TuiViewState, action: KeyAction): PromptRe
       break
     case 'tab':
       if (next.promptDraft.length === 0) {
-        domainCycle = 1
+        helpToggle = true
       } else if (next.promptDraft.startsWith('/')) {
         const completed = completeSlashDraft(next.promptDraft)
         if (completed !== null) next.promptDraft = completed
@@ -135,19 +133,25 @@ export function reducePromptKey(view: TuiViewState, action: KeyAction): PromptRe
       break
     case 'shiftTab':
       if (next.promptDraft.length === 0) {
-        domainCycle = -1
+        helpToggle = true
+      }
+      break
+    case 'left':
+      if (next.promptDraft.length === 0) {
+        viewHistoryNav = 'left'
       }
       break
     case 'right':
       if (next.promptDraft.startsWith('/')) {
         const completed = completeSlashDraft(next.promptDraft)
         if (completed !== null) next.promptDraft = completed
+      } else if (next.promptDraft.length === 0) {
+        viewHistoryNav = 'right'
       }
       break
     case 'enter': {
       if (next.promptDraft.trim().length === 0) {
-        openDeepView = true
-        break
+        return { view: next, openPlaza: true }
       }
       const line = next.promptDraft.trim()
       submittedLine = line
@@ -172,17 +176,25 @@ export function reducePromptKey(view: TuiViewState, action: KeyAction): PromptRe
     case 'exit':
       next.shouldExit = true
       break
+    case 'toggleDebug':
+      toggleDebug = true
+      break
     case 'ignore':
       break
   }
 
-  return { view: next, submittedLine, domainCycle, openDeepView }
+  return { view: next, submittedLine, helpToggle, viewHistoryNav, toggleDebug }
 }
 
-export function createInitialViewState(): TuiViewState {
+export function createInitialViewState(spine?: EthySpine): TuiViewState {
+  void spine
   return {
-    activeDomain: 'p2p',
-    activeWidget: null,
+    activeDomain: 'economy',
+    activeWidget: { kind: 'start_page' },
+    interactionPage: 'main',
+    showingHelp: false,
+    viewHistory: [{ kind: 'slash', command: '/welcome', label: 'Welcome', page: 'main' }],
+    viewHistoryIndex: 0,
     promptDraft: '',
     carouselTick: 0,
     history: [],

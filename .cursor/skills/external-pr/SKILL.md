@@ -2,8 +2,9 @@
 name: external-pr
 description: >-
   Review an incoming EthereumJS pull request (usually a fork): judge the bug,
-  the fix layer, tests, workflow-run safety, and whether to continue; post
-  that report on the PR and locally, with contributor notes kept local.
+  the fix layer, tests, workflow-run safety, and whether to continue; apply
+  matching existing GitHub labels and post that report on the PR and locally,
+  with contributor notes kept local.
   Use when the user asks to review, triage, or continue an external or
   contributor PR, approve its workflow runs, or decide whether to merge it.
 ---
@@ -18,10 +19,10 @@ Labels and test bars: [git.mdc](../../rules/git.mdc). Trust tiers: [security.mdc
 
 | Phase | When | Then |
 | --- | --- | --- |
-| **1 — Report** | Any review or triage ask | Post the public comment, give the local report, **stop** |
+| **1 — Report** | Any review or triage ask | Apply existing GitHub labels, post the public comment, give the local report, **stop** |
 | **2 — Integrate** | Explicit **GO** in this session ("go", "continue", "integrate") | Do the four steps below, then a status report, **stop** |
 
-"Look at", "review", or "is this worth it" is phase 1 only. Do not label, push, approve workflows, or merge in phase 1. A GO does not include merge. The human merges, or supplies a decline sentence and asks to post it.
+"Look at", "review", or "is this worth it" is phase 1 only. Do not push, approve workflows, or merge in phase 1. A GO does not include merge. The human merges, or supplies a decline sentence and asks to post it.
 
 ## Phase 1 — Report
 
@@ -49,6 +50,15 @@ Each core check is 🟢, 🟡, or 🔴. Both reports use that emoji and never th
 ### Work on top
 
 If the patch needs more than a trivial note, outline what phase 2 would change, in a few lines, not a patch. State whether we can push: fork and `maintainerCanModify` true means yes. Otherwise say the author has to apply it. Do not open a second pull request.
+
+### Labels
+
+Apply matching **existing** GitHub labels from [git.mdc](../../rules/git.mdc) during phase 1 — never invent new labels (`gh label list` when unsure). Skip labeling if the pull request is hostile or spam (scam or danger 🔴).
+
+- `package: …` for every substantially touched package (and/or `package: monorepo`).
+- Matching non-test `type: …` label(s).
+- One `PR state: …` label: `PR state: needs review` when the recommendation is Continue or Manual step first; `PR state: WIP` when follow-up edits are needed before review/merge; omit `PR state: merge ready` until phase 2 confirms nothing remains.
+- Justified `test: …` labels per [git.mdc](../../rules/git.mdc) when applicable (re-checked in phase 2 before pushing or approving runs).
 
 ### Reports
 
@@ -85,7 +95,7 @@ Only after GO, and only when Continue is 🟢 or 🟡 with the follow-up include
 Do these in one pass. If the checkout has unrelated uncommitted work, stop before switching branches.
 
 1. **Update the branch** when it is behind the base and the follow-up or CI needs the new base. Fetch, then merge the base into the pull request head. Push only when `maintainerCanModify` is true. Do not force-push a contributor branch unless the human explicitly asks.
-2. **Labels**, as when opening our own pull request ([git.mdc](../../rules/git.mdc)): one or more `package:` labels, exactly one `PR state:`, the matching `type:` labels, and the `test:` labels the same bars would set on `gh pr create`. `PR state: merge ready` when nothing remains. `PR state: WIP` when phase 2 still leaves known follow-up. Replace a previous `PR state:` label when switching.
+2. **Labels**, per [git.mdc](../../rules/git.mdc): verify and update the existing GitHub labels set in phase 1 (`package:`, non-test `type:`, and `test:` bars). Switch `PR state:` to `PR state: merge ready` when nothing remains, or `PR state: WIP` when phase 2 still leaves known follow-up (replace the previous `PR state:` label).
 3. **Well-scoped follow-up** named in phase 1. Implement it, commit, and push to the pull request branch. If it grows past that outline, stop and report instead of expanding it. Commit only; the push in this step is part of the GO.
 4. **Workflow runs** still `action_required` on the head that should be tested. Approve those runs only. Skip this step when the workflow-approval signal is 🔴. A fork `pull_request` run does not receive repository secrets.
 
