@@ -44,10 +44,7 @@ describe('[Util/Bytes]: bigIntToBytes', () => {
     assert.deepEqual(hexToBytes('0x123'), bigIntToBytes(num))
   })
   it('throws on negative input', () => {
-    assert.throws(
-      () => bigIntToBytes(-1n),
-      /Cannot convert negative bigint to Uint8Array/,
-    )
+    assert.throws(() => bigIntToBytes(-1n), /Cannot convert negative bigint to Uint8Array/)
   })
 })
 
