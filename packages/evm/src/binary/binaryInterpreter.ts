@@ -17,7 +17,7 @@ import { Memory } from '../memory.ts'
 import { exponentiation } from '../opcodes/util.ts'
 import { acquireStack, releaseStack } from '../stack.ts'
 
-import { runAsyncOpcode } from './binaryCalls.ts'
+import { PENDING_ASYNC, runAsyncOpcode, trySyncLeaf } from './binaryCalls.ts'
 import {
   HALT_DELEGATED_ERROR,
   HALT_INVALID_JUMP,
@@ -55,14 +55,12 @@ const MAX_SAFE_BIGINT = BigInt(Number.MAX_SAFE_INTEGER)
 const STACK_MAX = 1024
 const EMPTY = new Uint8Array(0)
 
-/** Loop exit code for an opcode that needs {@link runAsyncOpcode}. Never a frame halt. */
-const PENDING_ASYNC = -1
-
-/** Gas-phase class per opcode: plain base fee, synchronous dynamic gas, memory word, async. */
+/** Gas-phase class per opcode: plain base fee, synchronous dynamic gas, memory word, async, sync state. */
 const OP_STATIC = 0
 const OP_DYNAMIC = 1
 const OP_MEMORY = 2
 const OP_ASYNC = 3
+const OP_STATE = 4
 
 const OP_CLASS = new Uint8Array(256)
 for (const op of [0x0a, 0x20, 0x37, 0x39, 0x3e, 0x5e, 0xa0, 0xa1, 0xa2, 0xa3, 0xa4, 0xf3, 0xfd]) {
@@ -71,9 +69,10 @@ for (const op of [0x0a, 0x20, 0x37, 0x39, 0x3e, 0x5e, 0xa0, 0xa1, 0xa2, 0xa3, 0x
 for (const op of [0x51, 0x52, 0x53]) {
   OP_CLASS[op] = OP_MEMORY
 }
-for (const op of [
-  0x31, 0x3b, 0x3c, 0x3f, 0x40, 0x54, 0x55, 0xf0, 0xf1, 0xf2, 0xf4, 0xf5, 0xfa, 0xff,
-]) {
+for (const op of [0x31, 0x3b, 0x3c, 0x3f, 0x54, 0x55]) {
+  OP_CLASS[op] = OP_STATE
+}
+for (const op of [0x40, 0xf0, 0xf1, 0xf2, 0xf4, 0xf5, 0xfa, 0xff]) {
   OP_CLASS[op] = OP_ASYNC
 }
 
@@ -109,6 +108,11 @@ export class BinaryInterpreter implements BinaryFrame {
   private _prevRandao: bigint | undefined
   private _baseFee: bigint | undefined
   private _blobBaseFee: bigint | undefined
+
+  readonly addressScratch = new Uint8Array(20)
+  readonly slotScratch = new Uint8Array(32)
+  readonly wordScratch = new Uint8Array(32)
+  readonly accountScratch = new Uint8Array(104)
 
   constructor(evm: EVM, env: Env, message: Message, fork: EVMForkContext) {
     this.evm = evm
@@ -286,6 +290,16 @@ export class BinaryInterpreter implements BinaryFrame {
       let cost = base
       const opClass = OP_CLASS[op]
       if (opClass !== OP_STATIC) {
+        if (opClass === OP_STATE) {
+          const sync = trySyncLeaf(this, op, opPc, base, sp, pc, gasLeft)
+          sp = sync.sp
+          pc = sync.pc
+          gasLeft = sync.gasLeft
+          halt = sync.halt
+          if (halt === PENDING_ASYNC) break
+          if (halt !== HALT_NONE) break
+          continue
+        }
         if (opClass === OP_ASYNC) {
           halt = PENDING_ASYNC
           break
