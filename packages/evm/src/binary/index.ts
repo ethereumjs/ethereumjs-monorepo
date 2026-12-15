@@ -54,3 +54,22 @@ export {
 } from './forkConfig.ts'
 export { BinaryJournal } from './binaryJournal.ts'
 export { BinaryTransientStorage } from './binaryTransientStorage.ts'
+export {
+  HALT_NONE,
+  HALT_STOP,
+  HALT_REVERT,
+  HALT_OUT_OF_GAS,
+  HALT_STACK_UNDERFLOW,
+  HALT_STACK_OVERFLOW,
+  HALT_INVALID_OPCODE,
+  HALT_INVALID_JUMP,
+  HALT_STATIC_STATE_CHANGE,
+  HALT_OUT_OF_RANGE,
+  HALT_REFUND_EXHAUSTED,
+  HALT_INITCODE_SIZE_VIOLATION,
+  haltErrorMessage,
+  memoryExpansionGas,
+  wordGas,
+  bitLengthOfWord,
+  syncDynamicGas,
+} from './binaryDynamicGas.ts'
