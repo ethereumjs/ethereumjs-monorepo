@@ -1,4 +1,5 @@
 import { Common, Mainnet } from '@ethereumjs/common'
+import { SIGNER_A } from '@ethereumjs/testdata'
 import { createLegacyTx } from '@ethereumjs/tx'
 import {
   bigIntToBytes,
@@ -11,6 +12,7 @@ import {
   utf8ToBytes,
 } from '@ethereumjs/util'
 import { secp256k1 } from '@noble/curves/secp256k1.js'
+import { sha256 as jsSha256 } from '@noble/hashes/sha2.js'
 import {
   keccak256,
   secp256k1Expand,
@@ -19,11 +21,10 @@ import {
   waitReady,
   sha256 as wasmSha256,
 } from '@polkadot/wasm-crypto'
-
-import { SIGNER_A } from '@ethereumjs/testdata'
-import { sha256 as jsSha256 } from '@noble/hashes/sha2.js'
 import { assert, describe, it } from 'vitest'
+
 import { getCryptoFunctions } from '../../bin/utils.ts'
+
 describe('WASM crypto tests', () => {
   it('should compute public key and hash correctly using common.customCrypto functions', async () => {
     const wasmecrecover = (

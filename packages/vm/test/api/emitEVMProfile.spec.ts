@@ -1,7 +1,8 @@
-import type { EVMPerformanceLogOutput } from '@ethereumjs/evm'
 import { assert, describe, it, vi } from 'vitest'
 
 import { emitEVMProfile } from '../../src/emitEVMProfile.ts'
+
+import type { EVMPerformanceLogOutput } from '@ethereumjs/evm'
 
 describe('[VM/emitEVMProfile]: profile output', () => {
   it('emitEVMProfile() is a no-op for empty logs', () => {

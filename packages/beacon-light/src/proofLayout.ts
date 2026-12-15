@@ -35,16 +35,69 @@ const AMSTERDAM_AND_LATER: ProofLayout = {
   executionPayloadGindex: AMSTERDAM_EXECUTION_BLOCK_HASH_GINDEX,
 }
 
-function electraActivationEpoch(common: Common): number {
+export class UnsupportedConsensusForkError extends Error {
+  readonly forkName?: string
+  readonly epoch?: number
+
+  constructor(message: string, opts?: { forkName?: string; epoch?: number }) {
+    super(message)
+    this.name = 'UnsupportedConsensusForkError'
+    this.forkName = opts?.forkName
+    this.epoch = opts?.epoch
+  }
+}
+
+/** Known CL fork names → Merkle proof layout (unknown future forks must fail loudly). */
+export const KNOWN_CL_PROOF_LAYOUTS: Readonly<Record<string, ProofLayout>> = {
+  phase0: PRE_ELECTRA,
+  altair: PRE_ELECTRA,
+  bellatrix: PRE_ELECTRA,
+  capella: PRE_ELECTRA,
+  deneb: PRE_ELECTRA,
+  electra: ELECTRA_AND_LATER,
+  osaka: ELECTRA_AND_LATER,
+  fulu: ELECTRA_AND_LATER,
+  amsterdam: AMSTERDAM_AND_LATER,
+  gloas: AMSTERDAM_AND_LATER,
+}
+
+export function assertKnownConsensusForkVersion(version: string): void {
+  const key = version.toLowerCase()
+  if (!(key in KNOWN_CL_PROOF_LAYOUTS)) {
+    throw new UnsupportedConsensusForkError(
+      `unsupported consensus fork version "${version}" — upgrade @ethereumjs/beacon-light`,
+      { forkName: version },
+    )
+  }
+}
+
+export function proofLayoutForForkName(name: string): ProofLayout {
+  const key = name.toLowerCase()
+  const layout = KNOWN_CL_PROOF_LAYOUTS[key]
+  if (layout === undefined) {
+    throw new UnsupportedConsensusForkError(
+      `unsupported consensus fork "${name}" — upgrade @ethereumjs/beacon-light`,
+      { forkName: name },
+    )
+  }
+  return layout
+}
+
+function forkAtEpoch(common: Common, epoch: number): { name: string; epoch: number } {
   const forks = common.beaconLightClient()?.forks
-  if (forks === undefined) {
+  if (forks === undefined || forks.length === 0) {
     throw EthereumJSErrorWithoutCode('beaconLightClient config not available for this chain')
   }
-  const row = forks.find((f) => f.name === 'electra')
-  if (row === undefined) {
-    throw EthereumJSErrorWithoutCode('electra fork not listed in beaconLightClient forks')
+  let best: { name: string; epoch: number } | undefined
+  for (const row of forks) {
+    if (row.epoch <= epoch && (best === undefined || row.epoch >= best.epoch)) {
+      best = row
+    }
   }
-  return row.epoch
+  if (best === undefined) {
+    throw EthereumJSErrorWithoutCode(`no beacon fork applies at epoch ${epoch}`)
+  }
+  return best
 }
 
 export function amsterdamActivationEpoch(common: Common): number {
@@ -55,13 +108,15 @@ export function amsterdamActivationEpoch(common: Common): number {
 
 /** Fork-aware generalized indices for light-client Merkle proofs. */
 export function proofLayoutAtEpoch(common: Common, epoch: number): ProofLayout {
-  if (epoch >= amsterdamActivationEpoch(common)) {
-    return AMSTERDAM_AND_LATER
+  const fork = forkAtEpoch(common, epoch)
+  try {
+    return proofLayoutForForkName(fork.name)
+  } catch (e) {
+    if (e instanceof UnsupportedConsensusForkError) {
+      throw new UnsupportedConsensusForkError(e.message, { forkName: fork.name, epoch })
+    }
+    throw e
   }
-  if (epoch >= electraActivationEpoch(common)) {
-    return ELECTRA_AND_LATER
-  }
-  return PRE_ELECTRA
 }
 
 export function epochAtSlot(slot: number, common: Common): number {

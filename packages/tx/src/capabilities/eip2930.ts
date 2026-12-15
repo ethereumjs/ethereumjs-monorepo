@@ -1,8 +1,10 @@
+import { EthereumJSErrorWithoutCode } from '@ethereumjs/util'
+
+import { accessListBytesToJSON } from '../util/access.ts'
+
 import * as Legacy from './legacy.ts'
 
-import { EthereumJSErrorWithoutCode } from '@ethereumjs/util'
 import type { AccessList, EIP2930CompatibleTx } from '../types.ts'
-import { accessListBytesToJSON } from '../util/access.ts'
 
 /**
  * The amount of gas paid for the data in this tx

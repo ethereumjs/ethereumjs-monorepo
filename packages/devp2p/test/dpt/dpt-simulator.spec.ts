@@ -1,6 +1,5 @@
-import { assert, describe, it } from 'vitest'
-
 import { devp2pTestData } from '@ethereumjs/testdata'
+import { assert, describe, it } from 'vitest'
 
 import * as util from '../helpers.ts'
 

@@ -1,11 +1,11 @@
 import { completeSlashDraft } from '../ai/slashComplete.ts'
-import type { LiveNotice } from '../notify/board.ts'
 import {
   CAPABILITY_PILL_ORDER,
   type CapabilityMarkId,
   type EthySpine,
   type TuiViewState,
 } from '../spine/types.ts'
+
 import { BOLD, DIM, RESET, visibleWidth } from './ansi.ts'
 import { capabilityMark } from './capabilityMark.ts'
 import { COCKPIT_COLUMN_GAP, cockpitColumnWidths, renderCockpit } from './cockpit.ts'
@@ -19,6 +19,8 @@ import {
 } from './layout.ts'
 import { renderLowerArea } from './lowerArea.ts'
 import { type HorizontalPadding, bandContentWidth, layoutPage, measurePage } from './pageLayout.ts'
+
+import type { LiveNotice } from '../notify/board.ts'
 
 const DELIMITER_PAD_ROWS = 1
 
@@ -35,10 +37,13 @@ function hintSegment(key: string, prose: string): string {
   return `${BOLD}${key}${RESET}${DIM} ${prose}`
 }
 
-function renderFooterHint(): string {
+function renderFooterHint(spine: EthySpine): string {
+  const canPlaza =
+    spine.phase === 'HEAD_FOLLOWING' ||
+    (spine.demoClock === true && spine.economy?.hasBlocks === true)
   return [
     hintSegment('Tab', 'help'),
-    hintSegment('Enter', 'plaza'),
+    hintSegment('Enter', canPlaza ? 'plaza' : 'home'),
     hintSegment('/', 'command'),
     hintSegment('Esc', 'exit'),
   ].join(`${DIM} · ${RESET}`)
@@ -47,7 +52,6 @@ function renderFooterHint(): string {
 /** Rhythm inside the pill cluster; spacer before cluster stays flexible. */
 const CAPABILITY_PILL_GAP = 2
 
-const CAPABILITY_IDS = CAPABILITY_PILL_ORDER
 const CAPABILITY_LABEL: Record<CapabilityMarkId, string> = {
   economy: 'Economy',
   state: 'State',
@@ -59,7 +63,9 @@ function capabilityPillWidth(name: string): number {
   return visibleWidth(formatCapabilityPill('●', name))
 }
 
-const CAPABILITY_PILL_WIDTHS = CAPABILITY_IDS.map((id) => capabilityPillWidth(CAPABILITY_LABEL[id]))
+function capabilityIdsForSpine(spine: EthySpine): readonly CapabilityMarkId[] {
+  return spine.aiMode === 'off' ? (['economy', 'state', 'p2p'] as const) : CAPABILITY_PILL_ORDER
+}
 
 function formatCapabilityPill(dot: string, name: string): string {
   return `${dot} ${BOLD}${name}${RESET}`
@@ -69,18 +75,16 @@ function formatCapabilityPill(dot: string, name: string): string {
 function renderCapabilityBar(spine: EthySpine, cols: number): string[] {
   const network = spine.network.toUpperCase()
   const brand = `${BOLD}${spine.clientName} v${spine.clientVersion}${RESET} | ${network}`
-  const pillTexts = CAPABILITY_IDS.map((id) =>
+  const ids = capabilityIdsForSpine(spine)
+  const pillWidths = ids.map((id) => capabilityPillWidth(CAPABILITY_LABEL[id]))
+  const pillTexts = ids.map((id) =>
     formatCapabilityPill(capabilityMark(id, spine.capabilities[id].status), CAPABILITY_LABEL[id]),
   )
 
-  const line = composeBrandAndRightPills(
-    cols,
-    brand,
-    pillTexts,
-    CAPABILITY_PILL_WIDTHS,
-    CAPABILITY_PILL_GAP,
-    { text: capabilityBarClockLabel(spine), gap: SLOT_GAP },
-  )
+  const line = composeBrandAndRightPills(cols, brand, pillTexts, pillWidths, CAPABILITY_PILL_GAP, {
+    text: capabilityBarClockLabel(spine),
+    gap: SLOT_GAP,
+  })
   return [line]
 }
 
@@ -105,8 +109,8 @@ function renderRightFooterRpc(spine: EthySpine, width: number): string {
   return fixedLineRight(`${DIM}JSON-RPC ${rpc.url}${RESET}`, width)
 }
 
-function renderLeftHint(draft: string, leftW: number): string {
-  const leftHint = `${renderFooterHint()}${RESET}`
+function renderLeftHint(spine: EthySpine, draft: string, leftW: number): string {
+  const leftHint = `${renderFooterHint(spine)}${RESET}`
   const completed = draft.startsWith('/') ? completeSlashDraft(draft) : null
   const slash = completed !== null && completed !== draft ? `${draft} → ${completed}` : ''
   const hintWidth = visibleWidth(leftHint)
@@ -129,7 +133,7 @@ function renderPrompt(spine: EthySpine, view: TuiViewState, cols: number): strin
   const prefix = `${mark} ${BOLD}ethy > ${RESET}`
   const draftWidth = Math.max(0, left - PROMPT_PREFIX_WIDTH)
   const prompt = `${prefix}${fixedField(view.promptDraft, draftWidth)}`
-  const hint = renderLeftHint(view.promptDraft, left)
+  const hint = renderLeftHint(spine, view.promptDraft, left)
   const footerRpc = renderRightFooterRpc(spine, right)
   return [
     fixedLine(`${fixedField(prompt, left)}${gap}${fixedField('', right)}`, cols),

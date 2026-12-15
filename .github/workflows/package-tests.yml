@@ -1,0 +1,100 @@
+name: Package tests
+# One reusable job for every per-package test suite called from build.yml.
+# `packages` may list several workspaces: they run as steps on one runner
+# (ci.mdc: one runner, many steps), e.g. the `static` bundle.
+on:
+  workflow_call:
+    inputs:
+      dep-cache-key:
+        required: true
+        type: string
+      job:
+        description: Job id in build.yml; also the codecov flag and check name suffix
+        required: true
+        type: string
+      packages:
+        description: Space-separated workspace directories under packages/
+        required: true
+        type: string
+      run-coverage:
+        required: false
+        type: boolean
+        default: true
+      legacy-tests-slice:
+        description: ethereum/tests slice to restore before testing (empty = none)
+        required: false
+        type: string
+        default: ''
+  workflow_dispatch:
+    inputs:
+      job:
+        required: true
+        type: string
+      packages:
+        required: true
+        type: string
+      run-coverage:
+        required: false
+        type: boolean
+        default: true
+      legacy-tests-slice:
+        required: false
+        type: string
+        default: ''
+
+env:
+  LEGACY_ETHEREUM_TESTS_CACHE: ${{ github.workspace }}/.legacy-ethereum-tests-cache
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.run_id }}-${{ inputs.job }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: test-${{ inputs.job }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-ethereumjs
+        with:
+          dep-cache-key: ${{ inputs.dep-cache-key || 'none' }}
+
+      - if: inputs.legacy-tests-slice != ''
+        uses: ./.github/actions/legacy-ethereum-tests
+        with:
+          slice: ${{ inputs.legacy-tests-slice }}
+          cache-key: legacy-tests-${{ hashFiles('config/legacy-ethereum-tests.json') }}-${{ inputs.legacy-tests-slice }}
+
+      - name: Test ${{ inputs.packages }}
+        env:
+          PACKAGES: ${{ inputs.packages }}
+          RUN_COVERAGE: ${{ inputs.run-coverage }}
+        run: |
+          set -euo pipefail
+          lcov=()
+          for pkg in $PACKAGES; do
+            echo "::group::$pkg"
+            cd "$GITHUB_WORKSPACE/packages/$pkg"
+            if [ "$RUN_COVERAGE" = "false" ]; then
+              npm run test:node
+            else
+              npm run coverage
+              # suites the coverage config excludes (e.g. official test runners)
+              npm run test:node:uncovered --if-present
+              lcov+=("$PWD/coverage/lcov.info")
+            fi
+            echo "::endgroup::"
+          done
+          echo "LCOV_FILES=$(IFS=,; echo "${lcov[*]-}")" >> "$GITHUB_ENV"
+
+      - if: inputs.run-coverage && env.LCOV_FILES != ''
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          files: ${{ env.LCOV_FILES }}
+          flags: ${{ inputs.job }}

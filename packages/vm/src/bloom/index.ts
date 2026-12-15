@@ -36,7 +36,7 @@ export class Bloom {
     const mask = 2047 // binary 11111111111
 
     for (let i = 0; i < 3; i++) {
-      const first2bytes = new DataView(e.buffer).getUint16(i * 2)
+      const first2bytes = new DataView(e.buffer, e.byteOffset, e.byteLength).getUint16(i * 2)
       const loc = mask & first2bytes
       const byteLoc = loc >> 3
       const bitLoc = 1 << (loc % 8)
@@ -54,7 +54,7 @@ export class Bloom {
     let match = true
 
     for (let i = 0; i < 3 && match; i++) {
-      const first2bytes = new DataView(e.buffer).getUint16(i * 2)
+      const first2bytes = new DataView(e.buffer, e.byteOffset, e.byteLength).getUint16(i * 2)
       const loc = mask & first2bytes
       const byteLoc = loc >> 3
       const bitLoc = 1 << (loc % 8)
@@ -75,7 +75,7 @@ export class Bloom {
    * Bitwise or blooms together.
    */
   or(bloom: Bloom) {
-    for (let i = 0; i <= BYTE_SIZE; i++) {
+    for (let i = 0; i < BYTE_SIZE; i++) {
       this.bitvector[i] = this.bitvector[i] | bloom.bitvector[i]
     }
   }

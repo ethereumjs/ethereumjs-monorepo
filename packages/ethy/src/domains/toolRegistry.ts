@@ -1,4 +1,5 @@
 import { SLASH_COMMANDS } from '../ai/slashComplete.ts'
+
 import type { DomainPermission } from './types.ts'
 
 export type SlashToolDescriptor = {
@@ -10,6 +11,8 @@ const READ_COMMANDS = [
   '/live',
   '/peers',
   '/ethy',
+  '/machine',
+  '/sync',
   '/rpc',
   '/buckets',
   '/snap',
@@ -22,9 +25,11 @@ const READ_COMMANDS = [
   '/simulate',
   '/cl',
   '/economy',
+  '/signals',
   '/contract',
   '/clear',
   '/ai',
+  '/story',
 ] as const
 
 const WRITE_COMMANDS = ['/drop', '/reassign', '/pause', '/resume', '/send'] as const

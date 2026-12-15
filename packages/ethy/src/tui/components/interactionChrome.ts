@@ -1,6 +1,7 @@
-import type { InteractionPage, TuiViewState } from '../../spine/types.ts'
 import { BOLD, DIM, RESET, visibleWidth } from '../ansi.ts'
 import { fixedField } from '../layout.ts'
+
+import type { InteractionPage, TuiViewState } from '../../spine/types.ts'
 
 /** Fixed visible width of the right history arrow cluster. */
 export const INTERACTION_RIGHT_CHROME_WIDTH = visibleWidth('← →')
@@ -18,7 +19,11 @@ export function interactionBoxRightChrome(
   _page: InteractionPage,
   _hasDebugPage: boolean,
 ): string {
-  if (view.activeWidget === null || view.activeWidget.kind === 'start_page') {
+  if (
+    view.activeWidget === null ||
+    view.activeWidget.kind === 'start_page' ||
+    view.activeWidget.kind === 'ai_onboarding'
+  ) {
     return ''
   }
   const left = historyCanGoLeft(view) ? `${RESET}${BOLD}←${RESET}` : `${RESET}${DIM}←${RESET}`

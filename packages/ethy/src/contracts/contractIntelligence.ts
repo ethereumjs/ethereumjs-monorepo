@@ -1,11 +1,9 @@
-import type { ChainConfig } from '@ethereumjs/common'
-import type { FlatStateManager } from '@ethereumjs/statemanager'
 import { bytesToHex, hexToBytes } from '@ethereumjs/util'
 
 import { MAX_AI_OVERVIEW_CHARS } from '../ai/overviewNarrator.ts'
 import { ethyKeccak256 } from '../crypto/keccak.ts'
 import { shortAddress } from '../economy/format.ts'
-import type { TopContractRow } from '../economy/types.ts'
+
 import {
   type BytecodeFingerprint,
   type ProxyKind,
@@ -20,6 +18,10 @@ import {
   lookupFunctionSelector,
 } from './signatureCatalog.ts'
 
+import type { ChainConfig } from '@ethereumjs/common'
+import type { FlatStateManager } from '@ethereumjs/statemanager'
+import type { TopContractRow } from '../economy/types.ts'
+
 export type ContractConfidence = 'high' | 'medium' | 'low'
 
 export type ContractAddressAgg = {
@@ -29,6 +31,10 @@ export type ContractAddressAgg = {
   maxTransferLogsInTx: number
   soleCalleeBlocks: number
   inboundCalls: number
+  inboundReverts: number
+  gasUsedWei: bigint
+  valueReceivedWei: bigint
+  valueTxCount: number
   swapEmittersInTx: Set<string>
   latestBalCode?: Uint8Array
   implSlotValue?: string
@@ -457,7 +463,7 @@ export function buildCodeLookup(stateManager: FlatStateManager, chain: ChainConf
         const slotHash = ethyKeccak256(hexToBytes(slotNorm))
         const val = stateManager.getStorageByHash(accHash, slotHash)
         if (val === undefined || val.length < 20) return undefined
-        return `0x${bytesToHex(val)}`
+        return bytesToHex(val)
       } catch {
         return undefined
       }

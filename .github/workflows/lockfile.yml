@@ -8,14 +8,18 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.head_ref || github.run_id }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 jobs:
   # Job id `root` is a required branch-protection check (lockfile-lint on package-lock.json).
   root:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Detect lockfile changes in PR
         id: lockfile
@@ -29,14 +33,19 @@ jobs:
 
       - name: Use Node.js 26
         if: steps.lockfile.outputs.changed == 'true'
-        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
-          cache: 'npm'
 
+      # Lint the PR's lockfile before anything installs from it: the linter comes from a
+      # pinned version in an empty folder, with install scripts off, and the repo's own
+      # package-lock.json is never read by npm here.
       - name: lockfile-lint
         if: steps.lockfile.outputs.changed == 'true'
-        run: npm install lockfile-lint-api && node scripts/lockfile-lint.js
+        run: |
+          npm install --prefix "$RUNNER_TEMP/lockfile-lint" --ignore-scripts --no-audit --no-fund lockfile-lint-api@5.10.2
+          ln -s "$RUNNER_TEMP/lockfile-lint/node_modules" node_modules
+          node scripts/lockfile-lint.js
 
       - name: Skip lockfile-lint (no lockfile changes)
         if: steps.lockfile.outputs.changed != 'true'

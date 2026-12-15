@@ -1,5 +1,6 @@
-import type { InteractionPage } from '../../spine/types.ts'
 import { BOLD, DIM, RESET, UNDERLINE } from '../ansi.ts'
+
+import type { InteractionPage } from '../../spine/types.ts'
 
 export type HeaderPageSwitchOpts = {
   page: InteractionPage

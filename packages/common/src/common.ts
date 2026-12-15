@@ -812,6 +812,20 @@ export class Common {
   }
 
   /**
+   * Returns optional Ethy-specific bootstrap nodes for the current chain.
+   */
+  ethyBootstrapNodes(): BootstrapNodeConfig[] {
+    return this._chainParams.ethyBootstrapNodes ?? []
+  }
+
+  /**
+   * Returns optional Ethy-specific EIP-1459 DNS ENR tree URLs for the current chain.
+   */
+  ethyDnsNetworks(): string[] {
+    return this._chainParams.ethyDnsNetworks ?? []
+  }
+
+  /**
    * Returns the hardfork set
    * @returns Hardfork name
    */

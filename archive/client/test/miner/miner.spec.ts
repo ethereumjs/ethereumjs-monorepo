@@ -9,8 +9,8 @@ import {
 import { MerkleStateManager } from '@ethereumjs/statemanager'
 import { SIGNER_A, SIGNER_B, goerliChainConfig } from '@ethereumjs/testdata'
 import { createFeeMarket1559Tx, createLegacyTx } from '@ethereumjs/tx'
-import type { Address } from '@ethereumjs/util'
 import { equalsBytes } from '@ethereumjs/util'
+import { MemoryLevel } from 'memory-level'
 // import { keccak_256 } from '@noble/hashes/sha3.js'
 import { assert, describe, it, vi } from 'vitest'
 
@@ -23,8 +23,8 @@ import { wait } from '../integration/util.ts'
 
 import type { Block } from '@ethereumjs/block'
 import type { Blockchain, CliqueConsensus } from '@ethereumjs/blockchain'
+import type { Address } from '@ethereumjs/util'
 import type { VM } from '@ethereumjs/vm'
-import { MemoryLevel } from 'memory-level'
 import type { FullSynchronizer } from '../../src/sync/index.ts'
 
 const setBalance = async (vm: VM, address: Address, balance: bigint) => {

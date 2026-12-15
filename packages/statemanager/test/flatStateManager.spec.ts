@@ -15,7 +15,7 @@ import { keccak_256 } from '@noble/hashes/sha3.js'
 import { assert, describe, it } from 'vitest'
 
 import { consumeBAL } from '../src/consumeBAL.ts'
-import { FlatStateManager } from '../src/index.ts'
+import { FlatStateManager, StateMissUnavailableError } from '../src/index.ts'
 
 describe('[StateManager/FlatStateManager]', () => {
   it('putSnapAccountsBatch() resolves getAccount() via address preimage', async () => {
@@ -395,5 +395,335 @@ describe('[StateManager/FlatStateManager]', () => {
     await sm.putStorage(address, slot, new Uint8Array(0))
     assert.deepEqual(await sm.getStorage(address, slot), new Uint8Array(0))
     assert.strictEqual(coldLookups, 1)
+  })
+
+  it('open-world bucket coalesces concurrent account miss resolvers', async () => {
+    let inFlight = 0
+    let maxInFlight = 0
+    let calls = 0
+    const sm = new FlatStateManager({
+      closedBucketsMask: 0x0000,
+      resolveAccountMiss: async (hash) => {
+        calls++
+        inFlight++
+        maxInFlight = Math.max(maxInFlight, inFlight)
+        await new Promise((r) => setTimeout(r, 20))
+        inFlight--
+        return accountToBinaryAccount(createAccount({ nonce: 1n }))
+      },
+    })
+    const address = new Address(hexToBytes(`0x${'aa'.repeat(20)}`))
+    const p1 = sm.getAccount(address)
+    const p2 = sm.getAccount(address)
+    const [a1, a2] = await Promise.all([p1, p2])
+    assert.strictEqual(calls, 1)
+    assert.strictEqual(maxInFlight, 1)
+    assert.strictEqual(a1?.nonce, 1n)
+    assert.strictEqual(a2?.nonce, 1n)
+  })
+
+  it('closed-world bucket skips resolver on account miss', async () => {
+    let calls = 0
+    const sm = new FlatStateManager({
+      closedBucketsMask: 0xffff,
+      resolveAccountMiss: async () => {
+        calls++
+        return undefined
+      },
+    })
+    const address = new Address(hexToBytes(`0x${'bb'.repeat(20)}`))
+    assert.isUndefined(await sm.getAccount(address))
+    assert.strictEqual(calls, 0)
+  })
+
+  it('proven-empty account tombstone skips resolver until write', async () => {
+    let calls = 0
+    const sm = new FlatStateManager({
+      closedBucketsMask: 0x0000,
+      resolveAccountMiss: async () => {
+        calls++
+        return undefined
+      },
+    })
+    const address = new Address(hexToBytes(`0x${'cc'.repeat(20)}`))
+    const hash = keccak_256(address.bytes)
+    sm.markAccountEmpty(hash)
+    assert.isUndefined(await sm.getAccount(address))
+    assert.strictEqual(calls, 0)
+    await sm.putAccount(address, createAccount({ nonce: 2n }))
+    assert.strictEqual((await sm.getAccount(address))?.nonce, 2n)
+  })
+
+  it('local-only overlay throws without calling resolver', async () => {
+    let calls = 0
+    const base = new FlatStateManager({
+      closedBucketsMask: 0x0000,
+      resolveAccountMiss: async () => {
+        calls++
+        return undefined
+      },
+    })
+    const overlay = base.shallowCopy({ resolutionPolicy: 'local-only' }) as FlatStateManager
+    const address = new Address(hexToBytes(`0x${'dd'.repeat(20)}`))
+    try {
+      await overlay.getAccount(address)
+      assert.fail('expected StateMissUnavailableError')
+    } catch (e: unknown) {
+      assert.isTrue(e instanceof StateMissUnavailableError)
+    }
+    assert.strictEqual(calls, 0)
+  })
+
+  it('unresolved open-world miss throws StateMissUnavailableError', async () => {
+    const sm = new FlatStateManager({
+      closedBucketsMask: 0x0000,
+      resolveAccountMiss: async () => undefined,
+    })
+    const address = new Address(hexToBytes(`0x${'ee'.repeat(20)}`))
+    try {
+      await sm.getAccount(address)
+      assert.fail('expected StateMissUnavailableError')
+    } catch (e: unknown) {
+      assert.isTrue(e instanceof StateMissUnavailableError)
+    }
+  })
+
+  it('overlay SSTORE(0) -> SLOAD returns 0 without network miss or polluting root tombstones', async () => {
+    let storageCalls = 0
+    const address = new Address(hexToBytes(`0x${'22'.repeat(20)}`))
+    const slot = setLengthLeft(hexToBytes('0x01'), 32)
+    const rootVal = setLengthLeft(hexToBytes('0x42'), 32)
+    const base = new FlatStateManager({
+      closedBucketsMask: 0x0000,
+      resolveStorageMiss: async () => {
+        storageCalls++
+        return rootVal
+      },
+    })
+    const acct = createAccount({ nonce: 1n })
+    acct.storageRoot = new Uint8Array(32).fill(0x99)
+    await base.putAccount(address, acct)
+
+    const overlay = base.shallowCopy() as FlatStateManager
+    await overlay.putStorage(address, slot, new Uint8Array(0))
+    const inOverlay = await overlay.getStorage(address, slot)
+    assert.deepEqual(inOverlay, new Uint8Array(0))
+    assert.strictEqual(storageCalls, 0)
+
+    // Root was NOT polluted with a proven-empty tombstone — root read still resolves the real slot
+    const fromRoot = await base.getStorage(address, slot)
+    assert.deepEqual(fromRoot, rootVal)
+    assert.strictEqual(storageCalls, 1)
+  })
+
+  it('full-policy read does not fail behind concurrent swarm-only miss', async () => {
+    const address = new Address(hexToBytes(`0x${'33'.repeat(20)}`))
+    const base = new FlatStateManager({
+      closedBucketsMask: 0x0000,
+      resolveAccountMiss: async (_hash, policy) => {
+        await new Promise((r) => setTimeout(r, 15))
+        if (policy === 'swarm-only') return undefined
+        return accountToBinaryAccount(createAccount({ nonce: 9n }))
+      },
+    })
+    const swarmOverlay = base.shallowCopy({ resolutionPolicy: 'swarm-only' }) as FlatStateManager
+    const fullOverlay = base.shallowCopy({ resolutionPolicy: 'full' }) as FlatStateManager
+    const [swarmRes, fullRes] = await Promise.allSettled([
+      swarmOverlay.getAccount(address),
+      fullOverlay.getAccount(address),
+    ])
+    assert.strictEqual(swarmRes.status, 'rejected')
+    assert.strictEqual(fullRes.status, 'fulfilled')
+    if (fullRes.status === 'fulfilled') {
+      assert.strictEqual(fullRes.value?.nonce, 9n)
+    }
+  })
+
+  it('consumeBAL clears proven-empty account and storage tombstones', async () => {
+    const address = new Address(hexToBytes(`0x${'44'.repeat(20)}`))
+    const accountHash = keccak_256(address.bytes)
+    const slot = setLengthLeft(hexToBytes('0x05'), 32)
+    const slotHash = keccak_256(slot)
+    const sm = new FlatStateManager({ closedBucketsMask: 0x0000 })
+    sm.markAccountEmpty(accountHash)
+    sm.markStorageEmpty(accountHash, slotHash)
+    assert.isUndefined(await sm.getAccount(address))
+
+    await sm.consumeBAL([
+      {
+        address: bytesToHex(address.bytes),
+        balanceChanges: [{ blockAccessIndex: '0x1', postBalance: '0x100' }],
+        nonceChanges: [{ blockAccessIndex: '0x1', postNonce: '0x02' }],
+        storageChanges: [
+          { slot: bytesToHex(slot), slotChanges: [{ blockAccessIndex: '0x1', postValue: '0x77' }] },
+        ],
+        storageReads: [],
+        codeChanges: [],
+      },
+    ])
+    const acc = await sm.getAccount(address)
+    assert.strictEqual(acc?.balance, 0x100n)
+    assert.strictEqual(acc?.nonce, 2n)
+    assert.deepEqual(await sm.getStorage(address, slot), setLengthLeft(hexToBytes('0x77'), 32))
+  })
+
+  it('evicts dirty accounts through onEvictDirtyAccount without silent pivot rewind', async () => {
+    const overlay = new Map<string, Uint8Array>()
+    const addresses = [0x11, 0x22, 0x33, 0x44].map(
+      (n) => new Address(hexToBytes(`0x${n.toString(16).padStart(2, '0').repeat(20)}`)),
+    )
+    const pivotBinary = accountToBinaryAccount(createAccount({ balance: 0n }))
+    const sm = new FlatStateManager({
+      maxResidentAccounts: 2,
+      onEvictDirtyAccount: (ev) => {
+        if (ev.binary !== undefined) {
+          overlay.set(ev.accountHashHex, new Uint8Array(ev.binary))
+        }
+      },
+      coldAccountLookup: (hash) => {
+        const hex = bytesToHex(hash).slice(2)
+        return overlay.get(hex) ?? pivotBinary
+      },
+    })
+    for (let i = 0; i < addresses.length; i++) {
+      await sm.putAccount(addresses[i]!, createAccount({ balance: BigInt(i + 1) * 1000n }))
+    }
+    for (let i = 0; i < addresses.length; i++) {
+      const acc = await sm.getAccount(addresses[i]!)
+      assert.strictEqual(acc?.balance, BigInt(i + 1) * 1000n)
+    }
+  })
+
+  it('onEvictDirtyAccount throw aborts eviction (fail closed)', async () => {
+    const sm = new FlatStateManager({
+      maxResidentAccounts: 1,
+      onEvictDirtyAccount: () => {
+        throw new Error('refuse')
+      },
+    })
+    const a1 = new Address(hexToBytes(`0x${'aa'.repeat(20)}`))
+    const a2 = new Address(hexToBytes(`0x${'bb'.repeat(20)}`))
+    await sm.putAccount(a1, createAccount({ balance: 1n }))
+    await sm.putAccount(a2, createAccount({ balance: 2n }))
+    assert.strictEqual((await sm.getAccount(a1))?.balance, 1n)
+    assert.strictEqual((await sm.getAccount(a2))?.balance, 2n)
+  })
+
+  it('putSnapBinaryAccountsFromSlab evicts in O(1) amortized time past maxResidentAccounts while preserving pinned accounts', async () => {
+    const maxResident = 2_000
+    const sm = new FlatStateManager({ maxResidentAccounts: maxResident })
+    const pinnedAddr = new Address(hexToBytes(`0x${'fe'.repeat(20)}`))
+    // putAccount pins the written account in FlatStateManager
+    await sm.putAccount(pinnedAddr, createAccount({ balance: 42n }))
+
+    const rowSize = 136
+    const batchSize = 512
+    const slab = new Uint8Array(batchSize * rowSize)
+    const t0 = performance.now()
+    for (let batch = 0; batch < 25; batch++) {
+      for (let i = 0; i < batchSize; i++) {
+        const idx = batch * batchSize + i
+        const off = i * rowSize
+        slab[off] = (idx >>> 24) & 0xff
+        slab[off + 1] = (idx >>> 16) & 0xff
+        slab[off + 2] = (idx >>> 8) & 0xff
+        slab[off + 3] = idx & 0xff
+        slab[off + 4] = 0x11
+        // Non-zero balance byte in BinaryAccount payload (offset 32 + 8)
+        slab[off + 32 + 8 + 31] = 1
+      }
+      sm.putSnapBinaryAccountsFromSlab(slab)
+    }
+    const elapsedMs = performance.now() - t0
+
+    assert.isAtMost(sm.residentAccountCount(), maxResident + 1)
+    assert.strictEqual((await sm.getAccount(pinnedAddr))?.balance, 42n)
+    assert.isBelow(elapsedMs, 2_000, `eviction degraded: ${elapsedMs.toFixed(1)}ms`)
+  })
+
+  it('putSnapStorageBatch and putCodeByHash with { clean: true } evict without invoking dirty eviction hooks', () => {
+    let dirtyStorageEvictions = 0
+    let dirtyCodeEvictions = 0
+    const sm = new FlatStateManager({
+      maxResidentStorageSlots: 4,
+      maxResidentCodeBytes: 16,
+      onEvictDirtyStorage: () => {
+        dirtyStorageEvictions++
+      },
+      onEvictDirtyCode: () => {
+        dirtyCodeEvictions++
+      },
+    })
+    const accountHash = new Uint8Array(32).fill(0x22)
+    const slots = Array.from({ length: 12 }, (_, i) => {
+      const slotHash = new Uint8Array(32)
+      slotHash[31] = i + 1
+      const value = new Uint8Array(32)
+      value[31] = i + 10
+      return { slotHash, value }
+    })
+    sm.putSnapStorageBatch(accountHash, slots, { clean: true })
+    assert.strictEqual(dirtyStorageEvictions, 0)
+
+    for (let i = 0; i < 6; i++) {
+      const codeHash = new Uint8Array(32)
+      codeHash[31] = i + 1
+      sm.putCodeByHash(codeHash, new Uint8Array(10).fill(i + 1), { clean: true })
+    }
+    assert.strictEqual(dirtyCodeEvictions, 0)
+  })
+
+  it('hasCodeInMemory checks RAM without invoking coldCodeLookup disk hydration', () => {
+    let coldReads = 0
+    const codeHash = new Uint8Array(32).fill(0xab)
+    const sm = new FlatStateManager({
+      coldCodeLookup: () => {
+        coldReads++
+        return new Uint8Array([0x60, 0x00])
+      },
+    })
+    assert.strictEqual(sm.hasCodeInMemory(codeHash), false)
+    assert.strictEqual(coldReads, 0, 'hasCodeInMemory must never invoke coldCodeLookup')
+
+    // getCodeByHash still hydrates from coldCodeLookup when explicitly requested
+    assert.deepEqual(sm.getCodeByHash(codeHash), new Uint8Array([0x60, 0x00]))
+    assert.strictEqual(coldReads, 1)
+    assert.strictEqual(sm.hasCodeInMemory(codeHash), true)
+    assert.strictEqual(coldReads, 1)
+  })
+
+  it('forgetUnresolvedKeys() evicts cache without tombstones; deleteAccount() still tombstones', async () => {
+    const addrA = new Address(hexToBytes(`0x${'aa'.repeat(20)}`))
+    const addrB = new Address(hexToBytes(`0x${'bb'.repeat(20)}`))
+    const slot = setLengthLeft(hexToBytes('0x05'), 32)
+    const slotVal = setLengthLeft(hexToBytes('0x99'), 32)
+
+    const sm = new FlatStateManager({
+      closedBucketsMask: 0x0000,
+      resolutionPolicy: 'local-only',
+    })
+    await sm.putAccount(addrA, createAccount({ nonce: 3n }))
+    await sm.putAccount(addrB, createAccount({ nonce: 4n }))
+    await sm.putStorage(addrA, slot, slotVal)
+
+    sm.forgetUnresolvedKeys({ accounts: [addrA], storage: [{ address: addrA, slot }] })
+
+    const overlay = sm.shallowCopy({ resolutionPolicy: 'local-only' }) as FlatStateManager
+    try {
+      await overlay.getAccount(addrA)
+      assert.fail('expected StateMissUnavailableError for evicted account')
+    } catch (e: unknown) {
+      assert.isTrue(e instanceof StateMissUnavailableError)
+    }
+    try {
+      await overlay.getStorage(addrA, slot)
+      assert.fail('expected StateMissUnavailableError for evicted storage')
+    } catch (e: unknown) {
+      assert.isTrue(e instanceof StateMissUnavailableError)
+    }
+    assert.strictEqual((await sm.getAccount(addrB))?.nonce, 4n)
+
+    await sm.deleteAccount(addrB)
+    assert.isUndefined(await sm.getAccount(addrB))
   })
 })

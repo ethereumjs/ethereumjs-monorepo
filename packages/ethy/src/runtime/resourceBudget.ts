@@ -1,8 +1,8 @@
 import v8 from 'node:v8'
 
-import type { FlatStateManager } from '@ethereumjs/statemanager'
-
 import { recordDiagnostic } from '../spine/diagnostics.ts'
+
+import type { FlatStateManager } from '@ethereumjs/statemanager'
 import type { EthySpine } from '../spine/types.ts'
 
 const WATCH_INTERVAL_MS = 2_000

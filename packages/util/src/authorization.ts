@@ -3,6 +3,7 @@
 import { EthereumJSErrorWithoutCode, RLP } from '@ethereumjs/rlp'
 import { secp256k1 } from '@noble/curves/secp256k1.js'
 import { keccak_256 } from '@noble/hashes/sha3.js'
+
 import { publicToAddress } from './account.ts'
 import { Address } from './address.ts'
 import {
@@ -14,7 +15,9 @@ import {
   setLengthLeft,
   unpadBytes,
 } from './bytes.ts'
+import { BIGINT_1, SECP256K1_ORDER_DIV_2 } from './constants.ts'
 import { ecrecover } from './signature.ts'
+
 import type {
   EOACode7702AuthorizationListBytesItem,
   EOACode7702AuthorizationListBytesItemUnsigned,
@@ -161,7 +164,10 @@ export function eoaCode7702SignAuthorization(
   ]
 }
 
-/** Recover the authority address from a signed EIP-7702 authorization tuple. */
+/**
+ * Recover the authority address from a signed EIP-7702 authorization tuple.
+ * @throws If `yParity` is not 0 or 1, or `s` is above `secp256k1n / 2` (EIP-7702, Behavior step 3)
+ */
 export function eoaCode7702RecoverAuthority(
   input: EOACode7702AuthorizationListItem | EOACode7702AuthorizationListBytesItem,
 ): Address {
@@ -176,7 +182,16 @@ export function eoaCode7702RecoverAuthority(
     unpadBytes(inputBytes[4]),
     unpadBytes(inputBytes[5]),
   ]
+  // EIP-7702 recovers with the raw recovery id: 27 and 28 are not accepted aliases
+  const yParityBigInt = bytesToBigInt(yParity)
+  if (yParityBigInt > BIGINT_1) {
+    throw EthereumJSErrorWithoutCode(`Invalid authorization yParity=${yParityBigInt}`)
+  }
+  // EIP-2 low-s rule, required by EIP-7702 for the authority signature
+  if (bytesToBigInt(s) > SECP256K1_ORDER_DIV_2) {
+    throw EthereumJSErrorWithoutCode('Invalid authorization s value: above secp256k1n / 2')
+  }
   const msgHash = eoaCode7702AuthorizationHashedMessageToSign([chainId, address, nonce])
-  const pubKey = ecrecover(msgHash, bytesToBigInt(yParity), r, s)
+  const pubKey = ecrecover(msgHash, yParityBigInt, r, s)
   return new Address(publicToAddress(pubKey))
 }

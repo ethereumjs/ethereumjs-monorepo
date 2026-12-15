@@ -1,19 +1,26 @@
 import { stdin as input, stdout as output } from 'node:process'
 import readline from 'node:readline'
 
-import type { SlashDispatchCtx } from '../ai/deterministicEngine.ts'
+import { ChainDetectiveNarrator } from '../ai/chainDetective.ts'
+import { probeHardware } from '../ai/hardwareCheck.ts'
+import { managedPhaseBlocksOverview } from '../ai/managedAiUi.ts'
 import {
   buildDeterministicOverviewSections,
   clampOverviewSections,
 } from '../ai/overviewNarrator.ts'
-import { AiPulseNarrator } from '../ai/pulseNarrator.ts'
-import type { EthyNode } from '../core/createEthyNode.ts'
 import { advanceDemo } from '../demo/advanceDemo.ts'
 import { readDomainSnapshots } from '../domains/domainManagers.ts'
-import { chainConfigForNetwork } from '../net/chainHardfork.ts'
 import { describeNotice } from '../notify/board.ts'
-import type { AiOverviewSections, InteractionHistoryEntry, TuiViewState } from '../spine/types.ts'
+import { deriveCapabilities } from '../spine/createSpine.ts'
 import { parseHelpDomainArg } from '../tools/help.ts'
+import { parseStorySlashTrigger, storyWidgetFromCard } from '../tools/storyTools.ts'
+
+import {
+  applyOnboardingCommit,
+  buildOnboardingWidget,
+  hydrateOnboardingDiscovery,
+  reduceOnboardingKey,
+} from './aiOnboardingSession.ts'
 import {
   ALT_SCREEN_OFF,
   ALT_SCREEN_ON,
@@ -23,7 +30,7 @@ import {
   syncOutputBegin,
   syncOutputEnd,
 } from './ansi.ts'
-import { createInitialViewState, pushKeyChar, reducePromptKey } from './prompt.ts'
+import { type KeyAction, createInitialViewState, pushKeyChar, reducePromptKey } from './prompt.ts'
 import { promptCaretPosition, renderFrame } from './renderFrame.ts'
 import {
   activateHistoryEntry,
@@ -38,6 +45,10 @@ import {
   snapshotFlipWidget,
 } from './viewHistory.ts'
 
+import type { SlashDispatchCtx } from '../ai/deterministicEngine.ts'
+import type { EthyNode } from '../core/createEthyNode.ts'
+import type { AiOverviewSections, InteractionHistoryEntry, TuiViewState } from '../spine/types.ts'
+
 const ASKING_LLM_NOTE = 'Asking the local model…'
 
 function isHelpCommand(line: string): boolean {
@@ -45,7 +56,12 @@ function isHelpCommand(line: string): boolean {
   return cmd === '/help' || cmd === '/h'
 }
 
-export async function runEthySession(node: EthyNode): Promise<void> {
+export type EthySessionOpts = {
+  showOnboarding?: boolean
+  sessionNoSave?: boolean
+}
+
+export async function runEthySession(node: EthyNode, opts?: EthySessionOpts): Promise<void> {
   const demoStart = Date.now()
   let view = createInitialViewState(node.spine)
   let lastQuerySlot: number | undefined
@@ -56,10 +72,28 @@ export async function runEthySession(node: EthyNode): Promise<void> {
   let lastAllBucketsDone = node.spine.snapBuckets.every((b) => b.status === 'done')
   let lastOverviewMs = Date.now()
   const OVERVIEW_INTERVAL_MS = 30_000
-  const llmConfigured = node.llm !== undefined
+  const llmConfigured = node.spine.aiMode !== 'off' && node.llm !== undefined
+
+  if (opts?.showOnboarding === true && node.aiRuntime !== undefined) {
+    const hw = probeHardware(node.dataDir ?? node.snapStore?.root ?? process.cwd())
+    const onboarding = buildOnboardingWidget(hw)
+    view = {
+      ...view,
+      aiOnboardingActive: true,
+      activeWidget: onboarding,
+      interactionPage: 'main',
+    }
+    void hydrateOnboardingDiscovery(onboarding).then((hydrated) => {
+      if (view.activeWidget?.kind === 'ai_onboarding') {
+        view = { ...view, activeWidget: hydrated }
+        draw()
+      }
+    })
+  }
   let intentGeneration = 0
   let savedOverviewSections: AiOverviewSections | undefined
-  let pulseNarrator: AiPulseNarrator | undefined
+  let detectiveNarrator: ChainDetectiveNarrator | undefined
+  let unsubscribeManagedAi: (() => void) | undefined
 
   const slashCtx = (): SlashDispatchCtx => ({
     spine: node.spine,
@@ -67,10 +101,25 @@ export async function runEthySession(node: EthyNode): Promise<void> {
     snapStore: node.snapStore,
     disconnectPeer: node.disconnectPeer,
     economy: node.economy,
-    chain: chainConfigForNetwork(node.spine.network),
+    chain: node.chain,
+    journal: node.investigationJournal,
+    dataDir: node.dataDir,
+    dossierStore: node.dossierStore,
   })
 
   const refreshOverview = (trigger: 'welcome' | 'pulse') => {
+    if (managedPhaseBlocksOverview(node.spine.managedAi?.phase)) {
+      return
+    }
+    if (node.spine.economy?.hasBlocks === true) {
+      view = {
+        ...view,
+        aiOverviewSections: {
+          bootstrapNote: 'Live blocks — field stories arrive once the historian cycles.',
+        },
+      }
+      return
+    }
     const snapshots = readDomainSnapshots(node.spine)
     view = {
       ...view,
@@ -136,31 +185,41 @@ export async function runEthySession(node: EthyNode): Promise<void> {
     const now = Date.now()
     const hasBlocks = node.spine.economy?.hasBlocks === true
     const allBucketsDone = node.spine.snapBuckets.every((b) => b.status === 'done')
-    if (!llmConfigured) {
+    if (node.spine.aiMode !== 'off') {
       if (
-        node.spine.phase !== lastPhase ||
-        hasBlocks !== lastEconomyHasBlocks ||
-        allBucketsDone !== lastAllBucketsDone
+        node.spine.managedAi?.phase === 'deferred' &&
+        (node.spine.phase === 'HEAD_FOLLOWING' || hasBlocks)
       ) {
-        lastPhase = node.spine.phase
-        lastEconomyHasBlocks = hasBlocks
-        lastAllBucketsDone = allBucketsDone
-        refreshOverview('pulse')
-        lastOverviewMs = now
-      } else if (now - lastOverviewMs >= OVERVIEW_INTERVAL_MS) {
-        refreshOverview('pulse')
-        lastOverviewMs = now
+        node.aiRuntime?.wakeIfDeferred()
       }
-    } else {
-      if (
+      const hasLiveDetective = detectiveNarrator !== undefined
+      if (!hasLiveDetective) {
+        if (
+          node.spine.phase !== lastPhase ||
+          hasBlocks !== lastEconomyHasBlocks ||
+          allBucketsDone !== lastAllBucketsDone
+        ) {
+          lastPhase = node.spine.phase
+          lastEconomyHasBlocks = hasBlocks
+          lastAllBucketsDone = allBucketsDone
+          refreshOverview('pulse')
+          lastOverviewMs = now
+        } else if (now - lastOverviewMs >= OVERVIEW_INTERVAL_MS) {
+          refreshOverview('pulse')
+          lastOverviewMs = now
+        }
+      } else if (
         node.spine.phase !== lastPhase ||
         hasBlocks !== lastEconomyHasBlocks ||
         allBucketsDone !== lastAllBucketsDone
       ) {
+        const blocksJustArrived = hasBlocks && !lastEconomyHasBlocks
         lastPhase = node.spine.phase
         lastEconomyHasBlocks = hasBlocks
         lastAllBucketsDone = allBucketsDone
-        pulseNarrator?.notePhase(node.spine)
+        if (blocksJustArrived) {
+          detectiveNarrator?.noteBlocksReady(node.spine)
+        }
       }
     }
     view = applyLiveSlashRefresh(view, node.spine, slashCtx())
@@ -222,6 +281,21 @@ export async function runEthySession(node: EthyNode): Promise<void> {
       interactionTitle: isNl ? result.viewTitle : undefined,
       aiOverviewSections: nextSections,
       showingHelp: false,
+      aiOnboardingActive: result.openOnboarding === true ? true : view.aiOnboardingActive,
+    }
+    if (result.openOnboarding === true && result.widget.kind === 'ai_onboarding') {
+      void hydrateOnboardingDiscovery(result.widget).then((hydrated) => {
+        view = { ...view, activeWidget: hydrated }
+        draw()
+      })
+    }
+    if (result.aiLayoutRefresh === true) {
+      if (node.spine.aiMode === 'off') {
+        detectiveNarrator?.stop()
+        detectiveNarrator = undefined
+      } else if (node.llm !== undefined) {
+        startDetectiveNarrator()
+      }
     }
     if (isNl) {
       const entry: InteractionHistoryEntry = {
@@ -234,13 +308,15 @@ export async function runEthySession(node: EthyNode): Promise<void> {
       }
       view = pushViewHistory(view, entry)
       node.hybridEngine?.noteIntentInflight(-1)
-    } else if (!isHelpCommand(label)) {
+    } else if (!isHelpCommand(label) && result.openOnboarding !== true) {
+      const cmdLower = label.trim().toLowerCase()
+      const isAiControl = cmdLower === '/ai' || cmdLower.startsWith('/ai ') || cmdLower === '/clear'
       const entry: InteractionHistoryEntry = {
         kind: 'slash',
         command: label,
         label,
         page: 'main',
-        frozenWidget: result.frozenSlashWidget,
+        frozenWidget: result.frozenSlashWidget ?? (isAiControl ? result.widget : undefined),
       }
       view = pushViewHistory(view, entry)
     }
@@ -248,6 +324,45 @@ export async function runEthySession(node: EthyNode): Promise<void> {
   }
 
   const runIntent = (text: string, gen: number, isNl: boolean) => {
+    const storyTrigger = parseStorySlashTrigger(text)
+    if (storyTrigger?.action === 'new') {
+      node.aiRuntime?.wakeIfDeferred()
+      if (detectiveNarrator === undefined) {
+        view = {
+          ...view,
+          aiOverviewSections: {
+            ...view.aiOverviewSections,
+            bootstrapNote:
+              node.spine.aiMode === 'off'
+                ? 'AI mode is off — run /ai to enable stories.'
+                : 'AI runner is still starting — try /story new again in a moment.',
+          },
+        }
+        draw()
+        return
+      }
+      const focusTag =
+        storyTrigger.beat !== undefined
+          ? ` (${storyTrigger.beat.replace(/_/g, ' ')})`
+          : storyTrigger.lens !== undefined
+            ? ` (${storyTrigger.lens})`
+            : ''
+      view = {
+        ...view,
+        aiOverviewSections: {
+          ...view.aiOverviewSections,
+          generating: { text: `Rolling the dice for a fresh story${focusTag}…` },
+        },
+      }
+      draw()
+      void detectiveNarrator.triggerNow(storyTrigger.lens, storyTrigger.beat).then(() => {
+        if (gen !== intentGeneration) return
+        const { generating: _g, ...rest } = view.aiOverviewSections ?? {}
+        view = { ...view, aiOverviewSections: rest }
+        draw()
+      })
+      return
+    }
     if (isHelpCommand(text)) {
       const parts = text.split(/\s+/)
       const domain = parseHelpDomainArg(parts)
@@ -255,8 +370,11 @@ export async function runEthySession(node: EthyNode): Promise<void> {
       draw()
       return
     }
-    if (isNl) {
-      pulseNarrator?.abortInFlight()
+    if (isNl && node.spine.aiMode !== 'off') {
+      node.aiRuntime?.wakeIfDeferred()
+      detectiveNarrator?.abortInFlight()
+      detectiveNarrator?.noteUserPrompt(text)
+      node.userInterest.notePrompt(text)
       if (view.aiOverviewSections?.focusNote === undefined) {
         savedOverviewSections = view.aiOverviewSections
       }
@@ -292,18 +410,52 @@ export async function runEthySession(node: EthyNode): Promise<void> {
       })
   }
 
-  if (llmConfigured && node.llm !== undefined && !node.demo && !node.headless) {
-    pulseNarrator = new AiPulseNarrator({
+  const startDetectiveNarrator = () => {
+    if (node.demo || node.headless) return
+    if (node.spine.aiMode === 'off' || node.llm === undefined) return
+    detectiveNarrator?.stop()
+    const chain = node.chain
+    detectiveNarrator = new ChainDetectiveNarrator({
       transport: node.llm.transport,
+      economy: node.economy,
+      stateManager: node.stateManager,
+      chain,
+      network: node.spine.network,
+      dataDir: node.dataDir,
+      dossierStore: node.dossierStore,
+      sandbox: node.sandbox,
+      journal: node.investigationJournal,
+      userInterest: node.userInterest,
       onOverview: (sections) => {
         view = { ...view, aiOverviewSections: sections }
         draw()
       },
       onUnhealthy: () => {
-        refreshOverview('pulse')
+        deriveCapabilities(node.spine)
+        draw()
       },
     })
-    pulseNarrator.start(node.spine)
+    detectiveNarrator.start(node.spine)
+  }
+
+  if (node.aiRuntime !== undefined) {
+    unsubscribeManagedAi = node.aiRuntime.subscribe((snap) => {
+      if (snap.bootstrapNote !== undefined) {
+        view = { ...view, aiOverviewSections: { bootstrapNote: snap.bootstrapNote } }
+      }
+      if (managedPhaseBlocksOverview(snap.phase)) {
+        detectiveNarrator?.stop()
+        detectiveNarrator = undefined
+      }
+      if (snap.phase === 'ready' && node.spine.aiMode !== 'off' && node.llm !== undefined) {
+        startDetectiveNarrator()
+      }
+      draw()
+    })
+  }
+
+  if (llmConfigured) {
+    startDetectiveNarrator()
   }
 
   draw()
@@ -321,11 +473,113 @@ export async function runEthySession(node: EthyNode): Promise<void> {
       resolve()
     }
 
+    const ESC_FLUSH_MS = 40
+    let escTimer: ReturnType<typeof setTimeout> | undefined
+    const clearEscTimer = () => {
+      if (escTimer !== undefined) {
+        clearTimeout(escTimer)
+        escTimer = undefined
+      }
+    }
+
     const onSignal = () => finish()
     process.once('SIGINT', onSignal)
     process.once('SIGTERM', onSignal)
+    if (process.platform === 'win32') {
+      process.once('SIGBREAK', onSignal)
+    }
+
+    const handleAction = (action: KeyAction): boolean => {
+      const onboardingStep = reduceOnboardingKey(view, action)
+      if (onboardingStep !== undefined) {
+        if (onboardingStep.committed !== undefined && node.aiRuntime !== undefined) {
+          void applyOnboardingCommit(
+            node.aiRuntime,
+            onboardingStep.committed,
+            opts?.sessionNoSave === true,
+          ).then(() => {
+            view = {
+              ...onboardingStep.view,
+              aiOnboardingActive: false,
+              activeWidget: { kind: 'start_page' },
+            }
+            if (node.spine.aiMode !== 'off' && node.llm !== undefined) {
+              startDetectiveNarrator()
+            }
+            draw()
+          })
+        } else {
+          view = onboardingStep.view
+        }
+        draw()
+        return false
+      }
+      const {
+        view: nextView,
+        submittedLine,
+        helpToggle,
+        viewHistoryNav,
+        toggleDebug,
+        openPlaza,
+      } = reducePromptKey(view, action)
+      view = nextView
+      if (openPlaza === true) {
+        view = openPlazaView(view, node.spine, slashCtx())
+      }
+      if (toggleDebug === true) {
+        const w = view.activeWidget
+        if (w?.debugPage !== undefined && w.debugPage.length > 0) {
+          const nextPage = view.interactionPage === 'debug' ? 'main' : 'debug'
+          view = {
+            ...view,
+            interactionPage: nextPage,
+          }
+          if (view.viewHistory.length > 0) {
+            const idx = view.viewHistoryIndex
+            const entry = view.viewHistory[idx]
+            if (entry !== undefined) {
+              const updated: InteractionHistoryEntry = { ...entry, page: nextPage }
+              const hist = [...view.viewHistory]
+              hist[idx] = updated
+              view = { ...view, viewHistory: hist }
+            }
+          }
+        }
+      }
+      if (helpToggle === true) {
+        const onHelp = view.activeWidget?.kind === 'domain_help'
+        if (!onHelp) {
+          view = openDomainHelp(view, node.spine)
+        } else if (view.viewHistoryIndex > 0) {
+          navigateHistory('left')
+        } else {
+          const canPlaza =
+            node.spine.phase === 'HEAD_FOLLOWING' ||
+            (node.spine.demoClock === true && node.spine.economy?.hasBlocks === true)
+          if (canPlaza) {
+            view = openPlazaView(view, node.spine, slashCtx())
+          }
+        }
+      }
+      if (viewHistoryNav !== undefined) {
+        navigateHistory(viewHistoryNav)
+      }
+      let dirty = true
+      if (submittedLine !== undefined) {
+        const gen = ++intentGeneration
+        const isNl = !submittedLine.trim().startsWith('/')
+        runIntent(submittedLine, gen, isNl)
+        dirty = false
+      }
+      if (view.shouldExit) {
+        finish()
+        return false
+      }
+      return dirty
+    }
 
     const onData = (buf: Buffer) => {
+      clearEscTimer()
       const chunk = buf.toString('utf8')
       let dirty = false
       for (const ch of chunk) {
@@ -335,67 +589,21 @@ export async function runEthySession(node: EthyNode): Promise<void> {
         if (action === undefined) {
           continue
         }
-        dirty = true
-        const {
-          view: nextView,
-          submittedLine,
-          helpToggle,
-          viewHistoryNav,
-          toggleDebug,
-          openPlaza,
-        } = reducePromptKey(view, action)
-        view = nextView
-        if (openPlaza === true) {
-          view = openPlazaView(view, node.spine, slashCtx())
+        if (handleAction(action)) {
+          dirty = true
         }
-        if (toggleDebug === true) {
-          const w = view.activeWidget
-          if (w?.debugPage !== undefined && w.debugPage.length > 0) {
-            const nextPage = view.interactionPage === 'debug' ? 'main' : 'debug'
-            view = {
-              ...view,
-              interactionPage: nextPage,
-            }
-            if (view.viewHistory.length > 0) {
-              const idx = view.viewHistoryIndex
-              const entry = view.viewHistory[idx]
-              if (entry !== undefined) {
-                const updated: InteractionHistoryEntry = { ...entry, page: nextPage }
-                const hist = [...view.viewHistory]
-                hist[idx] = updated
-                view = { ...view, viewHistory: hist }
-              }
+        if (finished) return
+      }
+      if (escapeBuf === '\u001b') {
+        escTimer = setTimeout(() => {
+          escTimer = undefined
+          if (!finished && escapeBuf === '\u001b') {
+            escapeBuf = ''
+            if (handleAction({ type: 'exit' }) && !finished) {
+              draw()
             }
           }
-        }
-        if (helpToggle === true) {
-          const onHelp = view.activeWidget?.kind === 'domain_help'
-          if (!onHelp) {
-            view = openDomainHelp(view, node.spine)
-          } else if (view.viewHistoryIndex > 0) {
-            navigateHistory('left')
-          } else {
-            const canPlaza =
-              node.spine.phase === 'HEAD_FOLLOWING' ||
-              (node.spine.demoClock === true && node.spine.economy?.hasBlocks === true)
-            if (canPlaza) {
-              view = openPlazaView(view, node.spine, slashCtx())
-            }
-          }
-        }
-        if (viewHistoryNav !== undefined) {
-          navigateHistory(viewHistoryNav)
-        }
-        if (submittedLine !== undefined) {
-          const gen = ++intentGeneration
-          const isNl = !submittedLine.trim().startsWith('/')
-          runIntent(submittedLine, gen, isNl)
-          dirty = false
-        }
-        if (view.shouldExit) {
-          finish()
-          return
-        }
+        }, ESC_FLUSH_MS)
       }
       if (dirty) {
         draw()
@@ -403,16 +611,30 @@ export async function runEthySession(node: EthyNode): Promise<void> {
     }
 
     const cleanup = () => {
+      clearEscTimer()
       process.off('SIGINT', onSignal)
       process.off('SIGTERM', onSignal)
+      if (process.platform === 'win32') {
+        process.off('SIGBREAK', onSignal)
+      }
       clearInterval(refreshTimer)
       output.off('resize', onResize)
       input.off('data', onData)
-      pulseNarrator?.stop()
+      detectiveNarrator?.stop()
+      void node.aiRuntime?.stop()
+      unsubscribeManagedAi?.()
       node.hybridEngine?.clearMemory()
-      if (input.isTTY) input.setRawMode(false)
-      output.write(CURSOR_SHOW)
-      output.write(ALT_SCREEN_OFF)
+      try {
+        if (input.isTTY) input.setRawMode(false)
+      } catch {
+        // TTY may already be closed
+      }
+      try {
+        output.write(CURSOR_SHOW)
+        output.write(ALT_SCREEN_OFF)
+      } catch {
+        // ignore
+      }
     }
 
     input.on('data', onData)

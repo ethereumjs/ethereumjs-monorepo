@@ -11,6 +11,7 @@ import {
   readBlockIndex,
   readEntry,
 } from '../index.ts'
+
 import { blockFromTuple, parseBlockTuple, readBlockTupleAtOffset } from './blockTuple.ts'
 
 /**
@@ -69,7 +70,7 @@ export const formatEra1 = async (
   const startingNumber = BigInt(epoch * 8192)
 
   // startingNumber | index | index | index ... | count
-  const blockIndex = await createBlockIndex(blocks, startingNumber)
+  const blockIndex = await createBlockIndex(blocks, startingNumber, accumulatorEntry.length)
 
   // version | block-tuple* | other-entries | Accumulator | BLockIndex
   const era1 = concatBytes(version, ...blocks, accumulatorEntry, blockIndex)
@@ -101,11 +102,11 @@ export async function readOtherEntries(bytes: Uint8Array) {
   const lastTuple = readBlockTupleAtOffset(bytes, recordStart, offsets[count - 1])
   const otherEntries = []
   let next = recordStart + offsets[count - 1] + lastTuple.length
-  let nextEntry = readEntry(bytes.slice(next))
+  let nextEntry = readEntry(bytes.subarray(next))
   while (!equalsBytes(nextEntry.type, Era1Types.AccumulatorRoot)) {
     otherEntries.push(nextEntry)
     next = next + nextEntry.data.length + 8
-    nextEntry = readEntry(bytes.slice(next))
+    nextEntry = readEntry(bytes.subarray(next))
   }
   return { accumulatorRoot: nextEntry.data, otherEntries }
 }

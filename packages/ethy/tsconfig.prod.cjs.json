@@ -5,5 +5,18 @@
     "outDir": "dist/cjs"
   },
   "include": ["src/**/*.ts"],
-  "references": [{ "path": "../common/tsconfig.prod.cjs.json" }]
+  "references": [
+    { "path": "../beacon-light/tsconfig.prod.cjs.json" },
+    { "path": "../block/tsconfig.prod.cjs.json" },
+    { "path": "../common/tsconfig.prod.cjs.json" },
+    { "path": "../devp2p/tsconfig.prod.cjs.json" },
+    { "path": "../evm/tsconfig.prod.cjs.json" },
+    { "path": "../genesis/tsconfig.prod.cjs.json" },
+    { "path": "../mpt/tsconfig.prod.cjs.json" },
+    { "path": "../rlp/tsconfig.prod.cjs.json" },
+    { "path": "../statemanager/tsconfig.prod.cjs.json" },
+    { "path": "../tx/tsconfig.prod.cjs.json" },
+    { "path": "../util/tsconfig.prod.cjs.json" },
+    { "path": "../vm/tsconfig.prod.cjs.json" }
+  ]
 }

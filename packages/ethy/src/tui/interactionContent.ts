@@ -1,15 +1,9 @@
-import type {
-  AiOverviewSections,
-  CapabilityReadiness,
-  EthySpine,
-  WidgetSpec,
-} from '../spine/types.ts'
-import type { InteractionPage } from '../spine/types.ts'
-import type { CapabilityId, TuiViewState } from '../spine/types.ts'
 import { DOMAIN_ORDER } from '../spine/types.ts'
 import { helpDomainLabel } from '../tools/help.ts'
-import { BOLD, DIM, RESET, visibleWidth } from './ansi.ts'
+
+import { BG, BOLD, DIM, FG, RESET, padVisible, visibleWidth } from './ansi.ts'
 import { capabilityMark } from './capabilityMark.ts'
+import { renderAiOnboardingUIComponent } from './components/AiOnboardingUIComponent.ts'
 import { renderDebugPageUIComponent } from './components/DebugPageUIComponent.ts'
 import {
   type DomainHelpColumnMetrics,
@@ -18,8 +12,19 @@ import {
 import { renderKeyValueUIComponent } from './components/KeyValueUIComponent.ts'
 import { renderLiveHeadPlazaUIComponent } from './components/LiveHeadPlazaUIComponent.ts'
 import { renderStartPageUIComponent } from './components/StartPageUIComponent.ts'
+import { renderStoryUIComponent } from './components/StoryUIComponent.ts'
 import { renderTableUIComponent } from './components/TableUIComponent.ts'
 import { composeFixedRow, fixedLine } from './layout.ts'
+
+import type {
+  AiOverviewSections,
+  CapabilityId,
+  CapabilityReadiness,
+  EthySpine,
+  InteractionPage,
+  TuiViewState,
+  WidgetSpec,
+} from '../spine/types.ts'
 import type { SuggestionMarks } from './widgets.ts'
 
 export function renderInteractionWidgetBody(
@@ -136,6 +141,12 @@ export function renderInteractionWidgetBody(
         pushLines(renderLiveHeadPlazaUIComponent(spine, w, budget, tick, colMetrics))
       }
       break
+    case 'ai_onboarding':
+      pushLines(renderAiOnboardingUIComponent(widget, w, budget))
+      break
+    case 'story':
+      pushLines(renderStoryUIComponent(widget.story, w, budget))
+      break
   }
 
   return lines
@@ -178,12 +189,20 @@ export function interactionViewTitle(
     base = `${BOLD}${widget.title}${RESET}`
   } else if (widget.kind === 'key_value' && widget.title) {
     base = `${BOLD}${widget.title}${RESET}`
+  } else if (widget.kind === 'story') {
+    base = `${BOLD}${widget.story.headline.slice(0, 56)}${RESET}`
   } else {
     base = `${BOLD}Interaction${RESET}`
   }
+  if (widget?.kind === 'ai_onboarding') {
+    return `${BOLD}Welcome · Setup${RESET}`
+  }
   if (widget?.kind === 'domain_help') {
     if (widget.unified === true) {
-      base = `${BOLD}/help · Commands & AI${RESET}`
+      base =
+        spine?.aiMode === 'off'
+          ? `${BOLD}/help · Commands${RESET}`
+          : `${BOLD}/help · Commands & AI${RESET}`
     } else if (spine !== undefined && widget.domain !== undefined) {
       const mark = capabilityMark(widget.domain, spine.capabilities[widget.domain].status)
       base = `${mark} ${BOLD}/help · ${helpDomainLabel(widget.domain)}${RESET}`
@@ -209,12 +228,118 @@ function wrapSectionText(text: string, wrapW: number): string[] {
   return wrapped
 }
 
+function storyMetaFooter(card: {
+  deterministic?: boolean
+  blockNumber?: string
+  modelLabel?: string
+  fallbackReason?: string
+}): string {
+  const parts: string[] = []
+  if (card.blockNumber !== undefined) parts.push(`#${card.blockNumber}`)
+  if (card.deterministic === true) {
+    parts.push(`fallback · ${(card.fallbackReason ?? 'offline').slice(0, 18)}`)
+  } else {
+    const shortModel = card.modelLabel?.split(/[\s:/_-]/)[0]?.slice(0, 12) ?? 'local'
+    parts.push(shortModel)
+  }
+  return parts.join(' · ')
+}
+
+function buildStoryFooterRow(
+  pad: string,
+  wrapW: number,
+  leftPlain: string,
+  rightPlain: string,
+): string {
+  const rightFit = rightPlain.length > wrapW ? rightPlain.slice(0, wrapW) : rightPlain
+  const gap = wrapW - leftPlain.length - rightFit.length
+  if (gap >= 2) {
+    return `${pad}${DIM}${leftPlain}${' '.repeat(gap)}${rightFit}${RESET}`
+  }
+  const leadPad = Math.max(0, wrapW - rightFit.length)
+  return `${pad}${DIM}${' '.repeat(leadPad)}${rightFit}${RESET}`
+}
+
+function angleTagForCard(card: { angleKind?: string; lens?: string }): string {
+  if (card.angleKind === 'history') return 'Echo'
+  if (card.angleKind === 'security') return 'What if'
+  return 'Lens'
+}
+
 export function renderAiOverviewSections(
   spine: EthySpine,
   sections: AiOverviewSections | undefined,
   innerWidth: number,
   innerLines: number,
 ): string[] {
+  if (sections?.bootstrapNote !== undefined && sections.bootstrapNote.length > 0) {
+    return wrapProseCentered(sections.bootstrapNote, innerWidth, innerLines)
+  }
+  if (sections?.generating !== undefined) {
+    const pad = ' '.repeat(2)
+    const msg = `${DIM}${sections.generating.text}${RESET}`
+    const rows: string[] = []
+    for (let i = 0; i < innerLines; i++) {
+      if (i === 1) rows.push(`${pad}${msg}`)
+      else rows.push('')
+    }
+    return rows
+  }
+  const card = sections?.dispatches?.[0]
+  if (card !== undefined && spine.economy?.hasBlocks === true) {
+    const padCols = 2
+    const wrapW = Math.max(8, innerWidth - padCols * 2)
+    const pad = ' '.repeat(padCols)
+    const blocks: string[] = []
+    const topPad = 0
+    const headlineInnerW = Math.max(6, wrapW - 2)
+    for (const ln of wrapSectionText(card.headline, headlineInnerW)) {
+      const padded = padVisible(` ${ln} `, wrapW)
+      blocks.push(`${pad}${BG.cyan}${FG.black}${BOLD}${padded}${RESET}`)
+    }
+    blocks.push('')
+    const paras = card.body.split(/\n\n+/).filter((p) => p.trim().length > 0)
+    if (paras.length === 0) {
+      for (const ln of wrapSectionText(card.body, wrapW)) {
+        blocks.push(`${pad}${ln}`)
+      }
+    } else {
+      for (const p of paras) {
+        for (const ln of wrapSectionText(p.trim(), wrapW)) {
+          blocks.push(`${pad}${ln}`)
+        }
+        blocks.push('')
+      }
+    }
+    if (card.angle !== undefined && card.angle.length > 0) {
+      blocks.push(`${pad}${FG.cyan}│${RESET} ${BOLD}${angleTagForCard(card)}${RESET}`)
+      for (const ln of wrapSectionText(card.angle, wrapW - 2)) {
+        blocks.push(`${pad}${FG.cyan}│${RESET} ${ln}`)
+      }
+      blocks.push('')
+    }
+    const footerRow = buildStoryFooterRow(pad, wrapW, '› /story new', storyMetaFooter(card))
+    let used = 0
+    const rows: string[] = []
+    for (let i = 0; i < innerLines; i++) {
+      if (i < topPad) {
+        rows.push('')
+        continue
+      }
+      if (i === innerLines - 1) {
+        rows.push(footerRow)
+        continue
+      }
+      if (used < blocks.length) {
+        rows.push(blocks[used] ?? '')
+        used += 1
+      } else {
+        rows.push('')
+      }
+    }
+    return rows
+  }
+
   const wrapW = Math.max(8, innerWidth - 7)
   const blocks: string[] = []
   const renderOne = (domain: CapabilityId, text: string) => {
@@ -228,6 +353,14 @@ export function renderAiOverviewSections(
       }
     })
   }
+  if (spine.economy?.hasBlocks === true) {
+    return wrapProseCentered(
+      'Chain detective is watching for ranked signals…',
+      innerWidth,
+      innerLines,
+    )
+  }
+
   for (const id of DOMAIN_ORDER) {
     const text =
       sections?.focusNote !== undefined && sections.focusNote.domain === id

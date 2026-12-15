@@ -4,16 +4,20 @@ export const VIP_SNAP_PEER_TARGET = 10
 /**
  * Whether snap sync should pause discovery.
  *
- * Hold when enough proven peers are serving (>= 4), sticky while held and >= 2 serving.
+ * Hold when enough proven peers are serving (>= targetServing, default 4),
+ * sticky while held and >= max(2, targetServing - 2) serving.
  */
 export function wantSnapDiscoveryHold(opts: {
   snapSessions: number
   servingSnapPeers: number
   held: boolean
+  targetServing?: number
 }): boolean {
   if (opts.snapSessions <= 0) return false
-  if (opts.servingSnapPeers >= 4) return true
-  if (opts.held && opts.servingSnapPeers >= 2) return true
+  const target = Math.max(2, opts.targetServing ?? 4)
+  const stickyFloor = Math.max(2, target - 2)
+  if (opts.servingSnapPeers >= target) return true
+  if (opts.held && opts.servingSnapPeers >= stickyFloor) return true
   return false
 }
 

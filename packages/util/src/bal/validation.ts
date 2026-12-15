@@ -4,7 +4,7 @@ import { keccak_256 } from '@noble/hashes/sha3.js'
 import { bytesToHex, equalsBytes, hexToBytes } from '../bytes.ts'
 import { SYSTEM_ADDRESS } from '../constants.ts'
 import { EthereumJSErrorWithoutCode } from '../errors.ts'
-import type { PrefixedHexString } from '../types.ts'
+
 import { compareStorageSlotKeys } from './compareStorageSlotKeys.ts'
 import {
   type BALJSONAccountChanges,
@@ -12,6 +12,8 @@ import {
   type BlockLevelAccessList,
   createBlockLevelAccessListFromJSON,
 } from './index.ts'
+
+import type { PrefixedHexString } from '../types.ts'
 
 /**
  * EIP-7928 gas cost attributed to each BAL item (one address or one storage key).
@@ -124,6 +126,31 @@ export function validateBlockAccessListHashFromJSON(
   expectedHash: Uint8Array,
 ): void {
   validateBlockAccessListHashBytes(hashBlockAccessListFromJSON(json), expectedHash)
+}
+
+/**
+ * `keccak256(balRlp)` without decoding or re-encoding the wire bytes.
+ *
+ * @remarks Experimental (Amsterdam): may change on patch releases.
+ */
+export function hashBlockAccessListRLP(
+  balRlp: Uint8Array,
+  keccak256Fn: (data: Uint8Array) => Uint8Array = keccak_256,
+): Uint8Array {
+  return keccak256Fn(balRlp)
+}
+
+/**
+ * Verifies the header hash against raw RLP wire bytes.
+ *
+ * @remarks Experimental (Amsterdam): may change on patch releases.
+ */
+export function validateBlockAccessListHashFromRLP(
+  balRlp: Uint8Array,
+  expectedHash: Uint8Array,
+  keccak256Fn: (data: Uint8Array) => Uint8Array = keccak_256,
+): void {
+  validateBlockAccessListHashBytes(hashBlockAccessListRLP(balRlp, keccak256Fn), expectedHash)
 }
 
 /**

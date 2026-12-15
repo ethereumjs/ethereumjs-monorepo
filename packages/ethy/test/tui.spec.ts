@@ -3,12 +3,10 @@ import { assert, describe, it } from 'vitest'
 import { getEthyClientVersion } from '../src/clientMeta.ts'
 import { P2P_REACHABILITY_HINT } from '../src/notify/p2pLink.ts'
 import { createSpine, deriveCapabilities, setPhase } from '../src/spine/createSpine.ts'
-import type { WidgetSpec } from '../src/spine/types.ts'
 import { diagnosticsTableWidget, peersTableWidget } from '../src/tools/diagnose.ts'
 import { stripAnsi, visibleWidth } from '../src/tui/ansi.ts'
 import { CAPABILITY_FG, capabilityMark } from '../src/tui/capabilityMark.ts'
-import { cockpitColumnWidths } from '../src/tui/cockpit.ts'
-import { renderCockpit } from '../src/tui/cockpit.ts'
+import { cockpitColumnWidths, renderCockpit } from '../src/tui/cockpit.ts'
 import { capabilityBarClockLabel } from '../src/tui/headerClock.ts'
 import { measurePage } from '../src/tui/pageLayout.ts'
 import {
@@ -28,6 +26,8 @@ import {
   pushViewHistory,
 } from '../src/tui/viewHistory.ts'
 import { layoutTableColumns, renderWidgetLines } from '../src/tui/widgets.ts'
+
+import type { WidgetSpec } from '../src/spine/types.ts'
 
 function assertFrameFits(lines: string[], cols: number, rows: number) {
   assert.equal(lines.length, rows)
@@ -85,7 +85,9 @@ describe('[Ethy/TUI]: renderFrame', () => {
     spine.balCatchUp = { fromBlock: 101n, applied: 10, total: 25 }
     const catchUp = stripAnsi(renderFrame(spine, view, 160, 30).join('\n'))
     assert.include(catchUp, 'BAL Catch-Up')
+    assert.include(catchUp, '#110 → +15 blk')
     assert.include(catchUp, '10 / 25 BALs applied')
+    assert.include(catchUp, 'Enter home')
     assert.match(catchUp, /%/)
     assert.include(catchUp, '█')
     assert.notInclude(catchUp, 'kept')
@@ -105,11 +107,65 @@ describe('[Ethy/TUI]: renderFrame', () => {
     setPhase(spine, 'HEAD_FOLLOWING')
     spine.headBlockNumber = 125n
     spine.bestPeerHead = 125n
+    spine.machine = {
+      mode: 'live-calm',
+      modeReason: 'test',
+      nextEventSummary: 'Off (--no-shadow-refresh)',
+      planes: {
+        eth: 'active',
+        ethy: 'standby',
+        snap: 'off',
+        discovery: 'off',
+        cl: 'active',
+      },
+      servingEthy: 'serving',
+      ethyDiscoveryTag: true,
+      transitions: [],
+      vipTarget: 3,
+      discoveryMode: 'off',
+    }
     const head = stripAnsi(renderFrame(spine, view, 160, 30).join('\n'))
-    assert.include(head, '★ Head Following · Live')
+    assert.include(head, '★ Head Following')
+    assert.include(head, 'Head')
     assert.include(head, '#125')
-    assert.include(head, '(live)')
-    assert.include(head, '100%')
+    assert.notInclude(head, '(live)')
+    assert.include(head, 'Refresh')
+    assert.include(head, 'Role')
+    assert.include(head, 'Custody')
+
+    // Generic nextEventSummary 'Live' must never render a redundant 'Refresh  Live' row
+    spine.machine.nextEventSummary = 'Live'
+    spine.appliedBalCount = 4_095
+    spine.totalAccountsSynced = 0
+    spine.codesSynced = 225
+    spine.codesTotal = 0
+    spine.codesQueued = 0
+    const custodyWarmCockpit = stripAnsi(renderCockpit(spine, view, 160).join('\n'))
+    assert.notInclude(custodyWarmCockpit, 'Refresh')
+    assert.include(custodyWarmCockpit, 'Window')
+    assert.include(custodyWarmCockpit, '4,095 BALs')
+    assert.include(custodyWarmCockpit, 'Stored')
+    assert.include(custodyWarmCockpit, '225 code · BAL working set')
+    assert.notInclude(custodyWarmCockpit, '0 acc')
+    assert.notInclude(custodyWarmCockpit, 'serve 0/16')
+    spine.machine.nextEventSummary = 'Off (--no-shadow-refresh)'
+
+    // Partial contract state while HEAD_FOLLOWING surfaces honest backfill progress in Sync box
+    spine.codesSynced = 713_729
+    spine.codesTotal = 23_429_006
+    spine.storageAccountsSynced = 399_019
+    spine.storageAccountsTotal = 21_842_693
+    spine.contractsPerSec = 420
+    const backfilling = stripAnsi(renderCockpit(spine, view, 160).join('\n'))
+    assert.include(backfilling, '★ Live · Backfill 2.5% · 420/s')
+    assert.include(backfilling, 'code 713.7k/23.4M')
+    assert.include(backfilling, 'stor 399k/21.8M')
+
+    spine.contractsPerSec = 0
+    spine.codesQueued = 0
+    spine.storageQueued = 0
+    const partialIdle = stripAnsi(renderCockpit(spine, view, 160).join('\n'))
+    assert.include(partialIdle, '★ Live · Partial state 2.5%')
   })
 
   it('renderFrame() at 100x30 respects column width', () => {
@@ -131,8 +187,25 @@ describe('[Ethy/TUI]: renderFrame', () => {
     assertFrameFits(renderFrame(spine, view, 80, 24), 80, 24)
   })
 
+  it('renderFrame() omits AI pill when aiMode is off', () => {
+    const spine = createSpine('sepolia', 11155111n)
+    spine.aiMode = 'off'
+    const top = stripAnsi(renderFrame(spine, createInitialViewState(), 100, 30)[0] ?? '')
+    assert.notMatch(top, / AI/)
+  })
+
+  it('renderFrame() full-width interaction when aiMode is off', () => {
+    const spine = createSpine('sepolia', 11155111n)
+    spine.aiMode = 'off'
+    const lines = renderFrame(spine, createInitialViewState(), 120, 30)
+    const joined = stripAnsi(lines.join('\n'))
+    assert.notInclude(joined, '● AI')
+    assert.notInclude(joined, '◐ AI')
+  })
+
   it('renderFrame() shows Ethy version and fixed capability columns on top row', () => {
     const spine = createSpine('sepolia', 11155111n)
+    spine.aiMode = 'local'
     setPhase(spine, 'HEAD_FOLLOWING')
     const lines = renderFrame(spine, createInitialViewState(), 100, 30)
     const top = stripAnsi(lines[0] ?? '')
@@ -274,6 +347,9 @@ describe('[Ethy/TUI]: renderFrame', () => {
       ethyChunksServed: 0,
       ethyBalBlocksServed: 0,
       ethyBytesServed: 0,
+      ethyStorageServed: 0,
+      ethyCodesServed: 0,
+      ethyWitnessesServed: 0,
       totalRequestsServed: 2,
       totalBytesServed: 48_000,
       earliestBlock: '100',
@@ -294,6 +370,7 @@ describe('[Ethy/TUI]: renderFrame', () => {
 
   it('renderFrame() starts on centered Welcome start page and Tab help opens economy commands without polluting history', () => {
     const spine = createSpine('sepolia', 11155111n)
+    spine.aiMode = 'local'
     const startView = createInitialViewState(spine)
     assert.equal(startView.activeWidget?.kind, 'start_page')
     assert.equal(startView.showingHelp, false)
@@ -422,6 +499,7 @@ describe('[Ethy/TUI]: renderFrame', () => {
 
   it('renderFrame() keeps all 3 domain paragraphs visible when focusNote targets economy and openDomainHelp clears focusNote', () => {
     const spine = createSpine('sepolia', 11155111n)
+    spine.aiMode = 'local'
     let view = createInitialViewState(spine)
     view.aiOverviewSections = mergeOverviewFocus(
       {
@@ -595,5 +673,178 @@ describe('[Ethy/TUI]: prompt reducer', () => {
     assert.include(frame, 'enode://f1e12475')
     assert.include(frame, '30303')
     assert.notInclude(frame, 'f1e12475…')
+  })
+
+  it('renders Chain Dispatch cards with zero embedded newlines and exact cols/rows', () => {
+    const spine = createSpine('sepolia', 11155111n)
+    spine.aiMode = 'local'
+    spine.economy = { hasBlocks: true, topContracts: [], recentBlocks: [] }
+    const view = {
+      ...createInitialViewState(spine),
+      aiOverviewSections: {
+        dispatches: [
+          {
+            category: '7702',
+            severity: 'surge',
+            headline: 'Unusual EIP-7702 proxy delegation wave targeting unknown delegate contract',
+            body: '19 EOAs delegated to 0x1234 which forwards calls to 0x5678 across the last 8 blocks.',
+            suggestedAction: '/contract 0x1234',
+            blockNumber: '12124001',
+            atMs: Date.now(),
+          },
+        ],
+      },
+    }
+    const lines = renderFrame(spine, view, 100, 30)
+    assert.equal(lines.length, 30)
+    for (const ln of lines) {
+      assert.isFalse(ln.includes('\n'))
+      assert.equal(visibleWidth(ln), 100)
+    }
+  })
+
+  it('onboarding up/down escapes Option 3 model list and M toggles sharePromptHistory', async () => {
+    const { buildOnboardingWidget, reduceOnboardingKey } = await import(
+      '../src/tui/aiOnboardingSession.ts'
+    )
+    const spine = createSpine('sepolia', 11155111n)
+    const widget = {
+      ...buildOnboardingWidget({
+        totalRamBytes: 16 * 1024 ** 3,
+        freeRamBytes: 8 * 1024 ** 3,
+        lowHardware: false,
+        platform: 'darwin',
+        arch: 'arm64',
+      }),
+      selectedOption: 2,
+      selectedLocalIndex: 0,
+      discoveredModels: [
+        {
+          provider: 'ollama' as const,
+          baseUrl: 'http://127.0.0.1:11434',
+          modelId: 'm1',
+          label: 'ollama · m1',
+        },
+        {
+          provider: 'ollama' as const,
+          baseUrl: 'http://127.0.0.1:11434',
+          modelId: 'm2',
+          label: 'ollama · m2',
+        },
+      ],
+    }
+    const view = {
+      ...createInitialViewState(spine),
+      activeWidget: widget,
+      aiOnboardingActive: true,
+    }
+    // Up at localIndex 0 escapes back to Option 2 (index 1)
+    const up = reduceOnboardingKey(view, { type: 'up' })!
+    assert.equal(
+      up.view.activeWidget?.kind === 'ai_onboarding' ? up.view.activeWidget.selectedOption : -1,
+      1,
+    )
+    // Toggle M on Option 3 and commit
+    const toggled = reduceOnboardingKey(view, { type: 'char', ch: 'm' })!
+    const committed = reduceOnboardingKey(toggled.view, { type: 'enter' })!
+    assert.equal(committed.committed?.mode, 'local')
+    assert.equal(committed.committed?.sharePromptHistory, true)
+
+    // applyLiveSlashRefresh must never clobber an active ai_onboarding screen with /welcome
+    const { applyLiveSlashRefresh } = await import('../src/tui/viewHistory.ts')
+    const { createFlatStateManager } = await import('@ethereumjs/statemanager')
+    const refreshed = applyLiveSlashRefresh(view, spine, {
+      spine,
+      stateManager: createFlatStateManager(),
+    })
+    assert.equal(refreshed.activeWidget?.kind, 'ai_onboarding')
+
+    // Left/Right arrows move between the 3 option cards
+    const rightStep = reduceOnboardingKey(view, { type: 'right' })!
+    assert.equal(
+      rightStep.view.activeWidget?.kind === 'ai_onboarding'
+        ? rightStep.view.activeWidget.selectedOption
+        : -1,
+      0,
+    )
+
+    // Wide 3-card onboarding and compact fallback both preserve exact cols/rows geometry
+    for (const [cols, rows] of [
+      [120, 34],
+      [72, 24],
+    ] as const) {
+      const lines = renderFrame(spine, view, cols, rows)
+      assert.equal(lines.length, rows)
+      for (const ln of lines) {
+        assert.equal(visibleWidth(ln), cols)
+      }
+    }
+  })
+
+  it('suppresses frozen BAL rate and ETA when live P2P drops to zero peers', () => {
+    const view = createInitialViewState()
+    const spine = createSpine('sepolia', 11155111n)
+    setPhase(spine, 'BAL_CATCHUP')
+    spine.pivotBlockNumber = 12_260_005n
+    spine.lastVerifiedBlockNumber = 12_260_783n
+    spine.balCatchUp = {
+      fromBlock: 12_260_006n,
+      applied: 777,
+      total: 4_095,
+      blocksPerSec: 64,
+      lastAppliedAtMs: Date.now() - 30_000,
+    }
+    spine.discovery = {
+      boundAddress: '0.0.0.0',
+      boundUdpPort: 30310,
+      boundTcpPort: 30310,
+      tablePeers: 0,
+      discoveryMode: 'active',
+      activeCapabilities: ['eth71', 'ethy0'],
+      maxPeers: 12,
+      minEthyPeers: 2,
+      ethyDiscoveryTag: true,
+      bootstrap: { attempts: 0, ok: 0, fail: 0 },
+      dns: { attempts: 1, peersAdded: 10, resolver: 'system' },
+      rlpx: { dials: 10, connected: 0, statusOk: 0, disconnects: {} },
+      dpt: { banSkips: 0, bansIssued: 0 },
+    }
+    const rendered = stripAnsi(renderFrame(spine, view, 160, 30).join('\n'))
+    assert.include(rendered, '777 / 4,095 BALs · no peers')
+    assert.notInclude(rendered, '64/s')
+    assert.notInclude(rendered, '(<1m)')
+  })
+
+  it('caps BAL_CATCHUP progress at 99% while blocks remain and hides 0ms RTT', () => {
+    const view = createInitialViewState()
+    const spine = createSpine('sepolia', 11155111n)
+    setPhase(spine, 'BAL_CATCHUP')
+    spine.pivotBlockNumber = 12_260_005n
+    spine.lastVerifiedBlockNumber = 12_264_176n
+    spine.balCatchUp = {
+      fromBlock: 12_260_006n,
+      applied: 4_081,
+      total: 4_097,
+      blocksPerSec: 12,
+      lastAppliedAtMs: Date.now(),
+    }
+    spine.peers.set('peer-a', {
+      id: 'peer-a',
+      clientName: 'Nethermind/v2.1.0',
+      caps: ['eth/72'],
+      avgLatencyMs: 0,
+      hasHead: true,
+      latestBlock: 12_264_192n,
+      snapSession: false,
+      snapRequestsSent: 0,
+      snapResponsesOk: 0,
+      snapTimeouts: 0,
+      ethySession: false,
+    })
+    const rendered = stripAnsi(renderFrame(spine, view, 160, 30).join('\n'))
+    assert.include(rendered, '99%')
+    assert.notInclude(rendered, '100%')
+    assert.notInclude(rendered, '0ms')
+    assert.include(rendered, '— · 1c (0 ethy · 1 eth)')
   })
 })

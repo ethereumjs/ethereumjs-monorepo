@@ -1,7 +1,3 @@
-import type { ChainConfig } from '@ethereumjs/common'
-import type { FlatStateManager } from '@ethereumjs/statemanager'
-import type { BALJSONBlockAccessList } from '@ethereumjs/util'
-
 import {
   type ContractAddressAgg,
   archetypeLabelFromCode,
@@ -10,15 +6,18 @@ import {
   enrichTopContracts,
   macroArchetypeBucket,
 } from '../contracts/contractIntelligence.ts'
+import { IdentityResolver } from '../contracts/identityResolver.ts'
+import { knownContractName } from '../contracts/knownContracts.ts'
 import { formatCalldataPreview, formatLogPreview } from '../contracts/localAbi.ts'
 import { TOPIC } from '../contracts/signatureCatalog.ts'
-import type { EthySpine } from '../spine/types.ts'
-import type { TwoColumnPair } from '../tui/layout.ts'
+import { hardforkForHeaderRlp } from '../net/chainHardfork.ts'
+
 import { economyCockpitPairs } from './cockpitPairs.ts'
 import { decodeBundle } from './decodeBundle.ts'
 import { formatBaseFeeNumber, formatEthFromWei } from './format.ts'
 import { detectBlockMoments } from './momentDetector.ts'
-import type { BlockEconomyRecord, BlockMoment, EconomySnapshot, TopContractRow } from './types.ts'
+import { SlotTrendTracker, buildL2RollupStats, detectEconomySignals } from './signalDetector.ts'
+import { MacroRollupRing } from './timeSeries.ts'
 import {
   ECONOMY_ADDRESS_MAP_CAP,
   ECONOMY_CLASSIFY_POOL,
@@ -30,6 +29,14 @@ import {
   ECONOMY_WINDOW_BLOCKS,
   SLOT_SECONDS,
 } from './types.ts'
+
+import type { ChainConfig } from '@ethereumjs/common'
+import type { FlatStateManager } from '@ethereumjs/statemanager'
+import type { BALJSONBlockAccessList } from '@ethereumjs/util'
+import type { EthySandbox } from '../evm/sandbox.ts'
+import type { EthySpine } from '../spine/types.ts'
+import type { TwoColumnPair } from '../tui/layout.ts'
+import type { BlockEconomyRecord, BlockMoment, EconomySnapshot, TopContractRow } from './types.ts'
 
 type AddressAgg = {
   blocksActive: number
@@ -55,6 +62,7 @@ export type ETHEconomyDataManagerOpts = {
   chain: ChainConfig
   hardfork: string
   stateManager?: FlatStateManager
+  sandbox?: EthySandbox
 }
 
 function emptyContractAgg(): ContractAddressAgg {
@@ -65,6 +73,10 @@ function emptyContractAgg(): ContractAddressAgg {
     maxTransferLogsInTx: 0,
     soleCalleeBlocks: 0,
     inboundCalls: 0,
+    inboundReverts: 0,
+    gasUsedWei: 0n,
+    valueReceivedWei: 0n,
+    valueTxCount: 0,
     swapEmittersInTx: new Set(),
     callPreviews: [],
     eventPreviews: [],
@@ -74,7 +86,7 @@ function emptyContractAgg(): ContractAddressAgg {
 export class ETHEconomyDataManager {
   private readonly spine: EthySpine
   private readonly chain: ChainConfig
-  private readonly hardfork: string
+  private _hardfork: string
   private readonly stateManager?: FlatStateManager
   private readonly ring: BlockEconomyRecord[] = []
   private readonly addressAgg = new Map<string, AddressAgg>()
@@ -82,17 +94,47 @@ export class ETHEconomyDataManager {
   private readonly fingerprintCache = createFingerprintCache()
   private newestIngested: bigint | undefined
   private readonly momentFeed: BlockMoment[] = []
+  private readonly macroRing = new MacroRollupRing()
+  private readonly slotTracker = new SlotTrendTracker()
+  private readonly identity: IdentityResolver
 
   constructor(opts: ETHEconomyDataManagerOpts) {
     this.spine = opts.spine
     this.chain = opts.chain
-    this.hardfork = opts.hardfork
+    this._hardfork = opts.hardfork
     this.stateManager = opts.stateManager
+    this.identity = new IdentityResolver({
+      chain: opts.chain,
+      sandbox: opts.sandbox,
+      spine: opts.spine,
+      stateManager: opts.stateManager,
+    })
   }
 
   /** Exposed for `/contract` microscope (read-only). */
   getContractAgg(address: string): ContractAddressAgg | undefined {
     return this.contractAgg.get(address.toLowerCase())
+  }
+
+  getBlockRing(): readonly BlockEconomyRecord[] {
+    return this.ring
+  }
+
+  /** Active decode hardfork label for AI briefs. */
+  getHardfork(): string {
+    return this._hardfork
+  }
+
+  setHardfork(name: string): void {
+    this._hardfork = name
+  }
+
+  getSlotTracker(): SlotTrendTracker {
+    return this.slotTracker
+  }
+
+  getIdentityResolver(): IdentityResolver {
+    return this.identity
   }
 
   /** Ingest one verified block; never throws. */
@@ -104,11 +146,13 @@ export class ETHEconomyDataManager {
       const record = decodeBundle({
         ...input,
         chain: this.chain,
-        hardfork: this.hardfork,
+        hardfork: hardforkForHeaderRlp(input.headerRlp, this.chain, this._hardfork),
       })
       const existingIdx = this.ring.findIndex((r) => r.blockNumber === input.blockNumber)
       if (existingIdx >= 0) {
-        this.revertBlock(this.ring[existingIdx]!)
+        const replaced = this.ring[existingIdx]!
+        this.macroRing.removeBlock(replaced.blockNumber)
+        this.revertBlock(replaced)
         this.ring.splice(existingIdx, 1)
         const blockKey = input.blockNumber.toString()
         for (let i = this.momentFeed.length - 1; i >= 0; i--) {
@@ -122,8 +166,20 @@ export class ETHEconomyDataManager {
       }
       this.applyBlock(record)
       this.applyContractSignals(record)
-      this.ingestMoments(record, input.balJson ?? record.resolvedBalJson)
+      this.macroRing.noteBlock(record)
+      this.slotTracker.noteBlock(record)
+      const freshMoments = this.ingestMoments(record, input.balJson ?? record.resolvedBalJson)
       this.enforceAddressCap()
+      const hotContracts = record.gasUsedByContract?.map((r) => r.address) ?? []
+      const eoaCandidates: string[] = []
+      if (record.largestTransferTo !== undefined) eoaCandidates.push(record.largestTransferTo)
+      for (const m of freshMoments) {
+        if (m.address !== undefined) eoaCandidates.push(m.address)
+      }
+      for (const slice of record.observations?.txSlices.slice(0, 6) ?? []) {
+        if (slice.to !== undefined) eoaCandidates.push(slice.to)
+      }
+      this.identity.onBlock(record.blockNumber, hotContracts.slice(0, 8), eoaCandidates.slice(0, 8))
       if (this.newestIngested === undefined || input.blockNumber >= this.newestIngested) {
         this.newestIngested = input.blockNumber
       }
@@ -259,6 +315,30 @@ export class ETHEconomyDataManager {
           if (contrib !== undefined && contrib.writes >= 15) agg.soleCalleeBlocks += 1
         }
       }
+      for (const log of obs.logs) {
+        if (log.topic0.toLowerCase() !== TOPIC.transferErc20.toLowerCase()) continue
+        const toTopic = log.topics[2]
+        if (toTopic === undefined || toTopic.length < 42) continue
+        const dest = `0x${toTopic.slice(-40).toLowerCase()}`
+        const agg = this.ensureContractAgg(dest)
+        agg.valueTxCount += 1
+        if (log.data.length >= 32) {
+          try {
+            const val = BigInt(`0x${Buffer.from(log.data.subarray(0, 32)).toString('hex')}`)
+            agg.valueReceivedWei += val
+          } catch {
+            // skip malformed transfer data
+          }
+        }
+      }
+    }
+    for (const rev of record.revertsByContract ?? []) {
+      const agg = this.ensureContractAgg(rev.address)
+      agg.inboundReverts += rev.reverts
+    }
+    for (const gas of record.gasUsedByContract ?? []) {
+      const agg = this.ensureContractAgg(gas.address)
+      agg.gasUsedWei += gas.gasUsed
     }
     if (record.balSnapshots !== undefined) {
       for (const snap of record.balSnapshots) {
@@ -423,6 +503,7 @@ export class ETHEconomyDataManager {
   private buildMomentContext(): {
     classifyCode: (code: Uint8Array) => string | undefined
     addressArchetypes: ReadonlyMap<string, string>
+    formatAddress: (address: string) => string
   } {
     const addressArchetypes = new Map<string, string>()
     const pool = this.buildTopContracts(ECONOMY_CLASSIFY_POOL)
@@ -452,7 +533,12 @@ export class ETHEconomyDataManager {
       }
     }
     const classifyCode = (code: Uint8Array) => archetypeLabelFromCode(code, this.fingerprintCache)
-    return { classifyCode, addressArchetypes }
+    const chainId = BigInt(this.chain.chainId)
+    const formatAddress = (address: string): string => {
+      const resolved = knownContractName(chainId, address) ?? this.identity.getKnownName(address)
+      return resolved ?? `${address.slice(0, 6)}..${address.slice(-4)}`
+    }
+    return { classifyCode, addressArchetypes, formatAddress }
   }
 
   private computeWindowStats(): Pick<
@@ -490,7 +576,10 @@ export class ETHEconomyDataManager {
     }
   }
 
-  private ingestMoments(record: BlockEconomyRecord, balJson?: BALJSONBlockAccessList): void {
+  private ingestMoments(
+    record: BlockEconomyRecord,
+    balJson?: BALJSONBlockAccessList,
+  ): BlockMoment[] {
     const ctx = this.buildMomentContext()
     const fresh = detectBlockMoments({ record, balJson, ...ctx })
     for (let i = fresh.length - 1; i >= 0; i--) {
@@ -502,6 +591,7 @@ export class ETHEconomyDataManager {
     while (this.momentFeed.length > ECONOMY_MOMENTS_RING) {
       this.momentFeed.pop()
     }
+    return fresh
   }
 
   private buildSkyline(): EconomySnapshot['skyline'] {
@@ -551,6 +641,20 @@ export class ETHEconomyDataManager {
     const trend = this.computeTrend(latest.baseFeeWei)
     const windowStats = this.computeWindowStats()
     const { top: topContracts, archetypeMix } = this.enrichedTopContracts()
+    for (const row of topContracts) {
+      const resolved = this.identity.getKnownName(row.address)
+      if (resolved !== undefined && row.knownName === undefined) row.knownName = resolved
+    }
+    const chainId = BigInt(this.chain.chainId)
+    const macroBaseline = this.macroRing.baseline()
+    const signals = detectEconomySignals({
+      ring: this.ring,
+      macroBuckets: this.macroRing.getBuckets(),
+      macroBaseline,
+      slotTracker: this.slotTracker,
+      chainId,
+    })
+    const l2RollupStats = buildL2RollupStats(this.ring, chainId)
     const snap: EconomySnapshot = {
       hasBlocks: true,
       hasTxBody: latest.hasTxBody,
@@ -561,6 +665,13 @@ export class ETHEconomyDataManager {
       trendPercent: trend.percent,
       gasFullPct: latest.gasFullPct,
       blobGasUsed: latest.blobGasUsed?.toString(),
+      blobBaseFeeGwei:
+        latest.blobBaseFeeWei !== undefined
+          ? formatBaseFeeNumber(latest.blobBaseFeeWei)
+          : undefined,
+      signals,
+      l2RollupStats: l2RollupStats.length > 0 ? l2RollupStats : undefined,
+      macroBaseline,
       txCount: latest.hasTxBody ? latest.txCount : undefined,
       tps: latest.hasTxBody && this.ring.some((b) => b.hasTxBody) ? this.computeTps() : undefined,
       ethTransferredBlockEth:
