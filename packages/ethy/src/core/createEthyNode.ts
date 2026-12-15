@@ -20,6 +20,7 @@ import { type EthySandbox, createEthySandbox } from '../evm/sandbox.ts'
 import { HardforkTracker, advertisedForkHash, chainConfigForNetwork } from '../net/chainHardfork.ts'
 import { networkGenesisHash } from '../net/genesisStatus.ts'
 import { NoticeBoard } from '../notify/board.ts'
+import { type DataDirLockHandle, acquireDataDirLock } from '../persist/dataDirLock.ts'
 import { ensureDataDirSchema } from '../persist/dataDirMeta.ts'
 import { DirtyOverlayStore } from '../persist/dirtyOverlayStore.ts'
 import { resolveEthyDataDir } from '../persist/ethyDataRoot.ts'
@@ -60,6 +61,8 @@ export interface CreateEthyNodeOptions {
   recordFixturePath?: string
   /** WP-23a preset, --genesis, or --dev resolution. */
   resolved?: ResolvedEthyNetwork
+  /** Exclusive `<dataDir>/ethy.lock` (default false; CLI acquires before createEthyNode). */
+  acquireLock?: boolean
 }
 
 export interface EthyNode {
@@ -104,6 +107,7 @@ export interface EthyNode {
   custodyMissDelegate?: CustodyMissDelegate
   runtimeTelemetry?: RuntimeTelemetry
   dirtyOverlay?: DirtyOverlayStore
+  dataDirLock?: DataDirLockHandle
 }
 
 export function createEthyNode(opts: CreateEthyNodeOptions): EthyNode {
@@ -112,6 +116,12 @@ export function createEthyNode(opts: CreateEthyNodeOptions): EthyNode {
   const demo = opts.demo === true
   if (demo) spine.demoClock = true
   const dataDir = opts.dataDir ?? resolveEthyDataDir()
+  let dataDirLock: DataDirLockHandle | undefined
+  if (opts.acquireLock === true && !demo) {
+    const lockMode = opts.headless === true ? 'headless' : 'tui'
+    dataDirLock = acquireDataDirLock(dataDir, { network: networkSlug, mode: lockMode })
+    process.once('exit', () => dataDirLock?.release())
+  }
   const chain = opts.resolved?.chain ?? chainConfigForNetwork(opts.network)
   let dataFormatLabel: string | undefined
   if (!demo) {
@@ -363,6 +373,7 @@ export function createEthyNode(opts: CreateEthyNodeOptions): EthyNode {
     custodyMissDelegate: custodyMiss?.delegate,
     hardforkTracker,
     dataFormatLabel,
+    dataDirLock,
   }
   return node
 }

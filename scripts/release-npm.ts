@@ -36,7 +36,7 @@
  *   tsx scripts/release-npm.ts --publish=latest --otp=123456
  */
 
-import { existsSync, readdirSync, readFileSync, writeFileSync } from 'fs'
+import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { join } from 'path'
 import { execSync } from 'child_process'
 
@@ -278,7 +278,8 @@ function buildPackages(packages: PackageInfo[]): void {
   for (const pkg of packages) {
     const distDir = join(pkg.path, 'dist')
     if (existsSync(distDir)) {
-      execSync(`rm -rf ${distDir}`)
+      // No shell: a checkout path with a space would make `rm -rf` delete another directory.
+      rmSync(distDir, { recursive: true, force: true })
     }
   }
 
