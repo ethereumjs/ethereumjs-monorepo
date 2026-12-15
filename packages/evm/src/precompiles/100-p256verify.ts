@@ -4,10 +4,10 @@ import { p256 } from '@noble/curves/nist.js'
 import { OOGResult } from '../evm.ts'
 
 import { getPrecompileName } from './index.ts'
-import type { PrecompileInput } from './types.ts'
 import { gasLimitCheck } from './util.ts'
 
 import type { ExecResult } from '../types.ts'
+import type { PrecompileInput } from './types.ts'
 
 const P256VERIFY_GAS_COST = BigInt(6900)
 const SUCCESS_RETURN = new Uint8Array(32).fill(0).map((_, i) => (i === 31 ? 1 : 0))

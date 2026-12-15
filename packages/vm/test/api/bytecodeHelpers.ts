@@ -1,9 +1,10 @@
 import { bytesToBigInt, hexToBytes } from '@ethereumjs/util'
 
+import { setupVM } from './utils.ts'
+
 import type { ExecResult } from '@ethereumjs/evm'
 import type { VMOpts } from '../../src/types.ts'
 import type { VM } from '../../src/vm.ts'
-import { setupVM } from './utils.ts'
 
 /** PUSH1 0 MSTORE, PUSH1 32, PUSH1 0, RETURN — materializes one stack word as return data. */
 export const RETURN_TOP = '60005260206000f3'

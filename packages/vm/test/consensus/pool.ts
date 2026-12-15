@@ -3,8 +3,9 @@ import { fileURLToPath } from 'node:url'
 import { Worker } from 'node:worker_threads'
 
 import { runCases } from './cases/runFile.ts'
-import type { ConsensusRunProgress } from './progress.ts'
 import { groupCasesByFile } from './select.ts'
+
+import type { ConsensusRunProgress } from './progress.ts'
 import type { CaseResult, ConsensusTestCase } from './types.ts'
 
 function chunkFiles<T>(entries: T[], jobs: number): T[][] {

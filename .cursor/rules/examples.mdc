@@ -1,5 +1,5 @@
 ---
-description: Package examples layout, embedme README sync, CI runner, and browser.html conventions
+description: Package examples layout, README snippet sync, CI runner, and browser.html conventions
 globs: packages/*/examples/**,packages/*/README.md,scripts/examples-runner.ts,.github/workflows/examples.yml
 alwaysApply: false
 ---
@@ -51,15 +51,15 @@ Most active library packages have an `examples/` folder and `examples` / `exampl
 
 Prefer flat `examples/` when possible; use nested folders only when the set is large or clearly grouped.
 
-## README embedding (embedme)
+## README embedding
 
-Short examples that fit a docs section are embedded in the package `README.md` via [embedme](https://github.com/zackarychapple/embedme).
+Short examples that fit a docs section are embedded in the package `README.md` by [`scripts/embed-examples.mjs`](../../scripts/embed-examples.mjs).
 
 1. Edit the file under `examples/` (never hand-edit embedded code blocks in the README).
-2. In the README, keep a fence whose first line is the embedme marker, e.g. `// ./examples/encodeDecode.ts`.
-3. Sync: `npm run examples:build` in the package (`npx embedme README.md`).
+2. In the README, keep a fence whose first line is the path marker, e.g. `// ./examples/encodeDecode.ts`.
+3. Sync: `npm run examples:build` in the package (or repo root for all packages). CI fails on stale snippets (`npm run examples:check`).
 
-Embedme adds the header comment automatically. Pick README candidates that are short and map cleanly to a topic; link to `examples/` for the rest.
+The script keeps the marker comment and replaces everything below it with the file. Pick README candidates that are short and map cleanly to a topic; link to `examples/` for the rest.
 
 ## Writing runnable examples
 

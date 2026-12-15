@@ -31,7 +31,7 @@
 | Monorepo landing, package map | [README.md](./README.md) |
 | Package graph, execution flow | [ARCHITECTURE.md](./ARCHITECTURE.md) |
 | Public API JSDoc | [api-docs.mdc](.cursor/rules/api-docs.mdc) |
-| Examples and embedme | [examples.mdc](.cursor/rules/examples.mdc) |
+| Examples and README snippets | [examples.mdc](.cursor/rules/examples.mdc) |
 | npm releases and CHANGELOG | [release-round skill](.cursor/skills/release-round/SKILL.md), invariants in [releases.mdc](.cursor/rules/releases.mdc) |
 
 ### Code patterns
@@ -93,7 +93,7 @@ npm run legacy-tests:fetch -- blockchain    # VM --source legacy (~985 MB)
 
 Block difficulty vectors are vendored under `packages/block/test/testdata/difficulty/`.
 
-Published packages require **Node.js 22** or newer. Use **Node.js 26** locally (matches CI). With [nvm](https://github.com/nvm-sh/nvm) or [fnm](https://github.com/Schniz/fnm), run `nvm use` / `fnm use` in the repo root — `.nvmrc` pins that version.
+Published packages require **Node.js 22** or newer. Use **Node.js 26** locally (matches CI) and **npm 11.10+** (`npm i -g npm@latest`; older npm ignores the `.npmrc` install cooldown). With [nvm](https://github.com/nvm-sh/nvm) or [fnm](https://github.com/Schniz/fnm), run `nvm use` / `fnm use` in the repo root — `.nvmrc` pins that version.
 
 ### Commands at a glance
 
@@ -101,7 +101,9 @@ Published packages require **Node.js 22** or newer. Use **Node.js 26** locally (
 
 | Command | What it does |
 | ------- | ------------ |
-| `npm run lint` / `lint:fix` | ESLint v9 + Biome |
+| `npm run lint:diff` | ESLint on files changed vs. `master` (fast; use while iterating) |
+| `npm run biome` / `biome:fix` | Biome only: format, imports, syntactic rules (~2s) |
+| `npm run lint` / `lint:fix` | Biome + ESLint on every package |
 | `npm run tsc --workspaces` | Typecheck all packages (CI gate) |
 | `npm run spellcheck` | cspell on TS + markdown |
 | `npm run build --workspaces` | Production build |
@@ -201,13 +203,14 @@ One command and one config pointer per tool. Agent finish steps are in the linke
 | Tool | Command | Config | Agent rule |
 | ---- | ------- | ------ | ---------- |
 | TypeScript | `npm run tsc` / `build` | `config/tsconfig*.json` | [typecheck.mdc](.cursor/rules/typecheck.mdc) |
-| Lint | `npm run lint` / `lint:fix` | `eslint.config.mjs` per package | — |
+| Lint | `npm run lint:diff` (changed files) / `lint` / `lint:fix` | root `eslint.config.mjs`, `biome.json`, `eslint-suppressions.json` | see **Lint** below |
 | Spellcheck | `npm run spellcheck` | `config/cspell-*.json` | [spellcheck.mdc](.cursor/rules/spellcheck.mdc) |
 | Tests | `npm run test` | Vitest per package | [api-tests.mdc](.cursor/rules/api-tests.mdc) |
 | API docs | `npm run docs:build` | `config/cli/typedoc.sh`, `typedoc/` | [api-docs.mdc](.cursor/rules/api-docs.mdc) |
 | Examples | `npm run examples` | `packages/*/examples/` | [examples.mdc](.cursor/rules/examples.mdc) |
 | Snippet PNGs | `npm run snippet:png` | `config/code-snippet/` | — |
 | CI | PR check **`Build / CI`** | `.github/workflows/` | [ci.mdc](.cursor/rules/ci.mdc) |
+| Dependabot | Actions: one grouped version-update PR a week, 7-day cooldown. npm: security-update PRs only (repo setting) | [`.github/dependabot.yml`](.github/dependabot.yml) | [dependencies.mdc](.cursor/rules/dependencies.mdc) |
 | Public API snapshots | `node --import tsx/esm --test scripts/public-api-snapshot.spec.mjs` (CI: **Build** job after install) | `config/public-api-snapshots/` | Regenerate: `node --import tsx/esm scripts/regenerate-public-api-snapshots.mjs` |
 | Performance benchmarks | `npm run bench` | [config/vitest-bench.mts](./config/vitest-bench.mts) | [benchmarks.mdc](.cursor/rules/benchmarks.mdc) |
 
@@ -242,15 +245,26 @@ Structural refactors (registries, strategies, pipelines) land on **`master`**. L
 
 **TypeScript** — `npm test` does **not** run `tsc`. After TS edits, typecheck the touched package(s).
 
-**Testing** — CI runs affected packages via [ci-affected.mjs](./scripts/ci-affected.mjs). Skipped per-package jobs still count as success. Lint, typecheck, and `npm audit` always run. Full matrix on `master`, workflow dispatch, or shared-config changes. `vm-est-dev` is informational, not gated. Ethy tests run in their own `ethy` job ([ethy-build.yml](.github/workflows/ethy-build.yml)), not in the static bundle.
+**TypeScript 6 / 7** — `tsc` is TypeScript 7 (`@typescript/native`, the native compiler: a full `npm run tsc --workspaces` takes ~10s). The `typescript` package is the TS 6 API (`@typescript/typescript6`), because typescript-eslint and TypeDoc need a programmatic API that TS 7 does not ship yet. `npx tsc6` runs the TS 6 compiler if you need to compare.
+
+**Lint** — Biome 2 formats, organizes imports and runs the cheap syntactic rules (pre-commit, via lint-staged; about 2s for the whole repo). ESLint does the type-aware rules and the rest of the syntactic ones (pre-push, via `npm run lint:diff`).
+
+- `npm run lint:diff`: ESLint on files changed since the merge-base with `master`, including uncommitted and untracked ones. Seconds, not minutes. Use it while iterating.
+- `npm run lint`: Biome plus ESLint on every package (about 40s, nearly all of it ESLint). `npm run lint` inside a package lints just that package. `node config/cli/eslint.mjs <paths…>` lints specific files.
+- **Biome** ([`biome.json`](./biome.json)) formats JS, TS and JSON only. Markdown, YAML and HTML are left alone. Biome reads every `.gitignore` in the repo, nested ones included. Imports are grouped: packages, then `../` paths, then `./` paths, then all `import type` lines, with a blank line between groups. Barrel files (`**/index.ts`) are not reordered, because the order of `export … from` lines is the public API order and decides module evaluation order. Biome lints `packages/**` with a short rule list: `noImportCycles`, `noDoubleEquals`, `noVar`, `noDebugger`, `noDefaultExport`. ESLint has these rules turned off. To silence one on one line, write `// biome-ignore lint/<group>/<rule>: <reason>`.
+- **Import cycles:** `noImportCycles` ignores `import type` lines. Files that were already in a cycle when the rule was turned on are listed in the last `overrides` entry of `biome.json`. A new cycle anywhere else fails. When you break a cycle, take its files out of that list.
+- One root `eslint.config.mjs`. Package-specific rules are `files: ['packages/<name>/…']` blocks there. Each package has a `tsconfig.lint.json` that covers its own `src`, `test`, `examples` and `bin`. The runner ([config/cli/eslint.mjs](./config/cli/eslint.mjs)) starts one ESLint process per package, because one process for the whole repo runs out of memory.
+- **Debt baseline:** pre-existing violations are listed in [`eslint-suppressions.json`](./eslint-suppressions.json) (ESLint [bulk suppressions](https://eslint.org/docs/latest/use/suppressions)). New violations fail. When you fix one listed there, ESLint reports the suppression as unused. Run `npm run lint:prune` (or `npm run lint:prune -- packages/<name>`) and commit the smaller file. Do not add new suppressions to get green.
+
+**Testing** — CI runs affected packages via [ci-affected.mjs](./scripts/ci-affected.mjs). Skipped per-package jobs still count as success. Lint, typecheck, and `npm audit` always run. Full matrix on `master`, workflow dispatch, or shared-config changes. `vm-est-dev` is informational, not gated. Per-package test jobs share one reusable workflow, [package-tests.yml](.github/workflows/package-tests.yml). Ethy tests run in their own `ethy` job, not in the static bundle.
 
 VM consensus runners: [packages/vm/DEVELOPER.md](./packages/vm/DEVELOPER.md).
 
 **Browser tests** — optional locally. Once: `npm run install-browser-deps`, then `npm run test:browser`. CI uses `mcr.microsoft.com/playwright:v1.60.0-noble` — keep in sync with `playwright` in `package-lock.json`. A pull request runs that job only with **`test: browser`**; without the label the job is skipped and the PR stays mergeable. `master` still runs it.
 
-**Documentation** — TypeDoc 0.28 needs TS 6; monorepo `tsc` uses TS 7. Always use [`config/cli/typedoc.sh`](./config/cli/typedoc.sh), not bare `typedoc`. Cross-package `{@link}` → [`typedoc-external-links.mjs`](./config/typedoc-external-links.mjs).
+**Documentation** — TypeDoc 0.28 needs the TS 6 API, which is what `typescript` resolves to (see above). Use `npm run docs:build` ([`config/cli/typedoc.sh`](./config/cli/typedoc.sh)). Cross-package `{@link}` → [`typedoc-external-links.mjs`](./config/typedoc-external-links.mjs).
 
-**Examples** — README snippets sync via embedme: `npm run examples:build` in a package after editing `examples/`.
+**Examples** — typechecked by `npm run tsc`. README snippets sync with `npm run examples:build` in a package after editing `examples/`; CI fails on stale snippets (`npm run examples:check`).
 
 **Snippet PNGs** — release/social images from `packages/*/examples/` only (local files, Playwright screenshot). Once: `npm run install-browser-deps`. Example: `npm run snippet:png -- --file=packages/vm/examples/runTxGasDimensions.ts --out=tmp/announce/vm.png`. Output defaults to `tmp/announce/`.
 
@@ -307,7 +321,7 @@ Rules: [`.cursor/rules/`](.cursor/rules/) (plain markdown + YAML front matter �
 | `ci`, `typecheck`, `spellcheck`, `git`, `security`, `dependencies` | Always on | Git rule: explicit ask for commit/push/PR/merge; commit-only ≠ push; PR labels when asked |
 | `code-conventions` | `src/`, `examples/` | No public API renames; no Node built-ins in `src/` (browser-first) |
 | `api-docs` | `src/` | Cross-package `{@link @ethereumjs/pkg!Symbol}` |
-| `examples` | `examples/`, READMEs | Run embedme after README edits |
+| `examples` | `examples/`, READMEs | `examples:build` after editing examples |
 | `api-tests` | active `test/` | VM consensus runners out of scope; tx matrix + stub KZG in rule |
 | `releases` | CHANGELOG, release scripts | Procedure: `release-round` skill; never publish without approval |
 

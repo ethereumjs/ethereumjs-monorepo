@@ -1,14 +1,26 @@
-import { MerklePatriciaTrie, createMerkleProof, verifyMerkleRangeProof } from '@ethereumjs/mpt'
+import { tryDecodeSnapAccountRange } from '@ethereumjs/devp2p'
+import { MerklePatriciaTrie, createMerkleProof } from '@ethereumjs/mpt'
 import { RLP } from '@ethereumjs/rlp'
+import { SNAP_BINARY_ACCOUNT_SLAB_RECORD_SIZE } from '@ethereumjs/statemanager'
 import {
   accountBodyFromSlim,
+  accountBodyToBinary,
   accountBodyToRLP,
   accountBodyToSlim,
+  bytesToBigInt,
   createAccount,
-  createAccountFromRLP,
   equalsBytes,
+  getBinaryAccountCodeHash,
+  getBinaryAccountStorageRoot,
+  isBinaryAccountContract,
+  isBinaryAccountEmptyStorage,
+  setLengthLeft,
 } from '@ethereumjs/util'
 import { keccak_256 } from '@noble/hashes/sha3.js'
+
+import { ethyKeccak256, initEthyKeccak } from '../crypto/keccak.ts'
+
+import { verifyAccountRangeJob } from './snapVerifyJob.ts'
 
 import type { Account, AccountBodyBytes } from '@ethereumjs/util'
 
@@ -73,6 +85,7 @@ export class SyntheticSnapPeer {
   }
 
   static async create(accountsPerBucket = 10): Promise<SyntheticSnapPeer> {
+    await initEthyKeccak()
     const trie = new MerklePatriciaTrie({ useKeyHashing: false })
     const accounts: SyntheticAccount[] = []
     for (let nibble = 0; nibble < 16; nibble++) {
@@ -124,23 +137,36 @@ export class SyntheticSnapPeer {
     const accountHashes = decoded[2] as Uint8Array[]
     const origin = decoded[3] as Uint8Array
     const limit = decoded[4] as Uint8Array
-    const accountHash = accountHashes[0]
-    if (accountHash === undefined) {
+    if (accountHashes.length === 0) {
       return RLP.encode([reqId, [[]], []] as never)
     }
-    const row = this.accounts.find((a) => equalsAccountHash(a.accountHash, accountHash))
-    if (row?.storageTrie === undefined) {
-      return RLP.encode([reqId, [[]], []] as never)
+    const ranges: Array<Array<[Uint8Array, Uint8Array]>> = []
+    for (const accountHash of accountHashes) {
+      const row = this.accounts.find((a) => equalsAccountHash(a.accountHash, accountHash))
+      if (row?.storageTrie === undefined) {
+        ranges.push([])
+        continue
+      }
+      const trie = row.storageTrie
+      const slotHash = keccak_256(setLengthLeft(new Uint8Array([0x01]), 32))
+      if (compareBytes32(slotHash, origin) < 0 || compareBytes32(slotHash, limit) > 0) {
+        ranges.push([])
+        continue
+      }
+      const slotRlp = RLP.encode(new Uint8Array([0x02]))
+      const slots: Array<[Uint8Array, Uint8Array]> = [[slotHash, slotRlp]]
+      if (accountHashes.length === 1) {
+        const proof = await createMerkleProof(trie, slotHash)
+        return RLP.encode([reqId, [slots], proof] as never)
+      }
+      ranges.push(slots)
     }
-    const trie = row.storageTrie
-    const slotHash = keccak_256(new Uint8Array([0x01]))
-    if (compareBytes32(slotHash, origin) < 0 || compareBytes32(slotHash, limit) > 0) {
-      return RLP.encode([reqId, [[]], []] as never)
-    }
-    const slotRlp = RLP.encode(new Uint8Array([0x02]))
-    const proof = await createMerkleProof(trie, slotHash)
-    const slots: Array<[Uint8Array, Uint8Array]> = [[slotHash, slotRlp]]
-    return RLP.encode([reqId, [slots], proof] as never)
+    return RLP.encode([reqId, ranges, []] as never)
+  }
+
+  /** Test/demo: trie backing Merkle proofs (WP-06c seed dir). */
+  merkleTrie(): MerklePatriciaTrie {
+    return this.trie
   }
 
   /** Build ACCOUNT_RANGE RLP for a GET_ACCOUNT_RANGE payload. */
@@ -155,7 +181,8 @@ export class SyntheticSnapPeer {
     )
     const slice = inRange.slice(0, 10)
     if (slice.length === 0) {
-      return RLP.encode([decoded[0], [], []] as never)
+      const proof = await createMerkleProof(this.trie, origin)
+      return RLP.encode([decoded[0], [], proof] as never)
     }
     const last = slice[slice.length - 1]!.accountHash
     // Snap proves the requested origin (often not an account) through the last account returned.
@@ -182,11 +209,16 @@ async function attachContractToFirstAccount(
 ): Promise<void> {
   const row = accounts[0]
   if (row === undefined) return
-  const code = new Uint8Array([0x60, 0x00, 0x60, 0x00, 0xfd])
+  const code = new Uint8Array([0x00])
   const codeHash = keccak_256(code)
-  const storageTrie = new MerklePatriciaTrie({ useKeyHashing: false })
-  const slotHash = keccak_256(new Uint8Array([0x01]))
-  const slotRlp = RLP.encode(new Uint8Array([0x02]))
+  const storageTrie = new MerklePatriciaTrie({
+    useKeyHashing: false,
+    useKeyHashingFunction: ethyKeccak256,
+  })
+  const slotHash = keccak_256(setLengthLeft(new Uint8Array([0x01]), 32))
+  const slotValBe = new Uint8Array(32)
+  slotValBe[31] = 2
+  const slotRlp = RLP.encode(bytesToBigInt(slotValBe))
   await storageTrie.put(slotHash, slotRlp)
   const account = createAccount({
     nonce: row.account.nonce,
@@ -213,7 +245,7 @@ function equalsAccountHash(a: Uint8Array, b: Uint8Array): boolean {
   return equalsBytes(a, b)
 }
 
-function compareBytes32(a: Uint8Array, b: Uint8Array): number {
+export function compareBytes32(a: Uint8Array, b: Uint8Array): number {
   for (let i = 0; i < 32; i++) {
     if (a[i]! !== b[i]!) return a[i]! - b[i]!
   }
@@ -232,109 +264,162 @@ export function incrementKey32(key: Uint8Array): Uint8Array {
   return out
 }
 
+export type ParsedAccountRangeReply = {
+  reqId: bigint
+  entries: Array<{ accountHash: Uint8Array; binaryAccount: Uint8Array }>
+  proof: Uint8Array[]
+  lastKey?: Uint8Array
+}
+
+export type DecodedAccountRangePayload = {
+  reqId: bigint
+  accountsRaw: Array<[unknown, unknown]>
+  proof: Uint8Array[]
+}
+
+/** Last account hash in an ACCOUNT_RANGE reply without decoding account bodies (WP-06e). */
+export function peekAccountRangeLastKey(
+  payload: Uint8Array,
+): { lastKey: Uint8Array; count: number } | undefined {
+  const decoded = decodeAccountRangePayload(payload)
+  if (decoded === undefined || decoded.accountsRaw.length === 0) return undefined
+  const lastPair = decoded.accountsRaw[decoded.accountsRaw.length - 1]
+  if (!Array.isArray(lastPair) || lastPair.length < 1) return undefined
+  const accountHash = asBytes(lastPair[0])
+  if (accountHash === undefined || accountHash.length !== 32) return undefined
+  return { lastKey: new Uint8Array(accountHash), count: decoded.accountsRaw.length }
+}
+
+/** Outer ACCOUNT_RANGE RLP (reqId, account pairs, proof nodes). */
+export function decodeAccountRangePayload(
+  payload: Uint8Array,
+): DecodedAccountRangePayload | undefined {
+  const decoded = tryDecodeSnapAccountRange(payload)
+  if (decoded === undefined) return undefined
+  return { reqId: decoded.requestId, accountsRaw: decoded.accounts, proof: decoded.proof }
+}
+
+/** Expand slim account bodies into trie keys, canonical RLP values, and optional slab rows. */
+export function accountRangeRowsFromRaw(
+  accountsRaw: Array<[unknown, unknown]>,
+  slab?: Uint8Array,
+): { keys: Uint8Array[]; values: Uint8Array[] } | undefined {
+  const keys: Uint8Array[] = []
+  const values: Uint8Array[] = []
+  let offset = 0
+  try {
+    for (const pair of accountsRaw) {
+      if (!Array.isArray(pair) || pair.length < 2) return undefined
+      const [h, slim] = pair
+      const accountHash = asBytes(h)
+      if (accountHash === undefined || accountHash.length !== 32) return undefined
+      const body = accountBodyFromSlim(decodeAccountBody(slim)) as AccountBodyBytes
+      keys.push(accountHash)
+      values.push(accountBodyToRLP(body, false))
+      if (slab !== undefined) {
+        slab.set(accountHash, offset)
+        accountBodyToBinary(body, false, slab, offset + 32)
+        offset += SNAP_BINARY_ACCOUNT_SLAB_RECORD_SIZE
+      }
+    }
+  } catch {
+    return undefined
+  }
+  return { keys, values }
+}
+
+/** Decode an ACCOUNT_RANGE RLP payload once (reqId, accounts, proof). */
+export function parseAccountRangeReply(payload: Uint8Array): ParsedAccountRangeReply | undefined {
+  const decoded = decodeAccountRangePayload(payload)
+  if (decoded === undefined) return undefined
+  const { reqId, accountsRaw, proof } = decoded
+  const slab = new Uint8Array(accountsRaw.length * SNAP_BINARY_ACCOUNT_SLAB_RECORD_SIZE)
+  const rows = accountRangeRowsFromRaw(accountsRaw, slab)
+  if (rows === undefined) return undefined
+  const entries: ParsedAccountRangeReply['entries'] = []
+  for (let i = 0; i < rows.keys.length; i++) {
+    const rowOffset = i * SNAP_BINARY_ACCOUNT_SLAB_RECORD_SIZE
+    entries.push({
+      accountHash: rows.keys[i]!,
+      binaryAccount: slab.subarray(
+        rowOffset + 32,
+        rowOffset + SNAP_BINARY_ACCOUNT_SLAB_RECORD_SIZE,
+      ),
+    })
+  }
+  const lastKey = rows.keys[rows.keys.length - 1]
+  return { reqId, entries, proof, lastKey }
+}
+
 export async function ingestAccountRangeReply(
   stateRoot: Uint8Array,
   replyPayload: Uint8Array,
-  putBatch: (
-    entries: Array<{ accountHash: Uint8Array; account: Account; address?: never }>,
-  ) => void,
+  putBatch: (entries: Array<{ accountHash: Uint8Array; binaryAccount: Uint8Array }>) => void,
   /** Request origin. Live snap proofs start here, not at the first returned account. */
   origin?: Uint8Array,
-): Promise<{ ok: boolean; hasRight: boolean; count: number; reason?: string }> {
-  const payload = asBytes(replyPayload)
-  if (payload === undefined) return { ok: false, hasRight: false, count: 0 }
-  let decoded: unknown[]
-  try {
-    decoded = RLP.decode(payload) as unknown[]
-  } catch {
-    return { ok: false, hasRight: false, count: 0 }
-  }
-  const accountsRaw = decoded[1] as Array<[unknown, unknown]>
-  let proof: Uint8Array[]
-  try {
-    proof = proofNodeList(decoded[2])
-  } catch (err: unknown) {
-    return { ok: false, hasRight: false, count: 0, reason: errorText(err) }
-  }
-  if (!Array.isArray(accountsRaw) || accountsRaw.length === 0) {
-    if (origin !== undefined && proof.length > 0) {
-      try {
-        await verifyMerkleRangeProof(stateRoot, origin, null, [], [], proof)
-        return { ok: true, hasRight: false, count: 0 }
-      } catch (err: unknown) {
-        return { ok: false, hasRight: false, count: 0, reason: errorText(err) }
-      }
+): Promise<{
+  ok: boolean
+  hasRight: boolean
+  count: number
+  reason?: string
+  lastKey?: Uint8Array
+}> {
+  const result = await verifyAccountRangeJob({ stateRoot, origin, payload: replyPayload })
+  if (result.ok && result.slab !== undefined && result.count > 0) {
+    const stride = 136
+    const batch: Array<{ accountHash: Uint8Array; binaryAccount: Uint8Array }> = []
+    for (let offset = 0; offset < result.slab.length; offset += stride) {
+      batch.push({
+        accountHash: result.slab.subarray(offset, offset + 32),
+        binaryAccount: result.slab.subarray(offset + 32, offset + stride),
+      })
     }
-    return {
-      ok: false,
-      hasRight: false,
-      count: 0,
-      reason: 'empty account range without proof',
-    }
+    putBatch(batch)
   }
-  try {
-    const keys = accountsRaw.map(([h]) => {
-      const hash = asBytes(h)
-      if (hash === undefined) throw new Error('Invalid account hash')
-      return hash
-    })
-    const values = accountsRaw.map(([, slim]) =>
-      accountBodyToRLP(accountBodyFromSlim(decodeAccountBody(slim)) as AccountBodyBytes, false),
-    )
-    if (origin !== undefined && compareBytes32(origin, keys[keys.length - 1]!) > 0) {
-      return {
-        ok: false,
-        hasRight: false,
-        count: 0,
-        reason: 'peer returned accounts below request origin',
-      }
-    }
-    const firstKey = origin ?? keys[0]!
-    const lastKey = keys[keys.length - 1]!
-    const hasRight = await verifyMerkleRangeProof(stateRoot, firstKey, lastKey, keys, values, proof)
-    putBatch(
-      accountsRaw.map(([, slim], index) => ({
-        accountHash: keys[index]!,
-        account: createAccountFromRLP(
-          accountBodyToRLP(accountBodyFromSlim(decodeAccountBody(slim)) as AccountBodyBytes, false),
-        ),
-      })),
-    )
-    return { ok: true, hasRight, count: accountsRaw.length }
-  } catch (err: unknown) {
-    return { ok: false, hasRight: false, count: 0, reason: errorText(err) }
-  }
+  return result
 }
 
-function proofNodeList(raw: unknown): Uint8Array[] {
-  if (!Array.isArray(raw)) return []
-  return raw.map((node) => {
-    const bytes = asBytes(node)
-    if (bytes === undefined) throw new Error('account range proof node is not bytes')
-    return bytes
-  })
-}
-
-function errorText(err: unknown): string {
-  return err instanceof Error ? err.message : String(err)
-}
-
-/** Account rows from a verified ACCOUNT_RANGE reply (for on-disk journal append). */
+/** Binary journal rows from a verified ACCOUNT_RANGE reply (single RLP decode). */
 export function accountRecordsFromRangeReply(
   payload: Uint8Array,
-): Array<{ accountHash: Uint8Array; accountRlp: Uint8Array }> {
-  const decoded = RLP.decode(payload) as unknown[]
-  const accountsRaw = decoded[1] as Array<[unknown, unknown]>
-  if (!Array.isArray(accountsRaw)) return []
-  const out: Array<{ accountHash: Uint8Array; accountRlp: Uint8Array }> = []
-  for (const [h, slim] of accountsRaw) {
-    const accountHash = asBytes(h)
-    if (accountHash === undefined) continue
-    const accountRlp = accountBodyToRLP(
-      accountBodyFromSlim(decodeAccountBody(slim)) as AccountBodyBytes,
-      false,
-    )
-    out.push({ accountHash, accountRlp })
+): Array<{ accountHash: Uint8Array; binaryAccount: Uint8Array }> {
+  const parsed = parseAccountRangeReply(payload)
+  if (parsed === undefined) return []
+  return parsed.entries.map(({ accountHash, binaryAccount }) => ({ accountHash, binaryAccount }))
+}
+
+/** Contract or non-empty-storage rows for code/storage scheduling (no extra RLP decode). */
+export function ingestedMetaFromBinarySlab(slab: Uint8Array): Array<{
+  accountHash: Uint8Array
+  codeHash: Uint8Array
+  storageRoot: Uint8Array
+}> {
+  const out: Array<{ accountHash: Uint8Array; codeHash: Uint8Array; storageRoot: Uint8Array }> = []
+  const stride = 136
+  for (let offset = 0; offset + stride <= slab.length; offset += stride) {
+    const binaryAccount = slab.subarray(offset + 32, offset + stride)
+    if (!isBinaryAccountContract(binaryAccount) && isBinaryAccountEmptyStorage(binaryAccount)) {
+      continue
+    }
+    out.push({
+      accountHash: new Uint8Array(slab.subarray(offset, offset + 32)),
+      codeHash: new Uint8Array(getBinaryAccountCodeHash(binaryAccount)),
+      storageRoot: new Uint8Array(getBinaryAccountStorageRoot(binaryAccount)),
+    })
   }
   return out
+}
+
+/** @deprecated Use {@link ingestedMetaFromBinarySlab} or pass hash triplets directly. */
+export function ingestedMetaFromBinaryEntries(
+  entries: Array<{ accountHash: Uint8Array; binaryAccount: Uint8Array }>,
+): Array<{ accountHash: Uint8Array; codeHash: Uint8Array; storageRoot: Uint8Array }> {
+  const body = new Uint8Array(entries.length * 136)
+  let offset = 0
+  for (const row of entries) {
+    body.set(row.accountHash.subarray(0, 32), offset)
+    body.set(row.binaryAccount.subarray(0, 104), offset + 32)
+    offset += 136
+  }
+  return ingestedMetaFromBinarySlab(body)
 }

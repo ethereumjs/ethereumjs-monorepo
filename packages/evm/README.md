@@ -590,7 +590,6 @@ const main = async () => {
 }
 
 void main()
-
 ```
 
 ### EIP-2537 BLS Precompiles (Prague)
@@ -616,6 +615,7 @@ The Osaka hardfork introduces behavioral changes with [EIP-7823](https://eips.et
 // ./examples/precompiles/modexpPrecompile.ts
 
 import { Hardfork } from '@ethereumjs/common'
+
 import { runPrecompile } from './util.ts'
 
 const main = async () => {
@@ -644,7 +644,6 @@ const main = async () => {
 }
 
 void main()
-
 ```
 
 ### EIP-7951 Precompile for secp256r1 Curve Support (Osaka)
@@ -817,7 +816,7 @@ The `EthereumJS` GitHub organization and its repositories are managed by members
 [evm-npm-link]: https://www.npmjs.com/package/@ethereumjs/evm
 [evm-issues-badge]: https://img.shields.io/github/issues/ethereumjs/ethereumjs-monorepo/package:%20evm?label=issues
 [evm-issues-link]: https://github.com/ethereumjs/ethereumjs-monorepo/issues?q=is%3Aopen+is%3Aissue+label%3A"package%3A+evm"
-[evm-actions-badge]: https://github.com/ethereumjs/ethereumjs-monorepo/workflows/EVM/badge.svg
-[evm-actions-link]: https://github.com/ethereumjs/ethereumjs-monorepo/actions?query=workflow%3A%22EVM%22
+[evm-actions-badge]: https://github.com/ethereumjs/ethereumjs-monorepo/actions/workflows/build.yml/badge.svg?branch=master
+[evm-actions-link]: https://github.com/ethereumjs/ethereumjs-monorepo/actions/workflows/build.yml
 [evm-coverage-badge]: https://codecov.io/gh/ethereumjs/ethereumjs-monorepo/branch/master/graph/badge.svg?flag=evm
 [evm-coverage-link]: https://codecov.io/gh/ethereumjs/ethereumjs-monorepo/tree/master/packages/evm

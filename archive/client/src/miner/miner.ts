@@ -6,6 +6,7 @@ import { type TxReceipt, buildBlock } from '@ethereumjs/vm'
 import { MemoryLevel } from 'memory-level'
 
 import { LevelDB } from '../execution/level.ts'
+import { IndexOperation, IndexType } from '../execution/txIndex.ts'
 import { Event } from '../types.ts'
 
 import type { Blockchain, CliqueConsensus } from '@ethereumjs/blockchain'
@@ -13,7 +14,6 @@ import type { CliqueConfig } from '@ethereumjs/common'
 import type { Miner as EthashMiner, Solution } from '@ethereumjs/ethash'
 import type { Config } from '../config.ts'
 import type { VMExecution } from '../execution/index.ts'
-import { IndexOperation, IndexType } from '../execution/txIndex.ts'
 import type { FullEthereumService } from '../service/index.ts'
 import type { FullSynchronizer } from '../sync/index.ts'
 

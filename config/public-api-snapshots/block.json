@@ -24,6 +24,7 @@
     "createBlockHeaderFromRLP",
     "createBlockHeaderFromRPC",
     "createEmptyBlock",
+    "createGenesisBlockHeader",
     "createSealedCliqueBlock",
     "createSealedCliqueBlockHeader",
     "ethashCanonicalDifficulty",
@@ -33,6 +34,8 @@
     "genWithdrawalsTrieRoot",
     "getDifficulty",
     "paramsBlock",
-    "valuesArrayToHeaderData"
+    "peekBlockHeaderRlp",
+    "valuesArrayToHeaderData",
+    "verifyBlockBundleRoots"
   ]
 }

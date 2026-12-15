@@ -2,10 +2,10 @@ import { Hardfork } from '@ethereumjs/common'
 import {
   BIGINT_0,
   BIGINT_1,
+  BIGINT_160,
   BIGINT_2,
   BIGINT_32,
   BIGINT_64,
-  BIGINT_160,
   BIGINT_NEG1,
   bytesToHex,
   createAddressFromBigInt,

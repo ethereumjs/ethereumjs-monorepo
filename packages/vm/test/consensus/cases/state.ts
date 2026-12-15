@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict'
-
 import { trustedSetup } from '@paulmillr/trusted-setups/fast-peerdas.js'
 import { KZG as microEthKZG } from 'micro-eth-signer/kzg.js'
 import { toBytes } from 'viem'
@@ -8,8 +7,10 @@ import { createVM } from '../../../src/constructors.ts'
 import { runTx } from '../../../src/runTx.ts'
 import { installBlockHashesFromEnv, makeBlockFromEnv, setupPreConditions } from '../../util.ts'
 import { createCommonForFork, parseStateTest } from '../forkCommon.ts'
-import type { StateTestFixtureData } from '../types.ts'
+
 import { makeStateTestTx } from './stateTx.ts'
+
+import type { StateTestFixtureData } from '../types.ts'
 
 export type StateRunOptions = {
   kzg?: microEthKZG

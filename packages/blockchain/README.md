@@ -121,12 +121,14 @@ import { bytesToHex } from '@ethereumjs/util'
 
 const main = async () => {
   const common = new Common({ chain: Mainnet, hardfork: Hardfork.Prague })
+  // Use the safe static constructor which awaits the init method
   const blockchain = await createBlockchain({
-    validateBlocks: false,
+    validateBlocks: false, // Skipping validation so we can make a simple chain without having to provide complete blocks
     validateConsensus: false,
     common,
   })
 
+  // We use minimal data to provide a sequence of blocks (increasing number, difficulty, and then setting parent hash to previous block)
   const block = createBlock(
     {
       header: {
@@ -147,14 +149,19 @@ const main = async () => {
     },
     { common, setHardfork: true },
   )
+  // See @ethereumjs/block for more details on how to create a block
   await blockchain.putBlock(block)
   await blockchain.putBlock(block2)
 
+  // We iterate over the blocks in the chain to the current head (block 2)
   await blockchain.iterator('i', (block) => {
     const blockNumber = block.header.number.toString()
     const blockHash = bytesToHex(block.hash())
     console.log(`Block ${blockNumber}: ${blockHash}`)
   })
+
+  // Block 1: 0xa1a061528d74ba81f560e1ebc4f29d6b58171fc13b72b876cdffe6e43b01bdc5
+  // Block 2: 0x5583be91cf9fb14f5dbeb03ad56e8cef19d1728f267c35a25ba5a355a528f602
 }
 void main()
 ```
@@ -191,6 +198,7 @@ import { postMergeGethGenesis } from '@ethereumjs/testdata'
 import { bytesToHex } from '@ethereumjs/util'
 
 const main = async () => {
+  // Load geth genesis file
   const common = createCommonFromGethGenesis(postMergeGethGenesis, { chain: 'customChain' })
   const genesisState = parseGethGenesisState(postMergeGethGenesis)
   const blockchain = await createBlockchain({
@@ -284,7 +292,7 @@ The `EthereumJS` GitHub organization and its repositories are managed by members
 [blockchain-npm-link]: https://www.npmjs.com/package/@ethereumjs/blockchain
 [blockchain-issues-badge]: https://img.shields.io/github/issues/ethereumjs/ethereumjs-monorepo/package:%20blockchain?label=issues
 [blockchain-issues-link]: https://github.com/ethereumjs/ethereumjs-monorepo/issues?q=is%3Aopen+is%3Aissue+label%3A"package%3A+blockchain"
-[blockchain-actions-badge]: https://github.com/ethereumjs/ethereumjs-monorepo/workflows/Blockchain/badge.svg
-[blockchain-actions-link]: https://github.com/ethereumjs/ethereumjs-monorepo/actions?query=workflow%3A%22Blockchain%22
+[blockchain-actions-badge]: https://github.com/ethereumjs/ethereumjs-monorepo/actions/workflows/build.yml/badge.svg?branch=master
+[blockchain-actions-link]: https://github.com/ethereumjs/ethereumjs-monorepo/actions/workflows/build.yml
 [blockchain-coverage-badge]: https://codecov.io/gh/ethereumjs/ethereumjs-monorepo/branch/master/graph/badge.svg?flag=blockchain
 [blockchain-coverage-link]: https://codecov.io/gh/ethereumjs/ethereumjs-monorepo/tree/master/packages/blockchain

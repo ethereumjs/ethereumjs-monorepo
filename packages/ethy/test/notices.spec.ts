@@ -1,4 +1,3 @@
-import type { WorkerDiscoverySnapshot } from '@ethereumjs/devp2p'
 import { assert, describe, it } from 'vitest'
 
 import { NOTICE_MIN_DWELL_MS, NoticeBoard, describeNotice } from '../src/notify/board.ts'
@@ -13,6 +12,8 @@ import {
 } from '../src/notify/p2pLink.ts'
 import { stripAnsi } from '../src/tui/ansi.ts'
 import { renderNoticeLine } from '../src/tui/noticeLine.ts'
+
+import type { WorkerDiscoverySnapshot } from '@ethereumjs/devp2p'
 
 function emptyDiscovery(overrides?: Partial<WorkerDiscoverySnapshot>): WorkerDiscoverySnapshot {
   return {
@@ -47,6 +48,24 @@ describe('[Ethy/Notices]: board', () => {
     board.post({ key: 'brief', level: 'info', text: 'Peer connected.', relevantForMs: 5_000 }, 0)
     assert.equal(describeNotice(board, 4_000)?.text, 'Peer connected.')
     assert.equal(describeNotice(board, 5_000), null)
+  })
+
+  it('expired snap-stale-reset does not resurrect after p2p-online', () => {
+    const board = new NoticeBoard()
+    board.post(
+      {
+        key: 'snap-stale-reset',
+        level: 'warn',
+        text: 'Saved partial snap expired',
+        relevantForMs: 8_000,
+      },
+      0,
+    )
+    board.post(
+      { key: 'p2p-online', level: 'info', text: 'Peer connected.', relevantForMs: 5_000 },
+      1_000,
+    )
+    assert.equal(describeNotice(board, 10_000), null)
   })
 
   it('updates the same key in place', () => {

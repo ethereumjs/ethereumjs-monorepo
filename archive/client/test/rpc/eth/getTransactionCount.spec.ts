@@ -2,6 +2,7 @@ import { createBlock } from '@ethereumjs/block'
 import { createBlockchain } from '@ethereumjs/blockchain'
 import { Common, Hardfork, Mainnet } from '@ethereumjs/common'
 import { getGenesis } from '@ethereumjs/genesis'
+import { SIGNER_A } from '@ethereumjs/testdata'
 import { createLegacyTx, createTx } from '@ethereumjs/tx'
 import { Account, createAddressFromString, randomBytes } from '@ethereumjs/util'
 import { runBlock } from '@ethereumjs/vm'
@@ -10,7 +11,6 @@ import { assert, describe, it } from 'vitest'
 import { createClient, createManager, getRPCClient, startRPC } from '../helpers.ts'
 
 import type { Block } from '@ethereumjs/block'
-import { SIGNER_A } from '@ethereumjs/testdata'
 
 const method = 'eth_getTransactionCount'
 

@@ -5,5 +5,18 @@
     "outDir": "dist/esm"
   },
   "include": ["src/**/*.ts"],
-  "references": [{ "path": "../common/tsconfig.prod.esm.json" }]
+  "references": [
+    { "path": "../beacon-light/tsconfig.prod.esm.json" },
+    { "path": "../block/tsconfig.prod.esm.json" },
+    { "path": "../common/tsconfig.prod.esm.json" },
+    { "path": "../devp2p/tsconfig.prod.esm.json" },
+    { "path": "../evm/tsconfig.prod.esm.json" },
+    { "path": "../genesis/tsconfig.prod.esm.json" },
+    { "path": "../mpt/tsconfig.prod.esm.json" },
+    { "path": "../rlp/tsconfig.prod.esm.json" },
+    { "path": "../statemanager/tsconfig.prod.esm.json" },
+    { "path": "../tx/tsconfig.prod.esm.json" },
+    { "path": "../util/tsconfig.prod.esm.json" },
+    { "path": "../vm/tsconfig.prod.esm.json" }
+  ]
 }

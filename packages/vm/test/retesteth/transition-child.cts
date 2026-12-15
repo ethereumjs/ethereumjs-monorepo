@@ -1,11 +1,12 @@
-import { readFileSync, writeFileSync } from 'fs'
-import { join } from 'path'
+import { parseArgs } from 'node:util'
 import { Block, BlockHeader, createBlockFromBlockData } from '@ethereumjs/block'
 import { createBlockchain } from '@ethereumjs/blockchain'
 import { RLP } from '@ethereumjs/rlp'
 import { createLegacyTxFromBytesArray, createTxFromSerializedData } from '@ethereumjs/tx'
 import { Account, bytesToHex, unprefixedHexToBytes } from '@ethereumjs/util'
 import { keccak256 } from 'ethereum-cryptography/keccak'
+import { readFileSync, writeFileSync } from 'fs'
+import { join } from 'path'
 
 import { BlockBuilder } from '../../dist/cjs/buildBlock.js'
 import { VM } from '../../dist/cjs/index.js'
@@ -15,8 +16,6 @@ import { makeBlockFromEnv, setupPreConditions } from '../util.ts'
 import type { TypedTransaction } from '@ethereumjs/tx'
 import type { NestedUint8Array } from '@ethereumjs/util'
 import type { PostByzantiumTxReceipt } from '../../dist/cjs'
-
-import { parseArgs } from 'node:util'
 
 type RetestethCli = {
   state: { fork: string }

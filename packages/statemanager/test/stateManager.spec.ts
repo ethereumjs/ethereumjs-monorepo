@@ -1,6 +1,5 @@
-import { SIGNER_F, SIGNER_G } from '@ethereumjs/testdata'
-
 import { MerklePatriciaTrie, createMPT, createMPTFromProof } from '@ethereumjs/mpt'
+import { SIGNER_F, SIGNER_G } from '@ethereumjs/testdata'
 import {
   Account,
   KECCAK256_RLP,

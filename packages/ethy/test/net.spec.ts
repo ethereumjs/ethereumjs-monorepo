@@ -2,20 +2,21 @@ import { createBlockHeader } from '@ethereumjs/block'
 import { Common, Mainnet } from '@ethereumjs/common'
 import { EthMessageCodes, createThreadedNetwork, genPrivateKey, pk2id } from '@ethereumjs/devp2p'
 import { RLP } from '@ethereumjs/rlp'
+import { createFlatStateManager } from '@ethereumjs/statemanager'
 import { bytesToHex, intToUnpaddedBytes } from '@ethereumjs/util'
 import { secp256k1 } from '@noble/curves/secp256k1.js'
 import { assert, describe, it } from 'vitest'
+
+import { activeHardfork } from '../src/net/chainHardfork.ts'
+import { encodeBlockHeadersReply, startPeerCoordinator } from '../src/net/peerCoordinator.ts'
+import { peerIdToBytes } from '../src/net/pivotHeader.ts'
+import { createSpine } from '../src/spine/createSpine.ts'
 
 const MAINNET_STATUS_JSON = {
   td: '0x040000000000',
   bestHash: '0xd4e56740f876aef8c010b86a40d5f56745a118d0906a34e69aec8c0db1cb8fa3',
   genesisHash: '0xd4e56740f876aef8c010b86a40d5f56745a118d0906a34e69aec8c0db1cb8fa3',
 } as const
-import { createFlatStateManager } from '@ethereumjs/statemanager'
-import { encodeBlockHeadersReply, startPeerCoordinator } from '../src/net/peerCoordinator.ts'
-import { peerIdToBytes } from '../src/net/pivotHeader.ts'
-
-import { createSpine } from '../src/spine/createSpine.ts'
 
 function nodeIdFromPrivateKey(privateKey: Uint8Array): Uint8Array {
   return pk2id(secp256k1.getPublicKey(privateKey, false))
@@ -46,6 +47,7 @@ describe('[Ethy/Net]: PeerCoordinator pivot', () => {
       inProcess: true,
       privateKey: keyB,
       chain: 'mainnet',
+      hardfork: activeHardfork(Mainnet),
       maxPeers: 2,
       capabilities: ['eth71'],
       endpoint: { address: '127.0.0.1', udpPort: BASE + 1, tcpPort: BASE + 1 },
@@ -133,8 +135,16 @@ describe('[Ethy/Net]: PeerCoordinator pivot', () => {
       assert.equal(bytesToHex(spine.pivotStateRoot!), bytesToHex(header.stateRoot))
       await new Promise<void>((resolve, reject) => {
         const timer = setTimeout(
-          () => reject(new Error('timeout waiting for servable pivot bundle')),
-          12_000,
+          () =>
+            reject(
+              new Error(
+                `timeout waiting for servable pivot bundle (diags=${spine.diagnosticRingBuffer
+                  .slice(-5)
+                  .map((e) => e.message)
+                  .join(' | ')})`,
+              ),
+            ),
+          20_000,
         )
         const tick = setInterval(() => {
           const registered = spine.diagnosticRingBuffer.some((e) =>

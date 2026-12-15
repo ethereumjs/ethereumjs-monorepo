@@ -2,6 +2,7 @@ import { Common, Hardfork, Mainnet } from '@ethereumjs/common'
 import { assert, describe, it } from 'vitest'
 
 import { type Block, createBlock, ethashCanonicalDifficulty } from '../src/index.ts'
+
 import * as difficultyArrowGlacier from './testdata/difficulty/difficultyArrowGlacier.json' with {
   type: 'json',
 }

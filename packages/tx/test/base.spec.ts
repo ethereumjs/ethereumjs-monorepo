@@ -56,8 +56,12 @@ import {
   stubKzg,
 } from './txTypeMatrix.ts'
 
-import type { AccessList } from '../src/index.ts'
-import type { AccessList2930TxData, FeeMarketEIP1559TxData, LegacyTxData } from '../src/index.ts'
+import type {
+  AccessList,
+  AccessList2930TxData,
+  FeeMarketEIP1559TxData,
+  LegacyTxData,
+} from '../src/index.ts'
 
 const privateKeyHex = bytesToHex(MATRIX_PRIVATE_KEY).slice(2)
 

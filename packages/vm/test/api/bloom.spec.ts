@@ -3,6 +3,8 @@ import { assert, describe, it } from 'vitest'
 
 import { Bloom } from '../../src/bloom/index.ts'
 
+import type { Common } from '@ethereumjs/common'
+
 const byteSize = 256
 
 describe('[VM/Bloom]: bitvector operations', () => {
@@ -40,6 +42,21 @@ describe('[VM/Bloom]: bitvector operations', () => {
     b.add(utf8ToBytes('value'))
     const found = b.check(utf8ToBytes('value'))
     assert.isTrue(found, 'should contain added value')
+  })
+
+  it('uses the byte offset of custom keccak output', () => {
+    const digest = Uint8Array.from({ length: 32 }, (_, i) => i)
+    const slab = new Uint8Array(48)
+    slab.set(digest, 8)
+    const standalone = new Bloom(undefined, {
+      customCrypto: { keccak256: () => digest },
+    } as unknown as Common)
+    const sliced = new Bloom(undefined, {
+      customCrypto: { keccak256: () => slab.subarray(8, 40) },
+    } as unknown as Common)
+    standalone.add(new Uint8Array())
+    sliced.add(new Uint8Array())
+    assert.deepEqual(sliced.bitvector, standalone.bitvector)
   })
 
   it('checks multiple values', () => {

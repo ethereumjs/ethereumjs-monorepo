@@ -1,8 +1,8 @@
 import { Common, Hardfork, Mainnet } from '@ethereumjs/common'
+import { EVMError, type InterpreterStep } from '@ethereumjs/evm'
 import { hexToBytes } from '@ethereumjs/util'
 import { assert, describe, it } from 'vitest'
 
-import { EVMError, type InterpreterStep } from '@ethereumjs/evm'
 import { createVM } from '../../../src/index.ts'
 
 describe('[VM/EIP-3855]: behavior', () => {
