@@ -21,6 +21,34 @@ export class OriginalStorageCache {
     this.getStorage = getStorage
   }
 
+  /**
+   * Returns a cached original value without inserting or calling `getStorage`.
+   */
+  peek(addressBytes: Uint8Array, key: Uint8Array): Uint8Array | undefined {
+    const addressHex = bytesToUnprefixedHex(addressBytes)
+    const map = this.map.get(addressHex)
+    if (map === undefined) return undefined
+    const keyHex = bytesToUnprefixedHex(key)
+    const value = map.get(keyHex)
+    return value
+  }
+
+  /**
+   * Records an original value with the same "set only if absent" rule as {@link put}.
+   */
+  remember(addressBytes: Uint8Array, key: Uint8Array, value: Uint8Array): void {
+    const addressHex = bytesToUnprefixedHex(addressBytes)
+    let map = this.map.get(addressHex)
+    if (map === undefined) {
+      map = new Map()
+      this.map.set(addressHex, map)
+    }
+    const keyHex = bytesToUnprefixedHex(key)
+    if (!map.has(keyHex)) {
+      map.set(keyHex, value)
+    }
+  }
+
   async get(address: Address, key: Uint8Array): Promise<Uint8Array> {
     // Using deprecated bytesToUnprefixedHex for performance: used as Map keys for cache lookups.
     const addressHex = bytesToUnprefixedHex(address.bytes)
