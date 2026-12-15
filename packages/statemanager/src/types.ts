@@ -1,9 +1,9 @@
-import type { PrefixedHexString } from '@ethereumjs/util'
-
 import type { BinaryTree } from '@ethereumjs/binarytree'
 import type { Common } from '@ethereumjs/common'
 import type { MerklePatriciaTrie } from '@ethereumjs/mpt'
+import type { PrefixedHexString } from '@ethereumjs/util'
 import type { Caches } from './index.ts'
+
 /**
  * Basic state manager options (not to be used directly)
  */
@@ -19,6 +19,81 @@ interface BaseStateManagerOpts {
  */
 export interface SimpleStateManagerOpts extends BaseStateManagerOpts {
   // Keep this as an alias so that it might be able to extend in the future
+}
+
+/** Options for constructing a {@link FlatStateManager}. */
+export interface FlatStateManagerOpts extends BaseStateManagerOpts {
+  /**
+   * Cap hot resident snap accounts (evicts unpinned keys FIFO).
+   * Unset keeps every ingested account in memory (default for unit tests).
+   */
+  maxResidentAccounts?: number
+  /** Cap in-memory storage slot entries when resident caps are enabled (default `200_000`). */
+  maxResidentStorageSlots?: number
+  /** Cap total resident bytecode bytes when resident caps are enabled (default `64 MiB`). */
+  maxResidentCodeBytes?: number
+  /** Cap `hash → address` reverse index when resident caps are enabled (default `200_000`). */
+  maxHashToAddressEntries?: number
+  /** Cap cached account tombstones when resident caps are enabled. */
+  maxAccountTombstones?: number
+  /** Cap cached storage tombstones when resident caps are enabled. */
+  maxStorageTombstones?: number
+  /**
+   * Invoked synchronously before evicting a post-pivot dirty account from the arena.
+   * Throwing aborts eviction (fail closed).
+   */
+  onEvictDirtyAccount?: (ev: {
+    accountHashHex: string
+    binary: Uint8Array | undefined
+    epoch: number
+  }) => void
+  onEvictDirtyStorage?: (ev: {
+    storageKey: string
+    value: Uint8Array | undefined
+    epoch: number
+  }) => void
+  onEvictDirtyCode?: (ev: { codeHashHex: string; bytecode: Uint8Array; epoch: number }) => void
+  /**
+   * Synchronous fallback when a hash is not in the hot resident set (Ethy disk journals).
+   * Must return a 104-byte binary account or `undefined`.
+   */
+  coldAccountLookup?: (accountHash: Uint8Array) => Uint8Array | undefined
+  /**
+   * Resolve many cold accounts in parallel (e.g. Ethy async journal reads) before BAL apply.
+   */
+  coldAccountBatchLookup?: (
+    accountHashes: Uint8Array[],
+  ) => Promise<Map<string, Uint8Array | undefined>>
+  /**
+   * Synchronous fallback when bytecode is not in the in-memory code map (Ethy disk code shards).
+   * Must return contract bytecode or `undefined`.
+   */
+  coldCodeLookup?: (codeHash: Uint8Array) => Uint8Array | undefined
+  /**
+   * Synchronous fallback when a storage slot is not in the in-memory map (Ethy disk storage shards).
+   * `slotHash` is keccak256 of the 32-byte slot key. Must return slot value bytes (≤32) or `undefined`.
+   */
+  coldStorageLookup?: (accountHash: Uint8Array, slotHash: Uint8Array) => Uint8Array | undefined
+  /**
+   * Bit `b` set = nibble bucket `b` is closed-world (no miss resolvers; absent key = empty).
+   * Default `0xffff` keeps legacy full-state behavior.
+   */
+  closedBucketsMask?: number
+  /** Overlay / sandbox resolution policy (default `'full'`). */
+  resolutionPolicy?: import('./stateMiss.ts').StateResolutionPolicy
+  resolveAccountMiss?: (
+    accountHash: Uint8Array,
+    policy: import('./stateMiss.ts').StateResolutionPolicy,
+  ) => Promise<import('./stateMiss.ts').AccountMissResult>
+  resolveStorageMiss?: (
+    accountHash: Uint8Array,
+    slotHash: Uint8Array,
+    policy: import('./stateMiss.ts').StateResolutionPolicy,
+  ) => Promise<import('./stateMiss.ts').StorageMissResult>
+  resolveCodeMiss?: (
+    codeHash: Uint8Array,
+    policy: import('./stateMiss.ts').StateResolutionPolicy,
+  ) => Promise<import('./stateMiss.ts').CodeMissResult>
 }
 
 /** Options for constructing a {@link RPCStateManager}. */

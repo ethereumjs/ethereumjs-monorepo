@@ -2,10 +2,12 @@ import { createBlock } from '@ethereumjs/block'
 import { Common, Hardfork, Mainnet } from '@ethereumjs/common'
 import { bytesToHex, createBlockLevelAccessListFromJSON } from '@ethereumjs/util'
 
+import type { BALJSONBlockAccessList } from '@ethereumjs/util'
+
 const main = () => {
   const common = new Common({ chain: Mainnet, hardfork: Hardfork.Amsterdam })
 
-  const balJson = [
+  const balJson: BALJSONBlockAccessList = [
     {
       address: '0x0000000000000000000000000000000000000001',
       storageChanges: [],

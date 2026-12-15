@@ -1,8 +1,9 @@
-import type { StateManagerInterface } from '@ethereumjs/common'
 import { Account, Address, hexToBytes } from '@ethereumjs/util'
 import { assert, describe, it } from 'vitest'
 
 import { Caches, MerkleStateManager, SimpleStateManager } from '../src/index.ts'
+
+import type { StateManagerInterface } from '@ethereumjs/common'
 
 const codeEval = async (
   sm: StateManagerInterface,
@@ -94,12 +95,6 @@ describe('[StateManager]: code checkpointing', () => {
     codeSets.forEach((c, codeSetId) => {
       it(`${SM.name} codeSet ${codeSetId}: No CP -> C1 -> Flush() (-> C1)`, async () => {
         let sm: MerkleStateManager | SimpleStateManager
-        if (SM === MerkleStateManager) {
-          sm = new SM({ caches: new Caches() })
-        } else {
-          sm = new SM()
-        }
-
         if (SM === MerkleStateManager) {
           sm = new SM({ caches: new Caches() })
         } else {

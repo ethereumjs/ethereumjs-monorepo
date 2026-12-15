@@ -1,4 +1,5 @@
 import { Common, Hardfork, Mainnet } from '@ethereumjs/common'
+import { goerliChainConfig } from '@ethereumjs/testdata'
 import { bytesToHex, equalsBytes, hexToBytes, randomBytes } from '@ethereumjs/util'
 import { assert, describe, it } from 'vitest'
 
@@ -8,19 +9,18 @@ import {
   createBlockHeaderFromRPC,
 } from '../src/index.ts'
 
-import { goerliChainConfig } from '@ethereumjs/testdata'
 import { alchemy14151203Data } from './testdata/alchemy14151203.ts'
 import { infuraGoerliBlock10536893Data } from './testdata/infura-goerli-block-10536893.ts'
-import { infura2000004withTransactionsData } from './testdata/infura2000004withTransactions.ts'
 import { infura2000004withoutTransactionsData } from './testdata/infura2000004withoutTransactions.ts'
+import { infura2000004withTransactionsData } from './testdata/infura2000004withTransactions.ts'
 import { infura15571241Data } from './testdata/infura15571241.ts'
 import { infura15571241withTransactionsData } from './testdata/infura15571241withTransactions.ts'
+import { testdataFromRPCData } from './testdata/testdata-from-rpc.ts'
 import { testdataFromRPCDifficultyAsIntegerData } from './testdata/testdata-from-rpc-difficulty-as-integer.ts'
 import { testdataFromRPCGoerliLondonData } from './testdata/testdata-from-rpc-goerli-london.ts'
 import { testdataFromRPCWithUnclesData } from './testdata/testdata-from-rpc-with-uncles.ts'
 import { testdataFromRPCWithUnclesUncleBlockData } from './testdata/testdata-from-rpc-with-uncles_uncle-block-data.ts'
 import { testdataFromRPCWithWithdrawalsData } from './testdata/testdata-from-rpc-with-withdrawals.ts'
-import { testdataFromRPCData } from './testdata/testdata-from-rpc.ts'
 
 import type { JSONRPCTx, LegacyTx } from '@ethereumjs/tx'
 import type { JSONRPCBlock } from '../src/index.ts'

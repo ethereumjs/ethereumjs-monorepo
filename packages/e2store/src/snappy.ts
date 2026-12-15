@@ -1,5 +1,6 @@
-import { Writable } from 'stream'
 import { concatBytes } from '@ethereumjs/util'
+import { Writable } from 'stream'
+
 import { createCompressStream, createUncompressStream } from './snappy-stream/index.ts'
 /**
  * Compress data with Snappy framed encoding (e2store wire format).

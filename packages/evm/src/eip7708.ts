@@ -9,6 +9,7 @@ import {
   hexToBytes,
   setLengthLeft,
 } from '@ethereumjs/util'
+
 import type { Log } from './types.ts'
 
 /**

@@ -1,5 +1,6 @@
-import type { Accesses, PrefixedHexString } from '@ethereumjs/util'
 import { hexToBytes } from '@ethereumjs/util'
+
+import type { Accesses, PrefixedHexString } from '@ethereumjs/util'
 
 export const balEmptyBlockNoCoinbaseHash: PrefixedHexString =
   '0xa6695ceda904efdec8a868ff6663cf44e9acd5a926720332897bca25589dba0b'

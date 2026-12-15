@@ -1,0 +1,5 @@
+export { NatManager, type NatManagerHooks, type NatManagerOpts } from './natManager.ts'
+export { resolveNatPmpGateway } from './gateway.ts'
+export { NatPmpMapper } from './natPmp.ts'
+export { IgdMapper } from './igdMapper.ts'
+export type { NatConfig, NatReachability, NatMappingResult, NatMapper } from './types.ts'

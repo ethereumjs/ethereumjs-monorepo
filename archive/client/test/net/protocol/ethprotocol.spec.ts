@@ -15,6 +15,7 @@ import { assert, describe, it } from 'vitest'
 import { Chain } from '../../../src/blockchain/chain.ts'
 import { Config } from '../../../src/config.ts'
 import { EthProtocol } from '../../../src/net/protocol/index.ts'
+
 const kzg = new microEthKZG(trustedSetup)
 
 describe('[EthProtocol]', () => {

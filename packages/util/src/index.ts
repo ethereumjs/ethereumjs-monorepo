@@ -19,6 +19,11 @@ export * from './units.ts'
 export * from './account.ts'
 
 /**
+ * Fixed-size binary account layout for high-volume state ingestion
+ */
+export * from './binaryAccount.ts'
+
+/**
  * Block level access list
  *
  * Helpers for [EIP-7928](https://eips.ethereum.org/EIPS/eip-7928) on `Hardfork.Amsterdam`.
@@ -81,7 +86,11 @@ export {
 } from './internal.ts'
 export * from './kzg.ts'
 export * from './lock.ts'
+export * from './bloom.ts'
+export * from './httpBody.ts'
 export * from './mapDB.ts'
 export * from './provider.ts'
+export * from './receipt.ts'
+export * from './rpc.ts'
 export * from './request.ts'
 export * from './tasks.ts'
