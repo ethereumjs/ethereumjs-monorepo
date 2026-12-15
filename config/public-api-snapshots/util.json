@@ -220,6 +220,7 @@
     "pubToAddress",
     "publicToAddress",
     "randomBytes",
+    "readBigIntFromBytes32",
     "readResponseBytesWithLimit",
     "setBinaryAccountBalance",
     "setBinaryAccountCodeHash",
@@ -252,6 +253,7 @@
     "validateBlockAccessListStructure",
     "validateNoLeadingZeroes",
     "withdrawalToBytesArray",
+    "writeBigIntToBytes32",
     "zeroAddress"
   ]
 }
