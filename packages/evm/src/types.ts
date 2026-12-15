@@ -493,6 +493,17 @@ export interface EVMOpts {
   profiler?: EVMProfilerOpts
 
   /**
+   * Opt-in synchronous interpreter (`BinaryInterpreter`).
+   *
+   * Default `false` keeps the classic interpreter. `true` runs Frontier through
+   * Osaka bytecode on the binary loop. Frames that need step tracing, debug,
+   * the profiler, custom opcodes, a gas limit above `Number.MAX_SAFE_INTEGER`,
+   * Verkle or binary-tree code charging, or an Amsterdam / Hegota execution EIP
+   * (7708, 7928, 8024, 8037, 8038, 8246) use the classic interpreter automatically.
+   */
+  binary?: boolean
+
+  /**
    * Optional pre-built block access list when EIP-7928 is active.
    * If omitted, {@link EVM} creates one automatically when the EIP is activated.
    *
