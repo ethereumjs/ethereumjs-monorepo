@@ -473,6 +473,103 @@ export class MerklePatriciaTrie {
   walkTrieIterable = _walkTrie.bind(this)
 
   /**
+   * Removes stored nodes unreachable from the current, persisted, and explicitly retained roots.
+   *
+   * Run offline, with exclusive access to the DB. The caller must supply physical DB keys
+   * belonging to this trie's node storage only (including any key prefix). The iterator
+   * must support deleting its current key before advancing.
+   *
+   * All retained roots are walked before any deletion. An interrupted sweep can be retried.
+   *
+   * @param nodeDBKeys - Physical node keys from the backing database, decoded as bytes.
+   * @param retainedRoots - Additional historical roots to keep readable.
+   * @param onValue - Optionally retain additional DB keys referenced by trie values.
+   * @returns The number of node keys deleted.
+   */
+  async prune(
+    nodeDBKeys: Iterable<Uint8Array> | AsyncIterable<Uint8Array>,
+    retainedRoots: readonly Uint8Array[] = [],
+    onValue?: (
+      value: Uint8Array,
+      key: Uint8Array,
+      retain: (key: Uint8Array) => void,
+    ) => Promise<void>,
+  ): Promise<number> {
+    return this._withLock(async () => {
+      if (this.hasCheckpoints()) {
+        throw EthereumJSErrorWithoutCode('Cannot prune with open checkpoints')
+      }
+
+      const rootDBKey = this._getDbKey(this.appliedKey(ROOT_DB_KEY))
+      const reachable = new Set([bytesToHex(rootDBKey)])
+      const roots = [this.root(), ...retainedRoots]
+      const reader = this.shallowCopy(false)
+      if (this._opts.useRootPersistence) {
+        const persistedRoot = await reader.database().get(rootDBKey)
+        if (persistedRoot !== undefined) roots.push(persistedRoot)
+      }
+
+      const retain = (key: Uint8Array) => reachable.add(bytesToHex(key))
+      const visit =
+        onValue === undefined
+          ? undefined
+          : async (value: Uint8Array, key: Uint8Array) => onValue(value, key, retain)
+      for (const root of roots) {
+        for await (const key of reader.walkReachableDBKeys(root, visit)) retain(key)
+      }
+
+      let deleted = 0
+      for await (const key of nodeDBKeys) {
+        if (!reachable.has(bytesToHex(key))) {
+          await this._db.del(key)
+          deleted++
+        }
+      }
+      return deleted
+    })
+  }
+
+  /**
+   * Yields the physical DB keys reachable from a root. Inline nodes have no DB key.
+   * When provided, the visitor receives every value and its full trie key.
+   * Missing nodes abort the walk.
+   */
+  async *walkReachableDBKeys(
+    root: Uint8Array,
+    onValue?: (value: Uint8Array, key: Uint8Array) => Promise<void>,
+  ): AsyncIterable<Uint8Array> {
+    if (equalsBytes(root, this.EMPTY_TRIE_ROOT)) return
+
+    const seen = new Set<string>()
+    const stack: { ref: NodeReferenceOrRawMPTNode; path: Nibbles }[] = [{ ref: root, path: [] }]
+    while (stack.length > 0) {
+      const { ref, path } = stack.pop()!
+      const dbKey = isRawMPTNode(ref) ? undefined : this._getDbKey(ref)
+      const key = dbKey === undefined ? undefined : bytesToHex(dbKey)
+      const alreadySeen = key !== undefined && seen.has(key)
+      if (alreadySeen && onValue === undefined) continue
+
+      const node = await this.lookupNode(ref)
+      if (key !== undefined && dbKey !== undefined && !alreadySeen) {
+        seen.add(key)
+        yield dbKey
+      }
+
+      if (node instanceof LeafMPTNode) {
+        await onValue?.(node.value(), nibblesTypeToPackedBytes(path.concat(node.key())))
+      } else if (node instanceof ExtensionMPTNode) {
+        stack.push({ ref: node.value(), path: onValue ? path.concat(node.key()) : path })
+      } else if (node instanceof BranchMPTNode) {
+        const value = node.value()
+        if (value !== null) await onValue?.(value, nibblesTypeToPackedBytes(path))
+        for (const [index, child] of node.getChildren()) {
+          stack.push({ ref: child, path: onValue ? path.concat(index) : path })
+        }
+      }
+    }
+  }
+
+  /**
    * Executes a callback for each node in the trie.
    * @param onFound - callback to call when a node is found.
    * @returns Resolves when finished walking trie.

@@ -554,6 +554,65 @@ export class MerkleStateManager implements StateManagerInterface {
   }
 
   /**
+   * Prunes unreachable account nodes, contract storage nodes, and bytecode.
+   *
+   * Run with exclusive access to the state DB and no open checkpoints. Supply physical
+   * keys from the state DB only, using an iterator that supports deletion during iteration.
+   * The current root, persisted root, and any supplied historical roots are retained.
+   */
+  async pruneState(
+    stateDBKeys: Iterable<Uint8Array> | AsyncIterable<Uint8Array>,
+    retainedRoots: readonly Uint8Array[] = [],
+  ): Promise<number> {
+    if (this._checkpointCount !== 0 || this._trie.hasCheckpoints()) {
+      throw EthereumJSErrorWithoutCode('Cannot prune state with open checkpoints')
+    }
+    await this.flush()
+
+    const reader = this._trie.shallowCopy(false)
+    const visitedStorage = new Set<string>()
+    const visitedCode = new Set<string>()
+    try {
+      return await this._trie.prune(stateDBKeys, retainedRoots, async (value, key, retain) => {
+        const account = createAccountFromRLP(value)
+        if (account.isContract()) {
+          const codeKey = this._prefixCodeHashes
+            ? concatBytes(CODEHASH_PREFIX, account.codeHash)
+            : account.codeHash
+          const codeKeyHex = bytesToUnprefixedHex(codeKey)
+          if (!visitedCode.has(codeKeyHex)) {
+            const code = await reader.database().get(codeKey)
+            if (code === undefined || !equalsBytes(this.keccakFunction(code), account.codeHash)) {
+              throw EthereumJSErrorWithoutCode('Missing or invalid contract code in DB')
+            }
+            visitedCode.add(codeKeyHex)
+            retain(codeKey)
+          }
+        }
+
+        if (equalsBytes(account.storageRoot, this._trie.EMPTY_TRIE_ROOT)) return
+        const addressHash = key.length === 20 ? (this.keccakFunction(key) as Uint8Array) : key
+        const keyPrefix = this._prefixStorageTrieKeys ? addressHash.slice(0, 7) : undefined
+        const storageID = bytesToUnprefixedHex(
+          keyPrefix === undefined
+            ? account.storageRoot
+            : concatBytes(keyPrefix, account.storageRoot),
+        )
+        if (visitedStorage.has(storageID)) return
+        const storageTrie = reader.shallowCopy(false, { keyPrefix })
+        for await (const storageKey of storageTrie.walkReachableDBKeys(account.storageRoot)) {
+          retain(storageKey)
+        }
+        visitedStorage.add(storageID)
+      })
+    } finally {
+      this._storageTries = {}
+      this._caches?.clear()
+      this.originalStorageCache.clear()
+    }
+  }
+
+  /**
    * Sets the state of the instance to that represented
    * by the provided `stateRoot`. Will error if there are uncommitted
    * checkpoints on the instance or if the state root does not exist in
