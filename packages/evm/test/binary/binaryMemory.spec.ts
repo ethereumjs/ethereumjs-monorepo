@@ -1,15 +1,14 @@
-import assert from 'node:assert'
-import { describe, it } from 'vitest'
+import { assert, describe, it } from 'vitest'
 
 import { BinaryMemory } from '../../src/binary/binaryMemory.ts'
 import { Memory } from '../../src/memory.ts'
 
-describe('[EVM/Binary] BinaryMemory', () => {
+describe('[EVM/Binary]: BinaryMemory', () => {
   it('fresh memory starts empty', () => {
     const mem = new BinaryMemory()
     assert.strictEqual(mem.wordCount, 0)
     assert.strictEqual(mem.byteLength(), 0)
-    assert.deepStrictEqual([...mem.read(0, 3)], [0, 0, 0])
+    assert.deepEqual([...mem.read(0, 3)], [0, 0, 0])
   })
 
   it('write read matches classic Memory', () => {
@@ -23,23 +22,29 @@ describe('[EVM/Binary] BinaryMemory', () => {
       const binary = new BinaryMemory()
       classic.write(offset, data.length, data)
       binary.write(offset, data.length, data)
-      assert.deepStrictEqual(
+      assert.deepEqual(
         [...binary.read(offset, data.length)],
         [...classic.read(offset, data.length)],
       )
     }
   })
 
-  it('zero size read write leaves wordCount at 0', () => {
+  it('zero size read write leaves wordCount at 0 even at huge offset', () => {
     const mem = new BinaryMemory()
-    mem.write(0, 0, new Uint8Array())
-    mem.read(0, 0)
+    mem.write(2 ** 35, 0, new Uint8Array())
+    const out = mem.read(2 ** 35, 0)
+    assert.strictEqual(out.length, 0)
     assert.strictEqual(mem.wordCount, 0)
   })
 
-  it('write rejects mismatched length', () => {
+  it('write rejects mismatched length and invalid offsets', () => {
     const mem = new BinaryMemory()
-    assert.throws(() => mem.write(0, 4, new Uint8Array(3)), /size/)
+    assert.throws(() => mem.write(0, 4, new Uint8Array(3)), /Invalid value size/)
+    assert.throws(() => mem.read(-1, 4), /BinaryMemory offset out of range/)
+    assert.throws(() => mem.writeByte(1.5, 0xff), /BinaryMemory offset out of range/)
+    assert.throws(() => mem.writeWord32(0, -1n), /BinaryMemory word out of range/)
+    assert.throws(() => mem.writeWord32(0, 1n << 256n), /BinaryMemory word out of range/)
+    assert.throws(() => mem.read(2 ** 30, 32), /BinaryMemory capacity exceeded/)
   })
 
   it('expandGas quadratic formula', () => {
@@ -82,22 +87,21 @@ describe('[EVM/Binary] BinaryMemory', () => {
     const mem = new BinaryMemory()
     const src = new Uint8Array([0xde, 0xad])
     mem.writeSlice(0, src, 0, 4)
-    assert.deepStrictEqual([...mem.read(0, 4)], [0xde, 0xad, 0, 0])
+    assert.deepEqual([...mem.read(0, 4)], [0xde, 0xad, 0, 0])
   })
 
   it('copyWithin overlap and grow', () => {
     const mem = new BinaryMemory()
     mem.write(0, 4, new Uint8Array([1, 2, 3, 4]))
     mem.copyWithin(1, 0, 3)
-    assert.deepStrictEqual([...mem.read(0, 4)], [1, 1, 2, 3])
+    assert.deepEqual([...mem.read(0, 4)], [1, 1, 2, 3])
     const classic = new Memory()
     const grow = new BinaryMemory()
     classic.write(0, 16, new Uint8Array(16).fill(0x11))
     grow.write(0, 16, new Uint8Array(16).fill(0x11))
-    classic.read(0, 16, true)
     classic.write(4090, 16, classic.read(0, 16, true))
     grow.copyWithin(4090, 0, 16)
-    assert.deepStrictEqual([...grow.read(4090, 16)], [...classic.read(4090, 16)])
+    assert.deepEqual([...grow.read(4090, 16)], [...classic.read(4090, 16)])
   })
 
   it('readSliceView and readSliceCopy semantics', () => {
@@ -105,7 +109,7 @@ describe('[EVM/Binary] BinaryMemory', () => {
     mem.write(0, 4, new Uint8Array([9, 8, 7, 6]))
     const view = mem.readSliceView(1, 2)
     const copy = mem.readSliceCopy(1, 2)
-    assert.deepStrictEqual([...view], [8, 7])
+    assert.deepEqual([...view], [8, 7])
     copy[0] = 0xff
     assert.strictEqual(mem.read(1, 1)[0], 8)
   })

@@ -1,7 +1,9 @@
 import { EthereumJSErrorWithoutCode } from '@ethereumjs/util'
 
 const INITIAL_CAPACITY = 4096
+const MAX_CAPACITY = 1 << 30
 const MASK64 = 0xffffffffffffffffn
+const EMPTY_BYTES = new Uint8Array(0)
 
 function alignWordEnd(end: number): number {
   if (end <= 0) return 0
@@ -81,10 +83,10 @@ export class BinaryMemory {
     if (need <= this._store.length) {
       return
     }
-    const cap = nextPowerOfTwo(need)
-    if (cap > 2 ** 30) {
+    if (need > MAX_CAPACITY) {
       throw EthereumJSErrorWithoutCode('BinaryMemory capacity exceeded')
     }
+    const cap = nextPowerOfTwo(need)
     const next = new Uint8Array(cap)
     next.set(this._store)
     this._store = next
@@ -180,6 +182,9 @@ export class BinaryMemory {
   read(offset: number, size: number, avoidCopy?: boolean): Uint8Array {
     assertNonNegativeInt('offset', offset)
     assertNonNegativeInt('size', size)
+    if (size === 0) {
+      return avoidCopy === true ? EMPTY_BYTES : new Uint8Array(0)
+    }
     this.ensure(offset + size)
     const loaded = this._store.subarray(offset, offset + size)
     if (avoidCopy === true) {

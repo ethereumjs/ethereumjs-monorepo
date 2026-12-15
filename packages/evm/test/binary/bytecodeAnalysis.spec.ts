@@ -1,6 +1,5 @@
-import assert from 'node:assert'
-import { bytesToBigInt, bytesToUnprefixedHex, setLengthRight } from '@ethereumjs/util'
-import { describe, it } from 'vitest'
+import { bytesToBigInt, setLengthRight } from '@ethereumjs/util'
+import { assert, describe, it } from 'vitest'
 
 import {
   analyzeBytecode,
@@ -26,9 +25,7 @@ function classicAnalysis(code: Uint8Array, eip8024Active: boolean) {
         if (pushBytes.length < bytesToPush) {
           pushBytes = setLengthRight(pushBytes, bytesToPush)
         }
-        if (pushBytes.length > 0) {
-          pushes[i + 1] = bytesToBigInt(pushBytes)
-        }
+        pushes[i + 1] = bytesToBigInt(pushBytes)
         i += bytesToPush
       } else if (opcode === 0x5b) {
         jumps[i] = 1
@@ -56,20 +53,20 @@ function assertParity(code: Uint8Array, eip8024Active: boolean) {
   for (let pc = 0; pc < code.length; pc++) {
     const classicJump = oracle.jumps[pc] === 1
     assert.strictEqual(analysis.isValidJump(pc), classicJump)
-    const push = analysis.pushAt(pc)
-    if (oracle.pushes[pc] === undefined) {
-      assert.strictEqual(push, undefined)
-    } else {
-      assert.strictEqual(push, oracle.pushes[pc])
-    }
+  }
+  // Check pc 0..code.length inclusive (handles truncated PUSH at the last byte)
+  for (let pc = 0; pc <= code.length; pc++) {
+    assert.strictEqual(analysis.pushAt(pc), oracle.pushes[pc])
   }
 }
 
-describe('[EVM/Binary] BytecodeAnalysis', () => {
-  it('parities fixtures with and without EIP-8024', () => {
+describe('[EVM/Binary]: BytecodeAnalysis', () => {
+  it('matches classic jumpdest and push analysis with and without EIP-8024', () => {
     const empty = new Uint8Array(0)
     assertParity(empty, false)
     assertParity(empty, true)
+    assert.isFalse(analyzeBytecode(empty, false).isValidJump(0))
+
     const jump0 = new Uint8Array([0x5b])
     assertParity(jump0, false)
     const jumpLast = new Uint8Array([0x00, 0x5b])
@@ -81,6 +78,7 @@ describe('[EVM/Binary] BytecodeAnalysis', () => {
     assert.strictEqual(analyzeBytecode(trunc2, false).pushAt(1), 0xff00n)
     const trunc1 = new Uint8Array([0x60])
     assertParity(trunc1, false)
+    assert.strictEqual(analyzeBytecode(trunc1, false).pushAt(1), 0n)
     const push32 = new Uint8Array(33)
     push32[0] = 0x7f
     push32.fill(0xff, 1)
@@ -105,38 +103,38 @@ describe('[EVM/Binary] BytecodeAnalysis', () => {
     assertParity(eof, true)
   })
 
-  it('WeakMap and LRU caches', () => {
+  it('caches via WeakMap and evicts oldest entry past 512 in hash LRU', () => {
     const code = new Uint8Array([0x5b])
     const a = getBytecodeAnalysis(code, false)
     const b = getBytecodeAnalysis(code, false)
     assert.strictEqual(a, b)
     const longer = new Uint8Array([0x5b, 0x00])
     assert.notStrictEqual(getBytecodeAnalysis(longer, false), a)
+
     const hash = new Uint8Array(32).fill(0x11)
     const other = new Uint8Array([0x5b])
     const byHash1 = getBytecodeAnalysisByHash(hash, code, false)
     const byHash2 = getBytecodeAnalysisByHash(hash, other, false)
     assert.strictEqual(byHash1, byHash2)
+
+    // Flag separation (:0 vs :1)
+    const byHashFlagTrue = getBytecodeAnalysisByHash(hash, code, true)
+    assert.notStrictEqual(byHashFlagTrue, byHash1)
+
+    // Fill 513 genuinely distinct 32-byte hashes so hash[0] is evicted and hash[1] survives
     const hashes: Uint8Array[] = []
+    const analyses = []
     for (let i = 0; i < 513; i++) {
       const h = new Uint8Array(32)
+      h[29] = 0x55
+      h[30] = (i >>> 8) & 0xff
       h[31] = i & 0xff
       hashes.push(h)
-      getBytecodeAnalysisByHash(h, new Uint8Array([i & 0xff]), false)
+      analyses.push(getBytecodeAnalysisByHash(h, new Uint8Array([i & 0xff]), false))
     }
-    const first = hashes[0]
-    const evicted = getBytecodeAnalysisByHash(first, new Uint8Array([0xee]), false)
-    const second = hashes[1]
-    const stillCached = getBytecodeAnalysisByHash(second, new Uint8Array([1]), false)
-    assert.notStrictEqual(bytesToUnprefixedHex(first), bytesToUnprefixedHex(second))
-    getBytecodeAnalysisByHash(first, new Uint8Array([0xee]), false)
-    assert.notStrictEqual(evicted, stillCached)
-    const hashKey = bytesToUnprefixedHex(hash)
-    getBytecodeAnalysisByHash(new Uint8Array(32).fill(0xaa), code, true)
-    assert.notStrictEqual(
-      getBytecodeAnalysisByHash(new Uint8Array(32).fill(0xaa), code, false),
-      byHash1,
-    )
-    assert.strictEqual(hashKey.length > 0, true)
+    const secondHit = getBytecodeAnalysisByHash(hashes[1], new Uint8Array([0x99]), false)
+    assert.strictEqual(secondHit, analyses[1])
+    const firstAfterEvict = getBytecodeAnalysisByHash(hashes[0], new Uint8Array([0x00]), false)
+    assert.notStrictEqual(firstAfterEvict, analyses[0])
   })
 })

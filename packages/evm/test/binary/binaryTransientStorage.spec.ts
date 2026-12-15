@@ -1,6 +1,5 @@
-import assert from 'node:assert'
 import { Address, bytesToHex } from '@ethereumjs/util'
-import { describe, it } from 'vitest'
+import { assert, describe, it } from 'vitest'
 
 import { BinaryTransientStorage } from '../../src/binary/binaryTransientStorage.ts'
 import { TransientStorage } from '../../src/transientStorage.ts'
@@ -10,7 +9,7 @@ const addrB = new Address(new Uint8Array(20).fill(2))
 const key = new Uint8Array(32).fill(0x11)
 const key2 = new Uint8Array(32).fill(0x22)
 
-describe('[EVM/Binary] BinaryTransientStorage', () => {
+describe('[EVM/Binary]: BinaryTransientStorage', () => {
   it('put get byte-equal classic', () => {
     const classic = new TransientStorage()
     const binary = new BinaryTransientStorage()
@@ -20,10 +19,10 @@ describe('[EVM/Binary] BinaryTransientStorage', () => {
       store.put(addrA, key, full)
       store.put(addrA, key2, short)
     }
-    assert.deepStrictEqual(binary.get(addrA, key), full)
-    assert.deepStrictEqual(binary.get(addrB, key), new Uint8Array(32))
+    assert.deepEqual(binary.get(addrA, key), full)
+    assert.deepEqual(binary.get(addrB, key), new Uint8Array(32))
     const missClassic = classic.get(addrB, key)
-    assert.deepStrictEqual(missClassic, new Uint8Array(32))
+    assert.deepEqual(missClassic, new Uint8Array(32))
     const miss1 = binary.getBytes(addrB.bytes, key)
     const miss2 = binary.getBytes(addrB.bytes, new Uint8Array(32).fill(0x99))
     assert.strictEqual(miss1, miss2)
@@ -45,12 +44,12 @@ describe('[EVM/Binary] BinaryTransientStorage', () => {
     const val = new Uint8Array(32).fill(7)
     binary.put(addrA, key, val)
     binary.commit()
-    assert.deepStrictEqual(binary.get(addrA, key), val)
+    assert.deepEqual(binary.get(addrA, key), val)
     assert.throws(() => binary.commit(), /Nothing to commit/)
     const fresh = new BinaryTransientStorage()
     fresh.put(addrA, key, val)
     fresh.revert()
-    assert.deepStrictEqual(fresh.get(addrA, key), new Uint8Array(32))
+    assert.deepEqual(fresh.get(addrA, key), new Uint8Array(32))
     assert.throws(() => fresh.revert(), /Nothing to revert/)
   })
 
@@ -64,7 +63,7 @@ describe('[EVM/Binary] BinaryTransientStorage', () => {
       s.checkpoint()
       s.put(addrA, key, inner)
       s.revert()
-      assert.deepStrictEqual(s.get(addrA, key), outer)
+      assert.deepEqual(s.get(addrA, key), outer)
     }
     const classic2 = new TransientStorage()
     const binary2 = new BinaryTransientStorage()
@@ -75,7 +74,7 @@ describe('[EVM/Binary] BinaryTransientStorage', () => {
       s.checkpoint()
       s.put(addrA, key, outer)
       s.revert()
-      assert.deepStrictEqual(s.get(addrA, key), inner)
+      assert.deepEqual(s.get(addrA, key), inner)
     }
   })
 
@@ -88,7 +87,7 @@ describe('[EVM/Binary] BinaryTransientStorage', () => {
       s.put(addrA, key, val)
       s.clear()
       s.revert()
-      assert.deepStrictEqual(s.get(addrA, key), new Uint8Array(32))
+      assert.deepEqual(s.get(addrA, key), new Uint8Array(32))
     }
   })
 
@@ -101,9 +100,9 @@ describe('[EVM/Binary] BinaryTransientStorage', () => {
     classic.put(addrB, key2, v2)
     binary.put(addrA, key, v1)
     binary.putBytes(addrB.bytes, key2, v2)
-    assert.deepStrictEqual(binary.toJSON(), classic.toJSON())
+    assert.deepEqual(binary.toJSON(), classic.toJSON())
     assert.strictEqual(bytesToHex(binary.getBytes(addrA.bytes, key)), bytesToHex(v1))
     binary.put(addrA, key, new Uint8Array([5]))
-    assert.deepStrictEqual(binary.get(addrA, key), new Uint8Array([5]))
+    assert.deepEqual(binary.get(addrA, key), new Uint8Array([5]))
   })
 })

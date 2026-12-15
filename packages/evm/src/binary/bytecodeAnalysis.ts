@@ -22,7 +22,8 @@ const LRU_MAX = 512
 function buildAnalysis(code: Uint8Array, eip8024Active: boolean): BytecodeAnalysis {
   const codeLength = code.length
   const validJumps = new Uint8Array((codeLength + 7) >>> 3)
-  const pushIndex = new Int32Array(codeLength).fill(-1)
+  // Length codeLength + 1 so a truncated PUSH at the final byte stores its 0n value at immediatePc === codeLength
+  const pushIndex = new Int32Array(codeLength + 1).fill(-1)
   const immediateSkip = new Uint8Array(codeLength)
   const pushValues: bigint[] = []
 
@@ -36,12 +37,10 @@ function buildAnalysis(code: Uint8Array, eip8024Active: boolean): BytecodeAnalys
         if (pushBytes.length < bytesToPush) {
           pushBytes = setLengthRight(pushBytes, bytesToPush)
         }
-        if (pushBytes.length > 0) {
-          const push = bytesToBigInt(pushBytes)
-          const immediatePc = i + 1
-          pushIndex[immediatePc] = pushValues.length
-          pushValues.push(push)
-        }
+        const push = bytesToBigInt(pushBytes)
+        const immediatePc = i + 1
+        pushIndex[immediatePc] = pushValues.length
+        pushValues.push(push)
         i += bytesToPush
       } else if (opcode === 0x5b) {
         const byteIndex = i >>> 3
@@ -82,7 +81,7 @@ function buildAnalysis(code: Uint8Array, eip8024Active: boolean): BytecodeAnalys
       return (validJumps[byteIndex] & bit) !== 0
     },
     pushAt(immediatePc: number): bigint | undefined {
-      if (immediatePc < 0 || immediatePc >= codeLength) {
+      if (immediatePc < 0 || immediatePc > codeLength) {
         return undefined
       }
       const ix = pushIndex[immediatePc]

@@ -1,10 +1,10 @@
 # WP-03: `BinaryInterpreter` Core Loop (Frontier → Osaka) & Opt-In `createEVM({ binary: true })` Wiring
 
-- **Status:** `SCOPED` *(promotes to `READY_FOR_PLANNING` after `WP-02` is `DONE`)*
+- **Status:** `READY_FOR_PLANNING` *(promoted 2026-12-15 after `WP-02` review)*
 - **Dependencies:** `WP-02` (`DONE`)
 - **Packages Touched:** `@ethereumjs/evm`
 - **Coordinator:** Gemini 4 Neon
-- **Planner:** Grok 4.7 *(pending WP-02)*
+- **Planner:** Grok 4.7 *(next)*
 - **Implementer:** Composer 2.5 *(pending plan)*
 
 ---

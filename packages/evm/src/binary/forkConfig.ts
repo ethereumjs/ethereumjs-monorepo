@@ -127,15 +127,17 @@ const cache = new WeakMap<Common, ForkConfig>()
 const watched = new WeakSet<Common>()
 
 function paramNumber(common: Common, name: string): number {
+  let raw: bigint
   try {
-    const value = Number(common.param(name))
-    if (!Number.isSafeInteger(value)) {
-      throw EthereumJSErrorWithoutCode(`ForkConfig param ${name} is not a safe integer`)
-    }
-    return value
+    raw = common.param(name)
   } catch {
     return 0
   }
+  const value = Number(raw)
+  if (!Number.isSafeInteger(value)) {
+    throw EthereumJSErrorWithoutCode(`ForkConfig param ${name} is not a safe integer`)
+  }
+  return value
 }
 
 function buildEipFlags(common: Common): bigint {

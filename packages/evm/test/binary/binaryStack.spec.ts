@@ -1,6 +1,5 @@
-import assert from 'node:assert'
 import { readBigIntFromBytes32, writeBigIntToBytes32 } from '@ethereumjs/util'
-import { describe, it } from 'vitest'
+import { assert, describe, it } from 'vitest'
 
 import {
   BinaryStack,
@@ -12,17 +11,20 @@ import { Stack } from '../../src/stack.ts'
 
 import { createRng } from './rng.ts'
 
-describe('[EVM/Binary] BinaryStack', () => {
+function assertEvmError(fn: () => void, expected: string): void {
+  try {
+    fn()
+    assert.fail(`expected EVMError(${expected})`)
+  } catch (e: unknown) {
+    assert.strictEqual((e as EVMError).error, expected)
+  }
+}
+
+describe('[EVM/Binary]: BinaryStack', () => {
   it('empty pop and peekAt(0) throw STACK_UNDERFLOW', () => {
     const stack = new BinaryStack()
-    assert.throws(
-      () => stack.pop(),
-      (e: EVMError) => e.error === EVMError.errorMessages.STACK_UNDERFLOW,
-    )
-    assert.throws(
-      () => stack.peekAt(0),
-      (e: EVMError) => e.error === EVMError.errorMessages.STACK_UNDERFLOW,
-    )
+    assertEvmError(() => stack.pop(), EVMError.errorMessages.STACK_UNDERFLOW)
+    assertEvmError(() => stack.peekAt(0), EVMError.errorMessages.STACK_UNDERFLOW)
   })
 
   it('push pop round-trip preserves backing length', () => {
@@ -38,32 +40,20 @@ describe('[EVM/Binary] BinaryStack', () => {
     for (let i = 0; i < 1024; i++) {
       full.push(BigInt(i))
     }
-    assert.throws(
-      () => full.push(0n),
-      (e: EVMError) => e.error === EVMError.errorMessages.STACK_OVERFLOW,
-    )
+    assertEvmError(() => full.push(0n), EVMError.errorMessages.STACK_OVERFLOW)
     const small = new BinaryStack(3)
     small.push(1n)
     small.push(2n)
     small.push(3n)
-    assert.throws(
-      () => small.push(4n),
-      (e: EVMError) => e.error === EVMError.errorMessages.STACK_OVERFLOW,
-    )
+    assertEvmError(() => small.push(4n), EVMError.errorMessages.STACK_OVERFLOW)
   })
 
   it('dup checks underflow before overflow', () => {
     const stack = new BinaryStack(2)
     stack.push(1n)
     stack.push(2n)
-    assert.throws(
-      () => stack.dup(3),
-      (e: EVMError) => e.error === EVMError.errorMessages.STACK_UNDERFLOW,
-    )
-    assert.throws(
-      () => stack.dup(1),
-      (e: EVMError) => e.error === EVMError.errorMessages.STACK_OVERFLOW,
-    )
+    assertEvmError(() => stack.dup(3), EVMError.errorMessages.STACK_UNDERFLOW)
+    assertEvmError(() => stack.dup(1), EVMError.errorMessages.STACK_OVERFLOW)
   })
 
   it('swap edge cases', () => {
@@ -75,11 +65,8 @@ describe('[EVM/Binary] BinaryStack', () => {
     two.push(1n)
     two.push(2n)
     two.swap(1)
-    assert.deepStrictEqual(two.toBigIntArray(), [2n, 1n])
-    assert.throws(
-      () => two.swap(2),
-      (e: EVMError) => e.error === EVMError.errorMessages.STACK_UNDERFLOW,
-    )
+    assert.deepEqual(two.toBigIntArray(), [2n, 1n])
+    assertEvmError(() => two.swap(2), EVMError.errorMessages.STACK_UNDERFLOW)
   })
 
   it('exchange matches EIP-8024 shape and classic', () => {
@@ -91,7 +78,8 @@ describe('[EVM/Binary] BinaryStack', () => {
     }
     binary.exchange(1, 2)
     classic.exchange(1, 2)
-    assert.deepStrictEqual(binary.toBigIntArray(), classic.getStack())
+    assert.deepEqual(binary.toBigIntArray(), classic.getStack())
+    assert.deepEqual(binary.toBigIntArray(), [1n, 3n, 2n, 4n])
     const b2 = new BinaryStack()
     const c2 = new Stack()
     b2.push(5n)
@@ -100,7 +88,7 @@ describe('[EVM/Binary] BinaryStack', () => {
     c2.push(6n)
     b2.exchange(0, 1)
     c2.exchange(0, 1)
-    assert.deepStrictEqual(b2.toBigIntArray(), c2.getStack())
+    assert.deepEqual(b2.toBigIntArray(), c2.getStack())
   })
 
   it('toBigIntArray matches classic and does not alias backing', () => {
@@ -114,7 +102,7 @@ describe('[EVM/Binary] BinaryStack', () => {
     binary.dup(2)
     classic.dup(2)
     const exported = binary.toBigIntArray()
-    assert.deepStrictEqual(exported, classic.getStack())
+    assert.deepEqual(exported, classic.getStack())
     exported.push(999n)
     assert.strictEqual(binary.length, 5)
   })
@@ -139,25 +127,37 @@ describe('[EVM/Binary] BinaryStack', () => {
     }
   })
 
-  it('stack pool acquire and release', () => {
+  it('stack pool acquire and release respects cap of 32', () => {
+    // Drain any pre-existing pool entries first
+    for (let i = 0; i < 32; i++) {
+      acquireBinaryStack(1024)
+    }
     const s = new BinaryStack()
     const items = s.items
     releaseBinaryStack(s)
     const acquired = acquireBinaryStack(1024)
     assert.strictEqual(acquired.length, 0)
     assert.strictEqual(acquired.items, items)
-    const pools: BinaryStack[] = []
+
+    const released: bigint[][] = []
     for (let i = 0; i < 33; i++) {
       const stack = new BinaryStack()
+      released.push(stack.items)
       releaseBinaryStack(stack)
-      pools.push(stack)
     }
-    const after = acquireBinaryStack(1024)
-    assert.strictEqual(after.length, 0)
+    const popped = new Set<bigint[]>()
+    for (let i = 0; i < 32; i++) {
+      popped.add(acquireBinaryStack(1024).items)
+    }
+    // The 33rd released array was dropped because the pool was at cap (32)
+    assert.isFalse(popped.has(released[32]))
+    assert.strictEqual(popped.size, 32)
+
     const custom = new BinaryStack(8)
     releaseBinaryStack(custom)
     const again = acquireBinaryStack(8)
-    assert.notStrictEqual(again.items.length, 1024)
+    assert.notStrictEqual(again.items, custom.items)
+    assert.strictEqual(again.items.length, 8)
   })
 
   it('fuzz 200 steps seed 0x0202 matches classic Stack(32)', () => {
@@ -204,14 +204,18 @@ describe('[EVM/Binary] BinaryStack', () => {
           binary.peek(args.peek)
         }
       }
+      let classicErr: string | undefined
       try {
         runClassic()
-        runBinary()
-        assert.deepStrictEqual(classic.getStack(), binary.toBigIntArray())
-      } catch (ce: any) {
-        assert.throws(runBinary, (be: EVMError) => be.error === ce.error)
-        assert.deepStrictEqual(classic.getStack(), binary.toBigIntArray())
+      } catch (ce: unknown) {
+        classicErr = (ce as EVMError).error
       }
+      if (classicErr !== undefined) {
+        assertEvmError(runBinary, classicErr)
+      } else {
+        runBinary()
+      }
+      assert.deepEqual(binary.toBigIntArray(), classic.getStack())
     }
   })
 })

@@ -552,9 +552,11 @@ Finish, from `packages/evm`:
 
 ---
 
-## 3. Implementation Notes & Deviations (Implementer — Composer 2.5)
+## 3. Implementation Notes & Deviations (Implementer — Composer 2.5 + Coordinator Review)
 
-1. **`BinaryJournal`** — Uses the same `journalHeight` / `journalDiff` checkpoint model as classic `Journal` (no DEBUG branches) so differential warmth tests stay bit-for-bit. Byte fast-path aliases (`*Bytes`) delegate to the hex paths. A future pass can reintroduce flat undo logs once frame semantics are proven equivalent under fuzz.
-2. **`ForkConfig.opcodeBaseGas`** — `getOpcodesForHF` requires EVM `paramsEVM`; `compileForkConfig` calls `common.updateParams(paramsEVM)` on first opcode lookup failure (same practical requirement as `createEVM`). Tests pass `paramsEVM` explicitly via `withEvmParams`.
-3. **Differential journal tests** — `commit` / `revert` without a prior `checkpoint` matches classic observables (warmth cleared after that pair); always-warm addresses warmed before `checkpoint` stay warm after `revert` on the nested frame.
-4. **`BinaryTransientStorage`** — Shared `ZERO_32` miss buffer; `clear()` matches classic (mark stack untouched).
+1. **`BinaryJournal` (Coordinator rewrite):** Composer's initial implementation had copied classic `Journal`'s per-checkpoint `Set`/`Map` diff allocations. Rewritten to the planned flat append-only undo log (`_undoKind`/`_undoId`/`_undoSlot` parallel arrays, dense integer address IDs, `Uint8Array` warm flags, lazy slot sets) with zero allocations on `checkpoint()`/`commit()`/`revert()`/`addWarmedAddress()`, verified bit-for-bit against classic `Journal` across 150-step fuzz, 3-level nested commit/revert, RIPEMD-160 EIP-161 rules, access list reporting, and preimages.
+2. **`BinaryMemory` (Coordinator fix):** Guarded `need > MAX_CAPACITY` (`2^30`) before `nextPowerOfTwo(need)` to eliminate a signed 32-bit `<<=` infinite loop on oversized requests, and added a zero-length early return on `read(offset, 0)` so zero-byte reads at huge offsets never expand the backing buffer.
+3. **`BytecodeAnalysis` (Coordinator fix):** Sized `pushIndex` to `codeLength + 1` so a truncated `PUSH` at the final byte of code stores `0n` at `immediatePc === codeLength`, matching classic `cachedPushes[code.length]`. Fixed the 513-hash LRU eviction test so all 513 keys are distinct (`h[30]` + `h[31]`).
+4. **`ForkConfig` (Coordinator fix):** Moved the `Number.isSafeInteger` assertion outside the missing-param `try/catch` in `paramNumber` so out-of-range numeric params throw instead of silently returning `0`. `compileForkConfig` loads `paramsEVM` on demand when `getOpcodesForHF` requires them.
+5. **Browser-safe specs (Coordinator fix):** Replaced `import assert from 'node:assert'` with Vitest `assert` across all six `packages/evm/test/binary/*.spec.ts` files per `api-tests.mdc`.
+6. **`BinaryTransientStorage`:** Shared `ZERO_32` miss buffer; `clear()` matches classic (mark stack untouched).

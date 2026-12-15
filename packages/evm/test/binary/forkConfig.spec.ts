@@ -1,6 +1,5 @@
-import assert from 'node:assert'
 import { Common, Hardfork, Mainnet } from '@ethereumjs/common'
-import { describe, it } from 'vitest'
+import { assert, describe, it } from 'vitest'
 
 import {
   EIP_FLAG_2929,
@@ -29,7 +28,7 @@ const HFS = [
   Hardfork.Amsterdam,
 ] as const
 
-describe('[EVM/Binary] ForkConfig', () => {
+describe('[EVM/Binary]: ForkConfig', () => {
   for (const hardfork of HFS) {
     it(`opcodeBaseGas matches getOpcodesForHF on ${hardfork}`, () => {
       const common = withEvmParams(new Common({ chain: Mainnet, hardfork }))
@@ -65,7 +64,7 @@ describe('[EVM/Binary] ForkConfig', () => {
     assert.strictEqual(forkAtLeast(cfg, 'homestead'), false)
   })
 
-  it('flat gas constants per hardfork', () => {
+  it('flat gas constants per hardfork and unsafe integer rejection', () => {
     const chainstart = compileForkConfig(
       new Common({ chain: Mainnet, hardfork: Hardfork.Chainstart }),
     )
@@ -79,6 +78,10 @@ describe('[EVM/Binary] ForkConfig', () => {
     const amsterdam = new Common({ chain: Mainnet, hardfork: Hardfork.Amsterdam })
     const amCfg = compileForkConfig(amsterdam)
     assert.strictEqual(amCfg.coldAccountAccessGas, Number(amsterdam.param('coldaccountaccessGas')))
+
+    const huge = withEvmParams(new Common({ chain: Mainnet, hardfork: Hardfork.Prague }))
+    huge.updateParams({ 1: { memoryGas: 2 ** 60 } })
+    assert.throws(() => compileForkConfig(huge), /not a safe integer/)
   })
 
   it('eipFlags and cache invalidation', () => {
