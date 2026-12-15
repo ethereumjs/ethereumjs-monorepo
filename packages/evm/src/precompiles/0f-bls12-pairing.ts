@@ -13,7 +13,7 @@ import type { PrecompileInput } from './types.ts'
 
 /** BLS12-381 pairing check precompile (0x0f, EIP-2537). */
 export async function precompile0f(opts: PrecompileInput): Promise<ExecResult> {
-  const pName = getPrecompileName('11')
+  const pName = getPrecompileName('0f')
   const bls = (opts._EVM as EVM)['_bls']!
 
   const baseGas = opts.common.param('bls12381PairingBaseGas')
