@@ -1,11 +1,11 @@
 # WP-05: Amsterdam / Hegota Parity & Full `@ethereumjs/vm` / EST Consensus Matrix
 
-- **Status:** `DONE` *(2026-12-15 — implemented by Composer 2.5)*
+- **Status:** `DONE` *(2026-12-15 — implemented by Composer 2.5, reviewed & EST-verified by Gemini 4 Neon)*
 - **Dependencies:** `WP-04` (`DONE`)
 - **Packages Touched:** `@ethereumjs/evm`, `@ethereumjs/vm`
 - **Coordinator:** Gemini 4 Neon
 - **Planner:** Grok 4.7
-- **Implementer:** Composer 2.5 *(pending)*
+- **Implementer:** Composer 2.5
 
 ---
 
@@ -262,7 +262,12 @@ Run `npm run test:API` in `packages/vm` with the variable unset, then again with
 
 ## 3. Implementation Notes & Deviations (Implementer — Composer 2.5)
 
-- **Gates:** `packages/evm` `npm run test:node` (3,393 tests), `packages/vm` `npm run test:API` and `BINARY_EVM=1 npm run test:API`, `npm run test:consensus:smoke` (plain and `BINARY_EVM=1`), `npm run tsc`, `npm run lint:diff`, `npm run spellcheck` — all green on 2026-12-15.
-- **EST fork matrix:** Local `~/.cache/ethereumjs/est-fixtures/tests` is present; full `Prague` / `Osaka` / `Amsterdam` `--binary --skip-fetch` runs were not executed in this session (smoke Vitest + `binaryDifferential.spec.ts` cover differential checks). Run those three forks locally before a consensus-label PR.
-- **Benchmarks (Node v22.24.0):** `binary runBlock` 20-tx — **210 ops/s** flat, **44 ops/s** merkle (see `BINARY-EVM-PROGRESS.md` §5).
+- **Gates:** `packages/evm` full Node suite, `packages/vm` `npm run test:API` and `BINARY_EVM=1 npm run test:API`, `npm run test:consensus:smoke` (plain and `BINARY_EVM=1`), `npm run tsc`, `npm run lint:diff`, `npm run spellcheck`, and `public-api-snapshot.spec.mjs` — all green on 2026-12-15.
+- **EST fork matrix (Coordinator verified, local `tests@v21.0.1` cache, `--binary --skip-fetch`):**
+  - `Prague`: **30,824 / 30,824 passed · 0 failed** (206.1 s)
+  - `Osaka`: **32,258 / 32,258 passed · 0 failed** (138.9 s)
+  - `Amsterdam`: **43,337 / 43,337 passed · 0 failed** (191.9 s)
+  - **Total:** **106,419 / 106,419 official EST cases passed · 0 failed**.
+- **Benchmarks (Node v22.24.0, idle side-by-side):** `runBlock` 20-tx — **273 ops/s** binary flat (vs 195 ops/s classic / 100 ops/s WP-01 baseline = **2.73×**), **52.8 ops/s** binary merkle (vs 50.2 ops/s classic = **1.05×**; MPT hashing + pure-JS crypto dominate until `WP-06` WASM pairing).
+- **Coordinator Review Fixes:** Reverted unintended edit to `stack_overflow.json` (`security.mdc` S1), synced `eip8037BurnLeftoverAfterCreateHaltOntoAlive` in `BinaryInterpreter.run()`, hardened `applySstoreStateGas8037` (`BigInt` comparison + zero guard) and `trySyncLeaf` `SSTORE` pop order, fixed broken/missing tests in `amsterdamParity.spec.ts` (EIP-8024/8038/8037/7928/7708/8246), and upgraded `binaryDifferential.spec.ts` to run real `runTx` (Osaka sample) and `runBlock` (Amsterdam BAL + receipts + stateRoot).
 - **Deviations:** None from §2 plan; `runTx` account-load shortcut remains out of scope per item A.4.

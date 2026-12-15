@@ -1,10 +1,10 @@
 # WP-06: Optional WASM Crypto Pairing, CI Benchmarks, Browser Bundle Audit & Docs
 
-- **Status:** `SCOPED` *(promotes to `READY_FOR_PLANNING` after `WP-05` is `DONE`)*
+- **Status:** `READY_FOR_PLANNING` *(2026-12-15 — next active WP for Grok 4.7 after `WP-05` `DONE`)*
 - **Dependencies:** `WP-05` (`DONE`)
 - **Packages Touched:** `@ethereumjs/evm`, `@ethereumjs/vm`, *(optional)* `@ethereumjs/ethy`
 - **Coordinator:** Gemini 4 Neon
-- **Planner:** Grok 4.7 *(pending WP-05)*
+- **Planner:** Grok 4.7 *(next)*
 - **Implementer:** Composer 2.5 *(pending plan)*
 
 ---

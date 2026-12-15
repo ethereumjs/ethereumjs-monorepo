@@ -170,6 +170,7 @@ function applySstoreStateGas8037(
   const amount =
     BigInt(frame.fork.stateBytesPerStorageSet) *
     frame.evm.stateGasAccountant.costPerStateByte(frame.env.block.header.gasLimit)
+  if (amount === 0n) return HALT_NONE
   const addrKey = bytesToHex(frame.addressBytes)
   const evm = frame.evm
   if (current === 0n && value !== 0n) {
@@ -180,7 +181,7 @@ function applySstoreStateGas8037(
       remaining -= fromReservoir
     }
     if (remaining > 0n) {
-      if (frame.gasLeft < Number(remaining)) {
+      if (BigInt(frame.gasLeft) < remaining) {
         frame.gasLeft = 0
         return HALT_OUT_OF_GAS
       }
@@ -411,6 +412,7 @@ export function trySyncLeaf(
 
       const halt = charge(frame, cost, opPc)
       if (halt !== HALT_NONE) return halt
+      stack._len = sp - 2
       const valueBytes = word === 0n ? EMPTY : bigIntToBytes(word)
       const stored = stateManager.putStorageSync(frame.addressBytes, frame.slotScratch, valueBytes)
       if (!stored) {
@@ -419,7 +421,6 @@ export function trySyncLeaf(
       recordBalStorageWrite(frame, valueBytes, originalRaw)
       const stateGasHalt = applySstoreStateGas8037(frame, originalVal, currentVal, word)
       if (stateGasHalt !== HALT_NONE) return stateGasHalt
-      stack._len = sp - 2
       return HALT_NONE
     }
     default:

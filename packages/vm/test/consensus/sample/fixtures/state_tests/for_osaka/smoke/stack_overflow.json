@@ -4,11 +4,7 @@
       "currentCoinbase": "0x2adc25683035aa028b764671dc4e24fc4885e100",
       "currentGasLimit": "0x0f4240",
       "currentNumber": "0x01",
-      "currentTimestamp": "0x03e8",
-      "currentRandom": "0x0000000000000000000000000000000000000000000000000000000000000000",
-      "previousHash": "0x0000000000000000000000000000000000000000000000000000000000000000",
-      "currentBaseFee": "0x01",
-      "currentExcessBlobGas": "0x00"
+      "currentTimestamp": "0x03e8"
     },
     "pre": {
       "0xcccccccccccccccccccccccccccccccccccccccc": {

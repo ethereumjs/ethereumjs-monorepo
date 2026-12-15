@@ -222,6 +222,14 @@ export class BinaryInterpreter implements BinaryFrame {
         halt = await runAsyncOpcode(this, op, this.pc, this.fork.opcodeBaseGas[op])
         if (halt !== HALT_NONE) break
       }
+      if (
+        (halt === HALT_NONE || halt === HALT_STOP) &&
+        this.classicDelegate?.['_runState'].eip8037BurnLeftoverAfterCreateHaltOntoAlive === true &&
+        this.gasLeft > 0
+      ) {
+        this.gasLeft = 0
+        halt = HALT_OUT_OF_GAS
+      }
       return this.snapshot(halt)
     } finally {
       releaseStack(this.stack)
