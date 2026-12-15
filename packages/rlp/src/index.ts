@@ -223,7 +223,13 @@ function utf8ToBytes(utf: string): Uint8Array {
 
 /** Transform an integer into its hexadecimal value */
 function numberToHex(integer: number | bigint): string {
-  if (integer < 0) {
+  if (typeof integer === 'number') {
+    // NaN / Infinity / floats must not fall through: `!NaN` is true, so the
+    // empty-bytes shortcut in toBytes would otherwise encode them as 0x80.
+    if (!Number.isInteger(integer) || !Number.isSafeInteger(integer) || integer < 0) {
+      throw EthereumJSErrorWithoutCode('Invalid integer as argument, must be unsigned!')
+    }
+  } else if (integer < 0n) {
     throw EthereumJSErrorWithoutCode('Invalid integer as argument, must be unsigned!')
   }
   const hex = integer.toString(16)
@@ -260,6 +266,15 @@ function toBytes(v: Input): Uint8Array {
     return utf8ToBytes(v)
   }
   if (typeof v === 'number' || typeof v === 'bigint') {
+    // Validate before the falsy shortcut: `!NaN === true` would otherwise
+    // encode NaN as the empty byte string (0x80).
+    if (typeof v === 'number') {
+      if (!Number.isInteger(v) || !Number.isSafeInteger(v) || v < 0) {
+        throw EthereumJSErrorWithoutCode('Invalid integer as argument, must be unsigned!')
+      }
+    } else if (v < 0n) {
+      throw EthereumJSErrorWithoutCode('Invalid integer as argument, must be unsigned!')
+    }
     if (!v) {
       return Uint8Array.from([])
     }
@@ -306,6 +321,15 @@ export function decode(input: Input, stream?: false): Uint8Array | NestedUint8Ar
 export function decode(input: Input, stream?: true): Decoded
 /** decode helper. */
 export function decode(input: Input, stream = false): Uint8Array | NestedUint8Array | Decoded {
+  // encode() accepts number/bigint as integer values. decode() must not treat them as
+  // raw RLP byte streams via toBytes(); that made decode(128) look like empty string
+  // (0x80) and decode(192) look like empty list (0xc0). See #4456.
+  if (typeof input === 'number' || typeof input === 'bigint') {
+    throw EthereumJSErrorWithoutCode(
+      'RLP decode does not accept number/bigint; pass encoded bytes (or decode(encode(n)))',
+    )
+  }
+
   if (typeof input === 'undefined' || input === null || (input as any).length === 0) {
     return Uint8Array.from([])
   }
