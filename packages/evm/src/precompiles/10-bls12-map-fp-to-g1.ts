@@ -13,7 +13,7 @@ import type { PrecompileInput } from './types.ts'
 
 /** BLS12-381 field-element-to-G1 map precompile (0x10, EIP-2537). */
 export async function precompile10(opts: PrecompileInput): Promise<ExecResult> {
-  const pName = getPrecompileName('12')
+  const pName = getPrecompileName('10')
   const bls = (opts._EVM as EVM)['_bls']!
 
   // note: the gas used is constant; even if the input is incorrect.
