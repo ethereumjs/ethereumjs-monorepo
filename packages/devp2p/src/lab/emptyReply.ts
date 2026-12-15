@@ -20,6 +20,7 @@ const ETH_LIST_REPLY: Record<string, { name: string; min: number; max?: number }
   GET_RECEIPTS: { name: 'RECEIPTS', min: 63 },
   GET_NODE_DATA: { name: 'NODE_DATA', min: 63, max: 66 },
   GET_POOLED_TRANSACTIONS: { name: 'POOLED_TRANSACTIONS', min: 65 },
+  GET_BLOCK_ACCESS_LISTS: { name: 'BLOCK_ACCESS_LISTS', min: 71 },
 }
 
 function emptyEthReply(
@@ -31,7 +32,13 @@ function emptyEthReply(
   if (!spec) return undefined
   if (version < spec.min) return undefined
   if (spec.max !== undefined && version > spec.max) return undefined
-  if (version >= 66) return { name: spec.name, rlp: [requestIdOf(payload), []] }
+  if (version >= 66) {
+    // eth/70 receipt replies carry a complete-range flag before the list.
+    if (name === 'GET_RECEIPTS' && version >= 70) {
+      return { name: spec.name, rlp: [requestIdOf(payload), new Uint8Array(), []] }
+    }
+    return { name: spec.name, rlp: [requestIdOf(payload), []] }
+  }
   return { name: spec.name, rlp: [] }
 }
 

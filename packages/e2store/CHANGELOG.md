@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/)
 (modification: no type change headlines) and this project adheres to
 [Semantic Versioning](http://semver.org/spec/v2.0.0.html).
 
+## Unreleased
+
+### `@ethereumjs/e2store`
+
+- ERA1 and E2HS block tuple reads no longer copy the rest of the file for every entry (zero-copy views instead of copies). Iterating a full mainnet ERA1 file drops from ~9s to ~50ms, and `validateERA1()` from ~13s to ~2s. Entry `data` returned by these readers is now a view into the input bytes, as with `readEntry()`.
+
 ## 10.0.0 - 2025-04-29
 
 ### Overview

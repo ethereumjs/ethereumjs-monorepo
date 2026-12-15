@@ -377,7 +377,8 @@ async function hasRightElement(trie: MerklePatriciaTrie, key: Nibbles): Promise<
       pos += node.keyLength()
       node = await trie.lookupNode(node._value)
     } else if (node instanceof LeafMPTNode) {
-      return false
+      // A leaf with another key lies on the right side when its key is greater
+      return nibblesCompare(node._nibbles, key.slice(pos)) > 0
     } else {
       throw EthereumJSErrorWithoutCode('invalid node')
     }
@@ -414,7 +415,7 @@ async function hasRightElement(trie: MerklePatriciaTrie, key: Nibbles): Promise<
  * @param keysRaw - key list of leaf data being proven.
  * @param values - value list of leaf data being proven, one-to-one correspondence with keys.
  * @param proof - proof node list, or `null` for an all-elements proof (both keys must be `null` too)
- * @param useKeyHashingFunction - hash function for secure trie key hashing (default: keccak256)
+ * @param useKeyHashingFunction - trie node RLP hashing and secure key hashing when enabled (default: keccak256)
  * @returns a flag to indicate whether there exists more trie node in the trie
  */
 export async function verifyMerkleRangeProof(
@@ -451,9 +452,7 @@ export async function verifyMerkleRangeProof(
   // All elements proof
   if (proof === null && firstKey === null && lastKey === null) {
     const trie = new MerklePatriciaTrie({ useKeyHashingFunction })
-    for (let i = 0; i < keys.length; i++) {
-      await trie.put(nibblesTypeToPackedBytes(keys[i]), values[i])
-    }
+    await trie.putSortedLeaves(keysRaw, values, keys)
     if (!equalsBytes(rootHash, trie.root())) {
       throw EthereumJSErrorWithoutCode('invalid all elements proof: root mismatch')
     }
@@ -528,10 +527,7 @@ export async function verifyMerkleRangeProof(
     trie.root(trie.EMPTY_TRIE_ROOT)
   }
 
-  // Put all elements to the trie
-  for (let i = 0; i < keys.length; i++) {
-    await trie.put(nibblesTypeToPackedBytes(keys[i]), values[i])
-  }
+  await trie.putSortedLeaves(keysRaw, values, keys)
 
   // Compare rootHash
   if (!equalsBytes(trie.root(), rootHash)) {

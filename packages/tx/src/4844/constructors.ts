@@ -21,6 +21,7 @@ import {
 import { paramsTx } from '../params.ts'
 import { TransactionType } from '../types.ts'
 import { accessListBytesToJSON } from '../util/access.ts'
+import { txTypeBytes, validateNotArray } from '../util/internal.ts'
 
 import { Blob4844Tx, NetworkWrapperType, assertBlobNetworkWrapperVersion } from './tx.ts'
 
@@ -31,7 +32,6 @@ import type {
   JSONBlobTxNetworkWrapper,
   TxOptions,
 } from '../types.ts'
-import { txTypeBytes, validateNotArray } from '../util/internal.ts'
 import type { TxData, TxValuesArray } from './tx.ts'
 
 const validateBlobTransactionNetworkWrapper = (
@@ -259,7 +259,7 @@ export function createBlob4844TxFromRLP(serialized: Uint8Array, opts: TxOptions 
  * @throws If the leading type byte is not `0x03`
  * @throws If the wrapper has other than 4 or 5 RLP elements
  * @throws If the decoded tx has no `to` address
- * @throws If the network wrapper version is invalid
+ * @throws If the network wrapper version is invalid, or a five-item wrapper has a version other than 1
  * @throws If KZG proof verification fails
  * @throws If versioned hashes do not match commitments
  */
@@ -294,6 +294,12 @@ export function createBlob4844TxFromSerializedNetworkWrapper(
   } else if (networkTxValues.length === 5) {
     ;[txValues, networkWrapperVersion, blobs, kzgCommitments, kzgProofs] =
       networkTxValues as BlobEIP7594NetworkValuesArray
+    // EIP-7594 sets `wrapper_version` to the byte 1; version 0 is only the four-item wrapper
+    if (!equalsBytes(networkWrapperVersion, Uint8Array.from([NetworkWrapperType.EIP7594]))) {
+      throw EthereumJSErrorWithoutCode(
+        `Invalid networkWrapperVersion=${bytesToHex(networkWrapperVersion)} in a five-item network wrapper`,
+      )
+    }
   } else {
     throw Error(`Expected 4 or 5 values in the deserialized network transaction`)
   }

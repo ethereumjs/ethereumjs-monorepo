@@ -1,11 +1,8 @@
 import { createBlockFromBytesArray, createBlockHeaderFromBytesArray } from '@ethereumjs/block'
-import type { Block } from '@ethereumjs/block'
 import { Common, Hardfork, Mainnet } from '@ethereumjs/common'
 import * as devp2p from '@ethereumjs/devp2p'
-import type { ETH, Peer } from '@ethereumjs/devp2p'
 import { RLP } from '@ethereumjs/rlp'
 import { createTxFromBlockBodyData } from '@ethereumjs/tx'
-import type { TypedTransaction } from '@ethereumjs/tx'
 import {
   bytesToHex,
   bytesToInt,
@@ -17,6 +14,10 @@ import {
 } from '@ethereumjs/util'
 import chalk from 'chalk'
 import { LRUCache } from 'lru-cache'
+
+import type { Block } from '@ethereumjs/block'
+import type { ETH, Peer } from '@ethereumjs/devp2p'
+import type { TypedTransaction } from '@ethereumjs/tx'
 
 const PRIVATE_KEY = randomBytes(32)
 

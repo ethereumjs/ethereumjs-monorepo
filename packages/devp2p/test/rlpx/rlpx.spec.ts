@@ -1,13 +1,14 @@
 // Tests written with help from CodiumAI
 
-import assert from 'assert'
 import { Common, Mainnet } from '@ethereumjs/common'
 import { randomBytes } from '@ethereumjs/util'
 import { secp256k1 } from '@noble/curves/secp256k1.js'
+import assert from 'assert'
 import { EventEmitter } from 'eventemitter3'
 import { describe, expect, it, vi } from 'vitest'
 
 import { RLPx, pk2id } from '../../src/index.ts'
+import { Peer } from '../../src/rlpx/peer.ts'
 
 import type { RLPxOptions } from '../../src/index.ts'
 
@@ -29,6 +30,7 @@ describe('[Devp2p/RLPx]: transport', () => {
     expect(rlpx['_privateKey']).toEqual(privateKey)
     expect(rlpx.id).toEqual(pk2id(secp256k1.getPublicKey(privateKey, false)))
     expect(rlpx['_timeout']).toEqual(options.timeout)
+    expect(rlpx['_pingTimeout']).toEqual(options.timeout)
     expect(rlpx['_maxPeers']).toEqual(options.maxPeers)
     expect(rlpx.clientId).toEqual(options.clientId)
     expect(rlpx['_remoteClientIdFilter']).toBeUndefined()
@@ -76,7 +78,7 @@ describe('[Devp2p/RLPx]: transport', () => {
       address: '127.0.0.1',
       id: new Uint8Array([11, 12, 13, 14, 15]),
     }
-    rlpx['_peers'].set('0b0c0d0e0f', {} as any)
+    rlpx['_peers'].set('0b0c0d0e0f', Object.create(Peer.prototype) as Peer)
 
     try {
       await rlpx.connect(mockPeer)
@@ -101,10 +103,6 @@ describe('[Devp2p/RLPx]: transport', () => {
       10,
       'returns default number of open slots (i.e. `max_peers`) on startup',
     )
-    assert.strictEqual(
-      rlpx['_getOpenQueueSlots'](),
-      20,
-      'returns default number of open queue slots on startup',
-    )
+    assert.strictEqual(rlpx['_getOpenQueueSlots'](), 512, 'dial queue capacity on startup')
   })
 })

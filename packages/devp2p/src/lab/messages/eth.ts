@@ -1,7 +1,13 @@
-import { type PrefixedHexString, hexToBytes, intToBytes } from '@ethereumjs/util'
+import {
+  type PrefixedHexString,
+  bigIntToUnpaddedBytes,
+  hexToBytes,
+  intToBytes,
+  intToUnpaddedBytes,
+} from '@ethereumjs/util'
 
-import { EthMessageCodes } from '../../protocol/eth.ts'
 import { buildGetBlockHeadersFromJSON, ethUsesBlockRangeStatus } from '../../protocol/eth/codec.ts'
+import { EthMessageCodes } from '../../protocol/eth.ts'
 import { jsonToRlpInput } from '../payloadCodec.ts'
 
 import type { Input } from '@ethereumjs/rlp'
@@ -12,6 +18,7 @@ export type EthStatusFields = {
   bestHash: string
   genesisHash: string
   latestBlock?: string
+  earliestBlock?: string
 }
 
 function hx(s: string): PrefixedHexString {
@@ -22,20 +29,29 @@ export function ethStatusFromFields(fields: EthStatusFields, ethVersion = 68): E
   const genesisHash = hexToBytes(hx(fields.genesisHash))
   const bestHash = hexToBytes(hx(fields.bestHash))
   if (ethUsesBlockRangeStatus(ethVersion)) {
+    const latestBytes =
+      fields.latestBlock !== undefined
+        ? bigIntToUnpaddedBytes(BigInt(hx(fields.latestBlock)))
+        : intToUnpaddedBytes(0)
+    const earliestBytes =
+      fields.earliestBlock !== undefined
+        ? bigIntToUnpaddedBytes(BigInt(hx(fields.earliestBlock)))
+        : latestBytes
     return {
       genesisHash,
-      earliestBlock: intToBytes(0),
+      earliestBlock: earliestBytes,
       latestBlockHash: bestHash,
-      ...(fields.latestBlock !== undefined
-        ? { latestBlock: hexToBytes(hx(fields.latestBlock)) }
-        : {}),
+      latestBlock: latestBytes,
     }
   }
   return {
-    td: hexToBytes(hx(fields.td)),
+    td: bigIntToUnpaddedBytes(BigInt(hx(fields.td))),
     bestHash,
     genesisHash,
-    latestBlock: fields.latestBlock !== undefined ? hexToBytes(hx(fields.latestBlock)) : undefined,
+    latestBlock:
+      fields.latestBlock !== undefined
+        ? bigIntToUnpaddedBytes(BigInt(hx(fields.latestBlock)))
+        : undefined,
   }
 }
 

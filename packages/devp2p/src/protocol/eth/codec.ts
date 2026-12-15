@@ -1,4 +1,5 @@
-import { intToBytes } from '@ethereumjs/util'
+import { RLP } from '@ethereumjs/rlp'
+import { intToBytes, intToUnpaddedBytes } from '@ethereumjs/util'
 
 import { EthMessageCodes } from './codes.ts'
 
@@ -19,6 +20,82 @@ export type GetBlockHeadersJSON = {
   limit?: number
   skip?: number
   reverse?: boolean
+}
+
+/** Decoded ETH response envelope. */
+export type DecodedEthResponse<T extends object> = T & { requestId?: Uint8Array }
+
+function decodePayload(payload: Uint8Array): unknown {
+  try {
+    return RLP.decode(payload)
+  } catch {
+    return undefined
+  }
+}
+
+function decodeResponseList(
+  version: number,
+  payload: Uint8Array,
+): { requestId?: Uint8Array; rows: unknown[] } | undefined {
+  const decoded = decodePayload(payload)
+  if (!Array.isArray(decoded)) return undefined
+  if (!ethUsesRequestId(version)) return { rows: decoded }
+  if (decoded.length !== 2 || !(decoded[0] instanceof Uint8Array) || !Array.isArray(decoded[1])) {
+    return undefined
+  }
+  return { requestId: decoded[0], rows: decoded[1] }
+}
+
+function rowsAreLists(rows: unknown[]): boolean {
+  return rows.every((row) => Array.isArray(row))
+}
+
+function decodedResponse<T extends object>(
+  requestId: Uint8Array | undefined,
+  value: T,
+): DecodedEthResponse<T> {
+  return requestId === undefined ? value : { ...value, requestId }
+}
+
+/** Decode an ETH `BlockHeaders` payload without throwing on malformed RLP. */
+export function tryDecodeEthBlockHeaders(
+  version: number,
+  payload: Uint8Array,
+): DecodedEthResponse<{ headers: unknown[][] }> | undefined {
+  const decoded = decodeResponseList(version, payload)
+  if (decoded === undefined || !rowsAreLists(decoded.rows)) return undefined
+  return decodedResponse(decoded.requestId, { headers: decoded.rows as unknown[][] })
+}
+
+/** Decode an ETH `BlockBodies` payload without throwing on malformed RLP. */
+export function tryDecodeEthBlockBodies(
+  version: number,
+  payload: Uint8Array,
+): DecodedEthResponse<{ bodies: unknown[][] }> | undefined {
+  const decoded = decodeResponseList(version, payload)
+  if (decoded === undefined || !rowsAreLists(decoded.rows)) return undefined
+  return decodedResponse(decoded.requestId, { bodies: decoded.rows as unknown[][] })
+}
+
+/** Decode an ETH `Receipts` payload without throwing on malformed RLP. */
+export function tryDecodeEthReceipts(
+  version: number,
+  payload: Uint8Array,
+): DecodedEthResponse<{ receipts: unknown[][] }> | undefined {
+  const decoded = decodeResponseList(version, payload)
+  if (decoded === undefined || !rowsAreLists(decoded.rows)) return undefined
+  return decodedResponse(decoded.requestId, { receipts: decoded.rows as unknown[][] })
+}
+
+/** Decode an eth/71 `BlockAccessLists` payload without throwing on malformed RLP. */
+export function tryDecodeEthBlockAccessLists(
+  version: number,
+  payload: Uint8Array,
+): DecodedEthResponse<{ blockAccessLists: unknown[] }> | undefined {
+  if (version < 71) return undefined
+  const decoded = decodeResponseList(version, payload)
+  if (decoded === undefined) return undefined
+  return decodedResponse(decoded.requestId, { blockAccessLists: decoded.rows })
 }
 
 /** eth/66+ request–response pairs carry a request id (EIP-2481). */
@@ -58,12 +135,12 @@ export function getBlockHeadersQueryFromJSON(
   const requestId =
     fields.requestId !== undefined
       ? typeof fields.requestId === 'number'
-        ? intToBytes(fields.requestId)
+        ? intToUnpaddedBytes(fields.requestId)
         : hexToBytes(fields.requestId.startsWith('0x') ? fields.requestId : `0x${fields.requestId}`)
-      : intToBytes(1)
-  const limit = intToBytes(fields.limit ?? fields.max ?? 1)
-  const skip = intToBytes(fields.skip ?? 0)
-  const reverse = fields.reverse ? intToBytes(1) : intToBytes(0)
+      : intToUnpaddedBytes(1)
+  const limit = intToUnpaddedBytes(fields.limit ?? fields.max ?? 1)
+  const skip = intToUnpaddedBytes(fields.skip ?? 0)
+  const reverse = fields.reverse ? intToUnpaddedBytes(1) : intToUnpaddedBytes(0)
   let startBlock: Input
   if (fields.blockHash !== undefined) {
     startBlock = hexToBytes(
@@ -71,7 +148,9 @@ export function getBlockHeadersQueryFromJSON(
     )
   } else if (fields.block !== undefined) {
     startBlock =
-      typeof fields.block === 'number' ? intToBytes(fields.block) : hexToBytes(String(fields.block))
+      typeof fields.block === 'number'
+        ? intToUnpaddedBytes(fields.block)
+        : hexToBytes(String(fields.block))
   } else {
     startBlock = hexToBytes(`0x${'00'.repeat(32)}`)
   }

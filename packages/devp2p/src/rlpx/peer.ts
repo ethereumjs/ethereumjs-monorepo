@@ -8,30 +8,55 @@ import {
   equalsBytes,
   hexToBytes,
   intToBytes,
+  intToUnpaddedBytes,
   utf8ToBytes,
 } from '@ethereumjs/util'
 import debugDefault from 'debug'
 import { EventEmitter } from 'eventemitter3'
 import * as snappy from 'snappyjs'
 
+import { MAX_ETHY_MESSAGE_BYTES } from '../protocol/ethy/codec.ts'
 import { DISCONNECT_REASON, DisconnectReasonNames } from '../types.ts'
 import { devp2pDebug, formatLogData } from '../util.ts'
 
 import { ECIES } from './ecies.ts'
+import {
+  MAX_RLPX_COMPRESSED_FRAME_BYTES,
+  MAX_RLPX_CONTROL_UNCOMPRESSED_BYTES,
+  MAX_RLPX_SUBPROTOCOL_UNCOMPRESSED_BYTES,
+  readSnappyUncompressedLength,
+} from './snappyBounds.ts'
+import { SocketByteQueue } from './socketByteQueue.ts'
+import { subprotocolErrorDropsPeer } from './subprotocolError.ts'
 
-import type { Socket } from 'net'
 import type { Common } from '@ethereumjs/common'
 import type { Debugger } from 'debug'
+import type { Socket } from 'net'
 import type { Protocol } from '../protocol/protocol.ts'
 import type { Capabilities, PeerOptions } from '../types.ts'
 
 const DEBUG_BASE_NAME = 'rlpx:peer'
+
 const verbose = debugDefault('verbose').enabled
 
 const BASE_PROTOCOL_VERSION = 5
 const BASE_PROTOCOL_LENGTH = 16
+const MAX_INBOUND_SOCKET_QUEUE_BYTES = 24 * 1024 * 1024
+const MAX_HELLO_CAPABILITIES = 64
 
 const PING_INTERVAL = 15000 // 15 sec * 1000
+const MAX_HELLO_CLIENT_ID_CHARS = 256
+
+/** Strip ASCII control / ESC from untrusted HELLO clientId strings. */
+export function sanitizeHelloClientId(raw: string): string {
+  let out = ''
+  for (let i = 0; i < raw.length && out.length < MAX_HELLO_CLIENT_ID_CHARS; i++) {
+    const code = raw.charCodeAt(i)
+    if (code <= 0x1f || code === 0x7f) continue
+    out += raw[i]
+  }
+  return out
+}
 
 export type PREFIXES = (typeof PREFIXES)[keyof typeof PREFIXES]
 
@@ -66,10 +91,15 @@ interface ProtocolDescriptor {
   length?: number
 }
 
+interface HelloWireCapability {
+  name: string
+  version: number
+}
+
 interface Hello {
   protocolVersion: number
   clientId: string
-  capabilities: Capabilities[]
+  capabilities: HelloWireCapability[]
   port: number
   id: Uint8Array
 }
@@ -81,6 +111,7 @@ export class Peer {
   public common: Common
   protected _port: number
   public readonly id: Uint8Array
+  public readonly inbound: boolean
   protected _remoteClientIdFilter?: string[]
   protected _remoteId: Uint8Array
   protected _EIP8: Uint8Array | boolean
@@ -90,7 +121,8 @@ export class Peer {
   protected _hello: Hello | null
   protected _nextPacketSize: number
   protected _socket: Socket
-  protected _socketData: Uint8Array
+  protected _socketQueue: SocketByteQueue
+  protected _lastPingSentAt: number | null
   protected _pingIntervalId: NodeJS.Timeout | null
   protected _pingTimeoutId: NodeJS.Timeout | null
   protected _closed: boolean
@@ -108,6 +140,16 @@ export class Peer {
    */
   _protocols: ProtocolDescriptor[]
 
+  /**
+   * When set, subprotocol frames (not base `Peer` messages) are routed here first.
+   * Return `handled` to skip {@link Protocol._handleMessage}; `default` keeps legacy dispatch.
+   */
+  subprotocolDispatch?: (
+    protocolName: string,
+    msgCode: number,
+    payload: Uint8Array,
+  ) => 'handled' | 'default'
+
   constructor(options: PeerOptions) {
     this.events = new EventEmitter()
 
@@ -117,6 +159,7 @@ export class Peer {
     this.common = options.common
     this._port = options.port
     this.id = options.id
+    this.inbound = options.inbound ?? false
     this._remoteClientIdFilter = options.remoteClientIdFilter
 
     // ECIES session
@@ -132,7 +175,8 @@ export class Peer {
 
     // socket
     this._socket = options.socket
-    this._socketData = new Uint8Array()
+    this._socketQueue = new SocketByteQueue()
+    this._lastPingSentAt = null
     this._socket.on('data', this._onSocketData.bind(this))
     this._socket.on('error', (err: Error) => this.events.emit('error', err))
     this._socket.once('close', this._onSocketClose.bind(this))
@@ -144,7 +188,7 @@ export class Peer {
     this._closed = false
     this._disconnectWe = null
     this._pingIntervalId = null
-    this._pingTimeout = options.timeout
+    this._pingTimeout = options.pingTimeout ?? options.timeout
     this._pingTimeoutId = null
 
     // sub-protocols
@@ -246,8 +290,8 @@ export class Peer {
     const payload: HelloMsg = [
       intToBytes(BASE_PROTOCOL_VERSION),
       this.clientId,
-      this._capabilities!.map((c) => [utf8ToBytes(c.name), intToBytes(c.version)]),
-      this._port === null ? new Uint8Array(0) : intToBytes(this._port),
+      this._capabilities!.map((c) => [utf8ToBytes(c.name), intToUnpaddedBytes(c.version)]),
+      !this._port ? new Uint8Array(0) : intToUnpaddedBytes(this._port),
       this.id,
     ]
 
@@ -282,7 +326,17 @@ export class Peer {
     this._disconnectReason = reason
     this._disconnectWe = true
     this._closed = true
-    setTimeout(() => this._socket.end(), 2000) // 2 sec * 1000
+    this._socketQueue.clear()
+    setTimeout(() => {
+      try {
+        this._socket.end()
+      } catch {
+        /* ignore */
+      }
+      setTimeout(() => {
+        if (!this._socket.destroyed) this._socket.destroy()
+      }, 500)
+    }, 2000)
   }
 
   /** Send a base-protocol PING (devp2p keepalive). */
@@ -304,6 +358,7 @@ export class Peer {
 
     if (this._sendMessage(PREFIXES.PING, data) !== true) return
 
+    this._lastPingSentAt = Date.now()
     clearTimeout(this._pingTimeoutId!)
     this._pingTimeoutId = setTimeout(() => {
       this.disconnect(DISCONNECT_REASON.TIMEOUT)
@@ -330,13 +385,13 @@ export class Peer {
    */
   _handleAuth() {
     const bytesCount = this._nextPacketSize
-    const parseData = this._socketData.subarray(0, bytesCount)
+    const parseData = this._socketQueue.peek(bytesCount)
     if (!this._eciesSession['_gotEIP8Auth']) {
       if (parseData.subarray(0, 1) === hexToBytes('0x04')) {
         this._eciesSession.parseAuthPlain(parseData)
       } else {
         this._eciesSession['_gotEIP8Auth'] = true
-        this._nextPacketSize = bytesToInt(this._socketData.subarray(0, 2)) + 2
+        this._nextPacketSize = bytesToInt(this._socketQueue.peek(2)) + 2
         return
       }
     } else {
@@ -345,7 +400,7 @@ export class Peer {
     this._state = 'Header'
     this._nextPacketSize = 32
     process.nextTick(() => this._sendAck())
-    this._socketData = this._socketData.subarray(bytesCount)
+    this._socketQueue.consume(bytesCount)
   }
 
   /**
@@ -353,7 +408,7 @@ export class Peer {
    */
   _handleAck() {
     const bytesCount = this._nextPacketSize
-    const parseData = this._socketData.subarray(0, bytesCount)
+    const parseData = this._socketQueue.peek(bytesCount)
     if (!this._eciesSession['_gotEIP8Ack']) {
       if (parseData.subarray(0, 1) === hexToBytes('0x04')) {
         this._eciesSession.parseAckPlain(parseData)
@@ -363,7 +418,7 @@ export class Peer {
           )
       } else {
         this._eciesSession['_gotEIP8Ack'] = true
-        this._nextPacketSize = bytesToInt(this._socketData.subarray(0, 2)) + 2
+        this._nextPacketSize = bytesToInt(this._socketQueue.peek(2)) + 2
         return
       }
     } else {
@@ -376,20 +431,48 @@ export class Peer {
     this._state = 'Header'
     this._nextPacketSize = 32
     process.nextTick(() => this._sendHello())
-    this._socketData = this._socketData.subarray(bytesCount)
+    this._socketQueue.consume(bytesCount)
   }
 
   /**
    * HELLO message received
    */
   _handleHello(payload: any) {
+    if (
+      !Array.isArray(payload) ||
+      payload.length < 5 ||
+      !(payload[0] instanceof Uint8Array) ||
+      payload[0].length > 4 ||
+      !(payload[1] instanceof Uint8Array) ||
+      !Array.isArray(payload[2]) ||
+      payload[2].length > MAX_HELLO_CAPABILITIES ||
+      !(payload[3] instanceof Uint8Array) ||
+      payload[3].length > 4 ||
+      !(payload[4] instanceof Uint8Array) ||
+      payload[4].length !== 64
+    ) {
+      return this.disconnect(DISCONNECT_REASON.PROTOCOL_ERROR)
+    }
+    const capabilities: HelloWireCapability[] = []
+    for (const item of payload[2]) {
+      if (!Array.isArray(item) || item.length < 2) {
+        return this.disconnect(DISCONNECT_REASON.PROTOCOL_ERROR)
+      }
+      if (
+        !(item[0] instanceof Uint8Array) ||
+        item[0].length > 16 ||
+        !(item[1] instanceof Uint8Array) ||
+        item[1].length > 4
+      ) {
+        return this.disconnect(DISCONNECT_REASON.PROTOCOL_ERROR)
+      }
+      capabilities.push({ name: bytesToUtf8(item[0]), version: bytesToInt(item[1]) })
+    }
     this._hello = {
-      protocolVersion: bytesToInt(payload[0]),
-      clientId: bytesToUtf8(payload[1]),
-      capabilities: payload[2].map((item: any) => {
-        return { name: bytesToUtf8(item[0]), version: bytesToInt(item[1]) }
-      }),
-      port: bytesToInt(payload[3]),
+      protocolVersion: bytesToInt(payload[0] as Uint8Array),
+      clientId: sanitizeHelloClientId(bytesToUtf8(payload[1])),
+      capabilities,
+      port: bytesToInt(payload[3] as Uint8Array),
       id: payload[4],
     }
 
@@ -453,6 +536,13 @@ export class Peer {
     if (this._protocols.length === 0) {
       return this.disconnect(DISCONNECT_REASON.USELESS_PEER)
     }
+    // snap/1 without eth cannot exchange STATUS. eth/68-only peers land here
+    // once this node speaks eth/69 and later.
+    const offeredEth = this._capabilities?.some((cap) => cap.name === 'eth') === true
+    const negotiatedEth = this._protocols.some((item) => item.protocol.constructor.name === 'ETH')
+    if (offeredEth && !negotiatedEth) {
+      return this.disconnect(DISCONNECT_REASON.USELESS_PEER)
+    }
 
     this._connected = true
     this._pingIntervalId = setInterval(() => this._sendPing(), PING_INTERVAL)
@@ -467,6 +557,7 @@ export class Peer {
    */
   _handleDisconnect(payload: any) {
     this._closed = true
+    this._socketQueue.clear()
     // When `payload` is from rlpx it is `Uint8Array` and when from subprotocol it is `[Uint8Array]`
     this._disconnectReason = (
       payload instanceof Uint8Array
@@ -499,7 +590,10 @@ export class Peer {
    */
   _handlePong() {
     clearTimeout(this._pingTimeoutId!)
-    this.events.emit('pong')
+    const rttMs =
+      this._lastPingSentAt !== null ? Math.max(0, Date.now() - this._lastPingSentAt) : undefined
+    this._lastPingSentAt = null
+    this.events.emit('pong', rttMs)
   }
 
   /**
@@ -529,19 +623,44 @@ export class Peer {
    */
   _handleHeader() {
     const bytesCount = this._nextPacketSize
-    const parseData = this._socketData.subarray(0, bytesCount)
+    const parseData = this._socketQueue.peek(bytesCount)
     this.DEBUG &&
       this._logger(`Received header ${this._socket.remoteAddress}:${this._socket.remotePort}`)
     const size = this._eciesSession.parseHeader(parseData)
     if (size === undefined) {
       this.DEBUG && this._logger('invalid header size!')
+      this.disconnect(DISCONNECT_REASON.PROTOCOL_ERROR)
+      return
+    }
+    if (size > MAX_RLPX_COMPRESSED_FRAME_BYTES) {
+      this.disconnect(DISCONNECT_REASON.PROTOCOL_ERROR)
       return
     }
 
     this._state = 'Body'
     this._nextPacketSize = size + 16
     if (size % 16 > 0) this._nextPacketSize += 16 - (size % 16)
-    this._socketData = this._socketData.subarray(bytesCount)
+    this._socketQueue.consume(bytesCount)
+  }
+
+  _snappyUncompressedLimit(protocolName: string): number {
+    if (protocolName === 'Peer') return MAX_RLPX_CONTROL_UNCOMPRESSED_BYTES
+    if (protocolName === 'ETHY') return MAX_ETHY_MESSAGE_BYTES
+    return MAX_RLPX_SUBPROTOCOL_UNCOMPRESSED_BYTES
+  }
+
+  _uncompressSnappyPayload(compressed: Uint8Array, protocolName: string): Uint8Array | undefined {
+    const limit = this._snappyUncompressedLimit(protocolName)
+    const uncompressedLen = readSnappyUncompressedLength(compressed)
+    if (uncompressedLen === undefined || uncompressedLen > limit) {
+      this.disconnect(
+        protocolName === 'Peer'
+          ? DISCONNECT_REASON.PROTOCOL_ERROR
+          : DISCONNECT_REASON.SUBPROTOCOL_ERROR,
+      )
+      return undefined
+    }
+    return snappy.uncompress(compressed)
   }
 
   /**
@@ -549,12 +668,17 @@ export class Peer {
    */
   _handleBody() {
     const bytesCount = this._nextPacketSize
-    const parseData = this._socketData.subarray(0, bytesCount)
+    const parseData = this._socketQueue.peek(bytesCount)
     const body = this._eciesSession.parseBody(parseData)
     if (!body) {
       this.DEBUG && this._logger('empty body!')
+      this.disconnect(DISCONNECT_REASON.PROTOCOL_ERROR)
       return
     }
+    // Consume the decrypted frame before dispatching so synchronous disconnect()
+    // calls inside handlers (which clear `_socketQueue`) do not leave a stale
+    // consume at the end of `_handleBody()`.
+    this._socketQueue.consume(bytesCount)
     this.DEBUG &&
       this._logger(
         `Received body ${this._socket.remoteAddress}:${this._socket.remotePort} ${formatLogData(
@@ -597,7 +721,9 @@ export class Peer {
       let compressed = false
       const origPayload = payload
       if (this._hello !== null && this._hello.protocolVersion >= 5) {
-        payload = snappy.uncompress(payload)
+        const uncompressed = this._uncompressSnappyPayload(payload, protocolName)
+        if (uncompressed === undefined) return
+        payload = uncompressed
         compressed = true
       }
       // Hotfix, 2021-09-21
@@ -622,20 +748,29 @@ export class Peer {
             if (compressed) {
               payload = RLP.decode(origPayload)
             } else {
-              payload = RLP.decode(snappy.uncompress(payload))
+              const uncompressed = this._uncompressSnappyPayload(payload, 'Peer')
+              if (uncompressed === undefined) return
+              payload = RLP.decode(uncompressed)
             }
           } else {
             throw EthereumJSErrorWithoutCode(e)
           }
         }
       }
+      if (protocolName !== 'Peer' && this.subprotocolDispatch !== undefined) {
+        const route = this.subprotocolDispatch(protocolName, msgCode, payload)
+        if (route === 'handled') {
+          return
+        }
+      }
       protocolObj.protocol._handleMessage?.(msgCode, payload)
     } catch (err: any) {
-      this.disconnect(DISCONNECT_REASON.SUBPROTOCOL_ERROR)
-      this.DEBUG && this._logger(`Error on peer subprotocol message handling: ${err}`)
       this.events.emit('error', err)
+      if (subprotocolErrorDropsPeer(protocolName, msgCode)) {
+        this.disconnect(DISCONNECT_REASON.SUBPROTOCOL_ERROR)
+      }
+      this.DEBUG && this._logger(`Error on peer subprotocol message handling: ${err}`)
     }
-    this._socketData = this._socketData.subarray(bytesCount)
   }
 
   /**
@@ -644,9 +779,13 @@ export class Peer {
    */
   _onSocketData(data: Uint8Array) {
     if (this._closed) return
-    this._socketData = concatBytes(this._socketData, data)
+    this._socketQueue.push(data)
+    if (this._socketQueue.byteLength > MAX_INBOUND_SOCKET_QUEUE_BYTES) {
+      this.disconnect(DISCONNECT_REASON.PROTOCOL_ERROR)
+      return
+    }
     try {
-      while (this._socketData.length >= this._nextPacketSize) {
+      while (!this._closed && this._socketQueue.byteLength >= this._nextPacketSize) {
         switch (this._state) {
           case 'Auth':
             this._handleAuth()
@@ -677,6 +816,7 @@ export class Peer {
     clearTimeout(this._pingTimeoutId!)
 
     this._closed = true
+    this._socketQueue.clear()
     if (this._connected) this.events.emit('close', this._disconnectReason, this._disconnectWe)
   }
 
@@ -695,6 +835,41 @@ export class Peer {
   getId() {
     if (this._remoteId === null) return null
     return this._remoteId
+  }
+
+  /** TCP address of the remote node. This process is the other end of the socket. */
+  remoteTcpLabel(): string {
+    const host = this._socket.remoteAddress ?? '?'
+    const port = this._socket.remotePort ?? '?'
+    return `${host}:${port}`
+  }
+
+  /** Remote TCP endpoint after connect (for client peer books). */
+  endpointTcp(): { address: string; tcpPort: number } | undefined {
+    const address = this._socket.remoteAddress
+    const tcpPort = this._socket.remotePort
+    if (address === undefined || address === '' || tcpPort === undefined) return undefined
+    return { address, tcpPort }
+  }
+
+  /**
+   * TCP endpoint for peer exchange (HELLO `port` when advertised, else socket).
+   */
+  advertisedTcpEndpoint(): { address: string; tcpPort: number } | undefined {
+    const socketEp = this.endpointTcp()
+    if (socketEp === undefined) return undefined
+    let { address } = socketEp
+    if (address.startsWith('::ffff:')) {
+      address = address.slice('::ffff:'.length)
+    }
+    if (address === '0.0.0.0') {
+      address = '127.0.0.1'
+    }
+    const helloPort = this._hello?.port ?? 0
+    if (helloPort > 0) {
+      return { address, tcpPort: helloPort }
+    }
+    return socketEp
   }
 
   getHelloMessage() {

@@ -1,7 +1,7 @@
 import { DPT } from '@ethereumjs/devp2p'
+import { SIGNER_A } from '@ethereumjs/testdata'
 import { assert, describe, it } from 'vitest'
 
-import { SIGNER_A } from '@ethereumjs/testdata'
 import { Config } from '../../../src/index.ts'
 import { PeerPool } from '../../../src/net/peerpool.ts'
 import { RlpxServer } from '../../../src/net/server/index.ts'

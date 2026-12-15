@@ -130,7 +130,7 @@ npx devp2p peer add 127.0.0.1 30302 --tcp 30302 --wait
 npx devp2p peer list
 ```
 
-(`--wait` until RLPx is up. Both daemons send a default mainnet genesis **STATUS** on connect so the link is not dropped after 5 seconds (`TIMEOUT`). A later `eth send STATUS` is a no-op if that already happened. **`peer list`** should still show index `0`. Redial after every daemon restart.)
+(`--wait` until RLPx is up. Both daemons send a default mainnet genesis **STATUS** on connect so the link is not dropped after 10 seconds (`TIMEOUT`). A later `eth send STATUS` is a no-op if that already happened. **`peer list`** should still show index `0`. Redial after every daemon restart.)
 
 ```bash
 npx devp2p eth send STATUS --json '{"td":"0x040000000000","bestHash":"0xd4e56740f876aef8c010b86a40d5f56745a118d0906a34e69aec8c0db1cb8fa3","genesisHash":"0xd4e56740f876aef8c010b86a40d5f56745a118d0906a34e69aec8c0db1cb8fa3"}'
@@ -240,6 +240,51 @@ rlpx.events.on('peer:added', (peer) => {
 ```
 
 Construct `dpt` and `rlpx` with a secp256k1 private key, pass **`common`** and **`capabilities`** (e.g. `[ETH.eth68, SNAP.snap]` from `@ethereumjs/devp2p`) into `RLPx`, and optionally attach the same **`dpt`** instance so discovered peers feed RLPx dials.
+
+### Threaded network
+
+For clients that want devp2p off the main thread (UI, RPC, or EVM workers), use **`createThreadedNetwork`** and **`Devp2pWorkerClient`**. A dedicated `worker_threads` Worker runs `DPT` + `RLPx`; the main thread sends commands and receives telemetry plus raw ETH/SNAP payloads over `postMessage` (large frames use transferable `ArrayBuffer`s).
+
+Discovery throttling and empty-wire **Good Citizen** replies for `GET_*` messages are enabled by default in the worker host. Pass **`goodCitizen: false`** when you want every inbound subprotocol frame on the main thread.
+
+```ts
+import {
+  createThreadedNetwork,
+  genPrivateKey,
+  resolveThreadedNetworkModuleUrl,
+} from '@ethereumjs/devp2p'
+
+const workerModuleUrl = resolveThreadedNetworkModuleUrl(import.meta.url)
+
+const client = await createThreadedNetwork(
+  {
+    privateKey: genPrivateKey(),
+    chain: 'mainnet',
+    capabilities: ['eth68', 'snap1'],
+    listenPort: 30303,
+    status: {
+      td: '0x040000000000',
+      bestHash: '0xd4e56740f876aef8c010b86a40d5f56745a118d0906a34e69aec8c0db1cb8fa3',
+      genesisHash: '0xd4e56740f876aef8c010b86a40d5f56745a118d0906a34e69aec8c0db1cb8fa3',
+    },
+  },
+  workerModuleUrl,
+)
+
+client.events.on('telemetry', (snap) => {
+  /* peer ids, caps, RTT, worker diagnostics */
+})
+client.events.on('protocol', ({ protocol, peerId, code, payload }) => {
+  /* handle ETH/SNAP not answered in the worker */
+})
+
+client.connectPeer({ id: remoteId, address: '127.0.0.1', udpPort: 30304, tcpPort: 30304 })
+client.stop()
+```
+
+**Try it locally (monorepo).** From `packages/devp2p`, run **`npm run threaded:smoke`**. That script starts a real `worker_threads` Worker plus an in-process peer, connects them on localhost, prints a telemetry snapshot, sends a SNAP `GET_ACCOUNT_RANGE`, and checks the Good Citizen empty `ACCOUNT_RANGE` reply. No mainnet sockets required.
+
+Use **`inProcess: true`** (MessageChannel host, no Worker file) in unit tests. For a real Worker, pass **`resolveThreadedNetworkModuleUrl(import.meta.url)`** as the second argument (works against TypeScript sources in this repo and against `dist/esm` after **`npm run build`**).
 
 ### Layer guide
 
@@ -385,7 +430,7 @@ The `EthereumJS` GitHub organization and its repositories are managed by members
 [devp2p-npm-link]: https://www.npmjs.org/package/ethereumjs-devp2p
 [devp2p-issues-badge]: https://img.shields.io/github/issues/ethereumjs/ethereumjs-monorepo/package:%20devp2p?label=issues
 [devp2p-issues-link]: https://github.com/ethereumjs/ethereumjs-monorepo/issues?q=is%3Aopen+is%3Aissue+label%3A"package%3A+devp2p"
-[devp2p-actions-badge]: https://github.com/ethereumjs/ethereumjs-monorepo/workflows/Devp2p/badge.svg
-[devp2p-actions-link]: https://github.com/ethereumjs/ethereumjs-monorepo/actions?query=workflow%3A%22Devp2p%22
+[devp2p-actions-badge]: https://github.com/ethereumjs/ethereumjs-monorepo/actions/workflows/build.yml/badge.svg?branch=master
+[devp2p-actions-link]: https://github.com/ethereumjs/ethereumjs-monorepo/actions/workflows/build.yml
 [devp2p-coverage-badge]: https://codecov.io/gh/ethereumjs/ethereumjs-monorepo/branch/master/graph/badge.svg?flag=devp2p
 [devp2p-coverage-link]: https://codecov.io/gh/ethereumjs/ethereumjs-monorepo/tree/master/packages/devp2p

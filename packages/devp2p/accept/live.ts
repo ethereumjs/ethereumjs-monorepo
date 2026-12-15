@@ -9,13 +9,13 @@ import { bytesToHex, bytesToUnprefixedHex, equalsBytes, randomBytes } from '@eth
 import { keccak_256 } from '@noble/hashes/sha3.js'
 
 import { DPT, EthMessageCodes, RLPx } from '../src/index.ts'
+import { Peer } from '../src/rlpx/peer.ts'
 
 import { eth68Playbook } from './playbooks/eth68.ts'
 import { eth69Playbook } from './playbooks/eth69.ts'
 
 import type { Common as CommonType } from '@ethereumjs/common'
 import type { ETH as EthProtocol } from '../src/protocol/eth.ts'
-import { Peer } from '../src/rlpx/peer.ts'
 import type { PeerInfo } from '../src/types.ts'
 
 const TOTAL_BUDGET_MS = 60_000

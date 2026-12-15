@@ -5,9 +5,11 @@ import {
   hexToBytes,
 } from '@ethereumjs/util'
 
+import type { EOACode7702AuthorizationListItemUnsigned } from '@ethereumjs/util'
+
 const privateKey = hexToBytes('0x45A915E4D060149EB4365960E6A7A45F334393093061116B197E3240065FF2D8')
 
-const unsigned = {
+const unsigned: EOACode7702AuthorizationListItemUnsigned = {
   chainId: '0x',
   address: '0x0000000000000000000000000000000000001000',
   nonce: '0x',

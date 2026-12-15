@@ -1,8 +1,9 @@
 name: Build
 on:
   pull_request:
-    # synchronize / labeled re-read PR labels (test: browser, test: performance).
-    types: [opened, reopened, synchronize, ready_for_review, labeled]
+    # Do not use `labeled`: metadata-only edits (e.g. PR state WIP → merge ready) must not
+    # rerun Build. Opt-in jobs read labels on opened / synchronize / ready_for_review instead.
+    types: [opened, reopened, synchronize, ready_for_review]
   push:
     branches: [master]
     tags: ['*']
@@ -18,17 +19,22 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.head_ref || github.run_id }}-build-v2
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - id: keys
         run: echo "dep-cache-key=npm-${{ hashFiles('package-lock.json') }}-${{ github.run_id }}" >> "$GITHUB_OUTPUT"
 
-      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: npm-modules
         with:
           path: |
@@ -36,7 +42,7 @@ jobs:
           key: npm-modules-${{ hashFiles('package-lock.json') }}
 
       - name: Use Node.js 26
-        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
           cache: 'npm'
@@ -62,14 +68,14 @@ jobs:
 
       - name: Save node_modules
         if: steps.npm-modules.outputs.cache-hit != 'true'
-        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             **/node_modules
           key: npm-modules-${{ hashFiles('package-lock.json') }}
 
       - name: Save build workspace
-        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ github.workspace }}
           key: ${{ steps.keys.outputs.dep-cache-key }}
@@ -90,6 +96,7 @@ jobs:
       common: ${{ steps.affected.outputs.common }}
       devp2p: ${{ steps.affected.outputs.devp2p }}
       evm: ${{ steps.affected.outputs.evm }}
+      ethy: ${{ steps.affected.outputs.ethy }}
       examples: ${{ steps.affected.outputs.examples }}
       mpt: ${{ steps.affected.outputs.mpt }}
       static: ${{ steps.affected.outputs.static }}
@@ -103,6 +110,7 @@ jobs:
       common_coverage: ${{ steps.affected.outputs.common_coverage }}
       devp2p_coverage: ${{ steps.affected.outputs.devp2p_coverage }}
       evm_coverage: ${{ steps.affected.outputs.evm_coverage }}
+      ethy_coverage: ${{ steps.affected.outputs.ethy_coverage }}
       mpt_coverage: ${{ steps.affected.outputs.mpt_coverage }}
       static_coverage: ${{ steps.affected.outputs.static_coverage }}
       statemanager_coverage: ${{ steps.affected.outputs.statemanager_coverage }}
@@ -111,16 +119,17 @@ jobs:
       vm-pr_coverage: ${{ steps.affected.outputs['vm-pr_coverage'] }}
       workspaces: ${{ steps.affected.outputs.workspaces }}
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 1
 
       - name: Fetch PR base
         if: github.event_name == 'pull_request'
         run: git fetch --no-tags --depth=1 origin ${{ github.event.pull_request.base.sha }}
 
-      - name: Verify affected-job selector
-        run: node --test scripts/ci-affected.spec.mjs
+      - name: Verify repo CI scripts
+        run: node --test scripts/ci-affected.spec.mjs scripts/ethy-cla.spec.mjs
 
       - name: Compute affected CI jobs
         id: affected
@@ -133,28 +142,34 @@ jobs:
   binarytree:
     needs: [build, detect]
     if: needs.detect.outputs.binarytree == 'true'
-    uses: ./.github/workflows/binarytree-build.yml
+    uses: ./.github/workflows/package-tests.yml
     secrets: inherit
     with:
       dep-cache-key: ${{ needs.build.outputs.dep-cache-key }}
+      job: binarytree
+      packages: binarytree
       run-coverage: ${{ needs.detect.outputs.binarytree_coverage == 'true' }}
 
   block:
     needs: [build, detect]
     if: needs.detect.outputs.block == 'true'
-    uses: ./.github/workflows/block-build.yml
+    uses: ./.github/workflows/package-tests.yml
     secrets: inherit
     with:
       dep-cache-key: ${{ needs.build.outputs.dep-cache-key }}
+      job: block
+      packages: block
       run-coverage: ${{ needs.detect.outputs.block_coverage == 'true' }}
 
   blockchain:
     needs: [build, detect]
     if: needs.detect.outputs.blockchain == 'true'
-    uses: ./.github/workflows/blockchain-build.yml
+    uses: ./.github/workflows/package-tests.yml
     secrets: inherit
     with:
       dep-cache-key: ${{ needs.build.outputs.dep-cache-key }}
+      job: blockchain
+      packages: blockchain
       run-coverage: ${{ needs.detect.outputs.blockchain_coverage == 'true' }}
 
   browser:
@@ -173,81 +188,112 @@ jobs:
   common:
     needs: [build, detect]
     if: needs.detect.outputs.common == 'true'
-    uses: ./.github/workflows/common-build.yml
+    uses: ./.github/workflows/package-tests.yml
     secrets: inherit
     with:
       dep-cache-key: ${{ needs.build.outputs.dep-cache-key }}
+      job: common
+      packages: common
       run-coverage: ${{ needs.detect.outputs.common_coverage == 'true' }}
 
   devp2p:
     needs: [build, detect]
     if: needs.detect.outputs.devp2p == 'true'
-    uses: ./.github/workflows/devp2p-build.yml
+    uses: ./.github/workflows/package-tests.yml
     secrets: inherit
     with:
       dep-cache-key: ${{ needs.build.outputs.dep-cache-key }}
+      job: devp2p
+      packages: devp2p
       run-coverage: ${{ needs.detect.outputs.devp2p_coverage == 'true' }}
 
   evm:
     needs: [build, detect]
     if: needs.detect.outputs.evm == 'true'
-    uses: ./.github/workflows/evm-build.yml
+    uses: ./.github/workflows/package-tests.yml
     secrets: inherit
     with:
       dep-cache-key: ${{ needs.build.outputs.dep-cache-key }}
+      job: evm
+      packages: evm
       run-coverage: ${{ needs.detect.outputs.evm_coverage == 'true' }}
 
+  ethy:
+    needs: [build, detect]
+    if: needs.detect.outputs.ethy == 'true'
+    uses: ./.github/workflows/package-tests.yml
+    secrets: inherit
+    with:
+      dep-cache-key: ${{ needs.build.outputs.dep-cache-key }}
+      job: ethy
+      packages: ethy
+      run-coverage: ${{ needs.detect.outputs.ethy_coverage == 'true' }}
+
+  # Always invoke examples.yml so the required `examples / test-examples` status
+  # check reports on non-package PRs; examples.yml exits early when run-examples is false.
   examples:
     needs: [build, detect]
-    if: needs.detect.outputs.examples == 'true'
     uses: ./.github/workflows/examples.yml
     with:
       dep-cache-key: ${{ needs.build.outputs.dep-cache-key }}
       workspaces: ${{ needs.detect.outputs.workspaces }}
+      run-examples: ${{ needs.detect.outputs.examples == 'true' }}
 
   mpt:
     needs: [build, detect]
     if: needs.detect.outputs.mpt == 'true'
-    uses: ./.github/workflows/mpt-build.yml
+    uses: ./.github/workflows/package-tests.yml
     secrets: inherit
     with:
       dep-cache-key: ${{ needs.build.outputs.dep-cache-key }}
+      job: mpt
+      packages: mpt
       run-coverage: ${{ needs.detect.outputs.mpt_coverage == 'true' }}
 
   static:
     needs: [build, detect]
     if: needs.detect.outputs.static == 'true'
-    uses: ./.github/workflows/rlp-ethash-genesis-wallet-build.yml
+    uses: ./.github/workflows/package-tests.yml
     secrets: inherit
     with:
       dep-cache-key: ${{ needs.build.outputs.dep-cache-key }}
+      job: static
+      # ethash and wallet suites run nightly (other-nightly.yml).
+      packages: rlp genesis beacon-light e2store
       run-coverage: ${{ needs.detect.outputs.static_coverage == 'true' }}
 
   statemanager:
     needs: [build, detect]
     if: needs.detect.outputs.statemanager == 'true'
-    uses: ./.github/workflows/statemanager-build.yml
+    uses: ./.github/workflows/package-tests.yml
     secrets: inherit
     with:
       dep-cache-key: ${{ needs.build.outputs.dep-cache-key }}
+      job: statemanager
+      packages: statemanager
       run-coverage: ${{ needs.detect.outputs.statemanager_coverage == 'true' }}
 
   tx:
     needs: [build, detect]
     if: needs.detect.outputs.tx == 'true'
-    uses: ./.github/workflows/tx-build.yml
+    uses: ./.github/workflows/package-tests.yml
     secrets: inherit
     with:
       dep-cache-key: ${{ needs.build.outputs.dep-cache-key }}
+      job: tx
+      packages: tx
+      legacy-tests-slice: transaction
       run-coverage: ${{ needs.detect.outputs.tx_coverage == 'true' }}
 
   util:
     needs: [build, detect]
     if: needs.detect.outputs.util == 'true'
-    uses: ./.github/workflows/util-build.yml
+    uses: ./.github/workflows/package-tests.yml
     secrets: inherit
     with:
       dep-cache-key: ${{ needs.build.outputs.dep-cache-key }}
+      job: util
+      packages: util
       run-coverage: ${{ needs.detect.outputs.util_coverage == 'true' }}
 
   vm-pr:
@@ -276,7 +322,9 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: ./.github/actions/setup-ethereumjs
         with:
           dep-cache-key: ${{ needs.build.outputs.dep-cache-key }}
@@ -298,6 +346,7 @@ jobs:
       - common
       - devp2p
       - evm
+      - ethy
       - examples
       - mpt
       - static
@@ -330,20 +379,25 @@ jobs:
     runs-on: ubuntu-latest
     continue-on-error: true
     if: github.event_name == 'pull_request'
+    # Posts the bundle-size comment on the PR (read-only on fork PRs regardless).
+    permissions:
+      contents: read
+      pull-requests: write
     steps:
       - name: Checkout current branch
-        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 0
 
-      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: dep-cache
         with:
           path: ${{github.workspace}}
           key: ${{ needs.build.outputs.dep-cache-key }}
 
       - name: Use Node.js 26
-        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
           cache: 'npm'
@@ -354,8 +408,9 @@ jobs:
         working-directory: ${{ github.workspace }}
 
       - name: Checkout master for baseline
-        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           ref: master
           path: baseline-workspace
 
@@ -440,7 +495,7 @@ jobs:
         # step fail the job.
         continue-on-error: true
         if: steps.bundle-analysis.outcome == 'success' || steps.bundle-analysis.outcome == 'failure'
-        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7.1.0
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           script: |
@@ -517,7 +572,9 @@ jobs:
       pull-requests: read
       checks: write
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       # @codspeed/core 5.x prebuilds target Node 22 (Node 26 Linux hits V8 ABI errors).
       - uses: ./.github/actions/setup-ethereumjs
@@ -530,7 +587,7 @@ jobs:
         working-directory: ${{ github.workspace }}
 
       - name: Run benchmarks
-        uses: CodSpeedHQ/action@f842b9a3ffe213dbb81768fd7f7eeb4dfcf1c369 # v5.4.2
+        uses: CodSpeedHQ/action@ca909ca8b60401c041f627a1d9117aa90dce9524 # v5.8.1
         with:
           mode: simulation
           run: npm run bench

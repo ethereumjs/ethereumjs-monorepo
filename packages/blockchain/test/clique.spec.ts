@@ -10,13 +10,6 @@ import {
   Hardfork,
   createCustomCommon,
 } from '@ethereumjs/common'
-import type { Address } from '@ethereumjs/util'
-import { concatBytes, createAddressFromString, createZeroAddress } from '@ethereumjs/util'
-import { assert, describe, it } from 'vitest'
-
-import { CLIQUE_NONCE_AUTH, CLIQUE_NONCE_DROP, CliqueConsensus } from '../src/consensus/clique.ts'
-import { createBlockchain } from '../src/index.ts'
-
 import {
   SIGNER_A,
   SIGNER_B,
@@ -27,9 +20,15 @@ import {
   type Signer,
   goerliChainConfig,
 } from '@ethereumjs/testdata'
+import { concatBytes, createAddressFromString, createZeroAddress } from '@ethereumjs/util'
+import { assert, describe, it } from 'vitest'
+
+import { CLIQUE_NONCE_AUTH, CLIQUE_NONCE_DROP, CliqueConsensus } from '../src/consensus/clique.ts'
+import { createBlockchain } from '../src/index.ts'
 
 import type { Block } from '@ethereumjs/block'
 import type { CliqueConfig } from '@ethereumjs/common'
+import type { Address } from '@ethereumjs/util'
 import type { Blockchain, ConsensusDict } from '../src/index.ts'
 
 const COMMON = new Common({ chain: goerliChainConfig, hardfork: Hardfork.Chainstart })

@@ -1,5 +1,4 @@
 import { readFile } from 'node:fs/promises'
-
 import { Common, Hardfork, Mainnet, Sepolia } from '@ethereumjs/common'
 import { hexToBytes, intToBytes } from '@ethereumjs/util'
 
@@ -1001,4 +1000,4 @@ export function scenarioMeshFromPorts(
   return mesh
 }
 
-export { Common, Mainnet, Sepolia, Hardfork, intToBytes, DISCONNECT_REASON }
+export { Common, DISCONNECT_REASON, Hardfork, Mainnet, Sepolia, intToBytes }

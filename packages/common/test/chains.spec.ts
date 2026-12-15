@@ -6,8 +6,12 @@ import {
   ConsensusAlgorithm,
   ConsensusType,
   Hardfork,
+  Hoodi,
   Mainnet,
+  Sepolia,
+  findPresetChainConfig,
   getPresetChainConfig,
+  listPresetChainNames,
 } from '../src/index.ts'
 
 import type { ChainConfig } from '../src/index.ts'
@@ -59,6 +63,26 @@ describe('[Common/Chains]: Initialization / Chain params', () => {
     chain = getPresetChainConfig(123)
     c = new Common({ chain })
     assert.strictEqual(c.chainName(), 'mainnet')
+  })
+
+  it('findPresetChainConfig() resolves presets strictly', () => {
+    assert.strictEqual(findPresetChainConfig('HoOdI')?.name, Hoodi.name)
+    assert.strictEqual(findPresetChainConfig(560048)?.name, Hoodi.name)
+    assert.strictEqual(findPresetChainConfig('sepolia')?.name, Sepolia.name)
+    assert.strictEqual(findPresetChainConfig('nope'), undefined)
+    assert.strictEqual(findPresetChainConfig(''), undefined)
+    assert.strictEqual(findPresetChainConfig(42), undefined)
+  })
+
+  it('listPresetChainNames() returns canonical preset order', () => {
+    assert.deepEqual(listPresetChainNames(), ['mainnet', 'sepolia', 'holesky', 'hoodi'])
+  })
+
+  it('getPresetChainConfig() keeps case-sensitive name fallback to Mainnet', () => {
+    assert.strictEqual(getPresetChainConfig('nope').name, Mainnet.name)
+    assert.strictEqual(getPresetChainConfig('SEPOLIA').name, Mainnet.name)
+    assert.strictEqual(getPresetChainConfig('sepolia').name, Sepolia.name)
+    assert.strictEqual(getPresetChainConfig(11155111).name, Sepolia.name)
   })
 
   it('initializes with explicit hardfork string', () => {

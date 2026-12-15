@@ -1,6 +1,6 @@
-import * as dns from 'dns'
 import { EthereumJSErrorWithoutCode } from '@ethereumjs/util'
 import debugDefault from 'debug'
+import * as dns from 'dns'
 
 import { ENR } from './enr.ts'
 
@@ -16,9 +16,15 @@ type SearchContext = {
 }
 
 /** EIP-1459 DNS discovery client that walks ENR trees and returns verified peer records. */
+export const SEEN_DNS_ADDRESS_CAP = 500
+export const SEEN_DNS_TTL_MS = 180_000
+
 export class DNS {
   protected _DNSTreeCache: { [key: string]: string }
+  protected readonly _resolveTxt?: (hostname: string) => Promise<string[][]>
   protected readonly _errorTolerance: number = 10
+  /** Dedupe ENR TCP endpoints across successive {@link getPeers} calls so full trees are walked before repeating. */
+  protected _seenAddresses = new Map<string, number>()
 
   protected _common?: Common
 
@@ -26,8 +32,13 @@ export class DNS {
 
   constructor(options: DNSOptions = {}) {
     this._DNSTreeCache = {}
+    this._resolveTxt = options.resolveTxt
 
-    if (typeof options.dnsServerAddress === 'string') {
+    if (
+      this._resolveTxt === undefined &&
+      typeof options.dnsServerAddress === 'string' &&
+      options.dnsServerAddress.length > 0
+    ) {
       dns.promises.setServers([options.dnsServerAddress])
     }
 
@@ -56,7 +67,7 @@ export class DNS {
       throw EthereumJSErrorWithoutCode('Could not parse ENR tree entry')
     }
 
-    while (peers.length < maxQuantity && totalSearches < maxQuantity + this._errorTolerance) {
+    while (peers.length < maxQuantity && totalSearches < maxQuantity * 3 + this._errorTolerance) {
       const context: SearchContext = {
         domain,
         publicKey,
@@ -65,7 +76,7 @@ export class DNS {
 
       const peer = await this._search(domain, context)
 
-      if (this._isNewPeer(peer, peers)) {
+      if (this._isNewPeer(peer, peers) && this._rememberDnsPeerAddress(peer)) {
         peers.push(peer)
         if (this.DEBUG) {
           debug(`got new peer candidate from DNS address=${peer.address}`)
@@ -86,7 +97,16 @@ export class DNS {
    * @return {PeerInfo | null}
    */
   private async _search(subdomain: string, context: SearchContext): Promise<PeerInfo | null> {
-    const entry = await this._getTXTRecord(subdomain, context)
+    let entry: string
+    try {
+      entry = await this._getTXTRecord(subdomain, context)
+    } catch (error: unknown) {
+      if (this.DEBUG) {
+        const msg = error instanceof Error ? error.message : String(error)
+        debug(`DNS TXT lookup failed at ${subdomain}: ${msg}`)
+      }
+      return null
+    }
     context.visits[subdomain] = true
 
     let next: string
@@ -175,7 +195,10 @@ export class DNS {
     const location =
       subdomain !== context.domain ? `${subdomain}.${context.domain}` : context.domain
 
-    const response = await dns.promises.resolve(location, 'TXT')
+    const response =
+      this._resolveTxt !== undefined
+        ? await this._resolveTxt(location)
+        : await dns.promises.resolve(location, 'TXT')
 
     if (response.length === 0)
       throw EthereumJSErrorWithoutCode('Received empty result array while fetching TXT record')
@@ -208,6 +231,24 @@ export class DNS {
       }
     }
 
+    return true
+  }
+
+  private _rememberDnsPeerAddress(peer: PeerInfo): boolean {
+    if (peer.address === undefined || peer.tcpPort === undefined) return true
+    const key = `${peer.address}:${peer.tcpPort}`
+    const now = Date.now()
+    const seenAt = this._seenAddresses.get(key)
+    if (seenAt !== undefined && now - seenAt < SEEN_DNS_TTL_MS) return false
+    this._seenAddresses.set(key, now)
+    if (this._seenAddresses.size >= SEEN_DNS_ADDRESS_CAP) {
+      for (const [seenKey, ts] of this._seenAddresses) {
+        if (now - ts >= SEEN_DNS_TTL_MS) this._seenAddresses.delete(seenKey)
+      }
+      if (this._seenAddresses.size >= SEEN_DNS_ADDRESS_CAP) {
+        this._seenAddresses.clear()
+      }
+    }
     return true
   }
 

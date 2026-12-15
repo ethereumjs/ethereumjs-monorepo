@@ -7,6 +7,7 @@ import { Chain } from '../../../src/blockchain/chain.ts'
 import { Config } from '../../../src/config.ts'
 import { Event } from '../../../src/types.ts'
 import { wait } from '../../integration/util.ts'
+
 class PeerPool {
   idle() {}
   ban() {}
