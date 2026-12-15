@@ -10,9 +10,9 @@ import {
 export {
   DEFAULT_ERROR_CODE,
   EthereumJSError,
-  EthereumJSErrorWithoutCode,
   type EthereumJSErrorMetaData,
   type EthereumJSErrorObject,
+  EthereumJSErrorWithoutCode,
 }
 
 // Below here: specific monorepo-wide errors (examples and commented out)

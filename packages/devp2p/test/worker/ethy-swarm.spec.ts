@@ -1,5 +1,4 @@
 import { RLP } from '@ethereumjs/rlp'
-import type { Input } from '@ethereumjs/rlp'
 import { bigIntToUnpaddedBytes, hexToBytes, intToUnpaddedBytes } from '@ethereumjs/util'
 import { secp256k1 } from '@noble/curves/secp256k1.js'
 import { keccak_256 } from '@noble/hashes/sha3.js'
@@ -13,6 +12,8 @@ import {
 import { MAINNET_STATUS_JSON } from '../../src/lab/inProcessMesh.ts'
 import { EthyMessageCodes } from '../../src/protocol/ethy/codes.ts'
 import { pk2id } from '../../src/util.ts'
+
+import type { Input } from '@ethereumjs/rlp'
 import type { WorkerTelemetrySnapshot } from '../../src/worker/protocol.ts'
 
 const workerModuleUrl = resolveThreadedNetworkModuleUrl(import.meta.url)
@@ -51,6 +52,7 @@ describe('[DevP2P/Worker]: ETHY/0 swarm', () => {
         inProcess: true,
         privateKey: keyB,
         chain: 'mainnet',
+        hardfork: 'london',
         maxPeers: 4,
         capabilities: ['eth71', 'ethy0'],
         endpoint: { address: '127.0.0.1', udpPort: BASE + 1, tcpPort: BASE + 1 },
@@ -69,6 +71,7 @@ describe('[DevP2P/Worker]: ETHY/0 swarm', () => {
         inProcess: true,
         privateKey: keyA,
         chain: 'mainnet',
+        hardfork: 'london',
         maxPeers: 4,
         capabilities: ['eth71', 'ethy0'],
         endpoint: { address: '127.0.0.1', udpPort: BASE, tcpPort: BASE },
@@ -107,6 +110,7 @@ describe('[DevP2P/Worker]: ETHY/0 swarm', () => {
         inProcess: true,
         privateKey: keyB,
         chain: 'mainnet',
+        hardfork: 'london',
         maxPeers: 2,
         capabilities: ['eth71', 'ethy0'],
         endpoint: { address: '127.0.0.1', udpPort: BASE + 1, tcpPort: BASE + 1 },
@@ -161,6 +165,7 @@ describe('[DevP2P/Worker]: ETHY/0 swarm', () => {
         inProcess: true,
         privateKey: keyA,
         chain: 'mainnet',
+        hardfork: 'london',
         maxPeers: 2,
         capabilities: ['eth71', 'ethy0'],
         endpoint: { address: '127.0.0.1', udpPort: BASE, tcpPort: BASE },
@@ -231,6 +236,7 @@ describe('[DevP2P/Worker]: ETHY/0 swarm', () => {
         inProcess: true,
         privateKey: keyA,
         chain: 'mainnet',
+        hardfork: 'london',
         maxPeers: 8,
         capabilities: ['eth71', 'ethy0'],
         endpoint: { address: '127.0.0.1', udpPort: BASE, tcpPort: BASE },
@@ -242,12 +248,14 @@ describe('[DevP2P/Worker]: ETHY/0 swarm', () => {
       },
       workerModuleUrl,
     )
+    nodeA.setEthyStatus({ bucketsBitmask: '0xffff', trieBucketsBitmask: '0xff' })
 
     const nodeB = await createThreadedNetwork(
       {
         inProcess: true,
         privateKey: keyB,
         chain: 'mainnet',
+        hardfork: 'london',
         maxPeers: 8,
         capabilities: ['eth71', 'ethy0'],
         endpoint: { address: '127.0.0.1', udpPort: BASE + 1, tcpPort: BASE + 1 },
@@ -259,6 +267,7 @@ describe('[DevP2P/Worker]: ETHY/0 swarm', () => {
       },
       workerModuleUrl,
     )
+    nodeB.setEthyStatus({ bucketsBitmask: '0xffff', trieBucketsBitmask: '0xff' })
 
     nodeA.connectPeer({ id: idB, address: '127.0.0.1', tcpPort: BASE + 1, udpPort: BASE + 1 })
     await waitTelemetry(nodeA, (s) => s.peers.some((p) => p.ethySession === true))
@@ -268,6 +277,7 @@ describe('[DevP2P/Worker]: ETHY/0 swarm', () => {
         inProcess: true,
         privateKey: keyC,
         chain: 'mainnet',
+        hardfork: 'london',
         maxPeers: 8,
         capabilities: ['eth71', 'ethy0'],
         endpoint: { address: '127.0.0.1', udpPort: BASE + 2, tcpPort: BASE + 2 },
@@ -312,6 +322,7 @@ describe('[DevP2P/Worker]: ETHY/0 swarm', () => {
         inProcess: true,
         privateKey: keyB,
         chain: 'mainnet',
+        hardfork: 'london',
         maxPeers: 2,
         capabilities: ['eth71'],
         endpoint: { address: '127.0.0.1', udpPort: BASE + 1, tcpPort: BASE + 1 },
@@ -329,6 +340,7 @@ describe('[DevP2P/Worker]: ETHY/0 swarm', () => {
         inProcess: true,
         privateKey: keyA,
         chain: 'mainnet',
+        hardfork: 'london',
         maxPeers: 2,
         capabilities: ['eth71', 'ethy0'],
         endpoint: { address: '127.0.0.1', udpPort: BASE, tcpPort: BASE },

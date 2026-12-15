@@ -1,7 +1,8 @@
-import type { RunnerCliOptions } from './cli.ts'
 import { RECENT_FORKS } from './forks.ts'
 import { loadManifestForSource } from './manifest.ts'
 import { groupCasesByFile } from './select.ts'
+
+import type { RunnerCliOptions } from './cli.ts'
 import type { CaseResult, ConsensusTestCase } from './types.ts'
 
 export type CaseCountSummary = {

@@ -1,6 +1,5 @@
 import * as fs from 'node:fs'
 import * as path from 'node:path'
-
 import { RLP } from '@ethereumjs/rlp'
 
 const ETHY_PROOF_SIDECAR_MAGIC = new Uint8Array([0x45, 0x54, 0x48, 0x59, 0x50, 0x52, 0x46, 0x31])
@@ -130,17 +129,4 @@ export function listProofSidecarsForBucket(accountsDir: string, bucketIndex: num
   })
 }
 
-export function readSlabSlice(
-  journalPath: string,
-  byteOffset: number,
-  byteLength: number,
-): Uint8Array {
-  const fd = fs.openSync(journalPath, 'r')
-  const out = Buffer.alloc(byteLength)
-  try {
-    fs.readSync(fd, out, 0, byteLength, byteOffset)
-  } finally {
-    fs.closeSync(fd)
-  }
-  return new Uint8Array(out)
-}
+export { readSlabSliceBounded as readSlabSlice } from './boundedDiskRead.ts'

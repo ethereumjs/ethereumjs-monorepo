@@ -1,4 +1,4 @@
-import { assert, afterEach, beforeEach, describe, it } from 'vitest'
+import { afterEach, assert, beforeEach, describe, it } from 'vitest'
 
 import { isDebugEnabled } from '../src/index.ts'
 

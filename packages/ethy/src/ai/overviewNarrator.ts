@@ -1,5 +1,6 @@
-import type { EthyDomainSnapshots } from '../domains/types.ts'
 import { type AiOverviewSections, DOMAIN_ORDER } from '../spine/types.ts'
+
+import type { EthyDomainSnapshots } from '../domains/types.ts'
 
 export const MAX_AI_TOTAL_CHARS = 600
 /** @deprecated Use `MAX_AI_TOTAL_CHARS` for the three-domain AI box. */
@@ -132,7 +133,12 @@ export function buildDeterministicOverviewSections(
       sections.economy += ` Hottest: ${addr}${badgeClause}.`
     }
   }
-  const headN = econ.latestBlockNumber ?? snapshots.pulse.pivotBlockNumber ?? '—'
+  const headN =
+    econ.latestBlockNumber ??
+    snapshots.pulse.headBlockNumber ??
+    snapshots.head.headBlockNumber ??
+    snapshots.pulse.pivotBlockNumber ??
+    '—'
   if (snapshots.snap.bucketsDone === 16) {
     let stateLine = `Head following live at #${headN} (16/16 buckets synced).`
     const codeDone = snapshots.snap.codesSynced

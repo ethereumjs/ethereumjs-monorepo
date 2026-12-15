@@ -1,24 +1,45 @@
-import type { ChatMessage, LlmCompletionKind } from './llmClient.ts'
 import { postChatCompletion } from './llmClient.ts'
+
+import type { LocalLlmProviderKind } from '../persist/userConfig.ts'
+import type { ChatMessage, LlmCompletionKind, LlmRequestOverrides } from './llmClient.ts'
 
 export type LlmTransportRequest = {
   kind: LlmCompletionKind
   messages: ChatMessage[]
+  overrides?: LlmRequestOverrides
 }
 
 export interface LlmTransport {
+  readonly modelName?: string
   complete(req: LlmTransportRequest, signal?: AbortSignal): Promise<string>
+}
+
+export type FetchLlmTransportOpts = {
+  model?: string
+  provider?: LocalLlmProviderKind
 }
 
 export class FetchLlmTransport implements LlmTransport {
   private readonly base: string
+  private readonly model?: string
+  private readonly provider?: LocalLlmProviderKind
 
-  constructor(base: string) {
+  constructor(base: string, opts?: FetchLlmTransportOpts) {
     this.base = base
+    this.model = opts?.model
+    this.provider = opts?.provider
+  }
+
+  get modelName(): string | undefined {
+    return this.model
   }
 
   async complete(req: LlmTransportRequest, signal?: AbortSignal): Promise<string> {
-    return postChatCompletion(this.base, req.kind, req.messages, signal)
+    return postChatCompletion(this.base, req.kind, req.messages, signal, {
+      model: this.model,
+      provider: this.provider,
+      overrides: req.overrides,
+    })
   }
 }
 
@@ -48,6 +69,10 @@ export class RecordingTransport implements LlmTransport {
   constructor(inner: LlmTransport, append?: (line: string) => void) {
     this.inner = inner
     this.append = append
+  }
+
+  get modelName(): string | undefined {
+    return this.inner.modelName
   }
 
   async complete(req: LlmTransportRequest, signal?: AbortSignal): Promise<string> {

@@ -1,6 +1,6 @@
-import { createCipheriv } from 'crypto'
 import { bytesToHex, hexToBytes, utf8ToBytes } from '@ethereumjs/util'
 import { keccak_256 } from '@noble/hashes/sha3.js'
+import { createCipheriv } from 'crypto'
 import { assert, describe, it } from 'vitest'
 
 import { MAC } from '../../src/rlpx/mac.ts'

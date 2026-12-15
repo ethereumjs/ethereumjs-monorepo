@@ -1,7 +1,8 @@
-import type { BlockMoment, EconomySnapshot } from '../economy/types.ts'
 import { ECONOMY_SKYLINE_BLOCKS } from '../economy/types.ts'
 import { deriveCapabilities, setPhase } from '../spine/createSpine.ts'
 import { recordDiagnostic } from '../spine/diagnostics.ts'
+
+import type { BlockMoment, EconomySnapshot } from '../economy/types.ts'
 import type { EthySpine } from '../spine/types.ts'
 
 const SYNTH_PIVOT = 7_812_400n

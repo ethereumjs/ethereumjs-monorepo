@@ -1,12 +1,18 @@
-import { assert, describe, it, vi } from 'vitest'
-
+import { Common, Hardfork, Mainnet } from '@ethereumjs/common'
 import { createFlatStateManager } from '@ethereumjs/statemanager'
+import { assert, describe, it, vi } from 'vitest'
 
 import { buildCompactDomainContext } from '../src/ai/compactContext.ts'
 import { composeViewFromRequest } from '../src/ai/composeView.ts'
 import { FixtureReplayTransport } from '../src/ai/fixtureEngine.ts'
 import { HybridIntentEngine } from '../src/ai/hybridEngine.ts'
-import { assertLlmBaseUrl, normalizeLlmBase, parseLlmJSONObject } from '../src/ai/llmClient.ts'
+import { InvestigationJournal } from '../src/ai/investigationJournal.ts'
+import {
+  assertLlmBaseUrl,
+  normalizeLlmBase,
+  parseLlmJSONObject,
+  stripThinkingBlocks,
+} from '../src/ai/llmClient.ts'
 import { LocalHttpIntentEngine } from '../src/ai/localHttpEngine.ts'
 import {
   MAX_AI_TOTAL_CHARS,
@@ -17,7 +23,10 @@ import { buildToolCatalog } from '../src/ai/toolCatalog.ts'
 import { TurnMemoryRing } from '../src/ai/turnMemory.ts'
 import { advanceDemo } from '../src/demo/advanceDemo.ts'
 import { readDomainSnapshots } from '../src/domains/domainManagers.ts'
+import { ETHEconomyDataManager } from '../src/economy/economyDataManager.ts'
 import { createSpine } from '../src/spine/createSpine.ts'
+
+import type { AiRuntimeController } from '../src/ai/aiRuntime.ts'
 import type { AiOverviewSections } from '../src/spine/types.ts'
 
 describe('[Ethy/AI]: llm client', () => {
@@ -35,6 +44,13 @@ describe('[Ethy/AI]: llm client', () => {
     assert.equal(obj.overviewText, 'hi')
     const rawProse = parseLlmJSONObject('Sure! {"overviewText":"hello"}')
     assert.equal(rawProse.overviewText, 'hello')
+  })
+
+  it('stripThinkingBlocks removes leading reasoning wrapper', () => {
+    const open = String.fromCharCode(60) + 'think' + String.fromCharCode(62)
+    const close = String.fromCharCode(60) + '/' + 'think' + String.fromCharCode(62)
+    const raw = `${open}reasoning tokens${close}{"ok":true}`
+    assert.equal(stripThinkingBlocks(raw), '{"ok":true}')
   })
 
   it('normalizeLlmBase strips trailing /v1 so /v1/models does not double', () => {
@@ -110,6 +126,52 @@ describe('[Ethy/AI]: intent engine fixtures', () => {
     vi.unstubAllGlobals()
   })
 
+  it('explain action returns story widget', async () => {
+    const spine = createSpine('sepolia', 11155111n)
+    spine.economy = {
+      hasBlocks: true,
+      latestBlockNumber: '42',
+      signals: [],
+      moments: [],
+      topContracts: [],
+      recentBlocks: [],
+    }
+    advanceDemo(spine, 8000)
+    const chain = Mainnet
+    const common = new Common({ chain, hardfork: Hardfork.Cancun })
+    const stateManager = createFlatStateManager({ common })
+    const economy = new ETHEconomyDataManager({
+      spine,
+      chain,
+      hardfork: Hardfork.Cancun,
+      stateManager,
+    })
+    const journal = new InvestigationJournal()
+    const transport = new FixtureReplayTransport([
+      JSON.stringify({
+        viewTitle: 'Story time',
+        action: { type: 'explain', lens: 'history' },
+      }),
+      `HEADLINE: Sepolia rehearsal
+STORY: Testnet traffic still tells a story worth reading.
+ANGLE: Teams stage here before mainnet.
+CURIOSITY: What upgrade is rehearsing?
+COMMAND: /story`,
+    ])
+    const fallback = new HybridIntentEngine({ stateManager })
+    const engine = new LocalHttpIntentEngine({
+      transport,
+      stateManager,
+      fallback,
+      getTurns: () => [],
+      economy,
+      chain,
+      journal,
+    })
+    const r = await engine.handle({ text: 'tell me what happened', spine })
+    assert.equal(r.widget.kind, 'story')
+  })
+
   it('routes tool call with args cleanly and falls back to widget.assistantComment', async () => {
     const spine = createSpine('sepolia', 11155111n)
     advanceDemo(spine, 8000)
@@ -163,6 +225,40 @@ describe('[Ethy/AI]: turn memory', () => {
     }
     assert.equal(ring.snapshot().length, 3)
     assert.equal(ring.snapshot()[0]?.userQuery, 'q2')
+  })
+})
+
+describe('[Ethy/AI]: hybrid ai mode', () => {
+  it('/ai off switches spine aiMode not memory ring', async () => {
+    const spine = createSpine('sepolia', 11155111n)
+    spine.aiMode = 'local'
+    const engine = new HybridIntentEngine({ stateManager: createFlatStateManager() })
+    const runtime: AiRuntimeController = {
+      getConfig: () => ({ mode: 'local' }),
+      setAiConfig: async (next) => {
+        spine.aiMode = next.mode
+      },
+      refreshAiCapability: async () => {},
+      subscribe: () => () => {},
+      getManagedSnapshot: () => undefined,
+      wakeIfDeferred: () => {},
+      stop: async () => {},
+    }
+    engine.attachAiRuntime(runtime, false)
+    const r = await engine.handle({ text: '/ai off', spine })
+    assert.equal(spine.aiMode, 'off')
+    assert.equal(r.widget.kind, 'key_value')
+    if (r.widget.kind === 'key_value') {
+      assert.include(r.widget.title ?? '', 'AI disabled')
+    }
+  })
+
+  it('natural language is rejected when aiMode is off', async () => {
+    const spine = createSpine('sepolia', 11155111n)
+    spine.aiMode = 'off'
+    const engine = new HybridIntentEngine({ stateManager: createFlatStateManager() })
+    const r = await engine.handle({ text: 'show peers', spine })
+    assert.equal(r.widget.kind, 'key_value')
   })
 })
 

@@ -1,7 +1,9 @@
-import type { DebugSectionSpec } from '../../spine/types.ts'
 import { BOLD, RESET } from '../ansi.ts'
 import { fixedLine } from '../layout.ts'
+
 import { renderKeyValueUIComponent } from './KeyValueUIComponent.ts'
+
+import type { DebugSectionSpec } from '../../spine/types.ts'
 
 export function renderDebugPageUIComponent(
   sections: DebugSectionSpec[],

@@ -1,4 +1,7 @@
 import { type SlashDispatchCtx, dispatchSlashWidget } from '../ai/deterministicEngine.ts'
+import { MAX_VIEW_HISTORY } from '../spine/types.ts'
+import { buildDomainHelpWidget, buildHelpWidget } from '../tools/help.ts'
+
 import type {
   AiOverviewSections,
   EthySpine,
@@ -7,8 +10,6 @@ import type {
   TuiViewState,
   WidgetSpec,
 } from '../spine/types.ts'
-import { MAX_VIEW_HISTORY } from '../spine/types.ts'
-import { buildDomainHelpWidget, buildHelpWidget } from '../tools/help.ts'
 
 export function openPlazaView(
   view: TuiViewState,
@@ -173,6 +174,8 @@ export function inferDomainForCommandOrPrompt(
     cmd === '/head' ||
     cmd === '/economy' ||
     cmd === '/e' ||
+    cmd === '/signals' ||
+    cmd === '/si' ||
     cmd === '/contract' ||
     cmd === '/co'
   ) {
@@ -182,6 +185,8 @@ export function inferDomainForCommandOrPrompt(
     cmd === '/peers' ||
     cmd === '/p' ||
     cmd === '/ethy' ||
+    cmd === '/machine' ||
+    cmd === '/sync' ||
     cmd === '/rpc' ||
     cmd === '/send' ||
     cmd === '/diag' ||
@@ -233,10 +238,36 @@ export function applyLiveSlashRefresh(
   spine: EthySpine,
   slashCtx: SlashDispatchCtx,
 ): TuiViewState {
+  if (view.aiOnboardingActive === true || view.activeWidget?.kind === 'ai_onboarding') {
+    return view
+  }
   if (view.viewHistory.length === 0) return view
   const entry = view.viewHistory[view.viewHistoryIndex]
   if (entry === undefined || entry.kind !== 'slash') return view
   if (entry.frozenWidget !== undefined) return view
+  const cmdLower = entry.command.trim().toLowerCase()
+  if (cmdLower === '/ai' || cmdLower.startsWith('/ai ') || cmdLower === '/clear') {
+    return view
+  }
+  if (cmdLower === '/story' || cmdLower.startsWith('/story ') || cmdLower === '/st') {
+    const parts = entry.command.trim().split(/\s+/)
+    const sub = (parts[1] ?? '').toLowerCase()
+    if (sub === 'new' || sub === 'next' || sub === 'full' || sub.length === 0) {
+      return view
+    }
+    const lensBeats = ['detective', 'security', 'economics', 'lore', 'history']
+    if (
+      lensBeats.includes(sub) ||
+      sub.startsWith('contract_') ||
+      sub === 'storage_slot_pulse' ||
+      sub === 'call_pattern_mystery' ||
+      sub === 'newborn_contract' ||
+      sub === 'tx_or_address_oddity' ||
+      sub === 'protocol_feature_spot'
+    ) {
+      return view
+    }
+  }
   const widget = dispatchSlashWidget(entry.command, slashCtx)
   return { ...view, activeWidget: widget }
 }

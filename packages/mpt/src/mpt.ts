@@ -18,14 +18,6 @@ import {
   equalsBytes,
   isDebugEnabled,
 } from '@ethereumjs/util'
-
-function compareKeysLex(a: Uint8Array, b: Uint8Array): number {
-  const min = Math.min(a.length, b.length)
-  for (let i = 0; i < min; i++) {
-    if (a[i]! !== b[i]!) return a[i]! - b[i]!
-  }
-  return a.length - b.length
-}
 import { keccak_256 } from '@noble/hashes/sha3.js'
 import debug from 'debug'
 
@@ -57,6 +49,14 @@ import type {
   TrieShallowCopyOpts,
 } from './types.ts'
 import type { OnFound } from './util/asyncWalk.ts'
+
+function compareKeysLex(a: Uint8Array, b: Uint8Array): number {
+  const min = Math.min(a.length, b.length)
+  for (let i = 0; i < min; i++) {
+    if (a[i]! !== b[i]!) return a[i]! - b[i]!
+  }
+  return a.length - b.length
+}
 
 /**
  * The basic trie interface, use with `import { MerklePatriciaTrie } from '@ethereumjs/mpt'`.

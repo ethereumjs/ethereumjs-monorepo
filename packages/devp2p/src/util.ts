@@ -1,4 +1,3 @@
-import * as os from 'os'
 import { RLP } from '@ethereumjs/rlp'
 import {
   EthereumJSErrorWithoutCode,
@@ -9,6 +8,7 @@ import {
 } from '@ethereumjs/util'
 import { secp256k1 } from '@noble/curves/secp256k1.js'
 import debug from 'debug'
+import * as os from 'os'
 
 import type { EthStatusMsg } from './protocol/eth.ts'
 
@@ -152,8 +152,9 @@ export const ipToString = (bytes: Uint8Array, offset?: number, length?: number):
     result = tempArray.join('.')
   } else if (length === 16) {
     // IPv6
+    const view = new DataView(bytes.buffer, bytes.byteOffset + offset, length)
     for (let i = 0; i < length; i += 2) {
-      tempArray.push(new DataView(bytes.buffer).getUint16(offset + i).toString(16))
+      tempArray.push(view.getUint16(i).toString(16))
     }
     result = tempArray.join(':')
     result = result.replace(/(^|:)0(:0)*:0(:|$)/, '$1::$3')

@@ -1,27 +1,47 @@
 import {
   Account,
   Address,
+  type BALInput,
   BINARY_ACCOUNT_SIZE,
+  type BinaryAccount,
+  type CompactBinaryBAL,
   EthereumJSErrorWithoutCode,
   KECCAK256_NULL,
   KECCAK256_RLP,
   accountToBinaryAccount,
   binaryAccountToAccount,
+  bytesToBigInt,
   bytesToHex,
   bytesToUnprefixedHex,
-  createAddressFromString,
+  decodeBALToBinary,
   equalsBytes,
-  hexToBigInt,
-  hexToBytes,
+  getBinaryAccountBalance,
+  getBinaryAccountCodeHash,
+  getBinaryAccountNonce,
+  getBinaryAccountStorageRoot,
+  mergeBALsBinary,
+  setBinaryAccountBalance,
+  setBinaryAccountCodeHash,
+  setBinaryAccountNonce,
+  setBinaryAccountStorageRoot,
   setLengthLeft,
   unprefixedHexToBytes,
 } from '@ethereumjs/util'
-import type { BinaryAccount } from '@ethereumjs/util'
 import { keccak_256 } from '@noble/hashes/sha3.js'
 
 import { BinaryAccountArena } from './binaryAccountArena.ts'
 import { OriginalStorageCache } from './cache/originalStorageCache.ts'
-import { consumeBAL as consumeBALUtil, mergeBALs } from './consumeBAL.ts'
+import {
+  consumeBALBatch as consumeBALBatchUtil,
+  consumeBAL as consumeBALUtil,
+} from './consumeBAL.ts'
+import {
+  type AccountMissResult,
+  type CodeMissResult,
+  StateMissUnavailableError,
+  type StateResolutionPolicy,
+  type StorageMissResult,
+} from './stateMiss.ts'
 import { modifyAccountFields } from './util.ts'
 
 import type {
@@ -30,8 +50,12 @@ import type {
   ConsumeBALOptions,
   StateManagerInterface,
 } from '@ethereumjs/common'
-import type { BALJSONBlockAccessList, PrefixedHexString } from '@ethereumjs/util'
+import type { BalUnresolvedUndo } from './balUndo.ts'
 import type { FlatStateManagerOpts } from './types.ts'
+
+const DEFAULT_CLOSED_BUCKETS_MASK = 0xffff
+const MAX_PROVEN_EMPTY_ACCOUNTS = 65_536
+const MAX_PROVEN_EMPTY_STORAGE = 262_144
 
 export type FlatAccountSample = {
   accountHash: Uint8Array
@@ -53,6 +77,11 @@ const ACCOUNT_SHARD_COUNT = 256
 const MAX_COLD_CODE_CACHE = 256
 /** Max cold-hydrated storage keys retained after disk lookup (Ethy restart path). */
 const MAX_COLD_STORAGE_CACHE = 4096
+const DEFAULT_MAX_RESIDENT_STORAGE_SLOTS = 200_000
+const DEFAULT_MAX_RESIDENT_CODE_BYTES = 64 * 1024 * 1024
+const DEFAULT_MAX_HASH_TO_ADDRESS = 200_000
+const DEFAULT_MAX_ACCOUNT_TOMBSTONES = 131_072
+const DEFAULT_MAX_STORAGE_TOMBSTONES = 262_144
 
 function accountShardIndex(key: string): number {
   return Number.parseInt(key.slice(0, 2), 16)
@@ -81,6 +110,11 @@ export class FlatStateManager implements StateManagerInterface {
   private readonly _arena?: BinaryAccountArena
   private readonly _maxResidentAccounts?: number
   private readonly _coldAccountLookup?: (accountHash: Uint8Array) => Uint8Array | undefined
+  private readonly _coldAccountBatchLookup?: (
+    accountHashes: Uint8Array[],
+  ) => Promise<Map<string, Uint8Array | undefined>>
+  private readonly _batchColdMisses = new Set<string>()
+  private readonly _binaryAccountScratch = new Uint8Array(BINARY_ACCOUNT_SIZE)
   private readonly _coldCodeLookup?: (codeHash: Uint8Array) => Uint8Array | undefined
   private readonly _coldStorageLookup?: (
     accountHash: Uint8Array,
@@ -92,7 +126,15 @@ export class FlatStateManager implements StateManagerInterface {
   private _residentCount = 0
   private readonly _tombstones = new Set<string>()
   private readonly _pinnedKeys = new Set<string>()
-  private readonly _unpinnedKeys = new Set<string>()
+  /**
+   * Power-of-2 circular ring buffer for FIFO eviction of unpinned resident accounts.
+   * Avoids both V8 OrderedHashSet front-delete tombstone scans (`O(N)` per eviction)
+   * and periodic `.slice()` array reallocations under high-throughput SNAP sync.
+   */
+  private _unpinnedBuf: (string | undefined)[] = []
+  private _unpinnedHead = 0
+  private _unpinnedTail = 0
+  private _unpinnedSize = 0
   private readonly _storage = new Map<string, Uint8Array>()
   private readonly _storageTombstones = new Set<string>()
   private readonly _code = new Map<string, Uint8Array>()
@@ -102,6 +144,41 @@ export class FlatStateManager implements StateManagerInterface {
   private readonly _deltaStack: DeltaFrame[] = []
   private readonly _overlayFrames: DeltaFrame[] = []
   private readonly _keccak: (data: Uint8Array) => Uint8Array
+  private _closedBucketsMask: number
+  private _resolutionPolicy: StateResolutionPolicy
+  private readonly _resolveAccountMiss?: (
+    accountHash: Uint8Array,
+    policy: StateResolutionPolicy,
+  ) => Promise<AccountMissResult>
+  private readonly _resolveStorageMiss?: (
+    accountHash: Uint8Array,
+    slotHash: Uint8Array,
+    policy: StateResolutionPolicy,
+  ) => Promise<StorageMissResult>
+  private readonly _resolveCodeMiss?: (
+    codeHash: Uint8Array,
+    policy: StateResolutionPolicy,
+  ) => Promise<CodeMissResult>
+  private readonly _provenEmptyAccounts = new Set<string>()
+  private readonly _provenEmptyAccountOrder: string[] = []
+  private readonly _provenEmptyStorage = new Set<string>()
+  private readonly _provenEmptyStorageOrder: string[] = []
+  private readonly _accountMissInflight = new Map<string, Promise<AccountMissResult>>()
+  private readonly _storageMissInflight = new Map<string, Promise<StorageMissResult>>()
+  private readonly _codeMissInflight = new Map<string, Promise<CodeMissResult>>()
+  private readonly _maxResidentStorageSlots?: number
+  private readonly _maxResidentCodeBytes?: number
+  private readonly _maxHashToAddressEntries?: number
+  private readonly _maxAccountTombstones?: number
+  private readonly _maxStorageTombstones?: number
+  private readonly _onEvictDirtyAccount?: FlatStateManagerOpts['onEvictDirtyAccount']
+  private readonly _onEvictDirtyStorage?: FlatStateManagerOpts['onEvictDirtyStorage']
+  private readonly _onEvictDirtyCode?: FlatStateManagerOpts['onEvictDirtyCode']
+  private readonly _dirtyAccounts = new Set<string>()
+  private readonly _dirtyStorage = new Set<string>()
+  private readonly _dirtyCode = new Set<string>()
+  private _dirtyEpoch = 0
+  private _trackedCodeBytes = 0
 
   constructor(opts: FlatStateManagerOpts = {}, parent?: FlatStateManager) {
     this.common = opts.common ?? parent?.common
@@ -113,10 +190,284 @@ export class FlatStateManager implements StateManagerInterface {
       this._arena = new BinaryAccountArena()
       this._maxResidentAccounts = opts.maxResidentAccounts
       this._coldAccountLookup = opts.coldAccountLookup
+      this._coldAccountBatchLookup = opts.coldAccountBatchLookup
       this._coldCodeLookup = opts.coldCodeLookup
       this._coldStorageLookup = opts.coldStorageLookup
+      this._closedBucketsMask = opts.closedBucketsMask ?? DEFAULT_CLOSED_BUCKETS_MASK
+      this._resolveAccountMiss = opts.resolveAccountMiss
+      this._resolveStorageMiss = opts.resolveStorageMiss
+      this._resolveCodeMiss = opts.resolveCodeMiss
+      const capsOn =
+        opts.maxResidentAccounts !== undefined ||
+        opts.maxResidentStorageSlots !== undefined ||
+        opts.maxResidentCodeBytes !== undefined ||
+        opts.maxHashToAddressEntries !== undefined ||
+        opts.maxAccountTombstones !== undefined ||
+        opts.maxStorageTombstones !== undefined ||
+        opts.onEvictDirtyAccount !== undefined
+      if (capsOn) {
+        this._maxResidentStorageSlots =
+          opts.maxResidentStorageSlots ?? DEFAULT_MAX_RESIDENT_STORAGE_SLOTS
+        this._maxResidentCodeBytes = opts.maxResidentCodeBytes ?? DEFAULT_MAX_RESIDENT_CODE_BYTES
+        this._maxHashToAddressEntries = opts.maxHashToAddressEntries ?? DEFAULT_MAX_HASH_TO_ADDRESS
+        this._maxAccountTombstones = opts.maxAccountTombstones ?? DEFAULT_MAX_ACCOUNT_TOMBSTONES
+        this._maxStorageTombstones = opts.maxStorageTombstones ?? DEFAULT_MAX_STORAGE_TOMBSTONES
+      }
+      this._onEvictDirtyAccount = opts.onEvictDirtyAccount
+      this._onEvictDirtyStorage = opts.onEvictDirtyStorage
+      this._onEvictDirtyCode = opts.onEvictDirtyCode
+    } else {
+      this._closedBucketsMask = parent._closedBucketsMask
+      this._resolveAccountMiss = undefined
+      this._resolveStorageMiss = undefined
+      this._resolveCodeMiss = undefined
     }
+    this._resolutionPolicy = opts.resolutionPolicy ?? parent?._resolutionPolicy ?? 'full'
     this._overlayAccountShards = createOverlayAccountShards()
+  }
+
+  /** Ethy sets this immediately before applying a verified BAL at `blockNumber`. */
+  setDirtyEpoch(blockNumber: number): void {
+    if (this._parent !== undefined) return
+    this._dirtyEpoch = blockNumber
+  }
+
+  /** Root manager (mask, hooks, proven-empty tombstones). */
+  root(): FlatStateManager {
+    let cur: FlatStateManager = this
+    while (cur._parent !== undefined) cur = cur._parent
+    return cur
+  }
+
+  effectivePolicy(): StateResolutionPolicy {
+    return this._resolutionPolicy
+  }
+
+  closedBucketsMask(): number {
+    return this.root()._closedBucketsMask
+  }
+
+  setClosedBucketsMask(mask: number): void {
+    if (this._parent !== undefined) {
+      this.root().setClosedBucketsMask(mask)
+      return
+    }
+    this._closedBucketsMask = mask & 0xffff
+  }
+
+  markBucketClosed(bucketIndex: number): void {
+    if (bucketIndex < 0 || bucketIndex > 15) return
+    if (this._parent !== undefined) {
+      this.root().markBucketClosed(bucketIndex)
+      return
+    }
+    this._closedBucketsMask |= 1 << bucketIndex
+  }
+
+  private bucketClosedForHash(accountHash: Uint8Array): boolean {
+    if (accountHash.length === 0) return true
+    const bucket = accountHash[0]! >> 4
+    return (this.closedBucketsMask() & (1 << bucket)) !== 0
+  }
+
+  private isProvenEmptyAccountKey(key: string): boolean {
+    return this.root()._provenEmptyAccounts.has(key)
+  }
+
+  private isProvenEmptyStorageKey(storageKey: string): boolean {
+    return this.root()._provenEmptyStorage.has(storageKey)
+  }
+
+  markAccountEmpty(accountHash: Uint8Array): void {
+    if (this._parent !== undefined) {
+      this.root().markAccountEmpty(accountHash)
+      return
+    }
+    const key = this.accountHashKey(accountHash)
+    this.touchProvenEmpty(
+      this._provenEmptyAccounts,
+      this._provenEmptyAccountOrder,
+      key,
+      MAX_PROVEN_EMPTY_ACCOUNTS,
+    )
+  }
+
+  markStorageEmpty(accountHash: Uint8Array, slotHash: Uint8Array): void {
+    if (this._parent !== undefined) {
+      this.root().markStorageEmpty(accountHash, slotHash)
+      return
+    }
+    const sk = this.storageKey(this.accountHashKey(accountHash), bytesToUnprefixedHex(slotHash))
+    this.touchProvenEmpty(
+      this._provenEmptyStorage,
+      this._provenEmptyStorageOrder,
+      sk,
+      MAX_PROVEN_EMPTY_STORAGE,
+    )
+  }
+
+  private touchProvenEmpty(set: Set<string>, order: string[], key: string, cap: number): void {
+    if (set.has(key)) return
+    set.add(key)
+    order.push(key)
+    while (order.length > cap) {
+      const drop = order.shift()
+      if (drop !== undefined) set.delete(drop)
+    }
+  }
+
+  private hasAccountTombstone(key: string): boolean {
+    let cur: FlatStateManager | undefined = this
+    while (cur !== undefined) {
+      if (cur._tombstones.has(key)) return true
+      cur = cur._parent
+    }
+    return false
+  }
+
+  private hasStorageTombstone(storageKey: string): boolean {
+    let cur: FlatStateManager | undefined = this
+    while (cur !== undefined) {
+      if (cur._storageTombstones.has(storageKey)) return true
+      cur = cur._parent
+    }
+    return false
+  }
+
+  private async coalesceAccountMiss(
+    accountHash: Uint8Array,
+    policy: StateResolutionPolicy,
+  ): Promise<AccountMissResult> {
+    const root = this.root()
+    const inflightKey = `${policy}:${this.accountHashKey(accountHash)}`
+    const existing = root._accountMissInflight.get(inflightKey)
+    if (existing !== undefined) return existing
+    const resolver = root._resolveAccountMiss
+    if (resolver === undefined) return undefined
+    const flight = resolver(accountHash, policy).finally(() => {
+      root._accountMissInflight.delete(inflightKey)
+    })
+    root._accountMissInflight.set(inflightKey, flight)
+    return flight
+  }
+
+  private async coalesceStorageMiss(
+    accountHash: Uint8Array,
+    slotHash: Uint8Array,
+    policy: StateResolutionPolicy,
+  ): Promise<StorageMissResult> {
+    const root = this.root()
+    const sk = this.storageKey(this.accountHashKey(accountHash), bytesToUnprefixedHex(slotHash))
+    const inflightKey = `${policy}:${sk}`
+    const existing = root._storageMissInflight.get(inflightKey)
+    if (existing !== undefined) return existing
+    const resolver = root._resolveStorageMiss
+    if (resolver === undefined) return undefined
+    const flight = resolver(accountHash, slotHash, policy).finally(() => {
+      root._storageMissInflight.delete(inflightKey)
+    })
+    root._storageMissInflight.set(inflightKey, flight)
+    return flight
+  }
+
+  private async coalesceCodeMiss(
+    codeHash: Uint8Array,
+    policy: StateResolutionPolicy,
+  ): Promise<CodeMissResult> {
+    const root = this.root()
+    const inflightKey = `${policy}:${bytesToUnprefixedHex(codeHash)}`
+    const existing = root._codeMissInflight.get(inflightKey)
+    if (existing !== undefined) return existing
+    const resolver = root._resolveCodeMiss
+    if (resolver === undefined) return undefined
+    const flight = resolver(codeHash, policy).finally(() => {
+      root._codeMissInflight.delete(inflightKey)
+    })
+    root._codeMissInflight.set(inflightKey, flight)
+    return flight
+  }
+
+  private commitResolvedAccountBinary(key: string, binary: Uint8Array): void {
+    this.root().writeBinaryAccountKey(key, binary, false)
+  }
+
+  private commitResolvedStorage(storageKey: string, value: Uint8Array): void {
+    this.root().writeStorageKey(storageKey, value)
+  }
+
+  private commitResolvedCode(codeHashHex: string, code: Uint8Array): void {
+    this.root().writeCodeKey(codeHashHex, code)
+  }
+
+  private clearProvenEmptyAccount(key: string): void {
+    const root = this.root()
+    if (root._provenEmptyAccounts.delete(key)) {
+      const idx = root._provenEmptyAccountOrder.indexOf(key)
+      if (idx >= 0) root._provenEmptyAccountOrder.splice(idx, 1)
+    }
+  }
+
+  private clearProvenEmptyStorage(storageKey: string): void {
+    const root = this.root()
+    if (root._provenEmptyStorage.delete(storageKey)) {
+      const idx = root._provenEmptyStorageOrder.indexOf(storageKey)
+      if (idx >= 0) root._provenEmptyStorageOrder.splice(idx, 1)
+    }
+  }
+
+  private async resolveAccountIfMissing(key: string, accountHash: Uint8Array): Promise<void> {
+    if (this.readAccountKey(key) !== undefined) return
+    if (this.hasAccountTombstone(key)) return
+    const root = this.root()
+    if (root.bucketClosedForHash(accountHash)) return
+    if (root.isProvenEmptyAccountKey(key)) return
+    const policy = this.effectivePolicy()
+    if (policy === 'local-only') {
+      throw new StateMissUnavailableError('account', accountHash)
+    }
+    const result = await this.coalesceAccountMiss(accountHash, policy)
+    if (result === undefined) {
+      throw new StateMissUnavailableError('account', accountHash)
+    }
+    if (result === 'empty') {
+      root.markAccountEmpty(accountHash)
+      return
+    }
+    if (result.length !== BINARY_ACCOUNT_SIZE) {
+      throw new StateMissUnavailableError(
+        'account',
+        accountHash,
+        'invalid account bytes from resolver',
+      )
+    }
+    this.clearProvenEmptyAccount(key)
+    this.commitResolvedAccountBinary(key, result)
+  }
+
+  private async resolveStorageIfMissing(
+    accountHash: Uint8Array,
+    slotHash: Uint8Array,
+    storageKey: string,
+  ): Promise<void> {
+    if (this.readStorageKey(storageKey) !== undefined) return
+    if (this.hasStorageTombstone(storageKey)) return
+    const root = this.root()
+    if (root.bucketClosedForHash(accountHash)) return
+    if (root.isProvenEmptyStorageKey(storageKey)) return
+    const policy = this.effectivePolicy()
+    if (policy === 'local-only') {
+      throw new StateMissUnavailableError('storage', slotHash)
+    }
+    const result = await this.coalesceStorageMiss(accountHash, slotHash, policy)
+    if (result === undefined) {
+      throw new StateMissUnavailableError('storage', slotHash)
+    }
+    if (result === 'empty') {
+      root.markStorageEmpty(accountHash, slotHash)
+      return
+    }
+    this.clearProvenEmptyStorage(storageKey)
+    this.commitResolvedStorage(storageKey, result)
   }
 
   private slotShard(key: string): Map<string, number> {
@@ -150,22 +501,190 @@ export class FlatStateManager implements StateManagerInterface {
     return this._deltaStack[this._deltaStack.length - 1]
   }
 
+  private touchHashToAddress(key: string): void {
+    if (this._maxHashToAddressEntries === undefined) return
+    const addr = this._hashToAddress.get(key)
+    if (addr === undefined) return
+    this._hashToAddress.delete(key)
+    this._hashToAddress.set(key, addr)
+  }
+
+  private noteHashToAddress(key: string, address: Address): void {
+    this._hashToAddress.set(key, address)
+    this.trimHashToAddressIfNeeded()
+  }
+
+  private flushDirtyAccountBeforeEvict(key: string): boolean {
+    if (!this._dirtyAccounts.has(key)) {
+      return true
+    }
+    if (this._onEvictDirtyAccount === undefined) {
+      return false
+    }
+    const slot = this.slotShard(key).get(key)
+    let binary: Uint8Array | undefined
+    if (slot !== undefined) {
+      binary = this._arena!.copyOutOwned(slot)
+    }
+    try {
+      this._onEvictDirtyAccount({
+        accountHashHex: key,
+        binary,
+        epoch: this._dirtyEpoch,
+      })
+      this._dirtyAccounts.delete(key)
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  private flushDirtyStorageBeforeEvict(storageKey: string, value: Uint8Array | undefined): boolean {
+    if (!this._dirtyStorage.has(storageKey)) {
+      return true
+    }
+    if (this._onEvictDirtyStorage === undefined) {
+      return false
+    }
+    try {
+      this._onEvictDirtyStorage({
+        storageKey,
+        value,
+        epoch: this._dirtyEpoch,
+      })
+      this._dirtyStorage.delete(storageKey)
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  private flushDirtyCodeBeforeEvict(codeKey: string, bytecode: Uint8Array): boolean {
+    if (!this._dirtyCode.has(codeKey)) {
+      return true
+    }
+    if (this._onEvictDirtyCode === undefined) {
+      return false
+    }
+    try {
+      this._onEvictDirtyCode({
+        codeHashHex: codeKey,
+        bytecode,
+        epoch: this._dirtyEpoch,
+      })
+      this._dirtyCode.delete(codeKey)
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  private trimHashToAddressIfNeeded(): void {
+    if (this._maxHashToAddressEntries === undefined) return
+    while (this._hashToAddress.size > this._maxHashToAddressEntries) {
+      const oldest = this._hashToAddress.keys().next().value as string | undefined
+      if (oldest === undefined) break
+      this._hashToAddress.delete(oldest)
+    }
+  }
+
+  private trimAccountTombstonesIfNeeded(): void {
+    if (this._maxAccountTombstones === undefined) return
+    while (this._tombstones.size > this._maxAccountTombstones) {
+      const oldest = this._tombstones.values().next().value
+      if (oldest === undefined) break
+      if (this._dirtyAccounts.has(oldest)) {
+        if (this._onEvictDirtyAccount === undefined) break
+        try {
+          this._onEvictDirtyAccount({
+            accountHashHex: oldest,
+            binary: undefined,
+            epoch: this._dirtyEpoch,
+          })
+          this._dirtyAccounts.delete(oldest)
+        } catch {
+          break
+        }
+      }
+      this._tombstones.delete(oldest)
+    }
+  }
+
+  private trimStorageTombstonesIfNeeded(): void {
+    if (this._maxStorageTombstones === undefined) return
+    while (this._storageTombstones.size > this._maxStorageTombstones) {
+      const oldest = this._storageTombstones.values().next().value
+      if (oldest === undefined) break
+      if (this._dirtyStorage.has(oldest)) {
+        if (this._onEvictDirtyStorage === undefined) break
+        try {
+          this._onEvictDirtyStorage({
+            storageKey: oldest,
+            value: undefined,
+            epoch: this._dirtyEpoch,
+          })
+          this._dirtyStorage.delete(oldest)
+        } catch {
+          break
+        }
+      }
+      this._storageTombstones.delete(oldest)
+    }
+  }
+
+  private trimStorageMapIfNeeded(): void {
+    if (this._maxResidentStorageSlots === undefined) return
+    while (this._storage.size > this._maxResidentStorageSlots) {
+      const oldest = this._storage.keys().next().value as string | undefined
+      if (oldest === undefined) break
+      const value = this._storage.get(oldest)
+      if (!this.flushDirtyStorageBeforeEvict(oldest, value)) break
+      this._storage.delete(oldest)
+      this._coldHydratedStorageKeys.delete(oldest)
+    }
+  }
+
+  private trimCodeMapIfNeeded(): void {
+    if (this._maxResidentCodeBytes === undefined) return
+    while (this._trackedCodeBytes > this._maxResidentCodeBytes && this._code.size > 0) {
+      const oldest = this._code.keys().next().value as string | undefined
+      if (oldest === undefined) break
+      const bytecode = this._code.get(oldest)
+      if (bytecode === undefined) {
+        this._code.delete(oldest)
+        continue
+      }
+      if (!this.flushDirtyCodeBeforeEvict(oldest, bytecode)) break
+      this._code.delete(oldest)
+      this._coldHydratedCodeKeys.delete(oldest)
+      this._trackedCodeBytes -= bytecode.length
+    }
+  }
+
+  private trimResidentAuxMaps(): void {
+    if (this._parent !== undefined || this._deltaStack.length > 0) return
+    this.trimStorageMapIfNeeded()
+    this.trimCodeMapIfNeeded()
+    this.trimHashToAddressIfNeeded()
+    this.trimAccountTombstonesIfNeeded()
+    this.trimStorageTombstonesIfNeeded()
+  }
+
   private pinKey(key: string): void {
     if (this._parent !== undefined) return
     this._pinnedKeys.delete(key)
     this._pinnedKeys.add(key)
-    this._unpinnedKeys.delete(key)
     if (
-      this._coldAccountLookup !== undefined &&
+      this._onEvictDirtyAccount !== undefined &&
       this._maxResidentAccounts !== undefined &&
-      this._maxResidentAccounts >= 64 &&
-      this._pinnedKeys.size > Math.floor(this._maxResidentAccounts * 0.85)
+      this._maxResidentAccounts >= 16 &&
+      this._pinnedKeys.size > Math.max(1, Math.floor(this._maxResidentAccounts * 0.85))
     ) {
       const oldest = this._pinnedKeys.keys().next().value as string | undefined
       if (oldest !== undefined && oldest !== key) {
         this._pinnedKeys.delete(oldest)
         if (this._slotShards !== undefined && this.slotShard(oldest).has(oldest)) {
-          this._unpinnedKeys.add(oldest)
+          this.enqueueUnpinned(oldest)
         }
       }
     }
@@ -184,6 +703,9 @@ export class FlatStateManager implements StateManagerInterface {
     const slot = this.slotShard(key).get(key)
     if (slot !== undefined) {
       return this._arena!.copyOutOwned(slot)
+    }
+    if (this._batchColdMisses.has(key)) {
+      return undefined
     }
     if (this._coldAccountLookup !== undefined) {
       const hashBytes = unprefixedHexToBytes(key)
@@ -205,7 +727,7 @@ export class FlatStateManager implements StateManagerInterface {
     shard.set(key, slot)
     this._residentCount++
     if (!this._pinnedKeys.has(key)) {
-      this._unpinnedKeys.add(key)
+      this.enqueueUnpinned(key)
     }
     this.maybeEvictResidents(key)
   }
@@ -235,7 +757,6 @@ export class FlatStateManager implements StateManagerInterface {
         this._residentCount--
         this._logicalAccountCount--
       }
-      this._unpinnedKeys.delete(key)
       this._tombstones.add(key)
       return
     }
@@ -246,16 +767,46 @@ export class FlatStateManager implements StateManagerInterface {
       shard.set(key, slot)
       this._residentCount++
       if (!this._pinnedKeys.has(key)) {
-        this._unpinnedKeys.add(key)
+        this.enqueueUnpinned(key)
       }
       if (snapIngest) {
         this._logicalAccountCount++
       }
     }
     this._arena!.write(slot, binary)
-    if (snapIngest) {
-      this.maybeEvictResidents()
+    if (snapIngest || this._onEvictDirtyAccount !== undefined) {
+      this.maybeEvictResidents(key)
     }
+  }
+
+  private enqueueUnpinned(key: string): void {
+    let cap = this._unpinnedBuf.length
+    if (this._unpinnedSize === cap) {
+      const nextCap = cap === 0 ? 1024 : cap * 2
+      const next = new Array<string | undefined>(nextCap)
+      if (cap > 0) {
+        const mask = cap - 1
+        for (let i = 0; i < this._unpinnedSize; i++) {
+          next[i] = this._unpinnedBuf[(this._unpinnedHead + i) & mask]
+        }
+      }
+      this._unpinnedBuf = next
+      this._unpinnedHead = 0
+      this._unpinnedTail = this._unpinnedSize
+      cap = nextCap
+    }
+    this._unpinnedBuf[this._unpinnedTail] = key
+    this._unpinnedTail = (this._unpinnedTail + 1) & (cap - 1)
+    this._unpinnedSize++
+  }
+
+  private dequeueUnpinned(): string | undefined {
+    if (this._unpinnedSize === 0) return undefined
+    const key = this._unpinnedBuf[this._unpinnedHead]
+    this._unpinnedBuf[this._unpinnedHead] = undefined
+    this._unpinnedHead = (this._unpinnedHead + 1) & (this._unpinnedBuf.length - 1)
+    this._unpinnedSize--
+    return key
   }
 
   private maybeEvictResidents(exemptKey?: string): void {
@@ -263,34 +814,42 @@ export class FlatStateManager implements StateManagerInterface {
       this._maxResidentAccounts === undefined ||
       this._deltaStack.length > 0 ||
       this._slotShards === undefined ||
-      this._unpinnedKeys.size === 0
+      this._unpinnedSize === 0
     ) {
       return
     }
-    while (this._residentCount > this._maxResidentAccounts && this._unpinnedKeys.size > 0) {
-      if (!this.evictOneUnpinned(exemptKey)) break
-    }
+    this.evictUnpinnedTo(this._maxResidentAccounts, exemptKey)
+    this.trimResidentAuxMaps()
   }
 
-  private evictOneUnpinned(exemptKey?: string): boolean {
-    if (this._slotShards === undefined || this._residentCount === 0) return false
-    for (const key of this._unpinnedKeys) {
-      if (this._pinnedKeys.has(key)) {
-        this._unpinnedKeys.delete(key)
-        continue
-      }
-      if (exemptKey !== undefined && key === exemptKey) continue
-      this._unpinnedKeys.delete(key)
+  private evictUnpinnedTo(maxKeep: number, exemptKey?: string): number {
+    if (this._slotShards === undefined || this._residentCount <= maxKeep) return 0
+    let freed = 0
+    let deferred: string[] | undefined
+    while (this._residentCount > maxKeep && this._unpinnedSize > 0) {
+      const key = this.dequeueUnpinned()
+      if (key === undefined) break
+      if (this._pinnedKeys.has(key)) continue
       const shard = this.slotShard(key)
       const slot = shard.get(key)
-      if (slot !== undefined) {
-        shard.delete(key)
-        this._arena!.release(slot)
-        this._residentCount--
-        return true
+      if (slot === undefined) continue
+      if (exemptKey !== undefined && key === exemptKey) {
+        ;(deferred ??= []).push(key)
+        continue
       }
+      if (!this.flushDirtyAccountBeforeEvict(key)) {
+        ;(deferred ??= []).push(key)
+        continue
+      }
+      shard.delete(key)
+      this._arena!.release(slot)
+      this._residentCount--
+      freed++
     }
-    return false
+    if (deferred !== undefined) {
+      for (const k of deferred) this.enqueueUnpinned(k)
+    }
+    return freed
   }
 
   private writeBinaryAccountKey(
@@ -315,6 +874,14 @@ export class FlatStateManager implements StateManagerInterface {
       this._tombstones.delete(key)
     }
     this.assignRootAccountShard(key, binary, snapIngest)
+    if (this._parent === undefined) {
+      if (snapIngest) {
+        this._dirtyAccounts.delete(key)
+      } else {
+        this._dirtyAccounts.add(key)
+      }
+      this.trimResidentAuxMaps()
+    }
   }
 
   private writeAccountKey(key: string, account: Account | undefined): void {
@@ -373,7 +940,12 @@ export class FlatStateManager implements StateManagerInterface {
     return this.hydrateStorageFromCold(key)
   }
 
-  private writeStorageKey(key: string, value: Uint8Array | undefined): void {
+  private writeStorageKey(
+    key: string,
+    value: Uint8Array | undefined,
+    opts?: { markDirty?: boolean; deferTrim?: boolean },
+  ): void {
+    const markDirty = opts?.markDirty ?? true
     const frame = this.topFrame()
     if (frame !== undefined && !frame.storage.has(key)) {
       frame.storage.set(key, this.readStorageKey(key))
@@ -384,10 +956,21 @@ export class FlatStateManager implements StateManagerInterface {
       if (this._parent !== undefined || this._coldStorageLookup !== undefined) {
         this._storageTombstones.add(key)
       }
+      if (this._parent === undefined) {
+        if (markDirty) this._dirtyStorage.add(key)
+        else this._dirtyStorage.delete(key)
+      }
     } else {
       this._storage.set(key, value)
       this._coldHydratedStorageKeys.delete(key)
       this._storageTombstones.delete(key)
+      if (this._parent === undefined) {
+        if (markDirty) this._dirtyStorage.add(key)
+        else this._dirtyStorage.delete(key)
+      }
+    }
+    if (this._parent === undefined && opts?.deferTrim !== true) {
+      this.trimResidentAuxMaps()
     }
   }
 
@@ -422,27 +1005,55 @@ export class FlatStateManager implements StateManagerInterface {
     return this.hydrateCodeFromCold(hashBytes, key)
   }
 
-  private writeCodeKey(key: string, value: Uint8Array | undefined): void {
+  private writeCodeKey(
+    key: string,
+    value: Uint8Array | undefined,
+    opts?: { markDirty?: boolean },
+  ): void {
+    const markDirty = opts?.markDirty ?? true
     const frame = this.topFrame()
     if (frame !== undefined && !frame.code.has(key)) {
       frame.code.set(key, this.readCodeKey(key))
     }
+    const prev = this._code.get(key)
     if (value === undefined) {
+      if (prev !== undefined) {
+        this._trackedCodeBytes -= prev.length
+      }
       this._code.delete(key)
       this._coldHydratedCodeKeys.delete(key)
     } else {
+      if (prev !== undefined) {
+        this._trackedCodeBytes -= prev.length
+      }
       this._code.set(key, value)
+      this._trackedCodeBytes += value.length
       this._coldHydratedCodeKeys.delete(key)
+      if (this._parent === undefined) {
+        if (markDirty) this._dirtyCode.add(key)
+        else this._dirtyCode.delete(key)
+      }
+    }
+    if (this._parent === undefined) {
+      this.trimResidentAuxMaps()
     }
   }
 
   async getAccount(address: Address): Promise<Account | undefined> {
-    return this.readAccountKey(this.accountHashHex(address))
+    const key = this.accountHashHex(address)
+    const hit = this.readAccountKey(key)
+    if (hit !== undefined) return hit
+    const accountHash = this._keccak(address.bytes)
+    await this.resolveAccountIfMissing(key, accountHash)
+    return this.readAccountKey(key)
   }
 
   async putAccount(address: Address, account?: Account): Promise<void> {
     const key = this.accountHashHex(address)
-    this._hashToAddress.set(key, address)
+    this.noteHashToAddress(key, address)
+    if (this._parent === undefined && account !== undefined) {
+      this.clearProvenEmptyAccount(key)
+    }
     this.writeAccountKey(key, account)
   }
 
@@ -450,6 +1061,51 @@ export class FlatStateManager implements StateManagerInterface {
     const key = this.accountHashHex(address)
     this._pinnedKeys.delete(key)
     await this.putAccount(address, undefined)
+  }
+
+  /**
+   * Evict open-world BAL undo keys from resident cache without tombstones or dirty flush.
+   * Used after {@link revertBalUndo} when {@link BalUndoFrame.unresolved} keys were left at post-block values.
+   */
+  forgetUnresolvedKeys(unresolved: BalUnresolvedUndo | undefined): void {
+    if (unresolved === undefined) return
+    for (const address of unresolved.accounts) {
+      this.dropCachedAccountKey(this.accountHashHex(address))
+    }
+    for (const { address, slot } of unresolved.storage) {
+      const ah = this.accountHashHex(address)
+      const sk = this.storageKey(ah, this.slotHashHex(slot))
+      this.dropCachedStorageKey(address, slot, sk)
+    }
+  }
+
+  private dropCachedAccountKey(key: string): void {
+    if (this._parent !== undefined) {
+      this.overlayShard(key).delete(key)
+      this._localAccountKeys.delete(key)
+      return
+    }
+    const shard = this.slotShard(key)
+    if (shard.has(key)) {
+      const slot = shard.get(key)!
+      this._arena!.release(slot)
+      shard.delete(key)
+      this._residentCount--
+      this._logicalAccountCount--
+    }
+    this._tombstones.delete(key)
+    this.clearProvenEmptyAccount(key)
+    this._pinnedKeys.delete(key)
+    this._dirtyAccounts.delete(key)
+  }
+
+  private dropCachedStorageKey(address: Address, slot: Uint8Array, storageKey: string): void {
+    this._storage.delete(storageKey)
+    this._coldHydratedStorageKeys.delete(storageKey)
+    this._storageTombstones.delete(storageKey)
+    this.clearProvenEmptyStorage(storageKey)
+    this._dirtyStorage.delete(storageKey)
+    this.originalStorageCache.forget(address, slot)
   }
 
   async modifyAccountFields(address: Address, accountFields: AccountFields): Promise<void> {
@@ -463,7 +1119,22 @@ export class FlatStateManager implements StateManagerInterface {
       return new Uint8Array(0)
     }
     const codeHashHex = bytesToUnprefixedHex(account.codeHash)
-    return this.readCodeKey(codeHashHex) ?? new Uint8Array(0)
+    const hit = this.readCodeKey(codeHashHex)
+    if (hit !== undefined) return hit
+    const accountHash = this._keccak(address.bytes)
+    if (this.root().bucketClosedForHash(accountHash)) {
+      return new Uint8Array(0)
+    }
+    const policy = this.effectivePolicy()
+    if (policy === 'local-only') {
+      throw new StateMissUnavailableError('code', account.codeHash)
+    }
+    const resolved = await this.coalesceCodeMiss(account.codeHash, policy)
+    if (resolved === undefined) {
+      throw new StateMissUnavailableError('code', account.codeHash)
+    }
+    this.commitResolvedCode(codeHashHex, resolved)
+    return resolved
   }
 
   async putCode(address: Address, value: Uint8Array): Promise<void> {
@@ -488,8 +1159,22 @@ export class FlatStateManager implements StateManagerInterface {
     if (account === undefined) {
       return new Uint8Array(0)
     }
+    const accountHash = this._keccak(address.bytes)
     const ah = this.accountHashHex(address)
+    const slotHash = unprefixedHexToBytes(this.slotHashHex(key))
     const sk = this.storageKey(ah, this.slotHashHex(key))
+    const hit = this.readStorageKey(sk)
+    if (hit !== undefined) return hit
+    if (this.root().bucketClosedForHash(accountHash)) {
+      return new Uint8Array(0)
+    }
+    if (equalsBytes(account.storageRoot, KECCAK256_RLP)) {
+      return new Uint8Array(0)
+    }
+    if (this.root().isProvenEmptyStorageKey(sk)) {
+      return new Uint8Array(0)
+    }
+    await this.resolveStorageIfMissing(accountHash, slotHash, sk)
     return this.readStorageKey(sk) ?? new Uint8Array(0)
   }
 
@@ -507,6 +1192,15 @@ export class FlatStateManager implements StateManagerInterface {
     this.pinKey(this.accountHashHex(address))
     const ah = this.accountHashHex(address)
     const sk = this.storageKey(ah, this.slotHashHex(key))
+    if (this._parent === undefined) {
+      if (value.length === 0) {
+        const accountHash = this._keccak(address.bytes)
+        const slotHash = unprefixedHexToBytes(this.slotHashHex(key))
+        this.markStorageEmpty(accountHash, slotHash)
+      } else {
+        this.clearProvenEmptyStorage(sk)
+      }
+    }
     this.writeStorageKey(sk, value.length === 0 ? undefined : value)
   }
 
@@ -596,7 +1290,19 @@ export class FlatStateManager implements StateManagerInterface {
     this.originalStorageCache.clear()
   }
 
-  shallowCopy(): StateManagerInterface {
+  shallowCopy(
+    downlevelCachesOrOpts?: boolean | { resolutionPolicy?: StateResolutionPolicy },
+  ): StateManagerInterface {
+    if (
+      typeof downlevelCachesOrOpts === 'object' &&
+      downlevelCachesOrOpts !== null &&
+      'resolutionPolicy' in downlevelCachesOrOpts
+    ) {
+      return new FlatStateManager(
+        { common: this.common, resolutionPolicy: downlevelCachesOrOpts.resolutionPolicy },
+        this,
+      )
+    }
     return new FlatStateManager({ common: this.common }, this)
   }
 
@@ -633,8 +1339,149 @@ export class FlatStateManager implements StateManagerInterface {
     return { storage, accounts }
   }
 
+  /** Prefetch cold journal rows into the resident arena (hash keys are unprefixed hex). */
+  hydrateColdAccountsBatch(entries: Iterable<[string, Uint8Array | undefined]>): void {
+    for (const [key, binary] of entries) {
+      if (binary === undefined || binary.length !== BINARY_ACCOUNT_SIZE) {
+        this._batchColdMisses.add(key)
+        continue
+      }
+      this.promoteColdToResident(key, binary)
+    }
+  }
+
+  private async prefetchColdHashes(hashes: Uint8Array[]): Promise<void> {
+    if (this._coldAccountBatchLookup === undefined || hashes.length === 0) return
+    const resolved = await this._coldAccountBatchLookup(hashes)
+    for (const [key, binary] of resolved) {
+      if (binary === undefined) {
+        this._batchColdMisses.add(key)
+      } else {
+        this.promoteColdToResident(key, binary)
+      }
+    }
+  }
+
+  private async applyCompactBinaryBAL(
+    compact: CompactBinaryBAL,
+    shouldApply?: (address: Address) => boolean,
+  ): Promise<void> {
+    if (compact.length === 0) return
+    const prepared: Array<{
+      acc: CompactBinaryBAL[number]
+      address: Address
+      ah: string
+      needsAccountRead: boolean
+    }> = []
+    const coldHashes: Uint8Array[] = []
+    const seenCold = new Set<string>()
+
+    for (const acc of compact) {
+      const address = new Address(acc.address)
+      if (shouldApply !== undefined && !shouldApply(address)) continue
+      const ahBytes = this._keccak(acc.address)
+      const ah = bytesToUnprefixedHex(ahBytes)
+      const needsAccountRead =
+        acc.balance !== undefined ||
+        acc.nonce !== undefined ||
+        acc.code !== undefined ||
+        acc.storageChanges.length === 0
+      prepared.push({ acc, address, ah, needsAccountRead })
+      if (
+        needsAccountRead &&
+        this._coldAccountBatchLookup !== undefined &&
+        !this.slotShard(ah).has(ah) &&
+        !this._batchColdMisses.has(ah) &&
+        !seenCold.has(ah)
+      ) {
+        seenCold.add(ah)
+        coldHashes.push(ahBytes)
+      }
+    }
+
+    try {
+      await this.prefetchColdHashes(coldHashes)
+      const scratch = this._binaryAccountScratch
+      for (const { acc, address, ah, needsAccountRead } of prepared) {
+        this.noteHashToAddress(ah, address)
+
+        let newCodeHash: Uint8Array | undefined
+        if (acc.code !== undefined) {
+          if (acc.code.length === 0) {
+            newCodeHash = KECCAK256_NULL
+          } else {
+            newCodeHash = this._keccak(acc.code)
+            this.writeCodeKey(bytesToUnprefixedHex(newCodeHash), acc.code)
+          }
+        }
+
+        const balance =
+          acc.balance !== undefined
+            ? acc.balance.length === 0
+              ? 0n
+              : bytesToBigInt(acc.balance)
+            : undefined
+        const nonce =
+          acc.nonce !== undefined
+            ? acc.nonce.length === 0
+              ? 0n
+              : bytesToBigInt(acc.nonce)
+            : undefined
+
+        if (needsAccountRead) {
+          this.pinKey(ah)
+          const existingBinary = this.readBinaryAccountKey(ah)
+          const finalBalance =
+            balance ?? (existingBinary ? getBinaryAccountBalance(existingBinary) : 0n)
+          const finalNonce = nonce ?? (existingBinary ? getBinaryAccountNonce(existingBinary) : 0n)
+          const finalCodeHash =
+            newCodeHash ??
+            (existingBinary ? getBinaryAccountCodeHash(existingBinary) : KECCAK256_NULL)
+          const finalStorageRoot = existingBinary
+            ? getBinaryAccountStorageRoot(existingBinary)
+            : KECCAK256_RLP
+          if (
+            finalBalance === 0n &&
+            finalNonce === 0n &&
+            equalsBytes(finalCodeHash, KECCAK256_NULL) &&
+            acc.storageChanges.length === 0
+          ) {
+            this._pinnedKeys.delete(ah)
+            this.markAccountEmpty(unprefixedHexToBytes(ah))
+            this.writeBinaryAccountKey(ah, undefined, false)
+            continue
+          }
+          setBinaryAccountNonce(scratch, finalNonce)
+          setBinaryAccountBalance(scratch, finalBalance)
+          setBinaryAccountStorageRoot(scratch, finalStorageRoot)
+          setBinaryAccountCodeHash(scratch, finalCodeHash)
+          this.clearProvenEmptyAccount(ah)
+          this.writeBinaryAccountKey(ah, new Uint8Array(scratch), false)
+        } else if (this._coldAccountLookup === undefined && !this.slotShard(ah).has(ah)) {
+          this.pinKey(ah)
+          this.clearProvenEmptyAccount(ah)
+          this.writeBinaryAccountKey(ah, accountToBinaryAccount(new Account()), false)
+        }
+
+        for (const [slotKey, slotVal] of acc.storageChanges) {
+          const slotKey32 = setLengthLeft(slotKey, 32)
+          const slotHashHex = this.slotHashHex(slotKey32)
+          const sk = this.storageKey(ah, slotHashHex)
+          if (slotVal.length === 0) {
+            this.markStorageEmpty(unprefixedHexToBytes(ah), unprefixedHexToBytes(slotHashHex))
+          } else {
+            this.clearProvenEmptyStorage(sk)
+          }
+          this.writeStorageKey(sk, slotVal.length === 0 ? undefined : setLengthLeft(slotVal, 32))
+        }
+      }
+    } finally {
+      this._batchColdMisses.clear()
+    }
+  }
+
   async consumeBAL(
-    bal: BALJSONBlockAccessList,
+    bal: BALInput,
     optsOrExpectedStateRoot?: Uint8Array | ConsumeBALOptions,
   ): Promise<void> {
     const opts =
@@ -645,95 +1492,27 @@ export class FlatStateManager implements StateManagerInterface {
       return consumeBALUtil(this, bal, optsOrExpectedStateRoot)
     }
     const shouldApply = opts.shouldApplyAccount
-    for (const acc of bal) {
-      if (
-        acc.balanceChanges.length === 0 &&
-        acc.nonceChanges.length === 0 &&
-        acc.codeChanges.length === 0 &&
-        acc.storageChanges.length === 0
-      ) {
-        continue
-      }
-      const address = createAddressFromString(acc.address)
-      if (shouldApply !== undefined && !shouldApply(address)) {
-        continue
-      }
-      const ah = this.accountHashHex(address)
-      this._hashToAddress.set(ah, address)
-
-      const lastBalanceChange = acc.balanceChanges.at(-1)
-      const balance =
-        lastBalanceChange?.postBalance !== undefined
-          ? hexToBigInt(lastBalanceChange.postBalance)
-          : undefined
-      const lastNonceChange = acc.nonceChanges.at(-1)
-      const nonce =
-        lastNonceChange?.postNonce !== undefined
-          ? hexToBigInt(lastNonceChange.postNonce)
-          : undefined
-      const codeHex = acc.codeChanges.at(-1)?.newCode
-      let newCodeHash: Uint8Array | undefined
-      if (codeHex !== undefined) {
-        const codeBytes = hexToBytes(codeHex)
-        newCodeHash = this._keccak(codeBytes)
-        this.writeCodeKey(bytesToUnprefixedHex(newCodeHash), codeBytes)
-      }
-
-      if (
-        balance !== undefined ||
-        nonce !== undefined ||
-        newCodeHash !== undefined ||
-        acc.storageChanges.length === 0
-      ) {
-        this.pinKey(ah)
-        const existingAccount = this.readAccountKey(ah)
-        const finalBalance = balance ?? existingAccount?.balance ?? 0n
-        const finalNonce = nonce ?? existingAccount?.nonce ?? 0n
-        const finalCodeHash = newCodeHash ?? existingAccount?.codeHash ?? KECCAK256_NULL
-        const finalStorageRoot = existingAccount?.storageRoot ?? KECCAK256_RLP
-        if (
-          finalBalance === 0n &&
-          finalNonce === 0n &&
-          equalsBytes(finalCodeHash, KECCAK256_NULL) &&
-          acc.storageChanges.length === 0
-        ) {
-          this._pinnedKeys.delete(ah)
-          this.writeBinaryAccountKey(ah, undefined, false)
-          continue
-        }
-        this.writeBinaryAccountKey(
-          ah,
-          accountToBinaryAccount(
-            new Account(finalNonce, finalBalance, finalStorageRoot, finalCodeHash),
-          ),
-          false,
-        )
-      } else if (this._coldAccountLookup === undefined && !this.slotShard(ah).has(ah)) {
-        this.pinKey(ah)
-        this.writeBinaryAccountKey(ah, accountToBinaryAccount(new Account()), false)
-      }
-
-      for (const storage of acc.storageChanges) {
-        const lastSlot = storage.slotChanges.at(-1)
-        if (lastSlot === undefined) continue
-        const slotKey = setLengthLeft(hexToBytes(storage.slot), 32)
-        const slotVal = setLengthLeft(hexToBytes(lastSlot.postValue), 32)
-        const sk = this.storageKey(ah, this.slotHashHex(slotKey))
-        this.writeStorageKey(sk, slotVal.length === 0 ? undefined : slotVal)
-      }
-    }
+    const compact = decodeBALToBinary(bal)
+    await this.applyCompactBinaryBAL(compact, shouldApply)
   }
 
   async consumeBALBatch(
-    accessLists: BALJSONBlockAccessList[],
+    accessLists: BALInput[],
     optsOrExpectedStateRoot?: Uint8Array | ConsumeBALOptions,
   ): Promise<void> {
     if (accessLists.length === 0) return
+    const opts =
+      optsOrExpectedStateRoot instanceof Uint8Array
+        ? { expectedStateRoot: optsOrExpectedStateRoot }
+        : (optsOrExpectedStateRoot ?? {})
+    if (opts.expectedStateRoot !== undefined || this._parent !== undefined) {
+      return consumeBALBatchUtil(this, accessLists, optsOrExpectedStateRoot)
+    }
     if (accessLists.length === 1) {
       return this.consumeBAL(accessLists[0]!, optsOrExpectedStateRoot)
     }
-    const merged = mergeBALs(accessLists)
-    return this.consumeBAL(merged, optsOrExpectedStateRoot)
+    const compact = mergeBALsBinary(accessLists)
+    await this.applyCompactBinaryBAL(compact, opts.shouldApplyAccount)
   }
 
   getStateRoot(): Promise<Uint8Array> {
@@ -759,7 +1538,7 @@ export class FlatStateManager implements StateManagerInterface {
     for (const { accountHash, account, address } of entries) {
       const key = this.accountHashKey(accountHash)
       if (address !== undefined) {
-        this._hashToAddress.set(key, address)
+        this.noteHashToAddress(key, address)
       }
       const binary = accountToBinaryAccount(account)
       this.ingestSnapBinaryKey(key, accountHash, binary)
@@ -778,7 +1557,7 @@ export class FlatStateManager implements StateManagerInterface {
       }
       const key = this.accountHashKey(accountHash)
       if (address !== undefined) {
-        this._hashToAddress.set(key, address)
+        this.noteHashToAddress(key, address)
       }
       this.ingestSnapBinaryKey(key, accountHash, binaryAccount)
     }
@@ -829,10 +1608,11 @@ export class FlatStateManager implements StateManagerInterface {
       shard.set(key, slot)
       this._residentCount++
       if (!this._pinnedKeys.has(key)) {
-        this._unpinnedKeys.add(key)
+        this.enqueueUnpinned(key)
       }
     }
     this._arena!.write(slot, binary)
+    this._dirtyAccounts.delete(key)
   }
 
   /** Lookup by account hash without materializing an {@link Account}. */
@@ -843,21 +1623,44 @@ export class FlatStateManager implements StateManagerInterface {
   putSnapStorageBatch(
     accountHash: Uint8Array,
     slots: Array<{ slotHash: Uint8Array; value: Uint8Array }>,
+    opts?: { clean?: boolean },
   ): void {
     const ah = this.accountHashKey(accountHash)
+    const markDirty = opts?.clean !== true
     for (const { slotHash, value } of slots) {
       const sk = this.storageKey(ah, bytesToUnprefixedHex(slotHash))
-      this.writeStorageKey(sk, value)
+      this.writeStorageKey(sk, value, { markDirty, deferTrim: true })
+    }
+    if (this._parent === undefined) {
+      this.trimResidentAuxMaps()
     }
   }
 
-  putCodeByHash(codeHash: Uint8Array, code: Uint8Array): void {
-    this.writeCodeKey(bytesToUnprefixedHex(codeHash), code)
+  putCodeByHash(codeHash: Uint8Array, code: Uint8Array, opts?: { clean?: boolean }): void {
+    this.writeCodeKey(bytesToUnprefixedHex(codeHash), code, { markDirty: opts?.clean !== true })
   }
 
   /** Bytecode blob keyed by snap `codeHash` (32 bytes). */
   getCodeByHash(codeHash: Uint8Array): Uint8Array | undefined {
     return this.readCodeKey(bytesToUnprefixedHex(codeHash))
+  }
+
+  /**
+   * True when bytecode for `codeHash` is already resident in RAM (this layer or
+   * any parent frame), without triggering `coldCodeLookup` disk hydration.
+   */
+  hasCodeInMemory(codeHash: Uint8Array): boolean {
+    return this.hasCodeKeyInMemory(bytesToUnprefixedHex(codeHash))
+  }
+
+  private hasCodeKeyInMemory(key: string): boolean {
+    if (this._code.has(key)) {
+      return this._code.get(key) !== undefined
+    }
+    if (this._parent !== undefined) {
+      return this._parent.hasCodeKeyInMemory(key)
+    }
+    return false
   }
 
   /** Storage slot value keyed by `accountHash` (32B) and `slotHash` (32B), including cold disk hydrate. */
@@ -917,13 +1720,23 @@ export class FlatStateManager implements StateManagerInterface {
     this._logicalAccountCount = 0
     this._tombstones.clear()
     this._pinnedKeys.clear()
-    this._unpinnedKeys.clear()
+    this._unpinnedBuf.length = 0
+    this._unpinnedHead = 0
+    this._unpinnedTail = 0
+    this._unpinnedSize = 0
     this._hashToAddress.clear()
     this._storage.clear()
     this._storageTombstones.clear()
     this._code.clear()
     this._coldHydratedCodeKeys.clear()
     this._coldHydratedStorageKeys.clear()
+    this._provenEmptyAccounts.clear()
+    this._provenEmptyAccountOrder.length = 0
+    this._provenEmptyStorage.clear()
+    this._provenEmptyStorageOrder.length = 0
+    this._accountMissInflight.clear()
+    this._storageMissInflight.clear()
+    this._codeMissInflight.clear()
     this._deltaStack.length = 0
     this._overlayFrames.length = 0
     this.originalStorageCache.clear()
@@ -932,12 +1745,7 @@ export class FlatStateManager implements StateManagerInterface {
   /** Evict unpinned residents down to `maxKeep` (memory watchdog). Returns slots freed. */
   trimUnpinnedResident(maxKeep: number): number {
     if (this._slotShards === undefined || this._maxResidentAccounts === undefined) return 0
-    let freed = 0
-    while (this._residentCount > maxKeep) {
-      if (!this.evictOneUnpinned()) break
-      freed++
-    }
-    return freed
+    return this.evictUnpinnedTo(maxKeep)
   }
 
   sampleAccounts(opts?: {

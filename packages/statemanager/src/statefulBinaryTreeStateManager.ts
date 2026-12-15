@@ -1,12 +1,6 @@
 import { BinaryTree } from '@ethereumjs/binarytree'
 import { BinaryTreeAccessedStateType } from '@ethereumjs/common'
 import { RLP } from '@ethereumjs/rlp'
-import type {
-  Address,
-  BALJSONBlockAccessList,
-  BinaryTreeExecutionWitness,
-  PrefixedHexString,
-} from '@ethereumjs/util'
 import {
   Account,
   BINARY_TREE_CODE_CHUNK_SIZE,
@@ -44,7 +38,10 @@ import { keccak_256 } from '@noble/hashes/sha3.js'
 import debugDefault from 'debug'
 
 import { OriginalStorageCache } from './cache/originalStorageCache.ts'
-import { consumeBAL as consumeBALUtil } from './consumeBAL.ts'
+import {
+  consumeBALBatch as consumeBALBatchUtil,
+  consumeBAL as consumeBALUtil,
+} from './consumeBAL.ts'
 import { modifyAccountFields } from './util.ts'
 
 import type {
@@ -58,6 +55,12 @@ import type {
   StoragePair,
   StorageRange,
 } from '@ethereumjs/common'
+import type {
+  Address,
+  BALInput,
+  BinaryTreeExecutionWitness,
+  PrefixedHexString,
+} from '@ethereumjs/util'
 import type { Debugger } from 'debug'
 import type { Caches } from './cache/caches.ts'
 import type { BinaryTreeState, StatefulBinaryTreeStateManagerOpts } from './types.ts'
@@ -744,10 +747,17 @@ export class StatefulBinaryTreeStateManager
    * @remarks Experimental (Amsterdam): may change on patch releases.
    */
   async consumeBAL(
-    bal: BALJSONBlockAccessList,
+    bal: BALInput,
     optsOrExpectedStateRoot?: Uint8Array | import('@ethereumjs/common').ConsumeBALOptions,
   ): Promise<void> {
     return consumeBALUtil(this, bal, optsOrExpectedStateRoot)
+  }
+
+  async consumeBALBatch(
+    accessLists: BALInput[],
+    optsOrExpectedStateRoot?: Uint8Array | import('@ethereumjs/common').ConsumeBALOptions,
+  ): Promise<void> {
+    return consumeBALBatchUtil(this, accessLists, optsOrExpectedStateRoot)
   }
 
   setStateRoot(stateRoot: Uint8Array, clearCache?: boolean): Promise<void> {

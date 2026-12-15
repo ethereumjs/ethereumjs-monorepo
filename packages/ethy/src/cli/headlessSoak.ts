@@ -7,7 +7,7 @@ export type HeadlessSoakOpts = {
   node: ReturnType<typeof createEthyNode>
   p2pStarted: boolean
   p2pError?: string
-  onShutdown: () => void
+  onShutdown: () => void | Promise<void>
 }
 
 function writeSoakLine(opts: HeadlessSoakOpts): void {
@@ -24,6 +24,7 @@ function writeSoakLine(opts: HeadlessSoakOpts): void {
       spine.pivotStateRoot !== undefined ? bytesToHex(spine.pivotStateRoot) : undefined,
     accountsLoaded: stateManager.accountCount(),
     discovery: spine.discovery ?? null,
+    runtimeHealth: spine.runtimeHealth ?? null,
   }
   process.stdout.write(`${JSON.stringify(line)}\n`)
 }
@@ -36,10 +37,12 @@ export function runHeadlessUntilSignal(opts: HeadlessSoakOpts): Promise<void> {
   return new Promise<void>((resolve) => {
     const onSignal = () => {
       clearInterval(interval)
-      opts.onShutdown()
-      resolve()
+      void Promise.resolve(opts.onShutdown()).finally(() => resolve())
     }
     process.once('SIGINT', onSignal)
     process.once('SIGTERM', onSignal)
+    if (process.platform === 'win32') {
+      process.once('SIGBREAK', onSignal)
+    }
   })
 }

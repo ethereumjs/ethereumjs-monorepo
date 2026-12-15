@@ -67,14 +67,14 @@ export async function parseBlockTuple({
 
 /** Reads the four consecutive e2store entries that form one block tuple at `offset`. */
 export function readBlockTupleAtOffset(bytes: Uint8Array, recordStart: number, offset: number) {
-  const headerEntry = readEntry(bytes.slice(recordStart + offset))
+  const headerEntry = readEntry(bytes.subarray(recordStart + offset))
   const headerLength = headerEntry.data.length + 8
-  const bodyEntry = readEntry(bytes.slice(recordStart + offset + headerLength))
+  const bodyEntry = readEntry(bytes.subarray(recordStart + offset + headerLength))
   const bodyLength = bodyEntry.data.length + 8
-  const receiptsEntry = readEntry(bytes.slice(recordStart + offset + headerLength + bodyLength))
+  const receiptsEntry = readEntry(bytes.subarray(recordStart + offset + headerLength + bodyLength))
   const receiptsLength = receiptsEntry.data.length + 8
   const totalDifficultyEntry = readEntry(
-    bytes.slice(recordStart + offset + headerLength + bodyLength + receiptsEntry.data.length + 8),
+    bytes.subarray(recordStart + offset + headerLength + bodyLength + receiptsLength),
   )
   const totalDifficultyLength = totalDifficultyEntry.data.length + 8
   const totalLength = headerLength + bodyLength + receiptsLength + totalDifficultyLength

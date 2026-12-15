@@ -20,11 +20,14 @@ We build Ethy using three specialized agent roles:
 
 ## 2. Document Map
 
+- [THREAT-MODEL.md](./THREAT-MODEL.md) — trust boundaries, supply-chain policy, JSON-RPC guidance (WP-21)
+
 | File | Purpose |
 | --- | --- |
 | [`ARCHITECTURE.md`](./ARCHITECTURE.md) | Vision, 4-Layer `EthySpine` design, 4-Zone Zero-Log TUI, `<ethy_state>` LLM protocol, Amsterdam `snap/1` + `eth/71` BAL sync, EthereumJS codebase integration map, and CI harness. |
-| [`PROGRESS.md`](./PROGRESS.md) | **Single source of truth for project state:** Work Package status table, Architectural Decision Log (`D-001`…), Upstream Library Touch Queue, and Chronological Implementation Log. |
-| [`work-packages/README.md`](./work-packages/README.md) | Overview of holistic vertical slices (`WP-00` to `WP-06`), dependency graph, and how Planners and Implementers hand off work. |
+| [`HOLISTIC-MATRIX.md`](./HOLISTIC-MATRIX.md) | **Permanent 10-domain production readiness matrix** (Protocol, Engine/Scale, Network/Security, Ecosystem/Ops) + repeatable pre-release re-check protocol (`WP-26`) and release gate history. |
+| [`PROGRESS.md`](./PROGRESS.md) | **Single source of truth for project state:** Number-ahead active roadmap (`WP-17`–`WP-26`), Optional Post-v1 Backlog, Completed Foundation (`WP-00`–`WP-16h`), Architectural Decision Log (`D-001`…), Upstream Library Touch Queue, and Chronological Log. |
+| [`work-packages/README.md`](./work-packages/README.md) | Execution graph (`WP-00`–`WP-16h` foundation + `WP-17`–`WP-26` roadmap), `SKETCH` pre-scoping rule, and Coordinator/Planner/Implementer handoff conventions. |
 | [`../../.cursor/rules/binary-and-scale.mdc`](../../.cursor/rules/binary-and-scale.mdc) | Repo-wide rule for `packages/*/src/**` (offset-aware binary layouts, boundary-only class inflation, 256-way Map sharding, no idle undo frames, `O(1)` counters). |
 | [`./.cursor/rules/ethy-runtime-lanes.mdc`](./.cursor/rules/ethy-runtime-lanes.mdc) | Ethy concurrency rule (Main-Thread `<= 8ms` frame budget, Worker-offloaded Merkle range proofs, awaited async queues, resume-check before disk hydration). |
 | [`../../.cursor/rules/ethy-workflow.mdc`](../../.cursor/rules/ethy-workflow.mdc) | Always-on workflow rule for `packages/ethy/**` (role handoffs, upstream library hardening, dependency lock, git isolation). |
@@ -40,4 +43,6 @@ We build Ethy using three specialized agent roles:
    - Other active packages (`common`, `mpt`, `statemanager`, `util`, `block`, `evm`, `vm`, `rlp`) should be actively improved when beneficial, keeping all changes **100% backwards-compatible**, logged in [`PROGRESS.md`](./PROGRESS.md) (*Upstream Library Touch Queue*), and committed separately from `packages/ethy` commits.
 3. **CI is 100% offline & deterministic:** Never download LLM weights, open live P2P sockets, or require native DBs in default unit test runs. Always test through `IntentEngine`, `StateStore`, `SnapTransport`, and `renderFrame` virtual screen buffers.
 4. **Headless Core:** `EthyCore` and `EthySpine` must never import TUI/ANSI/stdout modules so Ethy can double as a programmatic/MCP engine (e.g. for *Feel Your Protocol*).
-5. **Finish checks:** Run `npm run tsc` and `npm run spellcheck` before completing any turn. Never `git commit` or `git push` unless explicitly asked by the human.
+5. **Finish checks:** Run `npm run tsc` and `npm run spellcheck` before completing any turn. Never `git push` or commit code unless explicitly asked by the human; **exception:** work-package write-ups (`packages/ethy/work-packages/WP-*.md`, `work-packages/README.md`, `PROGRESS.md`) have standing permission for a minimal **local** `git commit` once spellcheck passes (never push).
+6. **Mandatory Turn-End Status Banner:** Every Planner (Grok) or Implementer (Composer) reply on a Work Package **must** start on line 1 with `### WP-XX Status: COMPLETE (PLANNED)`, `### WP-XX Status: COMPLETE (READY FOR REVIEW)`, or `### WP-XX Status: INCOMPLETE — DO NOT HAND OFF YET` (plus checklist count, gate results, and exact next human step — see [`.cursor/rules/ethy-workflow.mdc`](../../.cursor/rules/ethy-workflow.mdc) §4). Never emit `COMPLETE` if any planned item, test, `tsc`, or `spellcheck` gate is unfinished.
+7. **No subagents for Implementer (Composer):** Never call the `Task` tool or spawn any subagent (`generalPurpose`, `explore`, etc.) during implementation — not for parallelization, focused passes, or search. Work directly in the active chat; if context fills up, finish the current package commit and emit `INCOMPLETE — DO NOT HAND OFF YET` (see [`.cursor/rules/ethy-workflow.mdc`](../../.cursor/rules/ethy-workflow.mdc) §5).

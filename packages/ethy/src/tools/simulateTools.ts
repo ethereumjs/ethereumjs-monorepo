@@ -11,8 +11,9 @@ import {
   lookupFunctionSelector,
 } from '../contracts/signatureCatalog.ts'
 import { type ParsedRpcCall, parseRpcTxObject } from '../evm/callParams.ts'
-import type { EthySandbox } from '../evm/sandbox.ts'
 import { dataHex } from '../rpc/quantities.ts'
+
+import type { EthySandbox } from '../evm/sandbox.ts'
 import type { WidgetSpec } from '../spine/types.ts'
 
 function parseSimulateArgs(parts: string[]): { parsed: ParsedRpcCall } | { error: string } {

@@ -1,13 +1,13 @@
 import { FlatStateManager, MerkleStateManager } from '@ethereumjs/statemanager'
 import { balSimpleJSON } from '@ethereumjs/testdata'
-import type { BALJSONBlockAccessList } from '@ethereumjs/util'
 import { createAddressFromString, hexToBigInt } from '@ethereumjs/util'
 import { assert, describe, it } from 'vitest'
 
 import { DeterministicIntentEngine } from '../src/ai/deterministicEngine.ts'
-import { createSpine } from '../src/spine/createSpine.ts'
-import { setPhase } from '../src/spine/createSpine.ts'
+import { createSpine, setPhase } from '../src/spine/createSpine.ts'
 import { pushBalWindow, tryEnterBalCatchUp, tryEnterHeadFollowing } from '../src/sync/balSync.ts'
+
+import type { BALJSONBlockAccessList } from '@ethereumjs/util'
 
 describe('[Ethy/Sync]: BAL window and head phase', () => {
   it('pushBalWindow keeps full JSON on newest entry only', () => {

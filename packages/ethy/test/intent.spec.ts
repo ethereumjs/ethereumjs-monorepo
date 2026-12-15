@@ -1,6 +1,5 @@
-import { assert, describe, it } from 'vitest'
-
 import { createFlatStateManager } from '@ethereumjs/statemanager'
+import { assert, describe, it } from 'vitest'
 
 import { DeterministicIntentEngine } from '../src/ai/deterministicEngine.ts'
 import { advanceDemo } from '../src/demo/advanceDemo.ts'

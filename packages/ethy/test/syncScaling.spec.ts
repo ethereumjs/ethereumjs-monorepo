@@ -1,7 +1,6 @@
 import * as fs from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
-
 import { createFlatStateManager } from '@ethereumjs/statemanager'
 import { accountToBinaryAccount, createAccount } from '@ethereumjs/util'
 import { assert, describe, it, vi } from 'vitest'
@@ -9,6 +8,28 @@ import { assert, describe, it, vi } from 'vitest'
 import { networkGenesisHash } from '../src/net/genesisStatus.ts'
 import { isBinaryAccountJournalFile } from '../src/persist/journal.ts'
 import { SnapPivotStore } from '../src/persist/snapStore.ts'
+import { createSnapBuckets } from '../src/spine/buckets.ts'
+import { createSpine } from '../src/spine/createSpine.ts'
+import { SnapAccountSynchronizer } from '../src/sync/accountSync.ts'
+import { SnapPeerFlightTracker } from '../src/sync/snapFlight.ts'
+import {
+  CODE_STORAGE_IN_FLIGHT_FAST_PROVEN,
+  CODE_STORAGE_IN_FLIGHT_PROBE,
+  CODE_STORAGE_IN_FLIGHT_PROVEN,
+  MAX_IN_FLIGHT_FAST_PROVEN,
+  MAX_IN_FLIGHT_PROBE,
+  MAX_IN_FLIGHT_PROVEN,
+  PROVEN_RANGE_TIMEOUT_MS,
+  RESPONSE_BYTES_FAST,
+  RESPONSE_BYTES_PROBE,
+  RESPONSE_BYTES_STANDARD,
+  UNPROVEN_RANGE_TIMEOUT_MS,
+  maxCodeStorageInFlightForPeer,
+  maxInFlightForPeer,
+  rangeTimeoutForPeer,
+  rankSnapPeers,
+  responseBytesForPeer,
+} from '../src/sync/snapSchedulePolicy.ts'
 
 function openStore(dir: string): SnapPivotStore {
   return SnapPivotStore.open({
@@ -19,24 +40,6 @@ function openStore(dir: string): SnapPivotStore {
     enabled: true,
   })
 }
-import { createSnapBuckets } from '../src/spine/buckets.ts'
-import { createSpine } from '../src/spine/createSpine.ts'
-import { SnapAccountSynchronizer } from '../src/sync/accountSync.ts'
-import { SnapPeerFlightTracker } from '../src/sync/snapFlight.ts'
-import {
-  MAX_IN_FLIGHT_FAST_PROVEN,
-  MAX_IN_FLIGHT_PROBE,
-  MAX_IN_FLIGHT_PROVEN,
-  PROVEN_RANGE_TIMEOUT_MS,
-  RESPONSE_BYTES_FAST,
-  RESPONSE_BYTES_PROBE,
-  RESPONSE_BYTES_STANDARD,
-  UNPROVEN_RANGE_TIMEOUT_MS,
-  maxInFlightForPeer,
-  rangeTimeoutForPeer,
-  rankSnapPeers,
-  responseBytesForPeer,
-} from '../src/sync/snapSchedulePolicy.ts'
 
 const provenPeer = {
   id: 'fast',
@@ -80,6 +83,10 @@ describe('[Ethy/Sync]: snap schedule policy (WP-04c, WP-06e)', () => {
     }
     assert.equal(maxInFlightForPeer(nm), MAX_IN_FLIGHT_FAST_PROVEN)
     assert.equal(responseBytesForPeer(nm), RESPONSE_BYTES_FAST)
+    assert.equal(maxCodeStorageInFlightForPeer(unprovenPeer), CODE_STORAGE_IN_FLIGHT_PROBE)
+    assert.equal(maxCodeStorageInFlightForPeer(provenPeer), CODE_STORAGE_IN_FLIGHT_PROVEN)
+    assert.equal(maxCodeStorageInFlightForPeer(fast), CODE_STORAGE_IN_FLIGHT_FAST_PROVEN)
+    assert.equal(maxCodeStorageInFlightForPeer(nm), CODE_STORAGE_IN_FLIGHT_FAST_PROVEN)
   })
 
   it('ranks proven peers by clean timeouts, client affinity, then latency', () => {

@@ -13,6 +13,7 @@ import {
 import { MAINNET_STATUS_JSON } from '../../src/lab/inProcessMesh.ts'
 import { encodeGetBlockHeaders } from '../../src/protocol/eth/codec.ts'
 import { pk2id } from '../../src/util.ts'
+
 import type { WorkerTelemetrySnapshot } from '../../src/worker/protocol.ts'
 
 const workerModuleUrl = resolveThreadedNetworkModuleUrl(import.meta.url)
@@ -71,6 +72,7 @@ describe('[DevP2P/Worker]: eth rolling-window serving', () => {
         inProcess: true,
         privateKey: keyB,
         chain: 'mainnet',
+        hardfork: 'london',
         maxPeers: 2,
         capabilities: ['eth71'],
         endpoint: { address: '127.0.0.1', udpPort: BASE + 1, tcpPort: BASE + 1 },
@@ -89,6 +91,7 @@ describe('[DevP2P/Worker]: eth rolling-window serving', () => {
         inProcess: true,
         privateKey: keyA,
         chain: 'mainnet',
+        hardfork: 'london',
         maxPeers: 2,
         capabilities: ['eth71'],
         endpoint: { address: '127.0.0.1', udpPort: BASE, tcpPort: BASE },

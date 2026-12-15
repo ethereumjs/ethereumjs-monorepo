@@ -1,12 +1,13 @@
 import { createBlock } from '@ethereumjs/block'
+import { Common } from '@ethereumjs/common'
 import { assert, describe, it, vi } from 'vitest'
 
-import { Common } from '@ethereumjs/common'
-import type { PrefixedHexString } from '@ethereumjs/util'
 import { Chain } from '../../src/blockchain/index.ts'
 import { Config } from '../../src/config.ts'
 import { Event } from '../../src/types.ts'
 import { wait } from '../integration/util.ts'
+
+import type { PrefixedHexString } from '@ethereumjs/util'
 
 const powConfig = {
   name: 'testnet',

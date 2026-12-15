@@ -1,5 +1,6 @@
-import type { PeerTelemetry, SyncTransport } from '../spine/types.ts'
 import { MAX_ETHY_BAL_TAIL_BLOCKS } from './syncSourceSelector.ts'
+
+import type { PeerTelemetry, SyncTransport } from '../spine/types.ts'
 
 /** Max blocks between saved pivot and network head for immediate snap+BAL resume (D-062). */
 export const SNAP_RESUME_MAX_GAP = 90n
@@ -116,9 +117,11 @@ export function shouldEnsureSnapSync(opts: {
   pivotStateRoot: Uint8Array | undefined
   diskHydrated: boolean
   handoffCatchup: boolean
+  /** Custody SNAP gap-fill runs in HEAD_FOLLOWING alongside live BAL streaming (WP-20). */
+  custodyGapFillActive?: boolean
 }): boolean {
   if (opts.pivotStateRoot === undefined) return false
-  if (opts.handoffCatchup) return false
+  if (opts.handoffCatchup && opts.custodyGapFillActive !== true) return false
   return opts.diskHydrated
 }
 

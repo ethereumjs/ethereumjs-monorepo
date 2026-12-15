@@ -119,6 +119,8 @@ describe('[Ethy/Economy]: macro cockpit pairs', () => {
     assert.include(pairs[0]?.value, 'avg load')
     assert.equal(pairs[1]?.label, 'Throughput')
     assert.include(pairs[1]?.value, 'tx/s')
+    assert.equal(pairs[2]?.label, 'Volume')
+    assert.equal(pairs[2]?.value, '41.4 ETH · peak 12.0 ETH')
     assert.notInclude(pairs.map((p) => p.label).join(' '), 'Gas / Base')
   })
 })

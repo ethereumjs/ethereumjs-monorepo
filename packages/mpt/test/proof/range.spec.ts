@@ -475,6 +475,39 @@ describe('[MPT/Proof]: merkle range proofs', () => {
     }
   })
 
+  it('create a zero element range proof ending at a leaf and verify it', async () => {
+    const trie = new MerklePatriciaTrie()
+    // The root branch holds two leaves, at nibbles 1 and 8
+    await trie.put(hexToBytes(`0x10${'00'.repeat(31)}`), hexToBytes('0x01'))
+    await trie.put(hexToBytes(`0x85${'00'.repeat(31)}`), hexToBytes('0x02'))
+
+    const verifyZeroElements = async (origin: Uint8Array) =>
+      verifyMerkleRangeProof(
+        trie.root(),
+        origin,
+        null,
+        [],
+        [],
+        await createMerkleProof(trie, origin),
+      )
+
+    // The path of each origin ends at the leaf of 0x85.., a key after the origin
+    for (const origin of [
+      hexToBytes(`0x81${'00'.repeat(31)}`),
+      hexToBytes(`0x84${'ff'.repeat(31)}`),
+    ]) {
+      try {
+        await verifyZeroElements(origin)
+        assert.fail('expected zero element proof to fail')
+      } catch (err: any) {
+        assert.strictEqual(err.message, 'invalid zero element proof: value mismatch')
+      }
+    }
+
+    // No key comes after 0x86..
+    assert.strictEqual(await verifyZeroElements(hexToBytes(`0x86${'00'.repeat(31)}`)), false)
+  })
+
   it('create a bloated range proof and verify it', async () => {
     const { trie, entries } = await randomTrie(new MapDB(), false)
 
@@ -574,9 +607,9 @@ describe('[MPT/Proof]: merkle range proofs', () => {
     assert.ok(hashCount > 0, 'one-element proof must hash trie nodes')
 
     const zeroTrie = new MerklePatriciaTrie({ db: new MapDB() })
-    const loneKey = hexToBytes(`0x${'ff'.repeat(32)}`)
+    const loneKey = hexToBytes(`0x${'00'.repeat(32)}`)
     await zeroTrie.put(loneKey, randomBytes(20))
-    const zeroOrigin = hexToBytes(`0x${'00'.repeat(32)}`)
+    const zeroOrigin = hexToBytes(`0x${'ff'.repeat(32)}`)
     const zeroProof = await createMerkleProof(zeroTrie, zeroOrigin)
     hashCount = 0
     await verifyMerkleRangeProof(zeroTrie.root(), zeroOrigin, null, [], [], zeroProof, countingHash)

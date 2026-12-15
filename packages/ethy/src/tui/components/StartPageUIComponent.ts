@@ -1,7 +1,8 @@
-import type { EthySpine } from '../../spine/types.ts'
 import { BOLD, DIM, FG, RESET, visibleWidth } from '../ansi.ts'
 import { CAPABILITY_FG, capabilityMark } from '../capabilityMark.ts'
 import { fixedLine } from '../layout.ts'
+
+import type { EthySpine } from '../../spine/types.ts'
 
 function centerBlockLine(line: string, blockWidth: number, innerWidth: number): string {
   const leftPad = Math.max(0, Math.floor((innerWidth - blockWidth) / 2))
@@ -12,6 +13,7 @@ function buildCrystalRows(spine: EthySpine, tick: number): string[] {
   const econMark = capabilityMark('economy', spine.capabilities.economy.status)
   const stateMark = capabilityMark('state', spine.capabilities.state.status)
   const p2pMark = capabilityMark('p2p', spine.capabilities.p2p.status)
+  const aiMark = capabilityMark('ai', spine.capabilities.ai.status)
 
   const phase = tick % 4
   const sA = phase === 0 ? `${FG.yellow}✦${RESET}` : `${DIM}·${RESET}`
@@ -30,6 +32,7 @@ function buildCrystalRows(spine: EthySpine, tick: number): string[] {
   const core = `${BOLD}${coreColor}╬${RESET}`
   const facet = `${coreColor}◈${RESET}`
   const vertex = `${BOLD}${FG.yellow}◆${RESET}`
+  const bottomRightMark = spine.aiMode === 'off' ? sD : aiMark
 
   // Every row is exactly 21 visible columns wide; diagonals step 1 col/row.
   return [
@@ -41,36 +44,71 @@ function buildCrystalRows(spine: EthySpine, tick: number): string[] {
     `    ${vertex}${DIM}════${RESET}${core}${DIM}════${RESET}${vertex}      `,
     `     ${FG.green}╲${RESET}   ${facet}   ${FG.cyan}╱${RESET}       `,
     `      ${FG.green}╲${RESET}  ${DIM}│${RESET}  ${FG.cyan}╱${RESET}        `,
-    `  ${sC} ${DIM}───╲─┼─╱─╮${RESET}    ${p2pMark}  `,
+    `  ${p2pMark} ${DIM}───╲─┼─╱─╮${RESET}    ${sC}  `,
     `        ${DIM}╲│╱   ╲${RESET}      `,
-    `     ${FG.magenta}✦${RESET}   ${sD}     ${p2pMark}     `,
+    `     ${FG.magenta}✦${RESET}   ${sD}     ${bottomRightMark}     `,
   ]
+}
+
+function custodyOnboardingLine(spine: EthySpine): string | undefined {
+  if (spine.phase !== 'HEAD_FOLLOWING' && spine.phase !== 'BAL_CATCHUP') return undefined
+  if (spine.custodyBalOnboarding === true) {
+    return `${DIM}Rolling BALs → custody warm-up…${RESET}`
+  }
+  const dial = spine.custodyDialCount ?? spine.custodyBuckets?.length ?? 2
+  const closedMask = spine.closedBucketsMask ?? 0
+  let closedN = 0
+  for (let b = 0; b < 16; b++) {
+    if ((closedMask & (1 << b)) !== 0) closedN++
+  }
+  const hop = spine.machine?.hopBuckets ?? closedN
+  if (dial === 16 && closedN === 16) {
+    return `${FG.yellow}★${RESET} Live · Full 16/16 (Private)`
+  }
+  if (closedN >= dial) {
+    return `${FG.yellow}★${RESET} Live · Custody ${dial}/16 (${hop}/16 1-hop)`
+  }
+  return `${FG.yellow}★${RESET} Live + Background ${closedN}/${dial} Custody (${hop}/16 1-hop)`
 }
 
 function buildRightRows(spine: EthySpine): string[] {
   const econMark = capabilityMark('economy', spine.capabilities.economy.status)
   const stateMark = capabilityMark('state', spine.capabilities.state.status)
   const p2pMark = capabilityMark('p2p', spine.capabilities.p2p.status)
+  const aiMark = capabilityMark('ai', spine.capabilities.ai.status)
   const net = spine.network.toUpperCase()
   const ver = `v${spine.clientVersion}`
 
   const word1 = `${BOLD}${FG.magenta}┏━━━╸${RESET} ${BOLD}${FG.yellow}╺┳╸${RESET} ${BOLD}${FG.green}╻ ╻${RESET} ${BOLD}${FG.cyan}╻ ╻${RESET}`
   const word2 = `${BOLD}${FG.magenta}┣━━  ${RESET} ${BOLD}${FG.yellow} ┃ ${RESET} ${BOLD}${FG.green}┣━┫${RESET} ${BOLD}${FG.cyan}┗┳┛${RESET}  ${DIM}${ver}${RESET}`
   const word3 = `${BOLD}${FG.magenta}┗━━━╸${RESET} ${BOLD}${FG.yellow} ╹ ${RESET} ${BOLD}${FG.green}╹ ╹${RESET} ${BOLD}${FG.cyan} ╹ ${RESET}  ${BOLD}${net}${RESET}`
+  const pillRow =
+    spine.aiMode === 'off'
+      ? `${econMark} ${BOLD}Economy${RESET}   ${stateMark} ${BOLD}State${RESET}   ${p2pMark} ${BOLD}P2P${RESET}`
+      : `${econMark} ${BOLD}Economy${RESET}   ${stateMark} ${BOLD}State${RESET}   ${p2pMark} ${BOLD}P2P${RESET}   ${aiMark} ${BOLD}AI${RESET}`
 
-  return [
+  const rows = [
     '',
     word1,
     word2,
     word3,
     '',
     `${BOLD}Execution-Free Ethereum Node${RESET}`,
-    `${DIM}Economy · Flat State · Swarm Intelligence${RESET}`,
+    spine.aiMode === 'off'
+      ? `${DIM}Economy · Flat State · P2P observatory${RESET}`
+      : `${DIM}Economy · Flat State · Swarm Intelligence${RESET}`,
     '',
-    `${econMark} ${BOLD}Economy${RESET}   ${stateMark} ${BOLD}State${RESET}   ${p2pMark} ${BOLD}P2P${RESET}`,
-    '',
-    `${DIM}Press ${RESET}${BOLD}Tab${RESET}${DIM} for help · ${RESET}${BOLD}/${RESET}${DIM} command · ask AI${RESET}`,
+    pillRow,
   ]
+  const custody = custodyOnboardingLine(spine)
+  if (custody !== undefined) rows.push('', custody)
+  rows.push(
+    '',
+    spine.aiMode === 'off'
+      ? `${DIM}Press ${RESET}${BOLD}Tab${RESET}${DIM} for help · Enter plaza · ${RESET}${BOLD}/${RESET}${DIM} command${RESET}`
+      : `${DIM}Press ${RESET}${BOLD}Tab${RESET}${DIM} for help · ${RESET}${BOLD}/${RESET}${DIM} command · ask AI${RESET}`,
+  )
+  return rows
 }
 
 export function renderStartPageUIComponent(
@@ -102,13 +140,17 @@ export function renderStartPageUIComponent(
       '',
       `  ${BOLD}Execution-Free Ethereum Intelligence Node${RESET}`,
       `  ${capabilityMark('economy', spine.capabilities.economy.status)} Economy   ${capabilityMark('state', spine.capabilities.state.status)} State   ${capabilityMark('p2p', spine.capabilities.p2p.status)} P2P`,
-      `  ${DIM}Tab help · /command · ask AI${RESET}`,
+      spine.aiMode === 'off'
+        ? `  ${DIM}Tab help · Enter plaza · /command${RESET}`
+        : `  ${DIM}Tab help · /command · ask AI${RESET}`,
     ]
   } else {
     blockWidth = Math.min(w, 40)
     composition = [
       `${BOLD}ETHY v${spine.clientVersion}${RESET} · ${spine.network.toUpperCase()}`,
-      `${DIM}Tab help · /command · ask AI${RESET}`,
+      spine.aiMode === 'off'
+        ? `${DIM}Tab help · /command${RESET}`
+        : `${DIM}Tab help · /command · ask AI${RESET}`,
     ].slice(0, maxBodyLines)
   }
 

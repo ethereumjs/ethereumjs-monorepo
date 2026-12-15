@@ -31,8 +31,26 @@ const RULES: SkipRule[] = [
   { pattern: 'loopMul', category: 'slow' },
   { pattern: 'loopExp', category: 'slow' },
   { pattern: 'BPO1ToBPO2AtTime15k', category: 'unsupported', reason: 'transition BPO not wired' },
-  { pattern: 'BPO2ToBPO3AtTime15k', category: 'unsupported', reason: 'transition BPO not wired' },
-  { pattern: 'BPO3ToBPO4AtTime15k', category: 'unsupported', reason: 'transition BPO not wired' },
+  {
+    pattern: 'AmsterdamBPOIncrease',
+    category: 'unsupported',
+    reason: 'synthetic BPO fork not wired',
+  },
+  {
+    pattern: 'AmsterdamBPODecrease',
+    category: 'unsupported',
+    reason: 'synthetic BPO fork not wired',
+  },
+  {
+    pattern: 'AmsterdamToBPOIncreaseAtTime15k',
+    category: 'unsupported',
+    reason: 'synthetic transition BPO not wired',
+  },
+  {
+    pattern: 'AmsterdamToBPODecreaseAtTime15k',
+    category: 'unsupported',
+    reason: 'synthetic transition BPO not wired',
+  },
   {
     pattern: 'test_system_contract_errors',
     category: 'unsupported',

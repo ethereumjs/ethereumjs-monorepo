@@ -1,4 +1,5 @@
 import { assert, describe, it } from 'vitest'
+
 import { Common, Holesky, Hoodi, Mainnet, Sepolia } from '../src/index.ts'
 
 describe('[Common]: beacon light client config', () => {

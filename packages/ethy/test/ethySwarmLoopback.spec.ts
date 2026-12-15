@@ -1,15 +1,17 @@
 import * as fs from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
-
 import { createBlockHeader } from '@ethereumjs/block'
 import { Common, Mainnet } from '@ethereumjs/common'
 import {
   EthMessageCodes,
   EthyChunkStore,
   EthyMessageCodeNames,
-  EthyMessageCodes,
+  EthyStorageStore,
+  EthySubtreeRootBook,
+  EthyWitnessStore,
   RollingBlockStore,
+  SharedCodeDisk,
   createThreadedNetwork,
   genPrivateKey,
   pk2id,
@@ -21,12 +23,15 @@ import { bytesToHex, bytesToUnprefixedHex } from '@ethereumjs/util'
 import { secp256k1 } from '@noble/curves/secp256k1.js'
 import { assert, describe, it } from 'vitest'
 
+import { activeHardfork } from '../src/net/chainHardfork.ts'
 import { networkGenesisHash } from '../src/net/genesisStatus.ts'
 import { encodeBlockHeadersReply, startPeerCoordinator } from '../src/net/peerCoordinator.ts'
 import { peerIdToBytes } from '../src/net/pivotHeader.ts'
 import { SnapPivotStore } from '../src/persist/snapStore.ts'
 import { createSpine } from '../src/spine/createSpine.ts'
 import { seedDemoEthyPivot } from '../src/sync/seedDemoState.ts'
+
+import type { EthyMessageCodes } from '@ethereumjs/devp2p'
 
 const MAINNET_STATUS_JSON = {
   td: '0x040000000000',
@@ -78,6 +83,7 @@ describe('[Ethy/Net]: ETHY/0 swarm loopback', () => {
       inProcess: true,
       privateKey: keyB,
       chain: 'mainnet',
+      hardfork: activeHardfork(Mainnet),
       maxPeers: 4,
       capabilities: ['eth71', 'ethy0'],
       endpoint: { address: '127.0.0.1', udpPort: BASE + 1, tcpPort: BASE + 1 },
@@ -113,6 +119,14 @@ describe('[Ethy/Net]: ETHY/0 swarm loopback', () => {
         peer,
         name,
         RLP.decode(msg.payload),
+        new SharedCodeDisk(),
+        new EthyStorageStore(),
+        {
+          witnessStore: new EthyWitnessStore(),
+          subtreeBook: new EthySubtreeRootBook(),
+          remoteBucketsBitmask: 0xffff,
+          witnessThrottle: { windowStartMs: 0, count: 0 },
+        },
       )
       if (served === undefined) return
       seeder.sendEthyMessage(peer, served.code, RLP.encode(served.rlp as never))
@@ -132,6 +146,7 @@ describe('[Ethy/Net]: ETHY/0 swarm loopback', () => {
         spine,
         stateManager: createFlatStateManager(),
         network: 'mainnet',
+        custodyFastOnboard: false,
         inProcess: true,
         fresh: true,
         snapStore,

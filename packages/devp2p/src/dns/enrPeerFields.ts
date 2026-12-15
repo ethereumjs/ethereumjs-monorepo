@@ -75,9 +75,25 @@ export function peerFieldsFromEnrPairs(obj: Record<string, unknown>): PeerInfo {
   }
 
   const ip = obj.ip
-  if (ip instanceof Uint8Array && (ip.length === 4 || ip.length === 16)) {
+  if (ip instanceof Uint8Array && ip.length === 4) {
     peerInfo.address = ipToString(ip)
   }
+
+  const ip6 = obj.ip6
+  if (ip6 instanceof Uint8Array && ip6.length === 16) {
+    peerInfo.ipv6 = ipToString(ip6)
+    if (peerInfo.address === undefined) {
+      peerInfo.address = peerInfo.ipv6
+    }
+  }
+
+  const tcp6 = obj.tcp6
+  const tcp6Port = portFromEnrBytes(tcp6 instanceof Uint8Array ? tcp6 : undefined)
+  if (tcp6Port !== undefined) peerInfo.tcp6Port = tcp6Port
+
+  const udp6 = obj.udp6
+  const udp6Port = portFromEnrBytes(udp6 instanceof Uint8Array ? udp6 : undefined)
+  if (udp6Port !== undefined) peerInfo.udp6Port = udp6Port
 
   const tcp = obj.tcp
   const tcpPort = portFromEnrBytes(tcp instanceof Uint8Array ? tcp : undefined)
@@ -109,20 +125,24 @@ export function enrPairsFromKvs(kvs: unknown[]): Record<string, unknown> {
 }
 
 /** True when discv4 ENR record lists an `ethy` key. */
-export function ethyCapableFromDiscv4Record(record: Uint8Array[]): boolean {
+export function ethyCapableFromDiscv4Record(record: unknown[]): boolean {
   for (let i = 2; i + 1 < record.length; i += 2) {
-    const key = new TextDecoder().decode(record[i]!)
+    const rawKey = record[i]
+    if (!(rawKey instanceof Uint8Array)) continue
+    const key = new TextDecoder().decode(rawKey)
     if (key === 'ethy') return true
   }
   return false
 }
 
 /** Read EIP-868 fork id from a discv4 ENRResponse RLP record list. */
-export function ethForkIdFromDiscv4Record(record: Uint8Array[]): EthForkIdFromEnr | undefined {
+export function ethForkIdFromDiscv4Record(record: unknown[]): EthForkIdFromEnr | undefined {
   for (let i = 2; i + 1 < record.length; i += 2) {
-    const key = new TextDecoder().decode(record[i]!)
+    const rawKey = record[i]
+    if (!(rawKey instanceof Uint8Array)) continue
+    const key = new TextDecoder().decode(rawKey)
     if (key === 'eth') {
-      const val = record[i + 1]!
+      const val = record[i + 1]
       return decodeEthForkIdFromEnrValue(val)
     }
   }

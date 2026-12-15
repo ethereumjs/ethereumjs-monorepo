@@ -1,6 +1,8 @@
 import { EthereumJSErrorWithoutCode, hexToBytes } from '@ethereumjs/util'
 
 import { emptyLightClientHeader, emptySyncCommittee } from './client.ts'
+import { assertKnownConsensusForkVersion } from './proofLayout.ts'
+
 import type {
   LightClientBootstrap,
   LightClientFinalityUpdate,
@@ -19,8 +21,19 @@ function parseHex(data: unknown, label: string): Uint8Array {
 }
 
 function parseUint(data: unknown, label: string): number {
-  if (typeof data === 'number' && Number.isInteger(data)) return data
-  if (typeof data === 'string' && /^\d+$/.test(data)) return Number(data)
+  if (typeof data === 'number' && Number.isInteger(data)) {
+    if (data < 0 || data > Number.MAX_SAFE_INTEGER) {
+      throw EthereumJSErrorWithoutCode(`${label} must be a safe uint`)
+    }
+    return data
+  }
+  if (typeof data === 'string' && /^\d+$/.test(data)) {
+    const n = Number(data)
+    if (!Number.isSafeInteger(n)) {
+      throw EthereumJSErrorWithoutCode(`${label} must be a safe uint`)
+    }
+    return n
+  }
   throw EthereumJSErrorWithoutCode(`${label} must be a uint`)
 }
 
@@ -28,7 +41,13 @@ function parseBranch(data: unknown): Uint8Array[] {
   if (!Array.isArray(data)) {
     throw EthereumJSErrorWithoutCode('Merkle branch must be an array')
   }
-  return data.map((entry, i) => parseHex(entry, `branch[${i}]`))
+  return data.map((entry, i) => {
+    const sibling = parseHex(entry, `branch[${i}]`)
+    if (sibling.length !== 32) {
+      throw EthereumJSErrorWithoutCode(`branch[${i}] must be 32 bytes`)
+    }
+    return sibling
+  })
 }
 
 function parseSyncCommittee(data: unknown): SyncCommittee {
@@ -100,7 +119,13 @@ function parseExecutionPayload(data: unknown) {
     gasUsed: parseUint(e.gas_used ?? e.gasUsed, 'gas_used'),
     timestamp: parseUint(e.timestamp, 'timestamp'),
     extraData: parseHex(e.extra_data ?? e.extraData, 'extra_data'),
-    baseFeePerGas: BigInt(String(e.base_fee_per_gas ?? e.baseFeePerGas ?? 0)),
+    baseFeePerGas: (() => {
+      const fee = BigInt(String(e.base_fee_per_gas ?? e.baseFeePerGas ?? 0))
+      if (fee < 0n) {
+        throw EthereumJSErrorWithoutCode('base_fee_per_gas must be non-negative')
+      }
+      return fee
+    })(),
     blockHash: parseHex(e.block_hash ?? e.blockHash, 'block_hash'),
     transactionsRoot: parseHex(e.transactions_root ?? e.transactionsRoot, 'transactions_root'),
     withdrawalsRoot: parseHex(e.withdrawals_root ?? e.withdrawalsRoot, 'withdrawals_root'),
@@ -142,11 +167,21 @@ export function parseLightClientHeaderJson(data: unknown): LightClientHeader {
   return header
 }
 
+function consensusVersionFromEnvelope(envelope: Record<string, unknown>): string | undefined {
+  const raw = envelope.version
+  if (typeof raw === 'string' && raw.length > 0) return raw
+  return undefined
+}
+
 function unwrapData<T>(body: unknown, parser: (data: unknown) => T): T {
   if (body === null || typeof body !== 'object') {
     throw EthereumJSErrorWithoutCode('response must be an object')
   }
   const envelope = body as Record<string, unknown>
+  const version = consensusVersionFromEnvelope(envelope)
+  if (version !== undefined) {
+    assertKnownConsensusForkVersion(version)
+  }
   return parser(envelope.data)
 }
 
@@ -172,12 +207,15 @@ function parseLightClientUpdateData(data: unknown): LightClientUpdate {
   if (data === null || typeof data !== 'object') {
     throw EthereumJSErrorWithoutCode('update data must be an object')
   }
+  const record = data as Record<string, unknown>
+  const version = consensusVersionFromEnvelope(record)
+  if (version !== undefined) {
+    assertKnownConsensusForkVersion(version)
+  }
   const unwrapped =
-    'data' in (data as Record<string, unknown>) &&
-    (data as Record<string, unknown>).data !== undefined &&
-    typeof (data as Record<string, unknown>).data === 'object'
-      ? ((data as Record<string, unknown>).data as Record<string, unknown>)
-      : (data as Record<string, unknown>)
+    'data' in record && record.data !== undefined && typeof record.data === 'object'
+      ? (record.data as Record<string, unknown>)
+      : record
   const nextRaw = unwrapped.next_sync_committee ?? unwrapped.nextSyncCommittee
   const nextBranchRaw = unwrapped.next_sync_committee_branch ?? unwrapped.nextSyncCommitteeBranch
   const finRaw = unwrapped.finalized_header ?? unwrapped.finalizedHeader
@@ -233,6 +271,12 @@ export function parseLightClientOptimisticUpdateJson(body: unknown): LightClient
 export function parseLightClientUpdatesJson(body: unknown): LightClientUpdate[] {
   if (Array.isArray(body)) {
     return body.map((entry) => parseLightClientUpdateData(entry))
+  }
+  if (body !== null && typeof body === 'object' && !Array.isArray(body)) {
+    const version = consensusVersionFromEnvelope(body as Record<string, unknown>)
+    if (version !== undefined) {
+      assertKnownConsensusForkVersion(version)
+    }
   }
   return unwrapData(body, (data) => {
     if (!Array.isArray(data)) {

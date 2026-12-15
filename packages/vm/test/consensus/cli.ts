@@ -156,7 +156,7 @@ export function parseRunnerArgv(argv: string[]): RunnerCliOptions {
   if (grepFilter !== undefined) {
     process.stderr.write('consensus runner: --grep is an alias for --test\n')
   }
-  let test: string | undefined = testFilter ?? grepFilter
+  const test: string | undefined = testFilter ?? grepFilter
   if (testFilter !== undefined && grepFilter !== undefined && testFilter !== grepFilter) {
     throw new Error('Cannot combine --test and --grep with different values')
   }

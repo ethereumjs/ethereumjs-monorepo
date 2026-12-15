@@ -1,11 +1,13 @@
 import { isNodeAtChainHead, raiseBestPeerHead, resolveChainHeadClock } from '../spine/chainHead.ts'
-import type { EthySpine } from '../spine/types.ts'
+
 import { BOLD, DIM, RESET } from './ansi.ts'
+
+import type { EthySpine } from '../spine/types.ts'
 
 const CLOCK_INNER_GAP = 6
 
-export { isNodeAtChainHead, raiseBestPeerHead, resolveChainHeadClock }
 export type { ChainHeadClock } from '../spine/chainHead.ts'
+export { isNodeAtChainHead, raiseBestPeerHead, resolveChainHeadClock }
 
 function formatBlockLabel(block: bigint, atHead: boolean): string {
   const num = block.toLocaleString('en-US')
@@ -22,14 +24,7 @@ function formatSlotLabel(slot: number, brightSlot: boolean, atHead: boolean): st
 /** JSON-RPC endpoint is ready for wallet traffic (WP-08a). */
 export function isRpcReady(spine: EthySpine): boolean {
   if (spine.rpc?.listening !== true) return false
-  if (spine.demoClock === true || isNodeAtChainHead(spine)) return true
-  if (
-    spine.totalAccountsSynced > 0 &&
-    (spine.phase === 'HEAD_FOLLOWING' || spine.phase === 'BAL_CATCHUP')
-  ) {
-    return true
-  }
-  return false
+  return spine.demoClock === true || isNodeAtChainHead(spine)
 }
 
 function formatJsonRpcLabel(spine: EthySpine): string {

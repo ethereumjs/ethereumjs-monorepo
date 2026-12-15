@@ -1,7 +1,17 @@
-import type { PeerInfo } from '../types.ts'
+import type { ChainConfig } from '@ethereumjs/common'
+import type { ExternalNatHint } from '../dpt/externalEndpoint.ts'
+import type { NatConfig, NatReachability } from '../nat/types.ts'
+import type { NetworkProfile, PeerInfo } from '../types.ts'
 
-/** Chain names supported by {@link createThreadedNetwork} worker init (clone-safe). */
-export type WorkerChainId = 'mainnet' | 'sepolia' | 'hoodi' | 'holesky'
+/** Preset or future {@link ChainConfig} network name for worker init (clone-safe). */
+export type WorkerChainId = string
+
+/** Structured-clone-safe fork context update sent over worker MessagePort. */
+export interface WorkerForkContextUpdate {
+  blockNumber?: string
+  timestamp?: string
+  hardfork?: string
+}
 
 /** JSON-friendly STATUS fields for worker init. */
 export interface ThreadedEthStatusFields {
@@ -15,7 +25,8 @@ export interface ThreadedEthStatusFields {
 
 export interface ThreadedNetworkInitOptions {
   privateKey: Uint8Array
-  chain: WorkerChainId
+  /** Built-in chain id or any structured-cloneable {@link ChainConfig} (custom testnets / L2s). */
+  chain: WorkerChainId | ChainConfig
   hardfork?: string
   maxPeers?: number
   /** Cap inbound TCP handshakes; unset shares the full {@link maxPeers} pool. */
@@ -46,6 +57,35 @@ export interface ThreadedNetworkInitOptions {
   nodeStorePath?: string
   /** Read-only pivot dir for `accounts/*.proof.idx` (optional). */
   ethyPivotDir?: string
+  /** ETHY/0 RLPx slot reserve when the Ethy worker is serving (default `0`). */
+  minEthyPeers?: number
+  /** Optional dir for `witnesses/` cache (`EthyWitnessStore`). */
+  ethyWitnessDir?: string
+  sharedCodeDir?: string
+  ethyStorageDir?: string
+  /** Max simultaneous peers per IPv4 /16 or IPv6 /32 (loopback exempt). */
+  maxPeersPerSubnet?: number
+  /** Outbound dial ids exempt from subnet deferral (unprefixed hex). */
+  subnetExemptPeerIds?: string[]
+  nat?: NatConfig
+  ethyKnownPeerCap?: number
+  ethyRendezvousMode?: boolean
+  ethyServeChunks?: boolean
+  refuseInboundTcp?: boolean
+  extraDnsNetworks?: string[]
+  maxGuestEthyPeers?: number
+}
+
+export type WorkerNatSnapshot = {
+  mode: 'auto' | 'none' | 'igd' | 'pmp' | 'extip'
+  reachability: NatReachability
+  source?: 'pmp' | 'igd' | 'extip'
+  externalIp?: string
+  observedUdpPort?: number
+  mappedTcpPort?: number
+  mappedUdpPort?: number
+  inboundAccepted: number
+  natHint?: ExternalNatHint
 }
 
 /** Remote ETHY/0 STATUS fields exposed on worker telemetry. */
@@ -56,6 +96,9 @@ export interface WorkerEthyPeerStatus {
   balEarliestBlock: string
   balLatestBlock: string
   latestBlockHash: string
+  storageBucketsBitmask?: string
+  codeBucketsBitmask?: string
+  trieBucketsBitmask?: string
 }
 
 /** Local ETHY/0 advertisement pushed via {@link setEthyStatus}. */
@@ -66,6 +109,9 @@ export interface WorkerEthyLocalStatus {
   balEarliestBlock?: string
   balLatestBlock?: string
   latestBlockHash?: string
+  storageBucketsBitmask?: string
+  codeBucketsBitmask?: string
+  trieBucketsBitmask?: string
 }
 
 export type WorkerCommand =
@@ -79,6 +125,10 @@ export type WorkerCommand =
   | { type: 'sendSnapMessage'; peerId: Uint8Array; code: number; payload: Uint8Array }
   | { type: 'sendEthyMessage'; peerId: Uint8Array; code: number; payload: Uint8Array }
   | { type: 'setEthyStatus'; status: WorkerEthyLocalStatus }
+  | { type: 'setEthyWitnessDir'; dir?: string }
+  | { type: 'setEthyLiveProofMode'; enabled: boolean }
+  | { type: 'setSharedCodeDir'; dir?: string }
+  | { type: 'setEthyStorageDir'; dir?: string }
   | { type: 'setEthyPivotAccountsDir'; dir?: string }
   | {
       type: 'putEthyAccountChunk'
@@ -110,10 +160,50 @@ export type WorkerCommand =
         balRlp?: Uint8Array
       }
     }
-  | { type: 'setDiscoveryPaused'; paused: boolean }
+  | { type: 'truncateServableBlocksAbove'; blockNumber: string }
+  | { type: 'setEthyPeerQos'; peerId: string; demoted: boolean }
+  | { type: 'setNetworkProfile'; profile: NetworkProfile }
+  | { type: 'updateForkContext'; update: WorkerForkContextUpdate }
   | { type: 'setAdvertiseBlockRange'; enabled: boolean }
   | { type: 'notePooledTx'; hashHex: string; raw: Uint8Array }
   | { type: 'dropPooledTx'; hashHex: string }
+  | {
+      type: 'putEthyWitness'
+      witness: {
+        accountHash: Uint8Array
+        anchorBlock: string
+        anchorStateRoot: Uint8Array
+        accountRlpOrEmpty: Uint8Array
+        slots: Array<{ slotHash: Uint8Array; slotValOrEmpty: Uint8Array }>
+        proofNodes: Uint8Array[]
+      }
+    }
+  | {
+      type: 'putEthySubtreeRoots'
+      anchorBlock: string
+      entries: Array<{ bucketIndex: number; subtreeRootHash: Uint8Array }>
+    }
+  | { type: 'putSharedCode'; codeHash: Uint8Array; code: Uint8Array }
+  | {
+      type: 'putEthyStorageEntry'
+      entry: {
+        accountHash: Uint8Array
+        storageRoot: Uint8Array
+        chunkBlockNumber: string
+        slotsSlab64B: Uint8Array
+        complete: boolean
+        proofNodes: Uint8Array[]
+      }
+    }
+  | { type: 'exportVerifiedEndpoints'; requestId: number }
+
+export type WorkerVerifiedEndpoint = {
+  peerId?: string
+  address: string
+  tcpPort: number
+  udpPort: number
+  bucketsBitmask: number
+}
 
 export interface WorkerServingSnapshot {
   earliestBlock?: string
@@ -128,6 +218,9 @@ export interface WorkerServingSnapshot {
   ethyChunksServed: number
   ethyBalBlocksServed: number
   ethyBytesServed: number
+  ethyStorageServed: number
+  ethyCodesServed: number
+  ethyWitnessesServed: number
 }
 
 export interface WorkerPeerSnapshot {
@@ -166,6 +259,7 @@ export interface WorkerDiscoveryBootstrapSnapshot {
 export interface WorkerDiscoveryDnsSnapshot {
   attempts: number
   peersAdded: number
+  forkRejected?: number
   lastError?: string
   resolver?: string
 }
@@ -209,8 +303,11 @@ export interface WorkerDiscoverySnapshot {
   /** `enode://` URL for this node (loopback-friendly). */
   localEnode?: string
   tablePeers: number
-  /** True when DPT neighbour lookup and DNS batches are paused. */
-  discoveryPaused?: boolean
+  discoveryMode?: import('../types.ts').DiscoveryMode
+  activeCapabilities?: string[]
+  maxPeers?: number
+  minEthyPeers?: number
+  ethyDiscoveryTag?: boolean
   /** Hardfork, EIP-2124 hash, and next fork this node puts in ETH STATUS. */
   advertisedFork?: { hardfork: string; hash: string; next?: string }
   bootstrap: WorkerDiscoveryBootstrapSnapshot
@@ -224,6 +321,7 @@ export interface WorkerTelemetrySnapshot {
   diagnostics: WorkerDiagnosticEntry[]
   discovery?: WorkerDiscoverySnapshot
   serving: WorkerServingSnapshot
+  nat?: WorkerNatSnapshot
 }
 
 export type WorkerEvent =
@@ -236,5 +334,10 @@ export type WorkerEvent =
       payload: Uint8Array
     }
   | { type: 'telemetry'; snapshot: WorkerTelemetrySnapshot }
+  | {
+      type: 'verifiedEndpoints'
+      requestId: number
+      endpoints: WorkerVerifiedEndpoint[]
+    }
   | { type: 'error'; message: string }
   | { type: 'stopped' }

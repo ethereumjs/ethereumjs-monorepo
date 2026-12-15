@@ -1,10 +1,11 @@
 import { formatGwei, shortAddress, trendArrow } from '../../economy/format.ts'
-import type { BlockMomentKind, EconomySnapshot, TopContractRow } from '../../economy/types.ts'
-import type { EthySpine } from '../../spine/types.ts'
-import { BOLD, DIM, FG, RESET, visibleWidth } from '../ansi.ts'
+import { BOLD, DIM, FG, RESET, sanitizeTerminalText, visibleWidth } from '../ansi.ts'
 import { COCKPIT_COLUMN_GAP } from '../cockpit.ts'
 import { fixedField, fixedLine } from '../layout.ts'
 import { innerRowWidth } from '../roundedBox.ts'
+
+import type { BlockMomentKind, EconomySnapshot, TopContractRow } from '../../economy/types.ts'
+import type { EthySpine } from '../../spine/types.ts'
 import type { DomainHelpColumnMetrics } from './DomainHelpUIComponent.ts'
 
 const GAS_GLYPHS = '▁▂▃▄▅▆▇█'
@@ -100,6 +101,16 @@ function truncateVisiblePlain(text: string, maxW: number): string {
   return out
 }
 
+function custodyDistrictMark(spine: EthySpine, nibble: number): string {
+  const bit = 1 << nibble
+  const closed = spine.closedBucketsMask ?? 0
+  const uncovered = spine.machine?.uncoveredBucketsMask ?? 0xffff
+  const hopReachable = 0xffff & ~uncovered
+  if ((closed & bit) !== 0) return `${FG.green}●${RESET}`
+  if ((hopReachable & bit) !== 0 && (closed & bit) === 0) return `${FG.yellow}◐${RESET}`
+  return `${DIM}○${RESET}`
+}
+
 function nibbleSpark(heat: number, max: number): string {
   if (heat <= 0 || max <= 0) return '····'
   const ratio = heat / max
@@ -148,7 +159,7 @@ export function renderLiveHeadPlazaUIComponent(
   renderHorizon(lines, econ, spine, leftColW, rightColW, gapStr, w, tick)
   lines.push(fixedLine('', w))
 
-  const leftLines = buildLeftColumn(econ, leftColW)
+  const leftLines = buildLeftColumn(econ, spine, leftColW)
   const rightLines = buildRightColumn(econ, rightColW, Math.max(1, maxBodyLines - lines.length))
   const rowCount = Math.min(
     maxBodyLines - lines.length,
@@ -192,7 +203,10 @@ function renderHorizon(
   }
   const ruler = `${DIM}${'───┴' + '─'.repeat(Math.max(0, skyW - 4)) + (skyW >= 4 ? '┴' : '')}${RESET}`
   const blockN = econ.latestBlockNumber ?? '—'
-  const graffiti = econ.latestProposerGraffiti
+  const graffiti =
+    econ.latestProposerGraffiti !== undefined
+      ? sanitizeTerminalText(econ.latestProposerGraffiti)
+      : undefined
   const blockLine =
     graffiti !== undefined && graffiti.length > 0
       ? `${BOLD}Block #${blockN}${RESET} · "${graffiti}"`
@@ -206,7 +220,7 @@ function renderHorizon(
 
   const nowSec = Math.floor(Date.now() / 1000)
   const ts = econ.latestBlockTimestamp
-  let elapsed =
+  const elapsed =
     ts !== undefined && ts > 0
       ? Math.min(SLOT_SECONDS, Math.max(0, nowSec - ts))
       : tick % SLOT_SECONDS
@@ -224,7 +238,7 @@ function renderHorizon(
   }
 }
 
-function buildLeftColumn(econ: EconomySnapshot, colW: number): string[] {
+function buildLeftColumn(econ: EconomySnapshot, spine: EthySpine, colW: number): string[] {
   const out: string[] = []
   out.push(fixedLine(`${BOLD}● BLOCK ANATOMY (#${econ.latestBlockNumber ?? '—'})${RESET}`, colW))
   const split = econ.txTypeSplit
@@ -262,7 +276,12 @@ function buildLeftColumn(econ: EconomySnapshot, colW: number): string[] {
     out.push(barRow(b.label, b.fill, 10, colW, b.suffix))
   }
   out.push(fixedLine('', colW))
-  out.push(fixedLine(`${BOLD}● NEIGHBORHOOD LIGHTS (0x0..0xf)${RESET}`, colW))
+  out.push(
+    fixedLine(
+      `${BOLD}● DISTRICTS (0x0..0xf)${RESET} ${DIM}● closed · ◐ swarm · ○ open${RESET}`,
+      colW,
+    ),
+  )
   const heat = econ.nibbleHeat ?? new Array(16).fill(0)
   let maxH = 1
   for (const h of heat) maxH = Math.max(maxH, h)
@@ -271,7 +290,9 @@ function buildLeftColumn(econ: EconomySnapshot, colW: number): string[] {
     for (let col = 0; col < 4; col++) {
       const i = row * 4 + col
       const spark = nibbleSpark(heat[i] ?? 0, maxH)
-      cells.push(`${DIM}0x${i.toString(16)}${RESET} ${FG.yellow}${spark}${RESET}`)
+      cells.push(
+        `${custodyDistrictMark(spine, i)} ${DIM}0x${i.toString(16)}${RESET} ${FG.yellow}${spark}${RESET}`,
+      )
     }
     out.push(fixedLine(cells.join('  '), colW))
   }
@@ -345,7 +366,7 @@ function buildRightColumn(econ: EconomySnapshot, colW: number, budget: number): 
   for (const m of moments) {
     if (used >= budget) break
     const color = BADGE_COLOR[m.kind] ?? RESET
-    const [line1, line2] = wrapHeadline(m.headline, textW)
+    const [line1, line2] = wrapHeadline(sanitizeTerminalText(m.headline), textW)
     const prefix = `${DIM}${formatLocalTime(m.timestampSec)}${RESET} ${color}${BOLD}${m.badge}${RESET} `
     const padPrefix = ' '.repeat(timeW + badgeW + 2)
     out.push(fixedLine(`${prefix}${line1}`, colW))

@@ -5,8 +5,9 @@ import { assert, describe, expect, it, vi } from 'vitest'
 
 import { Event } from '../../src/types.ts'
 
-import type { BeaconSynchronizer } from '../../src/sync/beaconsync.ts'
 import { destroy, setup, wait } from './util.ts'
+
+import type { BeaconSynchronizer } from '../../src/sync/beaconsync.ts'
 
 const common = createCommonFromGethGenesis(postMergeGethGenesis, { chain: 'post-merge' })
 common.setHardforkBy({ blockNumber: BigInt(0) })
