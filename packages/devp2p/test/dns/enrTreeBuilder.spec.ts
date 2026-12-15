@@ -94,4 +94,23 @@ describe('[Devp2p/DNS]: ENR tree builder', () => {
     assert.include(zone, `${domain}. IN TXT "enrtree-root:v1`)
     assert.notInclude(zone, `${domain}.${domain}.`)
   })
+
+  it('escapes and splits zone TXT values, and rejects input that could add records', () => {
+    const zone = formatEnrTreeZone(domain, {
+      [domain]: 'a"b\\c',
+      SUB: 'x'.repeat(300),
+      EMPTY: '',
+    })
+    assert.include(zone, `${domain}. IN TXT "a\\"b\\\\c"\n`)
+    assert.include(zone, `SUB.${domain}. IN TXT "${'x'.repeat(255)}" "${'x'.repeat(45)}"\n`)
+    assert.include(zone, `EMPTY.${domain}. IN TXT ""\n`)
+
+    // A newline would end the TXT line and start a new record (here, an NS takeover).
+    assert.throws(
+      () => formatEnrTreeZone(domain, { SUB: `enr:x"\nevil.${domain}. IN NS attacker.example.` }),
+      /printable ASCII/,
+    )
+    assert.throws(() => formatEnrTreeZone(domain, { 'SUB\nevil': 'x' }), /Invalid TXT record name/)
+    assert.throws(() => formatEnrTreeZone(`${domain} IN NS x`, {}), /Invalid zone domain/)
+  })
 })
