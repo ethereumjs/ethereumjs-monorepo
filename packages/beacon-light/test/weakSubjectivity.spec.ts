@@ -203,7 +203,9 @@ describe('[BeaconLight]: weak subjectivity & bootstrap quorum', () => {
     assert.instanceOf(conflictErr, BootstrapQuorumError)
   })
 
-  it('LightClientRunner: expired store throws in strict mode, refuses single-endpoint quorum recovery, recovers via 2-endpoint quorum', async () => {
+  it('LightClientRunner: expired store throws in strict mode, refuses single-endpoint quorum recovery, recovers via 2-endpoint quorum', async (ctx) => {
+    // File-backed BeaconLightStore + temp dir: Node.js only (node:os is an empty shim in browsers)
+    if (typeof os.tmpdir !== 'function') return ctx.skip()
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ethy-blc-ws-'))
     try {
       const storePath = path.join(tmp, 'light-client.json')
