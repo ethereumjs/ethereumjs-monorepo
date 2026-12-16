@@ -47,8 +47,8 @@ describe('[Util/Bytes]: bigIntToBytes', () => {
     assert.deepEqual(bigIntToBytes(0n), Uint8Array.of(0))
     assert.deepEqual(bigIntToBytes(0n, true), Uint8Array.of(0))
   })
-  it('bigIntToBytes() rejects a negative bigint', () => {
-    assert.throws(() => bigIntToBytes(-1n), /Cannot convert negative bigint/)
+  it('throws on negative input', () => {
+    assert.throws(() => bigIntToBytes(-1n), /Cannot convert negative bigint to Uint8Array/)
   })
   it('round-trips values through bytesToBigInt', () => {
     const values = [0n, 1n, 2n ** 64n - 1n, 2n ** 160n - 1n, 2n ** 256n - 1n, 2n ** 256n]
@@ -160,5 +160,8 @@ describe('[Util/Bytes]: intToUnpaddedBytes', () => {
 describe('[Util/Bytes]: bigIntToHex', () => {
   it('pass on correct input', () => {
     assert.strictEqual(bigIntToHex(BigInt(1)), '0x1')
+  })
+  it('throws on negative input', () => {
+    assert.throws(() => bigIntToHex(-1n), /Cannot convert negative bigint to hex/)
   })
 })
