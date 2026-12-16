@@ -135,13 +135,13 @@ Active packages (published in sync on v10; see [`scripts/release-npm.ts`](./scri
 | ------- | ---- | ---- |
 | [`@ethereumjs/mpt`](./packages/mpt) [![npm](https://img.shields.io/npm/v/@ethereumjs/mpt.svg)](https://www.npmjs.com/package/@ethereumjs/mpt) | Merkle Patricia Trie and proofs | [README](./packages/mpt/README.md) |
 | [`@ethereumjs/binarytree`](./packages/binarytree) [![npm](https://img.shields.io/npm/v/@ethereumjs/binarytree.svg)](https://www.npmjs.com/package/@ethereumjs/binarytree) | EIP-7864 binary tree | [README](./packages/binarytree/README.md) |
-| [`@ethereumjs/statemanager`](./packages/statemanager) [![npm](https://img.shields.io/npm/v/@ethereumjs/statemanager.svg)](https://www.npmjs.com/package/@ethereumjs/statemanager) | Merkle, RPC, and binary-tree state backends | [README](./packages/statemanager/README.md) |
+| [`@ethereumjs/statemanager`](./packages/statemanager) [![npm](https://img.shields.io/npm/v/@ethereumjs/statemanager.svg)](https://www.npmjs.com/package/@ethereumjs/statemanager) | Merkle, simple, flat, RPC, and binary-tree state backends | [README](./packages/statemanager/README.md) |
 
 ### Execution
 
 | Package | Role | Docs |
 | ------- | ---- | ---- |
-| [`@ethereumjs/evm`](./packages/evm) [![npm](https://img.shields.io/npm/v/@ethereumjs/evm.svg)](https://www.npmjs.com/package/@ethereumjs/evm) | EVM interpreter, opcodes, precompiles | [README](./packages/evm/README.md) |
+| [`@ethereumjs/evm`](./packages/evm) [![npm](https://img.shields.io/npm/v/@ethereumjs/evm.svg)](https://www.npmjs.com/package/@ethereumjs/evm) | Classic & experimental binary EVM interpreter, opcodes, precompiles | [README](./packages/evm/README.md) |
 | [`@ethereumjs/vm`](./packages/vm) [![npm](https://img.shields.io/npm/v/@ethereumjs/vm.svg)](https://www.npmjs.com/package/@ethereumjs/vm) | `runTx`, `runBlock`, block building | [README](./packages/vm/README.md) |
 
 ### Chain storage

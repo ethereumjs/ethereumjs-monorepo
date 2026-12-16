@@ -157,6 +157,8 @@ console.log(
 
 Downstream packages may supply extra param dictionaries (e.g. `@ethereumjs/tx` `paramsTx` for tx-specific EIP params). Pass them via the constructor `params` option when needed.
 
+For performance-sensitive consumers (such as the EVM interpreter), `paramNumber()` returns cached JS `number` values (throwing if a parameter exceeds `Number.MAX_SAFE_INTEGER`), `hardforkRank()` compares hardfork order in O(1), and `configVersion` increments whenever the active hardfork, EIP set, or parameter dictionary changes so derived caches can invalidate cheaply.
+
 ## Blob Gas Schedule
 
 EIP-4844 blob gas limits and EIP-7892 BPO schedule changes are exposed through `getBlobGasSchedule()`. BPO hardforks (`Bpo1`, …) carry `target` / `max` on the hardfork definition; earlier forks need EIP-4844 params (merged automatically when using `@ethereumjs/vm` / `@ethereumjs/evm`, or via `updateParams()` on standalone `Common`).

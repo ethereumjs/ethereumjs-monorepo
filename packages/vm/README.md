@@ -22,7 +22,8 @@ to build and run blocks and txs and update state.
 - 📲 **EIP-7702** ready
 - ⛽ **EIP-8037** two-dimensional gas + `estimateTxGasDimensions` (Amsterdam, experimental)
 - 📋 **EIP-7928** Block Level Access Lists (Amsterdam, experimental)
-- 📬 Flexible state retrieval (Merkle, RPC,...)
+- ⚡ Opt-in **Binary EVM** execution (`createVM({ binary: true })`, experimental)
+- 📬 Flexible state retrieval (Merkle, Simple, Flat, RPC, ...)
 - 🔎 Passes official #Ethereum tests
 - 🛵 668KB bundle size (170KB gzipped)
 - 🏄🏾‍♂️ WASM-free default + Fully browser ready
@@ -33,6 +34,7 @@ to build and run blocks and txs and update state.
 - [Getting Started](#getting-started)
 - [Run a Block](#run-a-block)
 - [Build a Block](#build-a-block)
+- [Binary EVM (experimental)](#binary-evm-experimental)
 - [Amsterdam hardfork (experimental)](#amsterdam-hardfork-experimental)
 - [Receipts and Event Logs](#receipts-and-event-logs)
 - [Genesis and chains](#genesis-and-chains)
@@ -188,6 +190,129 @@ void main()
 ```
 
 On `Hardfork.Amsterdam`, `buildBlock()` also writes `blockAccessListHash` and defaults `slotNumber` from the parent when unset — see [EIP-7928](#eip-7928-block-level-access-lists-amsterdam). Header `gasUsed` is `max(regular, state)` ([EIP-8037](#eip-8037-state-creation-gas-cost-increase-amsterdam)), matching `runBlock()`.
+
+## Binary EVM (experimental)
+
+> **Experimental:** The classic EVM remains the default. Opt in with `createVM({ binary: true })`, `createVM({ evmOpts: { binary: true } })`, or `BINARY_EVM=1` in Node (`binary: false` overrides the environment variable). `vm.shallowCopy()` preserves the setting.
+
+Binary EVM accelerates bytecode and storage-heavy execution while sharing the exact same `runTx()` / `runBlock()` validation, receipts, BAL, and hardfork rules. Frames that attach `step` listeners, enable `DEBUG=ethjs`, turn on the profiler, or register custom opcodes automatically fall back to the classic interpreter — see [@ethereumjs/evm Binary EVM](https://github.com/ethereumjs/ethereumjs-monorepo/tree/master/packages/evm#binary-evm-experimental) for the full fallback table.
+
+```ts
+// ./examples/binaryVm.ts
+
+import { Common, Hardfork, Mainnet } from '@ethereumjs/common'
+import { FlatStateManager } from '@ethereumjs/statemanager'
+import { createLegacyTx } from '@ethereumjs/tx'
+import {
+  Account,
+  createAddressFromPrivateKey,
+  createAddressFromString,
+  hexToBytes,
+} from '@ethereumjs/util'
+import { createVM, runTx } from '@ethereumjs/vm'
+
+// Bytecode: run 600 arithmetic iterations, store the result in slot 0, and return it.
+function buildContractCode(): Uint8Array {
+  return Uint8Array.from([
+    0x61,
+    0x02,
+    0x58, // PUSH2 600         [count]
+    0x60,
+    0x01, // PUSH1 1           [acc=1, count]
+    0x5b, // JUMPDEST (pc=5)   [acc, count]
+    0x81, // DUP2
+    0x15, // ISZERO
+    0x60,
+    0x19, // PUSH1 25 (done)
+    0x57, // JUMPI
+    0x60,
+    0x03, // PUSH1 3
+    0x02, // MUL
+    0x81, // DUP2
+    0x01, // ADD
+    0x90, // SWAP1
+    0x60,
+    0x01, // PUSH1 1
+    0x90, // SWAP1
+    0x03, // SUB
+    0x90, // SWAP1
+    0x60,
+    0x05, // PUSH1 5 (loop)
+    0x56, // JUMP
+    0x5b, // JUMPDEST (pc=25)  [acc, 0]
+    0x80, // DUP1
+    0x60,
+    0x00, // PUSH1 0
+    0x55, // SSTORE            storage[0] = acc
+    0x60,
+    0x00, // PUSH1 0
+    0x52, // MSTORE
+    0x60,
+    0x20, // PUSH1 32
+    0x60,
+    0x00, // PUSH1 0
+    0xf3, // RETURN
+  ])
+}
+
+const main = async () => {
+  const common = new Common({ chain: Mainnet, hardfork: Hardfork.Osaka })
+  const senderKey = hexToBytes(`0x${'20'.repeat(32)}`)
+  const sender = createAddressFromPrivateKey(senderKey)
+  const contract = createAddressFromString('0x00000000000000000000000000000000000000c0')
+  const code = buildContractCode()
+
+  const txs = Array.from({ length: 20 }, (_, nonce) =>
+    createLegacyTx({ nonce, gasLimit: 500_000n, gasPrice: 10n, to: contract }, { common }).sign(
+      senderKey,
+    ),
+  )
+
+  const runBatch = async (binary: boolean) => {
+    const stateManager = new FlatStateManager({ common })
+    await stateManager.putAccount(sender, new Account(0n, 10n ** 18n))
+    await stateManager.putAccount(contract, new Account(1n, 0n))
+    await stateManager.putCode(contract, code)
+
+    const vm = await createVM({ common, stateManager, binary })
+    const start = performance.now()
+    let totalGas = 0n
+    for (const tx of txs) {
+      const res = await runTx(vm, { tx })
+      if (res.execResult.exceptionError !== undefined) {
+        throw res.execResult.exceptionError
+      }
+      totalGas += res.totalGasSpent
+    }
+    return { totalGas, elapsedMs: performance.now() - start }
+  }
+
+  // Warm up once, then compare Classic vs Binary VM
+  await runBatch(false)
+  await runBatch(true)
+  const classic = await runBatch(false)
+  const binary = await runBatch(true)
+
+  console.log(`Total gas   : ${binary.totalGas} (match: ${classic.totalGas === binary.totalGas})`)
+  console.log(`Classic VM  : ${classic.elapsedMs.toFixed(1)} ms (${txs.length} signed txs)`)
+  console.log(
+    `Binary VM   : ${binary.elapsedMs.toFixed(1)} ms (${txs.length} signed txs) -> ${(classic.elapsedMs / binary.elapsedMs).toFixed(1)}x faster`,
+  )
+}
+
+void main()
+```
+
+### Block scenarios & state backends
+
+- **Contract-heavy execution & `FlatStateManager`:** `runTx()` batches on `FlatStateManager` (no Merkle trie overhead) and compute-heavy `runBlock()` workloads see the largest gains (**~3× – 6×+**).
+- **Transfer-heavy blocks on `MerkleStateManager`:** when transactions execute little bytecode, MPT trie hashing and pure-JS `ecrecover` / `keccak256` dominate wall time; pair with opt-in WASM `customCrypto` in [@ethereumjs/common](https://github.com/ethereumjs/ethereumjs-monorepo/tree/master/packages/common#custom-cryptography-wasm--kzg) when crypto is the bottleneck.
+- **Compare side by side:** [`examples/binaryVmBlockScenarios.ts`](./examples/binaryVmBlockScenarios.ts) compares compute-heavy vs transfer-heavy Osaka blocks on `MerkleStateManager` plus an Amsterdam block verifying identical `stateRoot`, `receiptsRoot`, `blockAccessListHash`, and EIP-8037 gas dimensions.
+- **Offline mainnet block replay:** run the bundled block fixture with `BINARY_EVM=1` to compare against classic with zero code changes:
+
+```sh
+BINARY_EVM=1 npx tsx examples/runMainnetBlock.ts 24476000
+```
 
 ## Amsterdam hardfork (experimental)
 
