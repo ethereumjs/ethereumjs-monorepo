@@ -82,8 +82,8 @@ function listFailureArtifactNames(runId: string): string[] {
 }
 
 function reportFileInArtifact(dir: string): string | undefined {
-  for (const file of ['consensus-est-failures.json', 'consensus-bogota-failures.json']) {
-    const p = path.join(dir, file)
+  for (const prefix of CI_FAILURE_ARTIFACT_PREFIXES) {
+    const p = path.join(dir, `${prefix}.json`)
     if (fs.existsSync(p)) return p
   }
   return undefined

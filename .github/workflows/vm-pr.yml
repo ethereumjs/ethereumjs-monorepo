@@ -54,6 +54,9 @@ jobs:
             npm run coverage
           fi
 
+      - name: Run VM API tests (Binary EVM)
+        run: npm run test:API:binary
+
       - if: env.RUN_COVERAGE != 'false'
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         with:
@@ -96,6 +99,7 @@ jobs:
         run: echo "forks=$(npx tsx ./test/consensus/scripts/printEstForkMatrix.ts)" >> $GITHUB_OUTPUT
 
   vm-consensus-est-recent:
+    name: vm-consensus-est-recent (${{ matrix.fork }}${{ matrix.binary && ', binary' || '' }})
     if: >-
       (
         github.event_name != 'pull_request' ||
@@ -106,7 +110,17 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        fork: [Prague, Osaka, Amsterdam]
+        include:
+          - fork: Prague
+            binary: false
+          - fork: Osaka
+            binary: false
+          - fork: Amsterdam
+            binary: false
+          - fork: Osaka
+            binary: true
+          - fork: Amsterdam
+            binary: true
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -120,7 +134,9 @@ jobs:
           manifest: fixtures.json
           cache-key: est-extract-tests-${{ hashFiles('packages/vm/test/consensus/fixtures.json') }}-${{ matrix.fork }}
           fork: ${{ matrix.fork }}
-          artifact-prefix: consensus-est-failures
+          save-cache: ${{ matrix.binary && 'false' || 'true' }}
+          extra-test-args: ${{ matrix.binary && '--binary' || '' }}
+          artifact-prefix: ${{ matrix.binary && 'consensus-est-binary-failures' || 'consensus-est-failures' }}
 
   vm-consensus-est-all-forks:
     needs: consensus-est-fork-matrix
@@ -169,6 +185,15 @@ jobs:
           cache-key: est-extract-bogota-${{ hashFiles('packages/vm/test/consensus/fixtures.bogota.json') }}-${{ matrix.fork }}
           fork: ${{ matrix.fork }}
           artifact-prefix: consensus-bogota-failures
+      - uses: ./.github/actions/consensus-fork
+        with:
+          source: bogota-devnet
+          manifest: fixtures.bogota.json
+          cache-key: est-extract-bogota-${{ hashFiles('packages/vm/test/consensus/fixtures.bogota.json') }}-${{ matrix.fork }}
+          fork: ${{ matrix.fork }}
+          save-cache: 'false'
+          extra-test-args: '--binary'
+          artifact-prefix: consensus-bogota-binary-failures
 
   vm-consensus-legacy:
     if: "contains(join(github.event.pull_request.labels.*.name, ' '), 'test: all hardforks')"

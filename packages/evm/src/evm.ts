@@ -413,7 +413,8 @@ export class EVM implements EVMInterface {
     this._customOpcodes = opts.customOpcodes
     this._customPrecompiles = opts.customPrecompiles
 
-    this.binary = opts.binary === true
+    this.binary =
+      opts.binary !== undefined ? opts.binary === true : globalThis.process?.env?.BINARY_EVM === '1'
     this.journal = new Journal(this.stateManager, this.common)
     this.transientStorage = new TransientStorage()
 

@@ -43,7 +43,7 @@ describe('consensus binary differential', () => {
 
     const fixture = sample.data as StateTestFixtureData
     const common = new Common({ chain: Mainnet, hardfork: Hardfork.Osaka })
-    const classic = await createVM({ common: common.copy() })
+    const classic = await createVM({ common: common.copy(), binary: false })
     const binary = await createVM({ common: common.copy(), binary: true })
     assert.strictEqual((binary.evm as EVM).binary, true)
 
@@ -93,7 +93,7 @@ describe('consensus binary differential', () => {
       assert.fail('DEBUG=ethjs forces classic fallback; unset DEBUG for binary differential')
     }
     const common = new Common({ chain: Mainnet, hardfork: Hardfork.Amsterdam })
-    const classic = await createVM({ common: common.copy() })
+    const classic = await createVM({ common: common.copy(), binary: false })
     const binary = await createVM({ common: common.copy(), binary: true })
     assert.strictEqual((binary.evm as EVM).binary, true)
 

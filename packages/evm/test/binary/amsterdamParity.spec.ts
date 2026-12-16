@@ -208,6 +208,7 @@ describe('[EVM/Binary]: Amsterdam / Hegota parity', () => {
       const binaryBal = new BlockLevelAccessList()
       const classicEvm = await createEVM({
         common: common.copy(),
+        binary: false,
         blockLevelAccessList: classicBal,
       })
       const binaryEvm = await createEVM({
@@ -295,6 +296,7 @@ describe('[EVM/Binary]: Amsterdam / Hegota parity', () => {
     binaryBalList.blockAccessIndex = 1
     const classic = await createEVM({
       common: common.copy(),
+      binary: false,
       blockLevelAccessList: classicBalList,
     })
     const binary = await createEVM({

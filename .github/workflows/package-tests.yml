@@ -88,6 +88,8 @@ jobs:
               npm run test:node:uncovered --if-present
               lcov+=("$PWD/coverage/lcov.info")
             fi
+            # Optional secondary pass (e.g. Binary EVM on @ethereumjs/evm) on the same runner
+            npm run test:node:binary --if-present
             echo "::endgroup::"
           done
           echo "LCOV_FILES=$(IFS=,; echo "${lcov[*]-}")" >> "$GITHUB_ENV"

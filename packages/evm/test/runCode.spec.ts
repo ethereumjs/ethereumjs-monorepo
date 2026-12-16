@@ -88,6 +88,11 @@ describe('[EVM/runCode]: interpreter', () => {
     evm.stateManager.putStorage = (..._args) => {
       throw new Error('Test')
     }
+    if (evm.stateManager.putStorageSync !== undefined) {
+      evm.stateManager.putStorageSync = (..._args) => {
+        throw new Error('Test')
+      }
+    }
 
     const SSTORE = '55'
     const runCodeArgs = {

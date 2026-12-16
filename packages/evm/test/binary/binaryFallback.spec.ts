@@ -28,7 +28,7 @@ async function runPair(
 ): Promise<{ classic: ExecResult; binary: ExecResult; binaryEvm: EVM }> {
   const makeOpts = typeof opts === 'function' ? opts : () => opts
   const common = makeOpts().common ?? new Common({ chain: Mainnet, hardfork: Hardfork.Osaka })
-  const classicEvm = await createEVM({ ...makeOpts(), common: common.copy() })
+  const classicEvm = await createEVM({ ...makeOpts(), common: common.copy(), binary: false })
   const binaryEvm = await createEVM({ ...makeOpts(), common: common.copy(), binary: true })
   prepare?.(classicEvm)
   prepare?.(binaryEvm)
@@ -123,6 +123,21 @@ describe.skipIf(!hasProcessEnv)('binary fallback with DEBUG=ethjs', () => {
     } finally {
       if (previous === undefined) delete env.DEBUG
       else env.DEBUG = previous
+    }
+  })
+
+  it('BINARY_EVM env enables binary when opts.binary is unset and respects binary: false', async () => {
+    const env = globalThis.process.env
+    const previous = env.BINARY_EVM
+    env.BINARY_EVM = '1'
+    try {
+      const fromEnv = await createEVM()
+      assert.strictEqual(fromEnv.binary, true)
+      const forcedClassic = await createEVM({ binary: false })
+      assert.strictEqual(forcedClassic.binary, false)
+    } finally {
+      if (previous === undefined) delete env.BINARY_EVM
+      else env.BINARY_EVM = previous
     }
   })
 })

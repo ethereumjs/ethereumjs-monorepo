@@ -87,7 +87,7 @@ describe('[EVM/Binary]: sync state hooks', () => {
         [1n, 7n],
         [2n, 99n],
       ])
-      const classic = await createEVM({ common: cClassic, stateManager: smClassic })
+      const classic = await createEVM({ common: cClassic, stateManager: smClassic, binary: false })
       const binary = await createEVM({ common: cBinary, stateManager: smBinary, binary: true })
       const opts: EVMRunCallOpts = { caller: OTHER, to: CONTRACT, gasLimit: 1_000_000n }
       const classicRes = await classic.runCall(opts)
@@ -130,7 +130,7 @@ describe('[EVM/Binary]: sync state hooks', () => {
       const smBinary = create(cBinary)
       await setupWorld(smClassic, parentCode, childCode, [[0n, 1n]])
       await setupWorld(smBinary, parentCode, childCode, [[0n, 1n]])
-      const classic = await createEVM({ common: cClassic, stateManager: smClassic })
+      const classic = await createEVM({ common: cClassic, stateManager: smClassic, binary: false })
       const binary = await createEVM({ common: cBinary, stateManager: smBinary, binary: true })
       const opts: EVMRunCallOpts = { caller: ABSENT, to: CONTRACT, gasLimit: 1_000_000n }
       const classicRes = await classic.runCall(opts)
@@ -161,7 +161,11 @@ describe('[EVM/Binary]: sync state hooks', () => {
     await setupWorld(smBinary, code, otherCode, [])
     // Force sync miss on OTHER's code so trySyncLeaf must fall back to runAsyncOpcode
     smBinary.getCodeSync = () => undefined
-    const classic = await createEVM({ common: prague.copy(), stateManager: smClassic })
+    const classic = await createEVM({
+      common: prague.copy(),
+      stateManager: smClassic,
+      binary: false,
+    })
     const binary = await createEVM({ common: prague.copy(), stateManager: smBinary, binary: true })
     const opts: EVMRunCallOpts = { caller: ABSENT, to: CONTRACT, gasLimit: 500_000n }
     const classicRes = await classic.runCall(opts)
@@ -181,7 +185,11 @@ describe('[EVM/Binary]: sync state hooks', () => {
     const smBinary = new SimpleStateManager({ common: prague.copy() })
     await setupWorld(smClassic, code, new Uint8Array(), [])
     await setupWorld(smBinary, code, new Uint8Array(), [])
-    const classic = await createEVM({ common: prague.copy(), stateManager: smClassic })
+    const classic = await createEVM({
+      common: prague.copy(),
+      stateManager: smClassic,
+      binary: false,
+    })
     const binary = await createEVM({ common: prague.copy(), stateManager: smBinary, binary: true })
     const opts: EVMRunCallOpts = { caller: OTHER, to: CONTRACT, gasLimit: 500_000n }
     const classicRes = await classic.runCall(opts)
@@ -202,7 +210,11 @@ describe('[EVM/Binary]: sync state hooks', () => {
     smBinary.getStorageSync = undefined
     await setupWorld(smClassic, code, new Uint8Array(), [[1n, 2n]])
     await setupWorld(smBinary, code, new Uint8Array(), [[1n, 2n]])
-    const classic = await createEVM({ common: prague.copy(), stateManager: smClassic })
+    const classic = await createEVM({
+      common: prague.copy(),
+      stateManager: smClassic,
+      binary: false,
+    })
     const binary = await createEVM({ common: prague.copy(), stateManager: smBinary, binary: true })
     const opts: EVMRunCallOpts = { caller: OTHER, to: CONTRACT, data: code, gasLimit: 500_000n }
     const classicRes = await classic.runCall(opts)
@@ -220,7 +232,11 @@ describe('[EVM/Binary]: sync state hooks', () => {
     const smBinary = new SimpleStateManager({ common: petersburg.copy() })
     await setupWorld(smClassic, code, new Uint8Array(), [[0n, 1n]])
     await setupWorld(smBinary, code, new Uint8Array(), [[0n, 1n]])
-    const classic = await createEVM({ common: petersburg.copy(), stateManager: smClassic })
+    const classic = await createEVM({
+      common: petersburg.copy(),
+      stateManager: smClassic,
+      binary: false,
+    })
     const binary = await createEVM({
       common: petersburg.copy(),
       stateManager: smBinary,

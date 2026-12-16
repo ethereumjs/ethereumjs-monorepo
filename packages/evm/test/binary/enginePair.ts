@@ -29,7 +29,7 @@ export type AccountDump = {
  * Two EVMs on independent copies of `common`: one classic, one with `binary: true`.
  */
 export async function enginePair(common: Common, opts: Partial<EVMOpts> = {}): Promise<EnginePair> {
-  const classic = await createEVM({ ...opts, common: common.copy() })
+  const classic = await createEVM({ ...opts, common: common.copy(), binary: false })
   const binary = await createEVM({ ...opts, common: common.copy(), binary: true })
   return { classic, binary }
 }
