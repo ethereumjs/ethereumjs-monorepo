@@ -1,3 +1,4 @@
+import { Common, Hardfork, Mainnet } from '@ethereumjs/common'
 import { FlatStateManager } from '@ethereumjs/statemanager'
 import { bench, describe } from 'vitest'
 
@@ -18,6 +19,7 @@ import {
   runStable,
   setupContractState,
 } from './binaryEvmFixtures.ts'
+import { wasmCustomCrypto } from './wasmCustomCrypto.ts'
 
 import type { EVM } from '../src/index.ts'
 
@@ -193,5 +195,90 @@ describe('binary-evm classic vs binary', () => {
 
   bench('binary erc20 flat', async () => {
     await runStable(binaryFlatEvm.stateManager, () => binaryFlatEvm.runCode!(TOKEN_PARAMS))
+  })
+})
+
+const wasmCustom = await wasmCustomCrypto()
+const wasmCommon = new Common({
+  chain: Mainnet,
+  hardfork: Hardfork.Prague,
+  customCrypto: wasmCustom,
+})
+const binaryWasmSimple = await createEVM({ common: wasmCommon, binary: true })
+const binaryWasmFlat = await createEVM({
+  common: wasmCommon,
+  binary: true,
+  stateManager: new FlatStateManager({ common: wasmCommon }),
+})
+
+await assertBinaryMatchesClassic(KECCAK_64_PARAMS)
+{
+  const wasm64 = await binaryWasmSimple.runCode!(KECCAK_64_PARAMS)
+  const ref = await simpleEvm.runCode!(KECCAK_64_PARAMS)
+  if (wasm64.exceptionError !== undefined || wasm64.executionGasUsed !== ref.executionGasUsed) {
+    throw new Error('wasm keccak64 smoke mismatch')
+  }
+  if (wasm64.runState?.interpreter !== undefined) {
+    throw new Error('wasm keccak64 smoke: classic interpreter ran')
+  }
+}
+{
+  const wasm1k = await binaryWasmSimple.runCode!(KECCAK_1KIB_PARAMS)
+  const ref = await simpleEvm.runCode!(KECCAK_1KIB_PARAMS)
+  if (wasm1k.exceptionError !== undefined || wasm1k.executionGasUsed !== ref.executionGasUsed) {
+    throw new Error('wasm keccak1k smoke mismatch')
+  }
+  if (wasm1k.runState?.interpreter !== undefined) {
+    throw new Error('wasm keccak1k smoke: classic interpreter ran')
+  }
+}
+
+let pureJsContractSmokeGas = 0n
+await smokeContract(binarySimpleEvm)
+await runStable(binarySimpleEvm.stateManager, async () => {
+  const res = await binarySimpleEvm.runCode!(TOKEN_PARAMS)
+  if (res.exceptionError !== undefined) {
+    throw new Error('pure-js binary contract smoke failed')
+  }
+  pureJsContractSmokeGas = res.executionGasUsed
+})
+await smokeContract(binaryWasmSimple)
+await runStable(binaryWasmSimple.stateManager, async () => {
+  const res = await binaryWasmSimple.runCode!(TOKEN_PARAMS)
+  if (res.exceptionError !== undefined || res.executionGasUsed !== pureJsContractSmokeGas) {
+    throw new Error(
+      `wasm erc20 simple smoke gas ${res.executionGasUsed} vs ${pureJsContractSmokeGas}`,
+    )
+  }
+})
+await smokeContract(binaryWasmFlat)
+await runStable(binaryWasmFlat.stateManager, async () => {
+  const res = await binaryWasmFlat.runCode!(TOKEN_PARAMS)
+  if (res.exceptionError !== undefined || res.executionGasUsed !== pureJsContractSmokeGas) {
+    throw new Error(
+      `wasm erc20 flat smoke gas ${res.executionGasUsed} vs ${pureJsContractSmokeGas}`,
+    )
+  }
+})
+
+describe('binary-evm wasm pairing', () => {
+  bench('binary+wasm keccak256 64b', async () => {
+    await binaryWasmSimple.runCode!(KECCAK_64_PARAMS)
+  })
+
+  bench('binary+wasm keccak256 1kib', async () => {
+    await binaryWasmSimple.runCode!(KECCAK_1KIB_PARAMS)
+  })
+
+  bench('binary+wasm erc20 simple', async () => {
+    await runStable(binaryWasmSimple.stateManager, async () => {
+      await binaryWasmSimple.runCode!(TOKEN_PARAMS)
+    })
+  })
+
+  bench('binary+wasm erc20 flat', async () => {
+    await runStable(binaryWasmFlat.stateManager, async () => {
+      await binaryWasmFlat.runCode!(TOKEN_PARAMS)
+    })
   })
 })
