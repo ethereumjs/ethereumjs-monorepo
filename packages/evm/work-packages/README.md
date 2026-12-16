@@ -45,7 +45,7 @@ Every Work Package delivers a **self-contained, verifiable increment** with expl
                                ▼
   ┌──────────────────────────────────────────────────────────┐
   │ WP-06: Optional WASM Crypto Pairing, CI Benchmarks,      │
-  │        Browser Bundle Audit, Docs & Optional Ethy Wire   │
+  │        Browser Bundle Audit & Docs (ethy deferred)       │
   └──────────────────────────────────────────────────────────┘
 ```
 

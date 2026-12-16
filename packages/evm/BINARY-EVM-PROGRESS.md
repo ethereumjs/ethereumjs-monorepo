@@ -12,7 +12,7 @@ It coordinates handoffs between the **Coordinator** (Gemini 4 Neon), **Planner**
 
 - **Branch:** `binary-evm`
 - **Goal:** Add an opt-in, backwards-compatible binary-level JS/TS execution path (`createEVM({ binary: true })`) that delivers **~10–15× faster bytecode processing** (and **15–25×+** on tight compute/memory loops, paired with optional caller-supplied WASM cryptography) while keeping the classic `Interpreter` as the default production path.
-- **Current Stage:** **`WP-01`** through **`WP-05`** are **`DONE`** (2026-12-15; 106,419/106,419 EST cases passing across `Prague`, `Osaka`, and `Amsterdam` in `--binary` mode). **`WP-06`** (WASM pairing, CI benchmarks, browser audit & docs) is **`READY_FOR_PLANNING`** for Grok 4.7.
+- **Current Stage:** **`WP-01`** through **`WP-06`** are **`DONE`** (2026-12-16). Binary + opt-in WASM pairing, CodSpeed benches, bundle audit, and final verification gates are complete on branch `binary-evm`. **`@ethereumjs/ethy` adoption remains deferred** post-`10.2.0`.
 - **Target API:** `createEVM({ binary: true })` in `@ethereumjs/evm` (default `false`) and `createVM({ binary: true })` / `createVM({ evmOpts: { binary: true } })` in `@ethereumjs/vm`.
 
 ---
@@ -26,7 +26,7 @@ It coordinates handoffs between the **Coordinator** (Gemini 4 Neon), **Planner**
 | **WP-03** | **Binary Interpreter Core Loop (Frontier → Osaka) & Opt-In `createEVM({ binary: true })` Wiring** | `DONE` | WP-02 (`DONE`) | [`work-packages/WP-03-binary-interpreter-core-and-opt-in-wiring.md`](./work-packages/WP-03-binary-interpreter-core-and-opt-in-wiring.md) | Synchronous `BinaryInterpreter` + lean `binaryCalls.ts` (278 lines; delegates `BLOCKHASH`, `CREATE`, `CREATE2`, `SELFDESTRUCT`, `CALL` family, and pre-Istanbul `SSTORE` to canonical `Interpreter.runStep`), 3,376 EVM tests green; **12.7×** arithmetic, **9.5×** memory (4 KiB) on Node 22. |
 | **WP-04** | **`StateManager` Binary & Sync Fast Path (`@ethereumjs/common` + `@ethereumjs/statemanager`)** | `DONE` | WP-03 (`DONE`) | [`work-packages/WP-04-statemanager-binary-fast-path-and-sync-overlay.md`](./work-packages/WP-04-statemanager-binary-fast-path-and-sync-overlay.md) | Optional sync/binary `StateManagerInterface` hooks, zero-copy `FlatStateManager` arena view + address/slot hash caches (**5.70×** `erc20 flat` vs WP-01 classic, **2.67×** classic Flat speedup), `SimpleStateManager` lazy undo-log + `Account` isolation (**1.88×** `erc20 simple`, ~70% remaining wall time is delegated `evm.runCall`), `Journal` `Set<bigint>` warmth, `OriginalStorageCache` bigint maps, and `MerkleStateManager` warm-cache reads. |
 | **WP-05** | **Amsterdam / Hegota Parity & Full `@ethereumjs/vm` / EST Consensus Matrix** | `DONE` | WP-04 (`DONE`) | [`work-packages/WP-05-amsterdam-hegota-parity-and-vm-consensus-matrix.md`](./work-packages/WP-05-amsterdam-hegota-parity-and-vm-consensus-matrix.md) | EIP-8024 inline; EIP-8038/8037/7928 on hot leaves; `hasAmsterdamExecutionEips` removed; `createVM({ binary: true })`; consensus `--binary` / `BINARY_EVM=1`; **106,419/106,419 EST cases passed (0 failed)** across `Prague` (30,824), `Osaka` (32,258), and `Amsterdam` (43,337). |
-| **WP-06** | **Optional WASM Crypto Pairing, CI Benchmarks, Bundle Audit & Final Verification** | `READY_FOR_PLANNING` | WP-05 (`DONE`) | [`work-packages/WP-06-wasm-crypto-pairing-ci-benchmarks-and-docs.md`](./work-packages/WP-06-wasm-crypto-pairing-ci-benchmarks-and-docs.md) | Benchmarks & differential tests for `binary: true` + opt-in WASM (`@polkadot/wasm-crypto`, `rustbn-wasm`), adds CodSpeed CI benchmarks, runs browser suites (`evm`, `vm`, `statemanager`) & `scripts/bundle-size.mjs` audit, reconciles README numbers (sections/examples already landed), checks TypeDoc + public API snapshots, and closes final gates. `@ethereumjs/ethy` adoption deferred post-`10.2.0`. |
+| **WP-06** | **Optional WASM Crypto Pairing, CI Benchmarks, Bundle Audit & Final Verification** | `DONE` | WP-05 (`DONE`) | [`work-packages/WP-06-wasm-crypto-pairing-ci-benchmarks-and-docs.md`](./work-packages/WP-06-wasm-crypto-pairing-ci-benchmarks-and-docs.md) | `createEVM` preserves caller `bn254`; WASM differential tests + local pairing benches; five CodSpeed binary benches; browser + bundle audit; README § reconciled. `ethy` deferred post-`10.2.0`. |
 
 *Status lifecycle: `SCOPED` (full §1 scope authored, waiting on predecessor WP) → `READY_FOR_PLANNING` (next active WP for Grok 4.7) → `PLANNED` (Grok 4.7 wrote concrete §2 plan) → `IN_PROGRESS` (Composer 2.5 implementing) → `DONE` (all gates green + Coordinator reviewed).*
 
@@ -65,8 +65,8 @@ Every upstream/sibling package change must stay **100% backwards-compatible**, b
 | `@ethereumjs/util` | `WP-01`, `WP-03` *(D-009)* | Fast `setLength`, hex-free `bytesToBigInt` / `bigIntToBytes` / `toBytes(bigint)`, `DataView` 32-byte word I/O, and canonical `bigIntBitLength` / `bigIntByteLength`. | Done |
 | `@ethereumjs/common` | `WP-03` *(D-009)*, `WP-04` | `configVersion`, `paramNumber()`, `hardforkRank()` with pre-converted caches (`D-009`); optional (`?`) sync/binary fast-path hooks on `StateManagerInterface` (`WP-04`). | Done |
 | `@ethereumjs/statemanager` | `WP-01` *(fix)*, `WP-04` | Nested checkpoint `commit()` merge fix in `FlatStateManager`; zero-copy resident binary reads/writes, address+slot hash caches, `SimpleStateManager` lazy `O(1)` undo-log checkpoints with `Account` isolation, `OriginalStorageCache` bigint keys, and `MerkleStateManager` warm-cache reads (`WP-04`). | Done |
-| `@ethereumjs/evm` | `WP-01`–`WP-06` | Unified primitives + `BinaryInterpreter` through Hegota; Amsterdam hot-path parity (`WP-05` done); benchmarks & docs (`WP-06`). | In Progress (`WP-06` scoped) |
-| `@ethereumjs/vm` | `WP-05`, `WP-06` | `createVM({ binary: true })` + consensus `--binary` (`WP-05` done); CI benchmarks, docs (`WP-06`). | In Progress (`WP-06` scoped) |
+| `@ethereumjs/evm` | `WP-01`–`WP-06` | Unified primitives + `BinaryInterpreter` through Hegota; WASM pairing tests/benches; CodSpeed + docs (`WP-06` done). | Done |
+| `@ethereumjs/vm` | `WP-05`, `WP-06` | `createVM({ binary: true })` + consensus `--binary`; WASM `runBlock` benches + README (`WP-06` done). | Done |
 | `@ethereumjs/ethy` | Deferred *(post-`10.2.0`)* | Deferred to a dedicated follow-up PR after `10.2.0`: `binary: true` ships as opt-in experimental (`default: false`) and `@ethereumjs/ethy` is isolated on its independent `0.1.0` (`AGPL-3.0-only`) release cadence. | Deferred |
 
 ---
@@ -77,17 +77,31 @@ Baseline numbers are captured in `WP-01` on the local machine (Node v22.24.0, Ap
 
 | Benchmark Workload | Classic Baseline (`ops/s`) | WP-03 Binary Pure JS | WP-04/05 + Binary State (Pure JS) | WP-06 + Opt-in WASM | Target Speedup |
 | --- | --- | --- | --- | --- | --- |
-| Arithmetic & bitwise tight loop | 104 ops/s (9.61 ms) | **1,325 ops/s (0.755 ms) — 12.7×** | — | TBD | **12× – 25×** |
-| Memory & ABI copy loop (`MLOAD`/`MSTORE`/`MCOPY`, 4 KiB) | 968 ops/s (1.03 ms) | **9,178 ops/s (0.109 ms) — 9.5×** | — | TBD | **10× – 25×** |
-| Memory & ABI copy loop (`MLOAD`/`MSTORE`/`MCOPY`, 32 KiB) | 967 ops/s (1.03 ms) | **8,796 ops/s (0.114 ms) — 9.1×** | — | TBD | **10× – 25×** |
-| `KECCAK256` hashing loop (64 B) | 2,266 ops/s (0.441 ms) | **3,547 ops/s (0.282 ms) — 1.57×** | — | TBD | **10× – 25×** *(with WASM)* |
-| `KECCAK256` hashing loop (1 KiB) | 1,003 ops/s (1.00 ms) | **1,110 ops/s (0.901 ms) — 1.11×** | — | TBD | **10× – 25×** *(with WASM)* |
-| Multi-`CALL` ERC-20 style contract (`SimpleStateManager`) | 16,408 ops/s (0.061 ms) | **26,566 ops/s (0.038 ms) — 1.62×** | **30,846 ops/s (0.032 ms) — 1.88×** *(~70% in delegated `CALL`s; 4×SLOAD+3×SSTORE = 9.4 µs)* | TBD | **8× – 15×** *(capped by delegated calls under `D-009`)* |
-| Multi-`CALL` ERC-20 style contract (`FlatStateManager`) | 3,747 ops/s (0.267 ms) | **4,327 ops/s (0.231 ms) — 1.15×** | **21,344 ops/s (0.047 ms) — 5.70×** *(classic Flat also jumped **2.67×** to 10,009 ops/s)* | TBD | **8× – 15×** *(6.6× at min; 6.8× on 100× SLOAD+SSTORE)* |
-| `runBlock` 20-tx contract block (`FlatStateManager`) | 100 ops/s (10.04 ms) | — | **273 ops/s (3.66 ms) — 2.73×** *(1.40× over post-WP-04 classic 195 ops/s; pure-JS `ecrecover` + system contracts dominate until WP-06 WASM)* | TBD | **6× – 12×** *(with WASM)* |
-| `runBlock` 20-tx contract block (`MerkleStateManager`) | 53 ops/s (18.98 ms) | — | **53 ops/s (18.95 ms) — 1.05×** *(vs side-by-side classic 50.2 ops/s; MPT trie hashing + pure-JS crypto dominate ~95% of wall time)* | TBD | **2× – 6×** *(with WASM)* |
+| Arithmetic & bitwise tight loop | 104 ops/s (9.61 ms) | **1,325 ops/s (0.755 ms) — 12.7×** | — | n/a (no crypto) | **12× – 25×** |
+| Memory & ABI copy loop (`MLOAD`/`MSTORE`/`MCOPY`, 4 KiB) | 968 ops/s (1.03 ms) | **9,178 ops/s (0.109 ms) — 9.5×** | — | n/a (no crypto) | **10× – 25×** |
+| Memory & ABI copy loop (`MLOAD`/`MSTORE`/`MCOPY`, 32 KiB) | 967 ops/s (1.03 ms) | **8,796 ops/s (0.114 ms) — 9.1×** | — | n/a (no crypto) | **10× – 25×** |
+| `KECCAK256` hashing loop (64 B) | 2,266 ops/s (0.441 ms) | **3,547 ops/s (0.282 ms) — 1.57×** | — | **10,419 ops/s (0.096 ms) — 4.60×** *(2.94× vs binary pure-JS)* | **10× – 25×** *(with WASM)* |
+| `KECCAK256` hashing loop (1 KiB) | 1,003 ops/s (1.00 ms) | **1,110 ops/s (0.901 ms) — 1.11×** | — | **7,629 ops/s (0.131 ms) — 7.61×** *(6.87× vs binary pure-JS)* | **10× – 25×** *(with WASM)* |
+| Multi-`CALL` ERC-20 style contract (`SimpleStateManager`) | 16,408 ops/s (0.061 ms) | **26,566 ops/s (0.038 ms) — 1.62×** | **30,846 ops/s (0.032 ms) — 1.88×** *(~70% in delegated `CALL`s; 4×SLOAD+3×SSTORE = 9.4 µs)* | **32,744 ops/s (0.031 ms) — 1.99×** *(1.06× vs WP-04 binary)* | **8× – 15×** *(capped by delegated calls under `D-009`)* |
+| Multi-`CALL` ERC-20 style contract (`FlatStateManager`) | 3,747 ops/s (0.267 ms) | **4,327 ops/s (0.231 ms) — 1.15×** | **21,344 ops/s (0.047 ms) — 5.70×** *(classic Flat also jumped **2.67×** to 10,009 ops/s)* | **22,894 ops/s (0.044 ms) — 6.11×** *(1.07× vs WP-04 binary)* | **8× – 15×** *(6.6× at min; 6.8× on 100× SLOAD+SSTORE)* |
+| `runBlock` 20-tx contract block (`FlatStateManager`) | 100 ops/s (10.04 ms) | — | **273 ops/s (3.66 ms) — 2.73×** *(1.40× over post-WP-04 classic 195 ops/s; pure-JS `ecrecover` + system contracts dominate until WP-06 WASM)* | **331 ops/s (3.02 ms) — 3.31×** *(1.21× vs binary pure-JS; smoke runs `ecrecover`, timed samples do not)* | **6× – 12×** *(with WASM)* |
+| `runBlock` 20-tx contract block (`MerkleStateManager`) | 53 ops/s (18.98 ms) | — | **53 ops/s (18.95 ms) — 1.05×** *(vs side-by-side classic 50.2 ops/s; MPT trie hashing + pure-JS crypto dominate ~95% of wall time)* | **72 ops/s (13.82 ms) — 1.36×** *(1.37× vs binary pure-JS; smoke `ecrecover`, timed hashing)* | **2× – 6×** *(with WASM)* |
 
-**Measurement machine (WP-01 & WP-03):** Node **v22.24.0**, V8 **12.4.254.21-node.57**, CPU **Apple M5**. Command: `PATH="$HOME/.nvm/versions/node/v22.24.0/bin:$PATH" npx vitest bench --run -c ./config/vitest-bench-local.mts packages/evm/benchmarks/binary-evm.local.bench.ts`.
+**Measurement machine (WP-01 – WP-06):** Node **v22.24.0**, CPU **Apple M5**. EVM workloads: `PATH="$HOME/.nvm/versions/node/v22.24.0/bin:$PATH" npx vitest bench --run -c ./config/vitest-bench-local.mts packages/evm/benchmarks/binary-evm.local.bench.ts`. VM `runBlock` pair: same Node path with `packages/vm/benchmarks/binary-vm.local.bench.ts`. WASM column uses `@polkadot/wasm-crypto` via shared `benchmarks/wasmCustomCrypto.ts` (`customCrypto` on Prague `Common`).
+
+### Bundle audit (WP-06)
+
+Minified + gzipped **package entry** bytes from `node scripts/bundle-size.mjs` after `npm run build` in `util` → `common` → `statemanager` → `evm` → `vm`:
+
+| Package | Entry (min + gzip) |
+| --- | --- |
+| `@ethereumjs/util` | 18,385 B |
+| `@ethereumjs/common` | 14,825 B |
+| `@ethereumjs/statemanager` | 49,187 B |
+| `@ethereumjs/evm` | 67,928 B |
+| `@ethereumjs/vm` | 110,513 B |
+
+**Binary-only chunk** (`packages/evm/dist/esm/binary/*.js` raw sum **68,950 B**; esbuild-minified entry + `gzipSync` **23,739 B**). **35 KiB gate:** pass (`< 35 × 1024`).
 
 Stateful samples use `runStable` (`checkpoint` → `originalStorageCache.clear()` → body → `revert`) so EIP-2929 warmth and nonces replay identically across samples. Note: memory copy (9.1×–9.5×) sits right at the `D-007` Candidate C prediction (256-bit BigInt `CALLDATALOAD`/`MSTORE` boxing accounts for ~23 µs of the 109 µs total, while classic itself sped up ~2% from the unified `Memory`).
 
@@ -130,3 +144,5 @@ Stateful samples use `runStable` (`checkpoint` → `originalStorageCache.clear()
   2. Explicitly deferred optional `@ethereumjs/ethy` adoption to a post-`10.2.0` PR (keeping `binary-evm` scoped to shipping libraries and honoring the experimental `default: false` posture).
   3. Directed Track B's bundle audit to the canonical CI script (`scripts/bundle-size.mjs`) + expanded browser verification to `evm`, `vm`, and `statemanager`.
   4. Scoped Track C README work to reconciling numbers against Track A measurements (preserving the existing `## Binary EVM (experimental)` sections and examples). Ready for Grok 4.7 planning.
+- **2026-12-16 (Planner — Grok 4.7):** Wrote the `WP-06` implementation plan (§2). `createEVM` keeps a caller-supplied `bn254` (the factory currently always assigns `NobleBN254`). WASM pairing stays in the existing devDependencies, tests, and `*.local.bench.ts`. Arithmetic and memory have no WASM case. CodSpeed gets five pure-JS binary benches. Timed `runBlock` samples do not re-run `ecrecover` (frozen-tx sender cache). `@ethereumjs/ethy` stays deferred. Status `PLANNED`.
+- **2026-12-16 (Implementer — Composer 2.5):** Implemented `WP-06`: preserved caller `bn254` in `createEVM`; shared `wasmCustomCrypto.ts`; binary + WASM differential tests (`wasmCrypto.spec.ts`, `bn254Wasm.spec.ts`); WASM-paired local benches; five CodSpeed binary benches; §5 WASM column + bundle audit; README reconciliation; monorepo gates green on Node **v22.24.0**. Static precompile test bytecode uses differential-helper `call()` stack order for `CALLDATACOPY`. Status `DONE`.

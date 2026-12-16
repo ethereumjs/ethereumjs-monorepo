@@ -271,7 +271,9 @@ When `binary: true` is active, any frame that needs features outside the synchro
 | --- | --- | --- |
 | Compute & memory loops (`ADD`/`MUL`/`MLOAD`/`MSTORE`/`MCOPY`) | **~6× – 13×** | Synchronous opcode loop eliminates per-step promises and closures |
 | Stateful contract calls (`FlatStateManager` / `SimpleStateManager`) | **~2× – 7×** | Sync state hooks keep hot `SLOAD`/`SSTORE` off the microtask queue |
-| `KECCAK256`-heavy / precompile-heavy / full MPT `runBlock` | **~1× – 4×** | Pure-JS crypto and Merkle trie hashing dominate; pair with opt-in WASM `customCrypto` / `bn254` / `bls` for larger end-to-end gains |
+| `KECCAK256`-heavy / precompile-heavy / full MPT `runBlock` | **~1× – 5×** (pure-JS ~1–4× on tight loops) | Pure-JS crypto and Merkle trie hashing dominate; pair with opt-in WASM `customCrypto` / `bn254` / `bls` for larger end-to-end gains |
+
+On Node **v22.24.0**, `binary: true` with `@polkadot/wasm-crypto` via `customCrypto` reached **~4.6×** the classic baseline on the 64 B `KECCAK256` micro-bench (`BINARY-EVM-PROGRESS.md` §5).
 
 ## Amsterdam
 
