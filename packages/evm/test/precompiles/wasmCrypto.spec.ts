@@ -159,7 +159,7 @@ describe('[EVM/Precompile]: customCrypto WASM backend on BinaryInterpreter', () 
         },
       },
     })
-    const classicEvm = await createEVM({ common: classicCommon })
+    const classicEvm = await createEVM({ common: classicCommon, binary: false })
     const binaryEvm = await createEVM({ common: binaryCommon, binary: true })
     const expected = keccak_256(setLengthLeft(hexToBytes('0x01'), 32))
 
@@ -216,7 +216,7 @@ describe('[EVM/Precompile]: customCrypto WASM backend on BinaryInterpreter', () 
         },
       },
     })
-    const classicEvm = await createEVM({ common: classicCommon })
+    const classicEvm = await createEVM({ common: classicCommon, binary: false })
     const binaryEvm = await createEVM({ common: binaryCommon, binary: true })
 
     const prefixedMessage = bytesToUnprefixedHex(keccak_256(hexToBytes(`0x${prefix}${hash}`)))
@@ -270,7 +270,7 @@ describe('[EVM/Precompile]: customCrypto WASM backend on BinaryInterpreter', () 
         },
       },
     })
-    const classicEvm = await createEVM({ common: classicCommon })
+    const classicEvm = await createEVM({ common: classicCommon, binary: false })
     const binaryEvm = await createEVM({ common: binaryCommon, binary: true })
 
     const classic = await classicEvm.runCode!({

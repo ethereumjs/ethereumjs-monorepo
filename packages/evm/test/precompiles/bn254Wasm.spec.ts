@@ -82,7 +82,11 @@ describe('[EVM/Precompile]: bN254 WASM backend', () => {
 
     const classicWrapper = countingBn254()
     const binaryWrapper = countingBn254()
-    const classicEvm = await createEVM({ common: pragueCommon, bn254: classicWrapper })
+    const classicEvm = await createEVM({
+      common: pragueCommon,
+      bn254: classicWrapper,
+      binary: false,
+    })
     const binaryEvm = await createEVM({ common: pragueCommon, bn254: binaryWrapper, binary: true })
     const calldata = BN254_G1_ADD_INPUT
     const nobleExpected = new NobleBN254().add(calldata)

@@ -70,6 +70,7 @@
   },
   "devDependencies": {
     "@ethereumjs/ethash": "^10.0.0",
+    "@noble/hashes": "^2.4.0",
     "@types/debug": "^4.1.12"
   },
   "engines": {
