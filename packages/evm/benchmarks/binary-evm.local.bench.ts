@@ -99,7 +99,7 @@ for (const params of [
   await assertBinaryMatchesClassic(params)
 }
 
-async function smokeContract(evm: EVM): Promise<void> {
+async function smokeContract(evm: EVM): Promise<bigint> {
   await setupContractState(evm.stateManager)
   const params = TOKEN_PARAMS
   await runStable(evm.stateManager, async () => {
@@ -133,11 +133,12 @@ async function smokeContract(evm: EVM): Promise<void> {
   if (gasA !== gasB || gasA <= 5_000n) {
     throw new Error(`contract smoke gas ${gasA} vs ${gasB}`)
   }
+  return gasA
 }
 
 await smokeContract(simpleEvm)
 await smokeContract(flatEvm)
-await smokeContract(binarySimpleEvm)
+const pureJsContractSmokeGas = await smokeContract(binarySimpleEvm)
 await smokeContract(binaryFlatEvm)
 
 describe('binary-evm classic vs binary', () => {
@@ -233,33 +234,14 @@ await assertBinaryMatchesClassic(KECCAK_64_PARAMS)
   }
 }
 
-let pureJsContractSmokeGas = 0n
-await smokeContract(binarySimpleEvm)
-await runStable(binarySimpleEvm.stateManager, async () => {
-  const res = await binarySimpleEvm.runCode!(TOKEN_PARAMS)
-  if (res.exceptionError !== undefined) {
-    throw new Error('pure-js binary contract smoke failed')
-  }
-  pureJsContractSmokeGas = res.executionGasUsed
-})
-await smokeContract(binaryWasmSimple)
-await runStable(binaryWasmSimple.stateManager, async () => {
-  const res = await binaryWasmSimple.runCode!(TOKEN_PARAMS)
-  if (res.exceptionError !== undefined || res.executionGasUsed !== pureJsContractSmokeGas) {
-    throw new Error(
-      `wasm erc20 simple smoke gas ${res.executionGasUsed} vs ${pureJsContractSmokeGas}`,
-    )
-  }
-})
-await smokeContract(binaryWasmFlat)
-await runStable(binaryWasmFlat.stateManager, async () => {
-  const res = await binaryWasmFlat.runCode!(TOKEN_PARAMS)
-  if (res.exceptionError !== undefined || res.executionGasUsed !== pureJsContractSmokeGas) {
-    throw new Error(
-      `wasm erc20 flat smoke gas ${res.executionGasUsed} vs ${pureJsContractSmokeGas}`,
-    )
-  }
-})
+const wasmSimpleGas = await smokeContract(binaryWasmSimple)
+if (wasmSimpleGas !== pureJsContractSmokeGas) {
+  throw new Error(`wasm erc20 simple smoke gas ${wasmSimpleGas} vs ${pureJsContractSmokeGas}`)
+}
+const wasmFlatGas = await smokeContract(binaryWasmFlat)
+if (wasmFlatGas !== pureJsContractSmokeGas) {
+  throw new Error(`wasm erc20 flat smoke gas ${wasmFlatGas} vs ${pureJsContractSmokeGas}`)
+}
 
 describe('binary-evm wasm pairing', () => {
   bench('binary+wasm keccak256 64b', async () => {

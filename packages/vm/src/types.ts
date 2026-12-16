@@ -199,7 +199,7 @@ export interface VMOpts {
   evmOpts?: EVMOpts
 
   /**
-   * Forward {@link @ethereumjs/evm!EVMOpts.binary} on the nested {@link @ethereumjs/evm!createEVM}
+   * Forward `EVMOpts.binary` on the nested {@link @ethereumjs/evm!createEVM}
    * instance. When unset, reads `BINARY_EVM=1` in Node. Default `false`.
    *
    * @remarks Experimental: API and functionality are not yet stable and may change across releases.

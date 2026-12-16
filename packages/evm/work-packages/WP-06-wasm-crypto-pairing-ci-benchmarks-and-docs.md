@@ -5,7 +5,7 @@
 - **Packages Touched:** `@ethereumjs/evm`, `@ethereumjs/vm` *(read-only verification in `util`, `common`, `statemanager`; `@ethereumjs/ethy` explicitly deferred post-`10.2.0`)*
 - **Coordinator:** Gemini 4 Neon
 - **Planner:** Grok 4.7
-- **Implementer:** Composer 2.5 *(pending)*
+- **Implementer:** Composer 2.5
 
 ---
 
@@ -317,7 +317,7 @@ Do not edit text inside an example fence. `npm run examples:check` from the repo
 ## 3. Implementation Notes & Deviations (Implementer — Composer 2.5)
 
 - **Node:** v22.24.0 (Apple M5), same as §5.
-- **Binary chunk (gzip):** 23,739 B — under the 35 KiB gate.
+- **Binary footprint (gzip):** **7,953 B (~7.8 KiB)** isolated `packages/evm/dist/esm/binary/*.js` (24,770 B minified; 68,950 B raw JS); **23,739 B (~23.2 KiB)** when bundled standalone with shared `@ethereumjs/evm` internals — well under the 35 KiB gate.
 - **Deviation B/D bytecode:** Grok §2 `CALLDATACOPY` + `STATICCALL` hex assumed a stack layout that left `inSize = 0` in our interpreter (`popN` gas-on-top). Binary differential tests use the same push order as `binaryDifferential.spec.ts` `call()` + `CALLDATACOPY` (`length`, `offset`, `dest` then `outLen` … `gas`).
 - **`createEVM` `bn254`:** single conditional assignment per §2.B; `RustBN254` counting test confirms both engines.
 - **Commits:** split across differential/tests vs benches/docs if signing succeeded locally.

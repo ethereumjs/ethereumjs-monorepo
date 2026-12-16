@@ -96,10 +96,13 @@ const block = createBlock(
   { common },
 )
 
-async function smokeRunBlock(vm: typeof flatVm): Promise<void> {
+async function smokeRunBlock(
+  vm: typeof flatVm,
+  targetBlock: typeof block = block,
+): Promise<bigint> {
   await runStable(vm.stateManager, async () => {
     const res = await runBlock(vm, {
-      block,
+      block: targetBlock,
       skipBlockValidation: true,
       setHardfork: false,
       generate: true,
@@ -121,17 +124,28 @@ async function smokeRunBlock(vm: typeof flatVm): Promise<void> {
   let gasB = 0n
   await runStable(vm.stateManager, async () => {
     gasA = (
-      await runBlock(vm, { block, skipBlockValidation: true, setHardfork: false, generate: true })
+      await runBlock(vm, {
+        block: targetBlock,
+        skipBlockValidation: true,
+        setHardfork: false,
+        generate: true,
+      })
     ).gasUsed
   })
   await runStable(vm.stateManager, async () => {
     gasB = (
-      await runBlock(vm, { block, skipBlockValidation: true, setHardfork: false, generate: true })
+      await runBlock(vm, {
+        block: targetBlock,
+        skipBlockValidation: true,
+        setHardfork: false,
+        generate: true,
+      })
     ).gasUsed
   })
   if (gasA !== gasB || gasA <= 100_000n) {
     throw new Error(`runBlock smoke failed gas=${gasA} vs ${gasB}`)
   }
+  return gasA
 }
 
 await smokeRunBlock(flatVm)
@@ -251,58 +265,16 @@ const { wasmFlatVm, wasmMerkleVm, wasmBlock } = await buildWasmVmPair()
   }
 }
 
-await smokeRunBlock(flatVmBinary)
-await smokeRunBlock(merkleVmBinary)
-let pureJsFlatGas = 0n
-let pureJsMerkleGas = 0n
-await runStable(flatVmBinary.stateManager, async () => {
-  pureJsFlatGas = (
-    await runBlock(flatVmBinary, {
-      block,
-      skipBlockValidation: true,
-      setHardfork: false,
-      generate: true,
-    })
-  ).gasUsed
-})
-await runStable(merkleVmBinary.stateManager, async () => {
-  pureJsMerkleGas = (
-    await runBlock(merkleVmBinary, {
-      block,
-      skipBlockValidation: true,
-      setHardfork: false,
-      generate: true,
-    })
-  ).gasUsed
-})
-await smokeRunBlock(wasmFlatVm)
-await runStable(wasmFlatVm.stateManager, async () => {
-  const gasUsed = (
-    await runBlock(wasmFlatVm, {
-      block: wasmBlock,
-      skipBlockValidation: true,
-      setHardfork: false,
-      generate: true,
-    })
-  ).gasUsed
-  if (gasUsed !== pureJsFlatGas) {
-    throw new Error(`wasm flat smoke gas ${gasUsed} vs ${pureJsFlatGas}`)
-  }
-})
-await smokeRunBlock(wasmMerkleVm)
-await runStable(wasmMerkleVm.stateManager, async () => {
-  const gasUsed = (
-    await runBlock(wasmMerkleVm, {
-      block: wasmBlock,
-      skipBlockValidation: true,
-      setHardfork: false,
-      generate: true,
-    })
-  ).gasUsed
-  if (gasUsed !== pureJsMerkleGas) {
-    throw new Error(`wasm merkle smoke gas ${gasUsed} vs ${pureJsMerkleGas}`)
-  }
-})
+const pureJsFlatGas = await smokeRunBlock(flatVmBinary, block)
+const pureJsMerkleGas = await smokeRunBlock(merkleVmBinary, block)
+const wasmFlatGas = await smokeRunBlock(wasmFlatVm, wasmBlock)
+if (wasmFlatGas !== pureJsFlatGas) {
+  throw new Error(`wasm flat smoke gas ${wasmFlatGas} vs ${pureJsFlatGas}`)
+}
+const wasmMerkleGas = await smokeRunBlock(wasmMerkleVm, wasmBlock)
+if (wasmMerkleGas !== pureJsMerkleGas) {
+  throw new Error(`wasm merkle smoke gas ${wasmMerkleGas} vs ${pureJsMerkleGas}`)
+}
 
 describe('binary-vm wasm pairing', () => {
   bench('binary+wasm runBlock 20tx flat', async () => {

@@ -493,7 +493,7 @@ export class EVM implements EVMInterface {
 
   /**
    * Returns the cached EVM-derived fork context, refreshing automatically if
-   * {@link Common.configVersion} has advanced.
+   * {@link @ethereumjs/common!Common} `configVersion` has advanced.
    * @internal
    */
   getForkContext(): EVMForkContext {
