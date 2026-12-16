@@ -15,13 +15,13 @@ Ethereum `mainnet` compatible execution context for
 [@ethereumjs/evm](https://github.com/ethereumjs/ethereumjs-monorepo/tree/master/packages/evm)
 to build and run blocks and txs and update state.
 
-- 🦄 All hardforks up till **Osaka** (**Amsterdam** in development)
+- 🦄 All hardforks up to **Amsterdam** (Sepolia & Hoodi active, Mainnet Jan 26, 2027)
 - 🌴 Tree-shakeable API
 - 👷🏼 Controlled dependency set (7 external + `@Noble` crypto)
 - 🧩 Flexible EIP on/off engine
 - 📲 **EIP-7702** ready
-- ⛽ **EIP-8037** two-dimensional gas + `estimateTxGasDimensions` (Amsterdam, experimental)
-- 📋 **EIP-7928** Block Level Access Lists (Amsterdam, experimental)
+- ⛽ **EIP-8037** two-dimensional gas + `estimateTxGasDimensions` (Amsterdam)
+- 📋 **EIP-7928** Block Level Access Lists (Amsterdam)
 - ⚡ Opt-in **Binary EVM** execution (`createVM({ binary: true })`, experimental)
 - 📬 Flexible state retrieval (Merkle, Simple, Flat, RPC, ...)
 - 🔎 Passes official #Ethereum tests
@@ -35,7 +35,7 @@ to build and run blocks and txs and update state.
 - [Run a Block](#run-a-block)
 - [Build a Block](#build-a-block)
 - [Binary EVM (experimental)](#binary-evm-experimental)
-- [Amsterdam hardfork (experimental)](#amsterdam-hardfork-experimental)
+- [Amsterdam hardfork](#amsterdam-hardfork)
 - [Receipts and Event Logs](#receipts-and-event-logs)
 - [Genesis and chains](#genesis-and-chains)
 - [EIP Activation](#eip-activation)
@@ -193,7 +193,7 @@ On `Hardfork.Amsterdam`, `buildBlock()` also writes `blockAccessListHash` and de
 
 ## Binary EVM (experimental)
 
-> **Experimental:** The classic EVM remains the default. Opt in with `createVM({ binary: true })`, `createVM({ evmOpts: { binary: true } })`, or `BINARY_EVM=1` in Node (`binary: false` overrides the environment variable). `vm.shallowCopy()` preserves the setting.
+> **Experimental:** The classic EVM remains the default. Binary EVM's API and functionality are not yet stable and may change across releases; evaluate production usage with care depending on your use case. Opt in with `createVM({ binary: true })`, `createVM({ evmOpts: { binary: true } })`, or `BINARY_EVM=1` in Node (`binary: false` overrides the environment variable). `vm.shallowCopy()` preserves the setting.
 
 Binary EVM accelerates bytecode and storage-heavy execution while sharing the exact same `runTx()` / `runBlock()` validation, receipts, BAL, and hardfork rules. Frames that attach `step` listeners, enable `DEBUG=ethjs`, turn on the profiler, or register custom opcodes automatically fall back to the classic interpreter — see [@ethereumjs/evm Binary EVM](https://github.com/ethereumjs/ethereumjs-monorepo/tree/master/packages/evm#binary-evm-experimental) for the full fallback table.
 
@@ -314,9 +314,9 @@ void main()
 BINARY_EVM=1 npx tsx examples/runMainnetBlock.ts 24476000
 ```
 
-## Amsterdam hardfork (experimental)
+## Amsterdam hardfork
 
-This section is the **canonical overview** for experimental Amsterdam support: which library release maps to which spec snapshot, and where to read more. Amsterdam remains unstable — expect further `10.1.x` releases as the spec and testnets evolve.
+This section is the **canonical overview** for Amsterdam (Glamsterdam) support: which library release maps to which spec snapshot, activation schedule, and where to read more. Full 14-EIP `Hardfork.Amsterdam` support is implemented with activation timestamps and fork hashes configured in `@ethereumjs/common` for **Sepolia** (active Oct 6, 2026), **Hoodi** (active Dec 15, 2026), and **Mainnet** (scheduled Jan 26, 2027, epoch `505600`).
 
 **Release ↔ spec tracking**
 
@@ -324,8 +324,9 @@ This section is the **canonical overview** for experimental Amsterdam support: w
 | --- | --- | --- | --- | --- |
 | `v10.1.2` (npm) | First experimental Amsterdam release: full 9-EIP `Hardfork.Amsterdam` bundle, BAL builder/validator APIs (7928), two-dimensional block gas (8037); passes v700 mixed EST slice. | [tests-bal@v7.1.0](https://github.com/ethereum/execution-specs/releases/tag/tests-bal@v7.1.0) | 2026-05-13 | [BAL devnet-7](https://notes.ethereum.org/@ethpandaops/bal-devnet-7) |
 | `v10.1.3` (npm) | Close-to-ready Amsterdam preview: full 14-EIP bundle, glamsterdam-devnet v8.1.0 alignment, gas-schedule and BAL fixes, builder requests (8282), expanded examples and `consumeBAL()` on `@ethereumjs/statemanager`. | [tests-glamsterdam-devnet@v8.1.0](https://github.com/ethereum/execution-specs/releases/tag/tests-glamsterdam-devnet%40v8.1.0) | 2026-08-21 | glamsterdam-devnet-8 |
+| `v10.2.0` (upcoming) | Full Amsterdam support: aligned with `tests@v21.0.3` (Classic + Binary EVM passing Amsterdam & BPO transition suites), activation timestamps & fork hashes for Sepolia (`1791294816`), Hoodi (`1797361944`), and Mainnet (`1800974423`), BAL fixes for rolled-back EIP-7702 authorizations and reverted no-op writes. | [tests@v21.0.3](https://github.com/ethereum/execution-specs/releases/tag/tests%40v21.0.3) | 2026-12 | Sepolia, Hoodi, Mainnet (Jan 26, 2027) |
 
-Tx-level intrinsic vs calldata floor: [@ethereumjs/tx Amsterdam Validation](https://github.com/ethereumjs/ethereumjs-monorepo/tree/master/packages/tx#amsterdam-validation). Opcode-level reservoir behaviour: [@ethereumjs/evm Amsterdam](https://github.com/ethereumjs/ethereumjs-monorepo/tree/master/packages/evm#amsterdam-experimental).
+Tx-level intrinsic vs calldata floor: [@ethereumjs/tx Amsterdam Validation](https://github.com/ethereumjs/ethereumjs-monorepo/tree/master/packages/tx#amsterdam-validation). Opcode-level reservoir behaviour: [@ethereumjs/evm Amsterdam](https://github.com/ethereumjs/ethereumjs-monorepo/tree/master/packages/evm#amsterdam).
 
 The `Hardfork.Amsterdam` bundle activates the following EIPs. Amsterdam test fixtures and execution-spec tests typically enable the full set together rather than individual EIPs in isolation.
 
@@ -412,7 +413,7 @@ Wallets that still assume "21_000 covers a transfer" will OOG on first-touch rec
 
 [EIP-7928](https://eips.ethereum.org/EIPS/eip-7928) adds a block-level access list (BAL) committed via `blockAccessListHash` in the block header. When EIP-7928 is active, the VM accumulates state accesses automatically during `runBlock()` / `runTx()` — no extra opt-in flag is required.
 
-**Activation:** use `Hardfork.Amsterdam` (experimental).
+**Activation:** use `Hardfork.Amsterdam`.
 
 **Block builder flow (`generate: true`):** execute the block, read `RunBlockResult.blockLevelAccessList`, and use the returned block from the `afterBlock` event — its header includes `blockAccessListHash` (set from `bal.hash()`).
 
@@ -809,7 +810,7 @@ Block-by-block chain iteration lives in `@ethereumjs/blockchain` or client code,
 
 ## Supported EIPs
 
-Individual EIP activation is shown in [EIP Activation](#eip-activation). Amsterdam how-tos and release tracking: [Amsterdam hardfork (experimental)](#amsterdam-hardfork-experimental). Full opcode/precompile catalog: [@ethereumjs/evm Supported EIPs](https://github.com/ethereumjs/ethereumjs-monorepo/tree/master/packages/evm#supported-eips).
+Individual EIP activation is shown in [EIP Activation](#eip-activation). Amsterdam how-tos and release tracking: [Amsterdam hardfork](#amsterdam-hardfork). Full opcode/precompile catalog: [@ethereumjs/evm Supported EIPs](https://github.com/ethereumjs/ethereumjs-monorepo/tree/master/packages/evm#supported-eips).
 
 ### Cancun
 
@@ -821,9 +822,9 @@ Individual EIP activation is shown in [EIP Activation](#eip-activation). Amsterd
 - [EIP-7685](https://eips.ethereum.org/EIPS/eip-7685) — Consensus layer requests in blocks
 - [EIP-2935](https://eips.ethereum.org/EIPS/eip-2935) — Historical block hashes in state (does not change `BLOCKHASH` opcode resolution until EIP-7709)
 
-### Amsterdam (experimental)
+### Amsterdam
 
-See the [Amsterdam hardfork (experimental)](#amsterdam-hardfork-experimental) section for the full EIP bundle, release ↔ spec tracking, and VM-layer how-tos.
+See the [Amsterdam hardfork](#amsterdam-hardfork) section for the full EIP bundle, release ↔ spec tracking, and VM-layer how-tos.
 
 ## Development
 

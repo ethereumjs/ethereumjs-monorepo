@@ -27,7 +27,7 @@ Runnable examples live in [`examples/`](./examples/).
 - [Core concepts](#core-concepts)
 - [MerkleStateManager](#merklestatemanager)
 - [SimpleStateManager](#simplestatemanager)
-- [FlatStateManager](#flatstatemanager)
+- [FlatStateManager (experimental)](#flatstatemanager-experimental)
 - [RPCStateManager](#rpcstatemanager)
 - [Binary Tree State Manager (experimental)](#binary-tree-state-manager-experimental)
 - [Customization](#customization)
@@ -51,7 +51,7 @@ The `StateManager` interface (defined in `@ethereumjs/common`) exposes account, 
 | --- | --- | --- |
 | `MerkleStateManager` | `@ethereumjs/mpt` tries | Production, proofs, state roots |
 | `SimpleStateManager` | In-memory maps | Lightweight EVM runs, tests |
-| `FlatStateManager` | Hash-keyed 104-byte binary arena | Snap sync, flat BAL application, fast Binary EVM execution without MPT roots |
+| `FlatStateManager` | Hash-keyed 104-byte binary arena | Snap sync, flat BAL application, fast Binary EVM execution without MPT roots (experimental) |
 | `RPCStateManager` | JSON-RPC provider | Fork/mainnet replay without local state |
 | `StatefulBinaryTreeStateManager` | `@ethereumjs/binarytree` | EIP-7864 research (experimental) |
 
@@ -275,9 +275,11 @@ const main = async () => {
 void main()
 ```
 
-## FlatStateManager
+## FlatStateManager (experimental)
 
-Hash-keyed in-memory state store backed by a compact 104-byte [`BinaryAccount`](https://github.com/ethereumjs/ethereumjs-monorepo/tree/master/packages/util#binaryaccount-104-byte-layout) arena (`@ethereumjs/util`). Designed for high-volume SNAP state ingestion, flat EIP-7928 BAL application (`consumeBAL()` / `consumeBALBatch()`), and fast EVM/VM simulation without Merkle Patricia Trie overhead.
+> **Experimental:** `FlatStateManager` is currently experimental. Its API and functionality are not yet stable and may change across releases; production usage should be evaluated with care depending on the use case. Use `MerkleStateManager` when you need stable production state roots or EIP-1186 proofs.
+
+Hash-keyed in-memory state store backed by a compact 104-byte [`BinaryAccount`](https://github.com/ethereumjs/ethereumjs-monorepo/tree/master/packages/util#binaryaccount-104-byte-layout-experimental) arena (`@ethereumjs/util`). Designed for high-volume SNAP state ingestion, flat EIP-7928 BAL application (`consumeBAL()` / `consumeBALBatch()`), and fast EVM/VM simulation without Merkle Patricia Trie overhead.
 
 ```ts
 // ./examples/flatStateManager.ts

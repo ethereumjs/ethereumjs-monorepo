@@ -31,18 +31,22 @@ packages additionally depend on external libraries such as `@noble/hashes`,
 | `blockchain` | Chain storage and canonical-chain management: `packages/blockchain/src/blockchain.ts`, DB layout (`db/`), consensus validation hooks (`consensus/`). Emits `deletedCanonicalBlocks` (typed in `packages/blockchain/src/types.ts`). | Block *execution* — it validates and stores. | `block`, `common`, `mpt`, `rlp`, `util` |
 | `mpt` | Merkle Patricia Trie: `packages/mpt/src/mpt.ts`, node types (`node/`), proofs (`proof/`), pluggable DB backends (`db/`). (Renamed from the former `trie` package.) | State *semantics* (accounts/storage) — that is `statemanager`. | `rlp`, `util` |
 | `binarytree` | EIP-7864 binary tree state structure: `packages/binarytree/src/binaryTree.ts`, nodes (`node/`), proofs (`proof.ts`). | State semantics — consumed by `statemanager`. | `rlp`, `util` |
-| `statemanager` | State access implementations behind a common interface: `MerkleStateManager` (`merkleStateManager.ts`, backed by `@ethereumjs/mpt`), `SimpleStateManager` (`simpleStateManager.ts`, in-memory, no trie), `FlatStateManager` (`flatStateManager.ts`, hash-keyed 104-byte binary arena, snap sync & sync hooks), `RPCStateManager` (`rpcStateManager.ts`, reads via JSON-RPC), `StatefulBinaryTreeStateManager` (`statefulBinaryTreeStateManager.ts`, backed by `@ethereumjs/binarytree`). Caching in `cache/`. Shared EIP-7928 BAL apply helper (`consumeBAL.ts`). | The `StateManagerInterface` definition itself — that lives in `common` (see [Shared Contracts](#shared-contracts)). | `binarytree`, `common`, `rlp`, `mpt`, `util` |
+| `statemanager` | State access implementations behind a common interface: `MerkleStateManager` (`merkleStateManager.ts`, backed by `@ethereumjs/mpt`), `SimpleStateManager` (`simpleStateManager.ts`, in-memory, no trie), `FlatStateManager` (`flatStateManager.ts`, experimental hash-keyed 104-byte binary arena, snap sync & sync hooks), `RPCStateManager` (`rpcStateManager.ts`, reads via JSON-RPC), `StatefulBinaryTreeStateManager` (`statefulBinaryTreeStateManager.ts`, backed by `@ethereumjs/binarytree`). Caching in `cache/`. Shared EIP-7928 BAL apply helper (`consumeBAL.ts`). | The `StateManagerInterface` definition itself — that lives in `common` (see [Shared Contracts](#shared-contracts)). | `binarytree`, `common`, `rlp`, `mpt`, `util` |
 | `evm` | Bytecode execution: the `EVM` class (`packages/evm/src/evm.ts`), classic interpreter (`interpreter.ts`), opt-in synchronous binary interpreter (`binary/`), shared bytecode analysis (`bytecodeAnalysis.ts`), opcode implementations (`opcodes/`), precompiles (`precompiles/`), state journaling (`journal.ts`), transient storage (`transientStorage.ts`), access witnesses (`binaryTreeAccessWitness.ts`). | Transaction-level rules (intrinsic gas, nonce/balance checks) and block-level processing — that is `vm`. State storage — it talks to a state manager through `StateManagerInterface`. | `binarytree`, `common`, `statemanager`, `util` |
 | `vm` | Transaction and block processing on top of the EVM: `runTx` (`packages/vm/src/runTx.ts`), `runBlock` (`packages/vm/src/runBlock.ts`), block building (`buildBlock.ts`), receipts, withdrawal/request handling (`requests.ts`). | Bytecode interpretation (delegated to `evm`), chain storage (optional `blockchain` is injected via options). | `block`, `common`, `evm`, `mpt`, `rlp`, `statemanager`, `tx`, `util` |
 | `genesis` | Genesis state data for known chains: `packages/genesis/src/genesisStates/` (the bulk is the mainnet genesis-state constant), accessor in `index.ts`. | Genesis *block* creation logic (lives in `block`/`blockchain`). | `common`, `util` |
+| `beacon-light` | Consensus light-client sync committee BLS12-381 & SSZ Merkle verifier, live Beacon REST transport, polling runner, and CLI (`packages/beacon-light/src/`). **Experimental** active package. | Execution-layer block/tx processing. | `common`, `util` |
 | `devp2p` | Ethereum devp2p networking: DPT node discovery (`packages/devp2p/src/dpt/`), DNS ENR trees (`dns/`), RLPx transport (`rlpx/`), ETH and SNAP wire protocols (`protocol/`). | Block/tx execution, chain storage. | `common`, `rlp`, `util` |
 | `e2store` | Era/Era1/E2HS history-archive file formats (`packages/e2store/src/{era,era1,e2hs}/`), history export (`exportHistory.ts`). | Chain logic — it serializes/deserializes archive formats. | `block`, `blockchain`, `rlp`, `util` |
 | `ethash` | Ethash proof-of-work hashing and verification (`packages/ethash/src/index.ts`). | Consensus orchestration. | `block`, `rlp`, `util` |
 
-> **Status note**: the root README lists `ethash` under "Deprecated Packages",
+> **Status note**: the root README lists `ethash` under "Other packages" (deps-only),
 > while the release tooling (`ACTIVE_PACKAGES` in `scripts/release-npm.ts`)
 > excludes both `ethash` and `e2store` from version bumps (both sit at a
-> different version than the rest). Treat these two as maintained-but-frozen.
+> different version than the rest). `@ethereumjs/ethy` (`packages/ethy/`, `0.x`,
+> `AGPL-3.0-only`) is an **independent application** in the workspace with its own
+> release cadence — it is explicitly listed in `INDEPENDENT_PACKAGES` and excluded
+> from synchronized `v10` library releases.
 
 ## Dependency Graph
 
@@ -58,6 +62,7 @@ flowchart BT
   binarytree --> rlp & util
   tx --> common & rlp & util
   genesis --> common & util
+  beacon-light --> common & util
   block --> common & rlp & mpt & tx & util
   blockchain --> block & common & mpt & rlp & util
   statemanager --> binarytree & common & rlp & mpt & util

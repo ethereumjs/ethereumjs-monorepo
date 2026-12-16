@@ -10,7 +10,7 @@
 | ----------------------------------------------- |
 
 - 🧰 Shared primitives for the whole monorepo (bytes, accounts, addresses, signatures)
-- 📋 **EIP-7928** Block Level Access Lists — parse, validate, hash (Amsterdam, experimental)
+- 📋 **EIP-7928** Block Level Access Lists — parse, validate, hash (Amsterdam)
 - 📲 **EIP-7702** authorization signing helpers
 - 🔮 **EIP-4844 / EIP-7594** blob and cell proof utilities
 - 📨 **EIP-7685** consensus-layer request types
@@ -145,7 +145,9 @@ const account = createPartialAccount({
 console.log(`Partial account with nonce=${account.nonce} and balance=${account.balance} created`)
 ```
 
-### BinaryAccount (104-byte layout)
+### BinaryAccount (104-byte layout, experimental)
+
+> **Experimental:** `BinaryAccount` helpers track `FlatStateManager` (`@ethereumjs/statemanager`). The API and layout are not yet stable and may change across releases; production usage should be evaluated with care depending on the use case.
 
 For high-volume state stores (such as `FlatStateManager` in `@ethereumjs/statemanager`) and SNAP sync slabs, [`binaryAccount.ts`](./src/binaryAccount.ts) encodes accounts into a fixed 104-byte `Uint8Array` (`BINARY_ACCOUNT_SIZE`: 8-byte nonce, 32-byte balance, 32-byte storage root, 32-byte code hash) with zero-allocation field getters/setters and `Account` / RLP converters:
 
@@ -261,7 +263,7 @@ console.log(`CLRequest type=${request.type} (Deposit)`)
 console.log(`Data length: ${request.data.length} bytes`)
 ```
 
-Request types: `Deposit` (6110), `Withdrawal` (7002), `Consolidation` (7251), plus experimental builder types for Amsterdam.
+Request types: `Deposit` (6110), `Withdrawal` (7002), `Consolidation` (7251), plus Amsterdam builder request types (EIP-8282).
 
 ## EIP-4895 Withdrawals
 

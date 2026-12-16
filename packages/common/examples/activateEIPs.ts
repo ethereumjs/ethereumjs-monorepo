@@ -8,7 +8,7 @@ console.log(`EIP-7702 on Prague: ${prague.isActivatedEIP(7702)}`)
 const early7702 = new Common({ chain: Mainnet, hardfork: Hardfork.Cancun, eips: [7702] })
 console.log(`EIP-7702 forced on Cancun: ${early7702.isActivatedEIP(7702)}`)
 
-// Experimental Amsterdam fork (in development) — full bundle via Hardfork.Amsterdam
+// Amsterdam fork — full bundle via Hardfork.Amsterdam
 const amsterdam = new Common({ chain: Mainnet, hardfork: Hardfork.Amsterdam })
 console.log(`EIP-7928 BAL on Amsterdam: ${amsterdam.isActivatedEIP(7928)}`)
 console.log(`EIP-7708 transfer logs: ${amsterdam.isActivatedEIP(7708)}`)

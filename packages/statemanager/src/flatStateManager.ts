@@ -101,6 +101,9 @@ function createSlotShards(): Array<Map<string, number>> {
 /**
  * Hash-keyed in-memory state for snap sync and flat BAL application.
  * Implements {@link @ethereumjs/common!StateManagerInterface} without Merkle roots.
+ *
+ * @remarks Experimental: API and functionality are not yet stable and may change across releases.
+ * Production usage should be evaluated with care depending on the use case.
  */
 export class FlatStateManager implements StateManagerInterface {
   public readonly common?: Common

@@ -198,7 +198,7 @@ export const hardforksDict: HardforksDict = {
   /**
    * Description: Feature hardfork after osaka (headliner: EIP-7928 Block Level Access Lists (BAL))
    * URL        : https://eips.ethereum.org/EIPS/eip-7773
-   * Status     : Draft (implementation incomplete + spec still moving!)
+   * Status     : Finalized (Sepolia active 2026-10-06, Hoodi active 2026-12-15, Mainnet scheduled 2027-01-26)
    */
   amsterdam: {
     eips: [2780, 7708, 7843, 7778, 7928, 7954, 7976, 7981, 7997, 8024, 8037, 8038, 8246, 8282],

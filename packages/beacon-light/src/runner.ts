@@ -34,6 +34,12 @@ export type LightClientRunnerOpts = {
   nowSlot?: () => number
 }
 
+/**
+ * Live polling runner combining {@link BeaconLightClient}, {@link BeaconLightTransport}, and optional {@link BeaconLightStore}.
+ *
+ * @remarks Experimental: API and functionality are not yet stable and may change across releases.
+ * Production usage should be evaluated with care depending on the use case.
+ */
 export class LightClientRunner {
   private readonly common: Common
   private readonly client: BeaconLightClient

@@ -1,6 +1,6 @@
 {
   "name": "@ethereumjs/ethy",
-  "version": "10.1.3",
+  "version": "0.1.0",
   "description": "Execution-free state and intelligence node with zero-log TUI (Amsterdam snap/BAL focus)",
   "keywords": [
     "ethereum",

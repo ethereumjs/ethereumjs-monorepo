@@ -11,13 +11,13 @@
 
 Runnable examples live in [`examples/`](./examples/) (including [`precompiles/`](./examples/precompiles/) and [`opcodes/`](./examples/opcodes/) subfolders).
 
-- 🦄 All hardforks up to **Osaka** (**Amsterdam** in development)
+- 🦄 All hardforks up to **Amsterdam** (Sepolia & Hoodi active, Mainnet Jan 26, 2027)
 - 🌴 Tree-shakeable API
 - 👷🏼 Controlled dependency set (7 external + `@Noble` crypto)
 - 🧩 Flexible EIP on/off engine
 - 🔧 Custom opcodes and precompiles
-- 📜 **EIP-7708** Transfer logs and **EIP-8037** state gas (Amsterdam, experimental)
-- 🧮 **EIP-8024** stack opcodes and **EIP-7843** `SLOTNUM` (Amsterdam, experimental)
+- 📜 **EIP-7708** Transfer logs and **EIP-8037** state gas (Amsterdam)
+- 🧮 **EIP-8024** stack opcodes and **EIP-7843** `SLOTNUM` (Amsterdam)
 - ⚡ Opt-in **Binary EVM** fast interpreter (`binary: true`, experimental)
 - 🚀 Built-in profiler
 - 🪢 User-friendly colored debugging
@@ -30,7 +30,7 @@ Runnable examples live in [`examples/`](./examples/) (including [`precompiles/`]
 - [Getting Started](#getting-started)
 - [Contract Calls (`runCall`)](#contract-calls-runcall)
 - [Binary EVM (experimental)](#binary-evm-experimental)
-- [Amsterdam (experimental)](#amsterdam-experimental)
+- [Amsterdam](#amsterdam)
 - [EIP Activation](#eip-activation)
 - [Customizing the EVM](#customizing-the-evm)
 - [Observability](#observability)
@@ -130,7 +130,7 @@ For async event listeners on `runCall`, see [Events](#events).
 
 ## Binary EVM (experimental)
 
-> **Experimental:** The classic `Interpreter` remains the default production path. Binary EVM (`binary: true`) passes the full Prague, Osaka, and Amsterdam execution-spec test suites, but is shipped as opt-in while it gains real-world mileage.
+> **Experimental:** The classic `Interpreter` remains the default production path. Binary EVM (`binary: true`) passes the full Prague, Osaka, and Amsterdam execution-spec test suites, but its API and functionality are not yet stable and may change across releases — evaluate production usage with care depending on your use case.
 
 `BinaryInterpreter` executes Frontier through Amsterdam bytecode in a synchronous inner loop with integer gas accounting, cached fork flags, pre-decoded jump analysis, and synchronous storage/account hooks on compatible state managers (`SimpleStateManager` and `FlatStateManager`).
 
@@ -273,9 +273,9 @@ When `binary: true` is active, any frame that needs features outside the synchro
 | Stateful contract calls (`FlatStateManager` / `SimpleStateManager`) | **~2× – 7×** | Sync state hooks keep hot `SLOAD`/`SSTORE` off the microtask queue |
 | `KECCAK256`-heavy / precompile-heavy / full MPT `runBlock` | **~1× – 4×** | Pure-JS crypto and Merkle trie hashing dominate; pair with opt-in WASM `customCrypto` / `bn254` / `bls` for larger end-to-end gains |
 
-## Amsterdam (experimental)
+## Amsterdam
 
-Amsterdam is the current development hardfork. Behaviour is unstable — expect further `10.1.x` releases as the spec evolves. Release ↔ spec tracking and the full EIP bundle live in the [canonical Amsterdam overview](https://github.com/ethereumjs/ethereumjs-monorepo/tree/master/packages/vm#amsterdam-hardfork-experimental) in `@ethereumjs/vm`.
+Full 14-EIP `Hardfork.Amsterdam` support is implemented and aligned with official execution-spec tests (`tests@v21.0.3`, Sepolia & Hoodi active, Mainnet scheduled Jan 26, 2027). Release ↔ spec tracking and the full EIP bundle live in the [canonical Amsterdam overview](https://github.com/ethereumjs/ethereumjs-monorepo/tree/master/packages/vm#amsterdam-hardfork) in `@ethereumjs/vm`.
 
 **Activation:** `new Common({ chain: Mainnet, hardfork: Hardfork.Amsterdam })`.
 
@@ -865,21 +865,21 @@ Per-frame stack/memory, the `Message` object, and EIP-7864 witnesses live next t
 
 ## Supported Hardforks
 
-The EthereumJS EVM implements all hardforks from `Frontier` (`chainstart`) through **Osaka**, plus **Amsterdam** (experimental, in development).
+The EthereumJS EVM implements all hardforks from `Frontier` (`chainstart`) through **Amsterdam**.
 
 | Range | Hardforks |
 | --- | --- |
 | Early | `chainstart` through `istanbul`, `muirGlacier` (mainnet only) |
 | Berlin → Merge | `berlin`, `london`, `arrowGlacier` (mainnet only), `merge` |
-| Recent | `shanghai`, `cancun`, `prague` (default), `osaka`, `amsterdam` (experimental) |
+| Recent | `shanghai`, `cancun`, `prague` (default), `osaka`, `amsterdam` |
 
 Default: `prague` (`Common.DEFAULT_HARDFORK`). Activate a ruleset by passing `hardfork` on the `Common` instance to `createEVM()` or the outer `@ethereumjs/vm`.
 
 ## Supported EIPs
 
-Individual EIP activation is shown in [EIP Activation](#eip-activation). Amsterdam how-tos: [Amsterdam (experimental)](#amsterdam-experimental). Release ↔ spec tracking: [@ethereumjs/vm Amsterdam overview](https://github.com/ethereumjs/ethereumjs-monorepo/tree/master/packages/vm#amsterdam-hardfork-experimental).
+Individual EIP activation is shown in [EIP Activation](#eip-activation). Amsterdam how-tos: [Amsterdam](#amsterdam). Release ↔ spec tracking: [@ethereumjs/vm Amsterdam overview](https://github.com/ethereumjs/ethereumjs-monorepo/tree/master/packages/vm#amsterdam-hardfork).
 
-Hardfork labels indicate default activation on that fork. `(Amsterdam, experimental)` and `(experimental)` mark unstable specs.
+Hardfork labels indicate default activation on that fork. `(experimental)` marks unstable specs.
 
 ### Shanghai / Merge
 
@@ -922,7 +922,7 @@ Hardfork labels indicate default activation on that fork. `(Amsterdam, experimen
 - [EIP-7939](https://eips.ethereum.org/EIPS/eip-7939) - Count leading zeros (CLZ) opcode
 - [EIP-7951](https://eips.ethereum.org/EIPS/eip-7951) - Precompile for secp256r1 curve support
 
-### Amsterdam (experimental)
+### Amsterdam
 
 - [EIP-2780](https://eips.ethereum.org/EIPS/eip-2780) - Reduce intrinsic transaction gas — [@ethereumjs/tx](https://github.com/ethereumjs/ethereumjs-monorepo/tree/master/packages/tx#amsterdam-validation)
 - [EIP-7708](https://eips.ethereum.org/EIPS/eip-7708) - ETH transfers emit a log — [notes](#eip-7708-eth-transfer-logs-amsterdam)

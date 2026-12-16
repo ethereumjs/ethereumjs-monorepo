@@ -274,7 +274,7 @@ VM consensus runners: [packages/vm/DEVELOPER.md](./packages/vm/DEVELOPER.md).
 
 ## Releases
 
-Active packages ([README § Package map](./README.md#package-map)) ship **in sync** with the **same version number**.
+Active library packages ([README § Package map](./README.md#package-map)) ship **in sync** with the **same version number**. Independent applications (`@ethereumjs/ethy`, versioned on `0.x` under `AGPL-3.0-only`) follow their own release cadence and are explicitly excluded from `release-npm.ts` and `release-github.ts`.
 
 | Type | When |
 | ---- | ---- |

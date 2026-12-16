@@ -226,6 +226,9 @@ function verifiedExecutionFromHeader(
 
 /**
  * Ethereum consensus light-client store and verifier (offline; no REST transport).
+ *
+ * @remarks Experimental: API and functionality are not yet stable and may change across releases.
+ * Production usage should be evaluated with care depending on the use case.
  */
 export class BeaconLightClient {
   public readonly common: Common
@@ -521,7 +524,12 @@ export class BeaconLightClient {
   }
 }
 
-/** Create a {@link BeaconLightClient} from chain config. */
+/**
+ * Create a {@link BeaconLightClient} from chain config.
+ *
+ * @remarks Experimental: API and functionality are not yet stable and may change across releases.
+ * Production usage should be evaluated with care depending on the use case.
+ */
 export function createBeaconLightClient(opts: BeaconLightClientOpts): BeaconLightClient {
   return BeaconLightClient.create(opts)
 }
