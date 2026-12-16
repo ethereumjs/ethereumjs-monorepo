@@ -1,35 +1,18 @@
-import { calculateSigRecovery, concatBytes, setLengthLeft } from '@ethereumjs/util'
+import { keccak_256, sha256 } from '@awasm/noble'
+import { ecrecover } from '@ethereumjs/util'
 import { secp256k1 } from '@noble/curves/secp256k1.js'
-import {
-  secp256k1Expand,
-  secp256k1Recover,
-  secp256k1Sign,
-  waitReady,
-  keccak256 as wasmKeccak256,
-  sha256 as wasmSha256,
-} from '@polkadot/wasm-crypto'
 
 import type { CustomCrypto } from '@ethereumjs/common'
 
-/** Opt-in `@polkadot/wasm-crypto` hooks for local benches and differential tests. */
-export async function wasmCustomCrypto(): Promise<CustomCrypto> {
-  await waitReady()
+/**
+ * Opt-in `@awasm/noble` WASM hashing hooks (`keccak256`, `sha256`) paired with
+ * wrapped `@noble/curves` `secp256k1` hooks for local benches and differential tests.
+ */
+export function wasmCustomCrypto(): CustomCrypto {
   return {
-    keccak256: wasmKeccak256,
-    sha256: wasmSha256,
-    ecsign: (msg, pk) => {
-      const wasmSig = secp256k1Sign(msg, pk)
-      return secp256k1.Signature.fromBytes(wasmSig.subarray(0, 64), 'compact')
-        .addRecoveryBit(wasmSig[64])
-        .toBytes('recovered')
-    },
-    ecrecover: (msgHash, v, r, s, chainID) =>
-      secp256k1Expand(
-        secp256k1Recover(
-          msgHash,
-          concatBytes(setLengthLeft(r, 32), setLengthLeft(s, 32)),
-          Number(calculateSigRecovery(v, chainID)),
-        ),
-      ).slice(1),
+    keccak256: keccak_256,
+    sha256,
+    ecsign: (msg, pk, opts) => secp256k1.sign(msg, pk, opts),
+    ecrecover: (msgHash, v, r, s, chainID) => ecrecover(msgHash, v, r, s, chainID),
   }
 }

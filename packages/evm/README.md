@@ -271,9 +271,9 @@ When `binary: true` is active, any frame that needs features outside the synchro
 | --- | --- | --- |
 | Compute & memory loops (`ADD`/`MUL`/`MLOAD`/`MSTORE`/`MCOPY`) | **~6× – 13×** | Synchronous opcode loop eliminates per-step promises and closures |
 | Stateful contract calls (`FlatStateManager` / `SimpleStateManager`) | **~2× – 7×** | Sync state hooks keep hot `SLOAD`/`SSTORE` off the microtask queue |
-| `KECCAK256`-heavy / precompile-heavy / full MPT `runBlock` | **~1× – 8×** (pure-JS ~1× – 4×) | Pure-JS crypto and Merkle trie hashing dominate; pair with opt-in WASM `customCrypto` / `bn254` / `bls` for larger end-to-end gains |
+| `KECCAK256`-heavy / precompile-heavy / full MPT `runBlock` | **~1× – 11×** (pure-JS ~1× – 4×) | Pure-JS crypto and Merkle trie hashing dominate; pair with opt-in WASM `customCrypto` / `bn254` / `bls` for larger end-to-end gains |
 
-On Node **v22.24.0**, `binary: true` paired with `@polkadot/wasm-crypto` via `customCrypto` reached **~4.6×** (64 B) and **~7.6×** (1 KiB) over the classic baseline on the `KECCAK256` micro-benches (`BINARY-EVM-PROGRESS.md` §5).
+On Node **v22.24.0**, `binary: true` paired with `@awasm/noble` via `customCrypto` reached **~6.2×** (64 B) and **~10.7×** (1 KiB) over the classic baseline on the `KECCAK256` micro-benches (`BINARY-EVM-PROGRESS.md` §5).
 
 ## Amsterdam
 
@@ -745,14 +745,17 @@ void main()
 
 Starting with `v10` the EVM supports the BLS precompiles introduced with [EIP-2537](https://eips.ethereum.org/EIPS/eip-2537). These run natively using [@noble/curves](https://github.com/paulmillr/noble-curves).
 
-An alternative WASM implementation (using [bls-wasm](https://github.com/herumi/bls-wasm)) can be optionally used for performance:
+An alternative WASM implementation (using [mcl-wasm](https://github.com/herumi/mcl-wasm)) can be optionally used for performance:
 
 ```ts
-import { EVM, MCLBLS } from '@ethereumjs/evm'
+import { Common, Hardfork, Mainnet } from '@ethereumjs/common'
+import { MCLBLS, createEVM } from '@ethereumjs/evm'
+import * as mcl from 'mcl-wasm'
 
-const common = new Common({ chain: Chain.Mainnet, hardfork: Hardfork.Prague })
+const common = new Common({ chain: Mainnet, hardfork: Hardfork.Prague })
 await mcl.init(mcl.BLS12_381)
-const mclbls = new MCLBLS(mcl)
+const bls = new MCLBLS(mcl)
+bls.init()
 const evm = await createEVM({ common, bls })
 ```
 

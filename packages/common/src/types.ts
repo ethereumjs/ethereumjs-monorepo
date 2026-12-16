@@ -126,7 +126,7 @@ export interface BootstrapNodeConfig {
 /** CustomCrypto type. */
 export interface CustomCrypto {
   /**
-   * Interface for providing custom cryptographic primitives in place of `ethereum-cryptography` variants
+   * Interface for providing custom cryptographic primitives in place of the default `@noble/hashes` and `@noble/curves` implementations
    */
   keccak256?: (msg: Uint8Array) => Uint8Array
   ecrecover?: (

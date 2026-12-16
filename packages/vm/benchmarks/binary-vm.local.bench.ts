@@ -200,7 +200,7 @@ describe('binary-vm binary interpreter', () => {
 })
 
 async function buildWasmVmPair() {
-  const wasmCustom = await wasmCustomCrypto()
+  const wasmCustom = wasmCustomCrypto()
   const wasmCommon = new Common({
     chain: Mainnet,
     hardfork: Hardfork.Prague,

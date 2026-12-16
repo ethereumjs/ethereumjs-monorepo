@@ -390,7 +390,7 @@ console.log(`Paris fork hash: ${common.forkHash('paris')}`)
 
 ## Custom Cryptography (WASM / KZG)
 
-By default, EthereumJS uses audited pure-JS crypto from `ethereum-cryptography`. For performance or blob/KZG support, pass replacements on `customCrypto` ([`types.ts`](./src/types.ts)).
+By default, EthereumJS uses audited pure-JS crypto from `@noble/hashes` and `@noble/curves`. For performance or blob/KZG support, pass replacements on `customCrypto` ([`types.ts`](./src/types.ts)).
 
 Note: WASM backends add supply-chain and audit surface. Evaluate before enabling in production.
 
@@ -399,15 +399,12 @@ Note: WASM backends add supply-chain and audit surface. Evaluate before enabling
 ```ts
 // ./examples/customCrypto.ts
 
+import { keccak_256 } from '@awasm/noble'
 import { createBlock } from '@ethereumjs/block'
 import { Common, Mainnet } from '@ethereumjs/common'
-import { keccak256, waitReady } from '@polkadot/wasm-crypto'
 
-const main = async () => {
-  // @polkadot/wasm-crypto specific initialization
-  await waitReady()
-
-  const common = new Common({ chain: Mainnet, customCrypto: { keccak256 } })
+const main = () => {
+  const common = new Common({ chain: Mainnet, customCrypto: { keccak256: keccak_256 } })
   const block = createBlock({}, { common })
 
   // Method invocations within EthereumJS library instantiations where the common
@@ -415,7 +412,7 @@ const main = async () => {
   console.log(block.hash())
 }
 
-void main()
+main()
 ```
 
 ### KZG for EIP-4844 / PeerDAS

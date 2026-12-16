@@ -8,8 +8,7 @@ import {
   utf8ToBytes,
 } from '@ethereumjs/util'
 import { keccak_256 } from '@noble/hashes/sha3.js'
-import { waitReady } from '@polkadot/wasm-crypto'
-import { assert, beforeAll, describe, it } from 'vitest'
+import { assert, describe, it } from 'vitest'
 
 import { wasmCustomCrypto } from '../../benchmarks/wasmCustomCrypto.ts'
 import { createEVM, getActivePrecompiles } from '../../src/index.ts'
@@ -36,16 +35,12 @@ const KECCAK_CODE = hexToBytes(`0x7f${'ab'.repeat(32)}20${'50'.repeat(8)}`)
 const SHA256_INPUT = hexToBytes(`0x${'ab'.repeat(32)}`)
 
 describe('[EVM/Precompile]: customCrypto WASM backend (EVM)', () => {
-  beforeAll(async () => {
-    await waitReady()
-  })
-
   it('KECCAK256 opcode matches noble', async () => {
     const nobleCommon = new Common({ chain: Mainnet, hardfork: Hardfork.Prague })
     const wasmCommon = new Common({
       chain: Mainnet,
       hardfork: Hardfork.Prague,
-      customCrypto: await wasmCustomCrypto(),
+      customCrypto: wasmCustomCrypto(),
     })
 
     const nobleEvm = await createEVM({ common: nobleCommon })
@@ -73,7 +68,7 @@ describe('[EVM/Precompile]: customCrypto WASM backend (EVM)', () => {
     const wasmCommon = new Common({
       chain: Mainnet,
       hardfork: Hardfork.Petersburg,
-      customCrypto: await wasmCustomCrypto(),
+      customCrypto: wasmCustomCrypto(),
     })
 
     const nobleEvm = await createEVM({ common: nobleCommon })
@@ -110,7 +105,7 @@ describe('[EVM/Precompile]: customCrypto WASM backend (EVM)', () => {
     const wasmCommon = new Common({
       chain: Mainnet,
       hardfork: Hardfork.Petersburg,
-      customCrypto: await wasmCustomCrypto(),
+      customCrypto: wasmCustomCrypto(),
     })
 
     const nobleEvm = await createEVM({ common: nobleCommon })
@@ -139,7 +134,7 @@ const SHA256_CALL_PROGRAM = staticPrecompileProgram(SHA256_ADDR, 0x20, 0x20)
 
 describe('[EVM/Precompile]: customCrypto WASM backend on BinaryInterpreter', () => {
   it('KECCAK256 opcode matches on BinaryInterpreter', async () => {
-    const baseCrypto = await wasmCustomCrypto()
+    const baseCrypto = wasmCustomCrypto()
     let classicKeccakCalls = 0
     let binaryKeccakCalls = 0
     const classicCommon = new Common({
@@ -196,7 +191,7 @@ describe('[EVM/Precompile]: customCrypto WASM backend on BinaryInterpreter', () 
     const s = '264de2660d307112075c15f08ba9c25c9a0cc6f8119aff3e7efb0a942773abb0'
     const expectedAddress = '0xa6fb229e9b0a4e4ef52ea6991adcfc59207c7711'
 
-    const baseCrypto = await wasmCustomCrypto()
+    const baseCrypto = wasmCustomCrypto()
     let classicEcrecoverCalls = 0
     let binaryEcrecoverCalls = 0
     const classicCommon = new Common({
@@ -250,7 +245,7 @@ describe('[EVM/Precompile]: customCrypto WASM backend on BinaryInterpreter', () 
   })
 
   it('SHA256 matches on BinaryInterpreter', async () => {
-    const baseCrypto = await wasmCustomCrypto()
+    const baseCrypto = wasmCustomCrypto()
     let classicSha256Calls = 0
     let binarySha256Calls = 0
     const classicCommon = new Common({
