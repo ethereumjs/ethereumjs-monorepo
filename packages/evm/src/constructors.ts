@@ -19,7 +19,9 @@ import type { EVMOpts } from './index.ts'
 export async function createEVM(createOpts?: EVMOpts) {
   const opts = createOpts ?? ({} as EVMOpts)
 
-  opts.bn254 = new NobleBN254()
+  if (opts.bn254 === undefined) {
+    opts.bn254 = new NobleBN254()
+  }
 
   if (opts.common === undefined) {
     opts.common = new Common({ chain: Mainnet })
