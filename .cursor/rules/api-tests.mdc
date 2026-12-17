@@ -26,7 +26,7 @@ Vitest API/unit/integration tests for active `@ethereumjs/*` libraries. Consensu
 - VM `test/api/tester/**` (diagnostic helpers, not consensus)
 - Block `difficulty.spec.ts` (vendored difficulty JSON under `test/testdata/difficulty/`)
 
-After test edits: `npm run tsc` in touched packages, spellcheck on touched files (`typecheck.mdc`, `spellcheck.mdc`).
+After test edits: `npm run tsc` in touched packages (`typecheck.mdc`).
 
 ## File layout
 

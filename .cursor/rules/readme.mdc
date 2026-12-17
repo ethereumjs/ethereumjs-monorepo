@@ -31,4 +31,4 @@ Aim for **~150–350 lines** per package README (~120–170 for the root `README
 
 ## Finish
 
-After README edits: run `npm run examples:check` (repo root) and `npm run spellcheck:md` on touched files.
+After README edits: run `npm run examples:check` (repo root).

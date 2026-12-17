@@ -47,7 +47,6 @@
 | ----- | ----- |
 | CI job budget, affected packages | [ci.mdc](.cursor/rules/ci.mdc), [ci-affected.mjs](./scripts/ci-affected.mjs) |
 | Typecheck finish steps | [typecheck.mdc](.cursor/rules/typecheck.mdc) |
-| Spellcheck finish steps | [spellcheck.mdc](.cursor/rules/spellcheck.mdc) |
 | Security trust tiers | [security.mdc](.cursor/rules/security.mdc) |
 | API tests (Vitest) | [api-tests.mdc](.cursor/rules/api-tests.mdc) |
 
@@ -70,7 +69,7 @@
 ```
 ethereumjs-monorepo/
 ├── packages/          @ethereumjs/* libraries
-├── config/            shared TS, ESLint, cspell, TypeDoc, legacy-ethereum-tests pin
+├── config/            shared TS, ESLint, TypeDoc, legacy-ethereum-tests pin
 └── packages/vm/test/consensus/      EST manifest + consensus runner (see VM DEVELOPER.md)
 ```
 
@@ -105,7 +104,6 @@ Published packages require **Node.js 22** or newer. Use **Node.js 26** locally (
 | `npm run biome` / `biome:fix` | Biome only: format, imports, syntactic rules (~2s) |
 | `npm run lint` / `lint:fix` | Biome + ESLint on every package |
 | `npm run tsc --workspaces` | Typecheck all packages (CI gate) |
-| `npm run spellcheck` | cspell on TS + markdown |
 | `npm run build --workspaces` | Production build |
 | `npm run docs:build --workspaces` | TypeDoc → `packages/*/docs/` |
 | `npm run clean` | Drop build artifacts + `node_modules` |
@@ -204,7 +202,6 @@ One command and one config pointer per tool. Agent finish steps are in the linke
 | ---- | ------- | ------ | ---------- |
 | TypeScript | `npm run tsc` / `build` | `config/tsconfig*.json` | [typecheck.mdc](.cursor/rules/typecheck.mdc) |
 | Lint | `npm run lint:diff` (changed files) / `lint` / `lint:fix` | root `eslint.config.mjs`, `biome.json`, `eslint-suppressions.json` | see **Lint** below |
-| Spellcheck | `npm run spellcheck` | `config/cspell-*.json` | [spellcheck.mdc](.cursor/rules/spellcheck.mdc) |
 | Tests | `npm run test` | Vitest per package | [api-tests.mdc](.cursor/rules/api-tests.mdc) |
 | API docs | `npm run docs:build` | `config/cli/typedoc.sh`, `typedoc/` | [api-docs.mdc](.cursor/rules/api-docs.mdc) |
 | Examples | `npm run examples` | `packages/*/examples/` | [examples.mdc](.cursor/rules/examples.mdc) |
@@ -318,7 +315,7 @@ Rules: [`.cursor/rules/`](.cursor/rules/) (plain markdown + YAML front matter �
 
 | Rule | Scope | Remember |
 | ---- | ----- | -------- |
-| `ci`, `typecheck`, `spellcheck`, `git`, `security`, `dependencies` | Always on | Git rule: explicit ask for commit/push/PR/merge; commit-only ≠ push; PR labels when asked |
+| `ci`, `typecheck`, `git`, `security`, `dependencies` | Always on | Git rule: explicit ask for commit/push/PR/merge; commit-only ≠ push; PR labels when asked |
 | `code-conventions` | `src/`, `examples/` | No public API renames; no Node built-ins in `src/` (browser-first) |
 | `api-docs` | `src/` | Cross-package `{@link @ethereumjs/pkg!Symbol}` |
 | `examples` | `examples/`, READMEs | `examples:build` after editing examples |

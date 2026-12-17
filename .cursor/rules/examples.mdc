@@ -84,4 +84,4 @@ When changing examples:
 2. If the example is README-embedded, run `npm run examples:build` in that package and commit the README diff.
 3. Run `npm run examples` locally.
 4. If adding a new nested folder of runnable `.ts` files, extend the package `examples` script (and document the folder in the README if user-facing).
-5. Run `npm run tsc` and spellcheck on touched files (`typecheck.mdc`, `spellcheck.mdc`).
+5. Run `npm run tsc` on touched packages (`typecheck.mdc`).

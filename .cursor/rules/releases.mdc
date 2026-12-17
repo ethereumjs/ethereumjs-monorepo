@@ -32,6 +32,6 @@ Update **every** active package `CHANGELOG.md`, even with no user-facing changes
 
 **Include:** user-facing behavior, API, or defaults; Node/TS support; external (non-monorepo) dependency bumps.
 
-**Omit entirely:** docs-only; `examples/`-only; tests-only; lint, spellcheck, CI, or other tooling-only PRs.
+**Omit entirely:** docs-only; `examples/`-only; tests-only; lint, CI, or other tooling-only PRs.
 
 **No included PRs:** still add a version section with `Maintenance release, no active changes`.

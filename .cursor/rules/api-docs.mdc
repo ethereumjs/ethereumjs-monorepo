@@ -67,4 +67,4 @@ common?: Common
 
 ## Finish
 
-After doc edits in touched packages: `npm run tsc` (per package or `--workspaces`) and spellcheck on changed files.
+After doc edits in touched packages: `npm run tsc` (per package or `--workspaces`).

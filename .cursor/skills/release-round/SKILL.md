@@ -71,7 +71,6 @@ Read [changelog.md](./changelog.md) before editing.
 - [ ] List squash commits / PRs since last release tag
 - [ ] Update every active package CHANGELOG.md (use ACTIVE_PACKAGES in scripts/release-npm.ts)
 - [ ] Scale prose to phase-1 emphasis (quiet patch vs fork preview)
-- [ ] npm run spellcheck on touched CHANGELOGs
 - [ ] Summarize: packages touched, headline themes, anything omitted (internal PRs)
 - [ ] **STOP** — wait for human GO for phase 3
 ```
@@ -96,7 +95,6 @@ Then:
 - [ ] npm run tsc --workspaces
 - [ ] npm run build --workspaces
 - [ ] cd packages/vm && npm run test:API   # vm "npm test" is a stub; use test:API
-- [ ] Spellcheck on touched files
 ```
 
 **Do not** combine bump + publish in one command.
