@@ -33,6 +33,39 @@ describe('HD Key tests', () => {
     const ethersWithPass = HDNodeWallet.fromPhrase(fixtureMnemonic, 'TREZOR', path)
     assert.strictEqual(withPass.getPrivateKeyString(), ethersWithPass.privateKey)
     assert.strictEqual(withPass.getAddressString(), ethersWithPass.address.toLowerCase())
+
+    // Valid BIP-39 word counts: 12, 15, 18, 21, 24 (including NFKD ideographic spaces)
+    for (const count of [12, 15, 18, 21, 24]) {
+      const phrase = Array(count).fill('abandon').join(' ')
+      assert.doesNotThrow(() => EthereumHDKey.fromMnemonic(phrase))
+    }
+    const ideographicPhrase = Array(12).fill('abandon').join('\u3000')
+    assert.strictEqual(
+      EthereumHDKey.fromMnemonic(ideographicPhrase).privateExtendedKey(),
+      EthereumHDKey.fromMnemonic(Array(12).fill('abandon').join(' ')).privateExtendedKey(),
+    )
+
+    // Reject wrong word counts, empty tokens, and non-string mnemonics
+    const invalidMnemonics: unknown[] = [
+      '',
+      'abandon',
+      Array(11).fill('abandon').join(' '),
+      Array(13).fill('abandon').join(' '),
+      Array(14).fill('abandon').join(' '),
+      Array(16).fill('abandon').join(' '),
+      Array(23).fill('abandon').join(' '),
+      Array(25).fill('abandon').join(' '),
+      ` ${fixtureMnemonic}`,
+      `${fixtureMnemonic} `,
+      `${Array(11).fill('abandon').join(' ')} `,
+      fixtureMnemonic.replace(' ', '  '),
+      null,
+      undefined,
+      123,
+    ]
+    for (const bad of invalidMnemonics) {
+      assert.throws(() => EthereumHDKey.fromMnemonic(bad as string), /^Invalid mnemonic$/)
+    }
   }, 30000)
 
   it('.privateExtendedKey()', () => {

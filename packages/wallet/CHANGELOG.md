@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/)
 (modification: no type change headlines) and this project adheres to
 [Semantic Versioning](http://semver.org/spec/v2.0.0.html).
 
+## Unreleased
+
+### `@ethereumjs/wallet`
+
+- Restored `@ethereumjs/wallet` to the active `v10` release round and PR CI (`static` job).
+- Migrated runtime crypto dependencies directly to `@noble/ciphers`, `@noble/hashes`, `@scure/base`, and `@scure/bip32`, dropping `ethereum-cryptography`, `js-md5`, and `uuid` with full public API compatibility.
+- Hardened V3 keystore and key-generation checks: constant-time MAC verification, structural validation and parameter bounds on `scrypt`/`pbkdf2` KDF options (`dklen >= 32`, positive integers), non-mutating UUID v4 formatting and V3 option merging, and `isValidPrivate` key-generation loop guards.
+
 ## 10.0.0 - 2025-04-29
 
 ### Overview

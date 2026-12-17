@@ -7,10 +7,23 @@ import { HDKey } from '@scure/bip32'
 
 import { Wallet } from './wallet.ts'
 
+const VALID_MNEMONIC_WORD_COUNTS = new Set([12, 15, 18, 21, 24])
+
 function mnemonicToSeedSync(mnemonic: string, passphrase = ''): Uint8Array {
+  if (typeof mnemonic !== 'string') {
+    throw EthereumJSErrorWithoutCode('Invalid mnemonic')
+  }
+  const normalizedMnemonic = mnemonic.normalize('NFKD')
+  const words = normalizedMnemonic.split(' ')
+  if (!VALID_MNEMONIC_WORD_COUNTS.has(words.length) || words.some((w) => w.length === 0)) {
+    throw EthereumJSErrorWithoutCode('Invalid mnemonic')
+  }
+  if (typeof passphrase !== 'string') {
+    throw EthereumJSErrorWithoutCode('Invalid passphrase')
+  }
   return pbkdf2(
     sha512,
-    utf8ToBytes(mnemonic.normalize('NFKD')),
+    utf8ToBytes(normalizedMnemonic),
     utf8ToBytes(`mnemonic${passphrase.normalize('NFKD')}`),
     { c: 2048, dkLen: 64 },
   )

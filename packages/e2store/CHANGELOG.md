@@ -10,6 +10,10 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/)
 
 ### `@ethereumjs/e2store`
 
+- Restored `@ethereumjs/e2store` to the active `v10` release round.
+- **Breaking:** Removed archived-client `exportHistory.ts` (`exportEpochAsEra1` and LevelDB readers), dropping `level` (and native `classic-level` bindings) and `@ethereumjs/blockchain`.
+- **Breaking:** Replaced `micro-eth-signer` with minimal pure-TypeScript SSZ codecs backed by `@noble/hashes`; `readBeaconState()`, `readBeaconBlock()`, and `readBlocksFromEra()` now return raw decompressed SSZ `Uint8Array` payloads across all consensus forks.
+- Enabled masked CRC32C checksum verification on both compressed and uncompressed Snappy frames and propagated stream errors in `decompressData()`.
 - ERA1 and E2HS block tuple reads no longer copy the rest of the file for every entry (zero-copy views instead of copies). Iterating a full mainnet ERA1 file drops from ~9s to ~50ms, and `validateERA1()` from ~13s to ~2s. Entry `data` returned by these readers is now a view into the input bytes, as with `readEntry()`.
 
 ## 10.0.0 - 2025-04-29
