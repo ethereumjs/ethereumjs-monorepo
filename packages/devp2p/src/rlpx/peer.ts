@@ -104,6 +104,7 @@ interface Hello {
   id: Uint8Array
 }
 
+/** One RLPx TCP session: ECIES transport, HELLO capability negotiation, and sub-protocol multiplexing. */
 export class Peer {
   public events: EventEmitter
   public readonly clientId: Uint8Array
@@ -248,10 +249,9 @@ export class Peer {
   }
 
   /**
-   * Create message HEADER and BODY and send to socket
-   * Also called from SubProtocol context
-   * @param code
-   * @param data
+   * Snappy-compress, encrypt, and write a base-protocol or sub-protocol frame.
+   *
+   * @hidden Called from {@link Protocol} send shim and base PING/PONG/HELLO handlers.
    */
   _sendMessage(code: number, data: Uint8Array) {
     if (this._closed) return false
@@ -308,8 +308,9 @@ export class Peer {
   }
 
   /**
-   * Send DISCONNECT message
-   * @param reason
+   * Send DISCONNECT and mark the session closed.
+   *
+   * @hidden
    */
   _sendDisconnect(reason: DISCONNECT_REASON) {
     const reasonName = this.getDisconnectPrefix(reason)
@@ -552,8 +553,7 @@ export class Peer {
   }
 
   /**
-   * DISCONNECT message received
-   * @param payload
+   * @hidden Handle inbound DISCONNECT (RLP single byte or sub-protocol tuple).
    */
   _handleDisconnect(payload: any) {
     this._closed = true
@@ -597,9 +597,7 @@ export class Peer {
   }
 
   /**
-   * Message handling, called from a SubProtocol context
-   * @param code
-   * @param msg
+   * @hidden Base-protocol message dispatcher (HELLO, DISCONNECT, PING, PONG).
    */
   _handleMessage(code: PREFIXES, msg: Uint8Array) {
     switch (code) {
@@ -774,8 +772,7 @@ export class Peer {
   }
 
   /**
-   * Process socket data
-   * @param data
+   * @hidden Append decrypted socket bytes to the packet reassembly queue.
    */
   _onSocketData(data: Uint8Array) {
     if (this._closed) return

@@ -38,9 +38,6 @@ export class ENR {
    * > seq: The sequence number, a 64-bit unsigned integer which increases whenever
    *        the record changes and is republished.
    * > A set of arbitrary key/value pairs
-   *
-   * @param  {string}   enr
-   * @return {PeerInfo}
    */
   static parseAndVerifyRecord(enr: string, common?: Common): PeerInfo {
     if (!enr.startsWith(this.RECORD_PREFIX))
@@ -87,8 +84,7 @@ export class ENR {
    * the root record signature with its base32 compressed public key. Geth's top level DNS
    * domains and their public key can be found in: go-ethereum/params/bootnodes
    *
-   * @param  {string} root  (See EIP-1459 for encoding details)
-   * @return {string} subdomain subdomain to retrieve branch records from.
+   * @returns Entry subdomain hash (`e=` field) to pass to the first branch lookup
    */
   static parseAndVerifyRoot(root: string, publicKey: string, common?: Common): string {
     if (!root.startsWith(this.ROOT_PREFIX))
@@ -134,9 +130,6 @@ export class ENR {
    * Returns the public key and top level domain of an ENR tree entry.
    * The domain is the starting point for traversing a set of linked DNS TXT records
    * and the public key is used to verify the root entry record
-   *
-   * @param  {string}        tree (See EIP-1459 )
-   * @return {ENRTreeValues}
    */
   static parseTree(tree: string): ENRTreeValues {
     if (!tree.startsWith(this.TREE_PREFIX))
@@ -155,8 +148,6 @@ export class ENR {
   /**
    * Returns subdomains listed in an ENR branch entry. These in turn lead to
    * either further branch entries or ENR records.
-   * @param  {string}   branch
-   * @return {string[]}
    */
   static parseBranch(branch: string): string[] {
     if (!branch.startsWith(this.BRANCH_PREFIX))

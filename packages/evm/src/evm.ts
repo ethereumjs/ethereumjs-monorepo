@@ -162,11 +162,12 @@ export function defaultBlock(): Block {
 }
 
 /**
- * The EVM (Ethereum Virtual Machine) is responsible for executing EVM bytecode, processing transactions, and managing state changes. It handles both contract calls and contract creation operations.
+ * Executes EVM bytecode: contract calls, creates, precompiles, and fork-specific semantics.
  *
- * An EVM instance can be created with the constructor method:
- *
- * - {@link createEVM}
+ * Instantiate via {@link createEVM} (preferred). Listen on {@link EVM.events} for `step`,
+ * `beforeMessage`, `afterMessage`, and `log`. With {@link EVMOpts.binary} enabled, most frames use
+ * the synchronous interpreter unless tracing, debug, custom opcodes, Verkle code charging, or unsafe
+ * gas limits require classic fallback.
  */
 export class EVM implements EVMInterface {
   protected static supportedHardforks = [
@@ -360,14 +361,7 @@ export class EVM implements EVMInterface {
   private _bn254: EVMBN254Interface
 
   /**
-   *
-   * Creates new EVM object
-   *
-   * @deprecated The direct usage of this constructor is replaced since
-   * non-finalized async initialization lead to side effects. Please
-   * use the async {@link createEVM} constructor instead (same API).
-   *
-   * @param opts The EVM options
+   * @deprecated Use async {@link createEVM} — it applies default blockchain, state manager, and BN254 backend.
    */
   constructor(opts: EVMOpts) {
     this.common = opts.common!
@@ -1414,9 +1408,17 @@ export class EVM implements EVMInterface {
   }
 
   /**
-   * Executes an EVM message, determining whether it's a call or create
-   * based on the `to` address. It checkpoints the state and reverts changes
-   * if an exception happens during the message execution.
+   * Execute one message (CALL, CREATE, DELEGATECALL) with journal checkpoint on entry.
+   *
+   * Prefer this over {@link runCode} when world state must commit: depth-0 nonce increment
+   * (unless {@link EVMRunCallOpts.skipNonceIncrement}), value transfer, logs, and revert
+   * semantics match transaction execution. On failure, journal, transient storage (EIP-1153),
+   * block access list (EIP-7928), and EIP-8037 state-gas snapshots roll back.
+   *
+   * @example
+   * ```ts
+   * const result = await evm.runCall({ to, data, gasLimit, caller, value })
+   * ```
    */
   async runCall(opts: EVMRunCallOpts): Promise<EVMResult> {
     let timer: Timer | undefined
@@ -1647,8 +1649,11 @@ export class EVM implements EVMInterface {
   }
 
   /**
-   * Bound to the global VM and therefore
-   * shouldn't be used directly from the evm class
+   * Run bytecode for a single synthetic {@link Message} without the outer `runCall` wrapper.
+   *
+   * Does not perform the full checkpoint / `beforeMessage` / `afterMessage` lifecycle of
+   * {@link runCall}. {@link @ethereumjs/vm!runTx} routes transaction execution through
+   * `runCall`; use `runCode` only for isolated opcode tests or when you manage state yourself.
    */
   async runCode(opts: EVMRunCodeOpts): Promise<ExecResult> {
     this._block = opts.block ?? defaultBlock()

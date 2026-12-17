@@ -47,7 +47,10 @@ export function isAddOpcode(customOpcode: CustomOpcode): customOpcode is AddOpco
 }
 
 /**
- * Base options for the `EVM.runCode()` / `EVM.runCall()` method.
+ * Shared fields for {@link EVM.runCall} and {@link EVM.runCode}.
+ *
+ * `runCall` wraps execution in journal checkpoints and is the right entry for persisted state;
+ * `runCode` is a lower-level bytecode runner (see {@link EVM.runCode}).
  */
 interface EVMRunOpts {
   /**
@@ -204,10 +207,15 @@ export interface LogEvent {
 
 /** Lifecycle events emitted during EVM message and opcode execution. */
 export type EVMEvent = {
+  /** CREATE stored runtime code; optional `resolve` callback can pause before continuing. */
   newContract: (data: NewContractEvent, resolve?: (result?: any) => void) => void
+  /** Before a message runs (after depth-0 nonce bump when applicable). */
   beforeMessage: (data: Message, resolve?: (result?: any) => void) => void
+  /** After checkpoint commit or revert; carries {@link EVMResult}. */
   afterMessage: (data: EVMResult, resolve?: (result?: any) => void) => void
+  /** After each opcode when listeners are registered (forces classic interpreter when `binary` is on). */
   step: (data: InterpreterStep, resolve?: (result?: any) => void) => void
+  /** Synthetic or opcode-emitted logs (including EIP-7708 transfer logs when active). */
   log: (data: LogEvent, resolve?: (result?: any) => void) => void
 }
 

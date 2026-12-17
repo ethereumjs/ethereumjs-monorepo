@@ -479,11 +479,18 @@ async function updateMinerBalance(
 }
 
 /**
- * Executes a single transaction against the VM state and returns the receipt.
+ * Execute one signed transaction: intrinsic gas, EIP-7702 prep, nested {@link @ethereumjs/evm!EVM.runCall}, receipt.
  *
- * Options are documented on {@link RunTxOpts}. Emits `beforeTx` / `afterTx` on the VM.
+ * Options live on {@link RunTxOpts}. Emits `beforeTx` / `afterTx` on the VM. With EIP-8037 active,
+ * {@link RunTxResult.txStateGas} and `txRegularGas` separate the two gas dimensions; use
+ * {@link estimateTxGasDimensions} for wallet-side limits without full execution.
  *
  * @throws If balance, nonce, or hardfork validation fails, or execution reverts
+ *
+ * @example
+ * ```ts
+ * const { receipt, totalGasSpent } = await runTx(vm, { tx: signed })
+ * ```
  */
 export async function runTx(vm: VM, opts: RunTxOpts): Promise<RunTxResult> {
   if (vm['_opts'].profilerOpts?.reportAfterTx === true) {

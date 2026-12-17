@@ -30,6 +30,11 @@ export class WeakSubjectivityExpiredError extends Error {
   }
 }
 
+/**
+ * Compare finalized header age against the weak-subjectivity period for this chain.
+ *
+ * Returns `expired` when the client must re-bootstrap from a fresh trusted checkpoint root.
+ */
 export function checkWeakSubjectivity(opts: {
   finalizedSlot: number
   currentSlot: number

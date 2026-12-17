@@ -11,12 +11,10 @@ import type { BigIntLike } from '@ethereumjs/util'
 import type { VMEvent, VMOpts } from './types.ts'
 
 /**
- * The VM is a state transition machine that executes EVM bytecode and updates the state.
- * It can be used to execute transactions, blocks, individual transactions, or snippets of EVM bytecode.
+ * State transition machine: {@link @ethereumjs/vm!runTx}, {@link runBlock}, and {@link buildBlock}
+ * orchestrate the nested {@link @ethereumjs/evm!EVM}.
  *
- * A VM can be created with the constructor method:
- *
- * - {@link createVM}
+ * Create with {@link createVM}.
  */
 export class VM {
   /**

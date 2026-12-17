@@ -59,7 +59,15 @@ function isCreateTx(tx: TypedTransaction): boolean {
 /**
  * Estimate regular / floor / first-touch state gas for `tx` against `vm` state.
  *
+ * Does not execute the transaction; use before signing to set `gasLimit` under EIP-8037.
+ *
  * @remarks Experimental (Amsterdam): may change on patch releases.
+ *
+ * @example
+ * ```ts
+ * const dims = await estimateTxGasDimensions(vm, unsignedTx, { sender })
+ * const tx = createTx({ ...fields, gasLimit: dims.recommendedGasLimit })
+ * ```
  */
 export async function estimateTxGasDimensions(
   vm: VM,

@@ -48,14 +48,13 @@ export class DNS {
   }
 
   /**
-   * Returns a list of verified peers listed in an EIP-1459 DNS tree. Method may
-   * return fewer peers than requested if `maxQuantity` is larger than the number
-   * of ENR records or the number of errors/duplicate peers encountered by randomized
-   * search exceeds `maxQuantity` plus the `errorTolerance` factor.
+   * Walk EIP-1459 DNS trees and return cryptographically verified {@link PeerInfo} records.
    *
-   * @param {number}        maxQuantity  max number to get
-   * @param {string[]}        dnsNetworks enrTree strings (See EIP-1459 for format)
-   * @return {PeerInfo}
+   * May return fewer than `maxQuantity` when the tree is small or lookups fail beyond
+   * `errorTolerance`.
+   *
+   * @param maxQuantity Upper bound on peers to collect
+   * @param dnsNetworks `enrtree://` entry strings (one tree chosen at random per call)
    */
   async getPeers(maxQuantity: number, dnsNetworks: string[]): Promise<PeerInfo[]> {
     let totalSearches: number = 0
@@ -89,12 +88,9 @@ export class DNS {
   }
 
   /**
-   * Runs a recursive, randomized descent of the DNS tree to retrieve a single
-   * ENR record as a PeerInfo object. Returns null if parsing or DNS resolution fails.
+   * Recursively descend the DNS tree and return one verified ENR, or `null` on lookup/parse failure.
    *
-   * @param  {string}        subdomain
-   * @param  {SearchContext} context
-   * @return {PeerInfo | null}
+   * @hidden
    */
   private async _search(subdomain: string, context: SearchContext): Promise<PeerInfo | null> {
     let entry: string
@@ -143,17 +139,9 @@ export class DNS {
   }
 
   /**
-   * Returns a randomly selected subdomain string from the list provided by a branch
-   * entry record.
+   * Pick a random child subdomain from a branch record, avoiding revisit cycles.
    *
-   * The client must track subdomains which are already resolved to avoid
-   * going into an infinite loop b/c branch entries can contain
-   * circular references. It’s in the client’s best interest to traverse the
-   * tree in random order.
-   *
-   * @param {string[]}      branches
-   * @param {SearchContext} context
-   * @return {String}       subdomain
+   * @hidden
    */
   private _selectRandomPath(branches: string[], context: SearchContext): string {
     // Identify domains already visited in this traversal of the DNS tree.
@@ -179,12 +167,9 @@ export class DNS {
   }
 
   /**
-   * Retrieves the TXT record stored at a location from either
-   * this DNS tree cache or via Node's DNS api
+   * Fetch a TXT record from the in-memory tree cache or via Node DNS.
    *
-   * @param  {string}             subdomain
-   * @param  {SearchContext = {}} context
-   * @return {string}
+   * @hidden
    */
   private async _getTXTRecord(subdomain: string, context: SearchContext): Promise<string> {
     if (this._DNSTreeCache[subdomain]) {
@@ -213,14 +198,9 @@ export class DNS {
   }
 
   /**
-   * Returns false if candidate peer already exists in the
-   * current collection of peers.
-   * Returns true otherwise.
-   * Also acts as a typeguard for peer
+   * True when `peer` is non-null, has an address, and is not already in `peers`.
    *
-   * @param  {PeerInfo}   peer
-   * @param  {PeerInfo[]} peers
-   * @return {boolean}
+   * @hidden
    */
   private _isNewPeer(peer: PeerInfo | null, peers: PeerInfo[]): peer is PeerInfo {
     if (peer === null || peer.address === undefined) return false
@@ -253,9 +233,7 @@ export class DNS {
   }
 
   /**
-   * Only used for testing. A stopgap to enable successful
-   * TestDouble mocking of the native `dns` module.
-   * @param {any} mock TestDouble fn
+   * @hidden Test-only hook to replace Node `dns.promises.resolve`.
    */
   __setNativeDNSModuleResolve(mock: any) {
     dns.promises.resolve = mock.resolve

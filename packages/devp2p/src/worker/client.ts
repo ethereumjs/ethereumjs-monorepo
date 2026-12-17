@@ -35,11 +35,14 @@ function copyForSend(bytes: Uint8Array): Uint8Array {
   return copy
 }
 
-/**
- * Main-thread handle for a {@link Devp2pWorkerHost} running in a worker or in-process port.
- */
 const WORKER_TERMINATE_MS = 400
 
+/**
+ * Main-thread handle for {@link createThreadedNetwork}: DPT + RLPx in a worker or in-process host.
+ *
+ * Subscribe to `protocol` for inbound ETH/SNAP/ETHY frames when {@link ThreadedNetworkInitOptions.goodCitizen}
+ * is false or for outbound traffic regardless.
+ */
 export class Devp2pWorkerClient {
   public readonly events = new EventEmitter<Devp2pWorkerClientEvents>()
   private readonly _transport: Transport

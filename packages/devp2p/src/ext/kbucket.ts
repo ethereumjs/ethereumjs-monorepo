@@ -63,10 +63,7 @@ export class KBucket {
   arbiter: (incumbent: Contact, candidate: Contact) => Contact
   protected _metadata: object
   protected _root: KBucketNode
-  /**
-   *
-   * @param {KBucketOptions} options
-   */
+  /** @param options Local node id, bucket size, XOR distance, and contact arbiter. */
   constructor(options: KBucketOptions = {}) {
     this.events = new EventEmitter<KBucketEvent>()
     this._localNodeId = options.localNodeId ?? randomBytes(20)
@@ -86,9 +83,9 @@ export class KBucket {
    * Contact with larger vectorClock field will be selected. If vectorClock is
    * the same, candidate will be selected.
    *
-   * @param  {Contact} incumbent Contact currently stored in the k-bucket.
-   * @param  {Contact} candidate Contact being added to the k-bucket.
-   * @return {Contact}           Contact to updated the k-bucket with.
+   * @param incumbent Contact currently stored in the k-bucket.
+   * @param candidate Contact being added to the k-bucket.
+   * @returns Contact to keep in the bucket.
    */
   static arbiter(incumbent: Contact, candidate: Contact): Contact {
     return incumbent.vectorClock > candidate.vectorClock ? incumbent : candidate
@@ -98,10 +95,9 @@ export class KBucket {
    * Default distance function. Finds the XOR
    * distance between firstId and secondId.
    *
-   * @param  {Uint8Array} firstId  Uint8Array containing first id.
-   * @param  {Uint8Array} secondId Uint8Array containing second id.
-   * @return {number}              Integer The XOR distance between firstId
-   *                               and secondId.
+   * @param firstId First 20-byte node id.
+   * @param secondId Second 20-byte node id.
+   * @returns XOR metric as a non-negative integer.
    */
   static distance(firstId: Uint8Array, secondId: Uint8Array): number {
     let distance = 0
@@ -118,7 +114,7 @@ export class KBucket {
   /**
    * Adds a contact to the k-bucket.
    *
-   * @param {PeerInfo} contact the contact object to add
+   * @param contact Peer record; `contact.id` must be a `Uint8Array`.
    */
   add(contact: PeerInfo): KBucket {
     if (!(contact.id instanceof Uint8Array)) {
@@ -167,9 +163,8 @@ export class KBucket {
    * Get the n closest contacts to the provided node id. "Closest" here means:
    * closest according to the XOR metric of the contact node id.
    *
-   * @param  {Uint8Array} id  Contact node id
-   * @param  {number} n      Integer (Default: Infinity) The maximum number of closest contacts to return
-   * @return {Contact[]}          Array Maximum of n closest contacts to the node id
+   * @param id Target node id (XOR distance metric).
+   * @param n Maximum contacts to return (default unlimited).
    */
   closest(id: Uint8Array, n: number | undefined = Infinity): Contact[] {
     if (!(id instanceof Uint8Array)) {
@@ -200,7 +195,6 @@ export class KBucket {
   /**
    * Counts the total number of contacts in the tree.
    *
-   * @return {number} The number of contacts held in the tree
    */
   count(): number {
     let count = 0
@@ -216,11 +210,7 @@ export class KBucket {
    * Determines whether the id at the bitIndex is 0 or 1.
    * Return left leaf if `id` at `bitIndex` is 0, right leaf otherwise
    *
-   * @param  {KBucketNode} node     internal object that has 2 leafs: left and right
-   * @param  {Uint8Array} id   Id to compare _localNodeId with.
-   * @param  {Number} bitIndex Integer (Default: 0) The bit index to which bit
-   *                           to check in the id Uint8Array.
-   * @return {KBucketNode}          left leaf if id at bitIndex is 0, right leaf otherwise.
+   * @hidden
    */
   _determineNode(node: KBucketNode, id: Uint8Array, bitIndex: number): KBucketNode {
     // **NOTE** remember that id is a Uint8Array and has granularity of
@@ -261,8 +251,7 @@ export class KBucket {
    * contact if we have it or null if not. If this is an inner node, determine
    * which branch of the tree to traverse and repeat.
    *
-   * @param  {Uint8Array} id The ID of the contact to fetch.
-   * @return {Contact|null}   The contact if available, otherwise null
+   * @param id 20-byte node id.
    */
   get(id: Uint8Array): Contact | null {
     let bitIndex = 0
@@ -281,10 +270,7 @@ export class KBucket {
    * Returns the index of the contact with provided
    * id if it exists, returns -1 otherwise.
    *
-   * @param  {KBucketNode} node    internal object that has 2 leafs: left and right
-   * @param  {Uint8Array} id  Contact node id.
-   * @return {number}         Integer Index of contact with provided id if it
-   *                          exists, -1 otherwise.
+   * @hidden
    */
   _indexOf(node: KBucketNode, id: Uint8Array): number {
     for (let i = 0; i < node.contacts!.length; ++i) {
@@ -297,8 +283,7 @@ export class KBucket {
   /**
    * Removes contact with the provided id.
    *
-   * @param  {Uint8Array} id The ID of the contact to remove.
-   * @return {KBucket}        The k-bucket itself.
+   * @param id 20-byte node id.
    */
   remove(id: Uint8Array): KBucket {
     let bitIndex = 0
@@ -322,9 +307,7 @@ export class KBucket {
    * node that was split as an inner node of the binary tree of nodes by
    * setting this._root.contacts = null
    *
-   * @param  {object} node     node for splitting
-   * @param  {number} bitIndex the bitIndex to which byte to check in the
-   *                           Uint8Array for navigating the binary tree
+   * @hidden
    */
   _split(node: KBucketNode, bitIndex: number) {
     node.left = createNode()
@@ -350,7 +333,6 @@ export class KBucket {
    * If this is a leaf, return a copy of the bucket. If this is not a leaf,
    * return the union of the low and high branches (themselves also as arrays).
    *
-   * @return {Contact[]} All of the contacts in the tree, as an array
    */
   toArray(): Contact[] {
     let result: Contact[] = []
@@ -367,7 +349,6 @@ export class KBucket {
    * array before returning it, yields contacts as they are encountered while
    * walking the tree.
    *
-   * @return {Contact} All of the contacts in the tree, as an iterable
    */
   *toIterable(): Iterable<Contact> {
     for (const nodes = [this._root]; nodes.length > 0; ) {
@@ -390,11 +371,7 @@ export class KBucket {
    * If the selection is our new contact, the old contact is removed and the new
    * contact is marked as most recently contacted.
    *
-   * @param  {KBucketNode} node    internal object that has 2 leafs: left and right
-   * @param  {number} index   the index in the bucket where contact exists
-   *                          (index has already been computed in a previous
-   *                          calculation)
-   * @param  {Contact} contact The contact object to update.
+   * @hidden
    */
   _update(node: KBucketNode, index: number, contact: Contact) {
     // sanity check

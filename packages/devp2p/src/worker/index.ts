@@ -40,7 +40,10 @@ export type CreateThreadedNetworkOptions = ThreadedNetworkInitOptions & {
 }
 
 /**
- * Spawn a dedicated networking worker (or in-process host) and return the main-thread client.
+ * Spawn a dedicated networking worker (or in-process host) and return the main-thread {@link Devp2pWorkerClient}.
+ *
+ * `inProcess: true` runs {@link Devp2pWorkerHost} on a `MessageChannel` (CI-friendly, no `Worker` spawn).
+ * `goodCitizen` defaults to true on the host — see {@link ThreadedNetworkInitOptions.goodCitizen}.
  *
  * @param moduleUrl Pass `import.meta.url` from the caller when spawning a real `Worker` under ESM.
  */

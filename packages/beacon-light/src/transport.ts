@@ -60,7 +60,9 @@ export type BeaconLightTransportOpts = {
   overrideEndpoint?: string
   /** When non-empty, replaces `defaultEndpoints` (after `overrideEndpoint` prepend when set). */
   endpoints?: string[]
+  /** When true, bootstrap requires matching block root across a quorum of endpoints. */
   requireQuorum?: boolean
+  /** Injects test `fetch`; defaults to `globalThis.fetch` (Node ≥ 18). */
   fetchImpl?: FetchImpl
   timeoutMs?: number
   sha256?: Sha256Fn
@@ -100,6 +102,12 @@ function normalizeBase(url: string): string {
   return url.replace(/\/+$/, '')
 }
 
+/**
+ * Layer 2 — beacon REST client for `/eth/v1/beacon/light_client/*` objects.
+ *
+ * Fetches bootstrap, optimistic, and finality updates and parses them with the shared wire
+ * helpers. Does not verify sync committee signatures — pass payloads to {@link BeaconLightClient}.
+ */
 export class BeaconLightTransport {
   public readonly common: Common
   private readonly endpoints: string[]
