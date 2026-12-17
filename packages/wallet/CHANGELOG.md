@@ -10,9 +10,9 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/)
 
 ### `@ethereumjs/wallet`
 
-- Restored `@ethereumjs/wallet` to the active `v10` release round and PR CI (`static` job).
+- Restored `@ethereumjs/wallet` to the active `v10` release round and PR CI (`static` job). Because the underlying crypto integration was freshly rewritten, this package is marked **under re-activation review** until the next minor release completes a dedicated S0 security review.
 - Migrated runtime crypto dependencies directly to `@noble/ciphers`, `@noble/hashes`, `@scure/base`, and `@scure/bip32`, dropping `ethereum-cryptography`, `js-md5`, and `uuid` with full public API compatibility.
-- Hardened V3 keystore and key-generation checks: constant-time MAC verification, structural validation and parameter bounds on `scrypt`/`pbkdf2` KDF options (`dklen >= 32`, positive integers), non-mutating UUID v4 formatting and V3 option merging, and `isValidPrivate` key-generation loop guards.
+- Hardened S0 key handling and keystore parsing: defensive copying on private/public key inputs and getters, constant-time V3 MAC verification, V3 cipher allowlist (`aes-128-ctr`, `aes-128-cbc`) with consistent PKCS#7 padding, bounded `scrypt`/`pbkdf2` KDF work factors and strict hex/structural guards, `@scure/bip32` validation for `xprv`/`xpub` imports, BIP-39 word-count validation in `fromMnemonic()`, best-effort zeroization of transient key/KDF buffers, non-mutating UUID v4 formatting and V3 option merging, stateless vanity regex handling, and `isValidPrivate` key-generation loop guards.
 
 ## 10.0.0 - 2025-04-29
 

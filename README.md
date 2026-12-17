@@ -99,7 +99,7 @@ Active `v10` libraries are versioned and published together (see [`scripts/relea
 | **Networking** | [`@ethereumjs/devp2p`](./packages/devp2p/README.md) | [![npm](https://img.shields.io/npm/v/@ethereumjs/devp2p.svg)](https://www.npmjs.com/package/@ethereumjs/devp2p) | DPT discovery, RLPx transport, ETH & SNAP wire protocols + CLI lab |
 | **Codec & core** | [`@ethereumjs/rlp`](./packages/rlp/README.md) | [![npm](https://img.shields.io/npm/v/@ethereumjs/rlp.svg)](https://www.npmjs.com/package/@ethereumjs/rlp) | RLP encode/decode and stream parsing |
 | | [`@ethereumjs/util`](./packages/util/README.md) | [![npm](https://img.shields.io/npm/v/@ethereumjs/util.svg)](https://www.npmjs.com/package/@ethereumjs/util) | Bytes, addresses, accounts, signatures, BAL, and DB primitives |
-| | [`@ethereumjs/wallet`](./packages/wallet/README.md) | [![npm](https://img.shields.io/npm/v/@ethereumjs/wallet.svg)](https://www.npmjs.com/package/@ethereumjs/wallet) | Key generation, BIP-32/BIP-39 HD wallets, and V3 keystores |
+| | [`@ethereumjs/wallet`](./packages/wallet/README.md) | [![npm](https://img.shields.io/npm/v/@ethereumjs/wallet.svg)](https://www.npmjs.com/package/@ethereumjs/wallet) | Key generation, BIP-32/BIP-39 HD wallets, and V3 keystores *(under re-activation review)* |
 | | [`@ethereumjs/e2store`](./packages/e2store/README.md) | [![npm](https://img.shields.io/npm/v/@ethereumjs/e2store.svg)](https://www.npmjs.com/package/@ethereumjs/e2store) | Era, Era1, and E2HS archive file readers and writers |
 
 ### Independent applications

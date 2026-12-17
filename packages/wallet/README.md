@@ -8,6 +8,8 @@
 
 Lightweight Ethereum **key management**, **BIP-32/BIP-39 HD derivation**, **Web3 Secret Storage (V3) keystore encryption**, and legacy wallet import — pure TypeScript, browser-ready, built directly on audited `@noble/*` and `@scure/*` primitives.
 
+> **Status: under re-activation review.** `@ethereumjs/wallet` has been restored to active maintenance and migrated to direct `@noble/*` / `@scure/*` primitives. Because this is a security-critical (S0) library whose underlying crypto integration was freshly rewritten, treat it as **under re-activation review** until the next minor release completes a dedicated security review. Use extra caution before relying on it for high-value production funds.
+
 - **Key & address primitives** — generate random or vanity keys, import raw or extended keys (`xprv`/`xpub`), derive EIP-55 checksummed addresses
 - **Go-Ethereum compatible V3 keystores** — encrypt and decrypt Web3 Secret Storage (`scrypt` or `pbkdf2`, `aes-128-ctr`) with constant-time MAC verification
 - **BIP-32 / BIP-39 HD wallets** — derive standard Ethereum paths (`m/44'/60'/0'/0/n`) via the `hdkey` submodule
