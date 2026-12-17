@@ -84,6 +84,82 @@ describe('[VM/EIP-7928]: block Level Access Lists', () => {
     assert.isAbove(result.blockLevelAccessList!.toJSON().length, 0)
   })
 
+  it('runBlock() rejects a wrong non-zero blockAccessListHash without a provided BAL', async () => {
+    const vm = await createVM({ common, preinstallSystemContracts: true })
+    await fundSender(vm)
+
+    let sealedBlock: Block | undefined
+    vm.events.once('afterBlock', (event) => {
+      sealedBlock = event.block
+    })
+
+    await runBlock(vm, {
+      block: createTransferBlock(),
+      generate: true,
+      skipBlockValidation: true,
+    })
+
+    assert.isDefined(sealedBlock)
+    const wrongBalHash = new Uint8Array(sealedBlock!.header.blockAccessListHash!)
+    wrongBalHash[0] ^= 0xff
+    assert.isFalse(
+      wrongBalHash.every((byte) => byte === 0),
+      'corrupted BAL hash must be non-zero',
+    )
+
+    const badBalBlock = createBlock(
+      {
+        header: {
+          ...sealedBlock!.header,
+          blockAccessListHash: wrongBalHash,
+        },
+        transactions: [...sealedBlock!.transactions],
+      },
+      { common, skipConsensusFormatValidation: true },
+    )
+
+    const vm2 = await createVM({ common, preinstallSystemContracts: true })
+    await fundSender(vm2)
+
+    try {
+      await runBlock(vm2, { block: badBalBlock, skipBlockValidation: true })
+      assert.fail('expected invalid block access list hash')
+    } catch (e: unknown) {
+      assert.match((e as Error).message, /invalid block access list hash/)
+    }
+  })
+
+  it('runBlock() accepts a matching blockAccessListHash without a provided BAL', async () => {
+    const vm = await createVM({ common, preinstallSystemContracts: true })
+    await fundSender(vm)
+
+    let sealedBlock: Block | undefined
+    vm.events.once('afterBlock', (event) => {
+      sealedBlock = event.block
+    })
+
+    await runBlock(vm, {
+      block: createTransferBlock(),
+      generate: true,
+      skipBlockValidation: true,
+    })
+
+    assert.isDefined(sealedBlock)
+    assert.isDefined(sealedBlock!.header.blockAccessListHash)
+    assert.isFalse(
+      sealedBlock!.header.blockAccessListHash!.every((byte) => byte === 0),
+      'sealed BAL hash should be non-zero for a real transfer',
+    )
+
+    const vm2 = await createVM({ common, preinstallSystemContracts: true })
+    await fundSender(vm2)
+
+    await runBlock(vm2, {
+      block: sealedBlock!,
+      skipBlockValidation: true,
+    })
+  })
+
   it('runBlock validates a provided blockAccessList against execution', async () => {
     const vm = await createVM({ common, preinstallSystemContracts: true })
     await fundSender(vm)
