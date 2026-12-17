@@ -27,5 +27,8 @@ jobs:
       - run: npm ci
         working-directory: ${{github.workspace}}
 
+      - run: npm run build --workspaces --if-present
+        working-directory: ${{github.workspace}}
+
       - run: npm run test
         working-directory: ${{ github.workspace }}/packages/ethash

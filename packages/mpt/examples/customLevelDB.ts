@@ -1,6 +1,5 @@
 import { MerklePatriciaTrie } from '@ethereumjs/mpt'
 import { KeyEncoding, ValueEncoding } from '@ethereumjs/util'
-import { Level } from 'level'
 import { MemoryLevel } from 'memory-level'
 
 import type { BatchDBOp, DB, DBObject, EncodingOpts } from '@ethereumjs/util'
@@ -127,14 +126,9 @@ export class LevelDB<
 }
 
 async function main() {
-  // `level@9` is typed against `abstract-level@2`; `LevelDB` above uses `abstract-level@3`.
-  // With matching versions (e.g. `level@10`) no cast is needed.
-  const leveldb = new Level('MY_TRIE_DB_LOCATION') as unknown as AbstractLevel<
-    string | Uint8Array,
-    string | Uint8Array,
-    string | Uint8Array
-  >
-  const trie = new MerklePatriciaTrie({ db: new LevelDB(leveldb) })
+  // Default: in-memory store. For disk persistence install `level` and pass e.g.
+  // `new Level('MY_TRIE_DB_LOCATION')` into `new LevelDB(leveldb)`.
+  const trie = new MerklePatriciaTrie({ db: new LevelDB(new MemoryLevel()) })
   console.log(trie.database().db) // LevelDB { ...
 }
 void main()

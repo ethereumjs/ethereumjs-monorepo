@@ -13,7 +13,7 @@ inputs:
   install-command:
     description: Install command used when the workspace cache misses
     required: false
-    default: 'npm ci'
+    default: 'npm ci && npm run build --workspaces --if-present'
 runs:
   using: composite
   steps:

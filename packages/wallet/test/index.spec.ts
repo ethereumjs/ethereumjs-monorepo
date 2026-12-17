@@ -1,6 +1,5 @@
 import { bytesToHex, hexToBytes } from '@ethereumjs/util'
 import { encryptKeystoreJsonSync, Wallet as ethersWallet } from 'ethers'
-import zip from 'lodash.zip'
 import { assert, describe, expect, it } from 'vitest'
 
 import { Wallet } from '../src/index.ts'
@@ -222,9 +221,11 @@ describe('Wallet tests', () => {
         .split('')
         .map((v) => parseInt(v, 10))
       const obj: any = {}
-      for (const [sel, k] of zip(selectors, keys)) {
-        if (Object.prototype.hasOwnProperty.call(objs[sel!], k as string)) {
-          obj[k as string] = (objs as any)[sel!][k as string]
+      for (let i = 0; i < selectors.length; i++) {
+        const sel = selectors[i]!
+        const k = keys[i]!
+        if (Object.prototype.hasOwnProperty.call(objs[sel], k as string)) {
+          obj[k as string] = (objs as any)[sel][k as string]
         }
       }
       permus.push(obj)
@@ -358,135 +359,61 @@ describe('Wallet tests', () => {
     }
   }, 30000)
 
-  it('.toV3() : should work with empty salt', async () => {
-    const pw = 'test'
-    let salt: any = ''
-    let w = await fixtureWallet.toV3(pw, { salt, kdf: 'pbkdf2' })
+  for (const [label, saltInput, scryptPrefix] of [
+    ['empty string', '', '0x'],
+    ['"0x" string', '0x', ''],
+    ['empty Uint8Array', hexToBytes('0x'), ''],
+  ] as const) {
+    it(`.toV3() : should work with empty salt (${label})`, async () => {
+      const pw = 'test'
+      const w = await fixtureWallet.toV3(pw, { salt: saltInput, kdf: 'pbkdf2' })
 
-    assert.strictEqual(salt, w.crypto.kdfparams.salt)
-    assert.strictEqual(
-      fixtureWallet.getPrivateKeyString(),
-      (await Wallet.fromV3(w, pw)).getPrivateKeyString(),
-    )
+      assert.strictEqual('', w.crypto.kdfparams.salt)
+      assert.strictEqual(
+        fixtureWallet.getPrivateKeyString(),
+        (await Wallet.fromV3(w, pw)).getPrivateKeyString(),
+      )
 
-    salt = '0x'
-    w = await fixtureWallet.toV3(pw, { salt, kdf: 'pbkdf2' })
+      const ivBase = 'ffffffffffffffffffffffffffffffff'
+      const uuidBase = 'ffffffffffffffffffffffffffffffff'
+      const iv = scryptPrefix === '0x' ? ivBase : `0x${ivBase}`
+      const uuid = scryptPrefix === '0x' ? uuidBase : `0x${uuidBase}`
+      const ethersSalt = typeof saltInput === 'string' ? `${scryptPrefix}${saltInput}` : saltInput
+      const ethersIv = scryptPrefix === '0x' ? `0x${ivBase}` : iv
+      const ethersUuid = scryptPrefix === '0x' ? `0x${uuidBase}` : uuid
 
-    assert.strictEqual('', w.crypto.kdfparams.salt)
-    assert.strictEqual(
-      fixtureWallet.getPrivateKeyString(),
-      (await Wallet.fromV3(w, pw)).getPrivateKeyString(),
-    )
-
-    salt = hexToBytes('0x')
-    w = await fixtureWallet.toV3(pw, { salt, kdf: 'pbkdf2' })
-
-    assert.strictEqual('', w.crypto.kdfparams.salt)
-    assert.strictEqual(
-      fixtureWallet.getPrivateKeyString(),
-      (await Wallet.fromV3(w, pw)).getPrivateKeyString(),
-    )
-
-    salt = ''
-    let iv = 'ffffffffffffffffffffffffffffffff'
-    let uuid = 'ffffffffffffffffffffffffffffffff'
-    let wStr = await fixtureWallet.toV3String(pw, {
-      salt,
-      iv,
-      uuid,
-      kdf: 'scrypt',
-      n,
-      r,
-      p,
-    })
-    let wEthersStr = encryptKeystoreJsonSync(
-      new ethersWallet(fixtureWallet.getPrivateKeyString()),
-      pw,
-      {
-        scrypt: { N: n, r, p },
-        salt: '0x' + salt,
-        iv: '0x' + iv,
-        uuid: '0x' + uuid,
-      },
-    )
-
-    assert.deepEqual(salt, JSON.parse(wStr).crypto.kdfparams.salt)
-    assert.deepEqual(JSON.parse(wStr), JSON.parse(wEthersStr.toLowerCase()))
-    assert.strictEqual(
-      fixtureWallet.getPrivateKeyString(),
-      (await Wallet.fromV3(JSON.parse(wStr), pw)).getPrivateKeyString(),
-    )
-    assert.strictEqual(
-      fixtureWallet.getPrivateKeyString(),
-      (await ethersWallet.fromEncryptedJson(wEthersStr, pw)).privateKey,
-    )
-
-    salt = '0x'
-    iv = '0x' + iv
-    uuid = '0x' + uuid
-    wStr = await fixtureWallet.toV3String(pw, {
-      salt,
-      iv,
-      uuid,
-      kdf: 'scrypt',
-      n,
-      r,
-      p,
-    })
-    wEthersStr = encryptKeystoreJsonSync(
-      new ethersWallet(fixtureWallet.getPrivateKeyString()),
-      pw,
-      {
-        scrypt: { N: n, r, p },
-        salt,
+      const wStr = await fixtureWallet.toV3String(pw, {
+        salt: saltInput,
         iv,
         uuid,
-      },
-    )
+        kdf: 'scrypt',
+        n,
+        r,
+        p,
+      })
+      const wEthersStr = encryptKeystoreJsonSync(
+        new ethersWallet(fixtureWallet.getPrivateKeyString()),
+        pw,
+        {
+          scrypt: { N: n, r, p },
+          salt: ethersSalt,
+          iv: ethersIv,
+          uuid: ethersUuid,
+        },
+      )
 
-    assert.strictEqual('', JSON.parse(wStr).crypto.kdfparams.salt)
-    assert.deepEqual(JSON.parse(wStr), JSON.parse(wEthersStr.toLowerCase()))
-    assert.strictEqual(
-      fixtureWallet.getPrivateKeyString(),
-      (await Wallet.fromV3(JSON.parse(wStr), pw)).getPrivateKeyString(),
-    )
-    assert.strictEqual(
-      fixtureWallet.getPrivateKeyString(),
-      (await ethersWallet.fromEncryptedJson(wEthersStr, pw)).privateKey,
-    )
-
-    salt = hexToBytes('0x')
-    wStr = await fixtureWallet.toV3String(pw, {
-      salt,
-      iv,
-      uuid,
-      kdf: 'scrypt',
-      n,
-      r,
-      p,
-    })
-    wEthersStr = encryptKeystoreJsonSync(
-      new ethersWallet(fixtureWallet.getPrivateKeyString()),
-      pw,
-      {
-        scrypt: { N: n, r, p },
-        salt,
-        iv,
-        uuid,
-      },
-    )
-
-    assert.strictEqual('', JSON.parse(wStr).crypto.kdfparams.salt)
-    assert.deepEqual(JSON.parse(wStr), JSON.parse(wEthersStr.toLowerCase()))
-    assert.strictEqual(
-      fixtureWallet.getPrivateKeyString(),
-      (await Wallet.fromV3(JSON.parse(wStr), pw)).getPrivateKeyString(),
-    )
-    assert.strictEqual(
-      fixtureWallet.getPrivateKeyString(),
-      (await ethersWallet.fromEncryptedJson(wEthersStr, pw)).privateKey,
-    )
-  }, 120000)
+      assert.strictEqual('', JSON.parse(wStr).crypto.kdfparams.salt)
+      assert.deepEqual(JSON.parse(wStr), JSON.parse(wEthersStr.toLowerCase()))
+      assert.strictEqual(
+        fixtureWallet.getPrivateKeyString(),
+        (await Wallet.fromV3(JSON.parse(wStr), pw)).getPrivateKeyString(),
+      )
+      assert.strictEqual(
+        fixtureWallet.getPrivateKeyString(),
+        (await ethersWallet.fromEncryptedJson(wEthersStr, pw)).privateKey,
+      )
+    }, 120000)
+  }
 
   it('.toV3(): should fail for bad iv', async () => {
     const pw = 'test'

@@ -17,6 +17,7 @@ Major (breaking) rounds and nightlies need a dedicated procedure. Fork `--scope`
 - Publish to npm unless the human explicitly asked in this session.
 - Run `npm publish` outside `scripts/release-npm.ts` unless the human directs otherwise.
 - Skip hooks (`--no-verify`) or weaken `prepublishOnly`.
+- Run `npm test` / `prepublishOnly` while logged into npm — `node scripts/release-npm.ts` enforces token-free checks first, then interactive `npm login`, `--ignore-scripts` publish, and automatic `npm logout`.
 - Invent the active package list from README — use `ACTIVE_PACKAGES` in `scripts/release-npm.ts`.
 - Commit tokens or `_authToken` entries.
 
@@ -32,6 +33,6 @@ Update **every** active package `CHANGELOG.md`, even with no user-facing changes
 
 **Include:** user-facing behavior, API, or defaults; Node/TS support; external (non-monorepo) dependency bumps.
 
-**Omit entirely:** docs-only; `examples/`-only; tests-only; lint, spellcheck, CI, or other tooling-only PRs.
+**Omit entirely:** docs-only; `examples/`-only; tests-only; lint, CI, or other tooling-only PRs.
 
 **No included PRs:** still add a version section with `Maintenance release, no active changes`.

@@ -1,3 +1,4 @@
+import { styleText } from 'node:util'
 import { createBlockFromBytesArray, createBlockHeaderFromBytesArray } from '@ethereumjs/block'
 import { Common, Hardfork, Mainnet } from '@ethereumjs/common'
 import * as devp2p from '@ethereumjs/devp2p'
@@ -12,7 +13,6 @@ import {
   intToBytes,
   randomBytes,
 } from '@ethereumjs/util'
-import chalk from 'chalk'
 import { LRUCache } from 'lru-cache'
 
 import type { Block } from '@ethereumjs/block'
@@ -61,7 +61,7 @@ const dpt = new devp2p.DPT(PRIVATE_KEY, {
   },
 })
 
-dpt.events.on('error', (err) => console.error(chalk.red(`DPT error: ${err}`)))
+dpt.events.on('error', (err) => console.error(styleText('red', `DPT error: ${err}`)))
 
 // RLPx
 const rlpx = new devp2p.RLPx(PRIVATE_KEY, {
@@ -72,7 +72,7 @@ const rlpx = new devp2p.RLPx(PRIVATE_KEY, {
   remoteClientIdFilter: REMOTE_CLIENTID_FILTER,
 })
 
-rlpx.events.on('error', (err) => console.error(chalk.red(`RLPx error: ${err.stack ?? err}`)))
+rlpx.events.on('error', (err) => console.error(styleText('red', `RLPx error: ${err.stack ?? err}`)))
 
 rlpx.events.on('peer:added', (peer) => {
   const addr = getPeerAddr(peer)
@@ -85,7 +85,8 @@ rlpx.events.on('peer:added', (peer) => {
 
   const clientId = peer.getHelloMessage()!.clientId
   console.log(
-    chalk.green(
+    styleText(
+      'green',
       `Add peer: ${addr} ${clientId} (eth${eth.getVersion()}) (total: ${rlpx.getPeers().length})`,
     ),
   )
@@ -299,7 +300,8 @@ rlpx.events.on('peer:removed', (peer, reasonCode, disconnectWe) => {
   const who = disconnectWe === true ? 'we disconnect' : 'peer disconnect'
   const total = rlpx.getPeers().length
   console.log(
-    chalk.yellow(
+    styleText(
+      'yellow',
       `Remove peer: ${getPeerAddr(peer)} - ${who}, reason: ${peer.getDisconnectPrefix(
         reasonCode,
       )} (${String(reasonCode)}) (total: ${total})`,
@@ -314,11 +316,11 @@ rlpx.events.on('peer:error', (peer, err) => {
     const peerId = peer.getId()
     if (peerId !== null) dpt.banPeer(peerId, 5 * 60 * 1000)
 
-    console.error(chalk.red(`Peer error (${getPeerAddr(peer)}): ${err.message}`))
+    console.error(styleText('red', `Peer error (${getPeerAddr(peer)}): ${err.message}`))
     return
   }
 
-  console.error(chalk.red(`Peer error (${getPeerAddr(peer)}): ${err.stack ?? err}`))
+  console.error(styleText('red', `Peer error (${getPeerAddr(peer)}): ${err.stack ?? err}`))
 })
 
 // uncomment, if you want accept incoming connections
@@ -327,7 +329,7 @@ rlpx.events.on('peer:error', (peer, err) => {
 
 for (const bootnode of BOOTNODES) {
   dpt.bootstrap(bootnode).catch((err) => {
-    console.error(chalk.bold.red(`DPT bootstrap error: ${err.stack ?? err}`))
+    console.error(styleText(['bold', 'red'], `DPT bootstrap error: ${err.stack ?? err}`))
   })
 }
 
@@ -386,7 +388,8 @@ setInterval(() => {
   const queueLength2 = rlpx['_peersQueue'].filter((o) => o.ts <= Date.now()).length
 
   console.log(
-    chalk.yellow(
+    styleText(
+      'yellow',
       `Total nodes in DPT: ${peersCount}, open slots: ${openSlots}, queue: ${queueLength} / ${queueLength2}`,
     ),
   )

@@ -1,5 +1,4 @@
-import { bytesToHex } from '@ethereumjs/util'
-import * as dir from 'node-dir'
+import { readFileSync, readdirSync } from 'node:fs'
 import * as path from 'path'
 
 import {
@@ -7,6 +6,8 @@ import {
   legacyTestsSliceReady,
   legacyTestsTreeRoot,
 } from './legacyTestsPaths.ts'
+
+import type { Dirent } from 'node:fs'
 
 const falsePredicate = () => false
 
@@ -19,6 +20,52 @@ function assertTransactionTestsReady(): void {
   if (!legacyTestsSliceReady('transaction')) {
     throw new Error(legacyTestsFetchHint('transaction'))
   }
+}
+
+function matchesFileFilter(fileName: string, fileFilter: RegExp | string[]): boolean {
+  if (Array.isArray(fileFilter)) {
+    return fileFilter.some((pattern) => fileName === pattern || fileName.endsWith(pattern))
+  }
+  return fileFilter.test(fileName)
+}
+
+function shouldExcludeDirectory(dirName: string, excludeDir: RegExp | string[]): boolean {
+  if (Array.isArray(excludeDir)) {
+    return excludeDir.some((name) => dirName === name)
+  }
+  return excludeDir.test(dirName)
+}
+
+function collectTransactionTestFiles(
+  rootDir: string,
+  fileFilter: RegExp | string[],
+  excludeDir: RegExp | string[],
+): string[] {
+  const files: string[] = []
+
+  const walk = (dir: string) => {
+    let entries: Dirent[]
+    try {
+      entries = readdirSync(dir, { withFileTypes: true })
+    } catch {
+      return
+    }
+    for (const entry of entries) {
+      const fullPath = path.join(dir, entry.name)
+      if (entry.isDirectory()) {
+        if (!shouldExcludeDirectory(entry.name, excludeDir)) {
+          walk(fullPath)
+        }
+        continue
+      }
+      if (entry.isFile() && matchesFileFilter(entry.name, fileFilter)) {
+        files.push(fullPath)
+      }
+    }
+  }
+
+  walk(rootDir)
+  return files
 }
 
 /**
@@ -38,41 +85,21 @@ export async function getTests(
   excludeDir: RegExp | string[] = [],
 ): Promise<string[]> {
   assertTransactionTestsReady()
-  const options = {
-    match: fileFilter,
-    excludeDir,
-  }
-  return new Promise((resolve, reject) => {
-    const finishedCallback = (err: Error | undefined, files: string[]) => {
-      if (err) {
-        reject(err)
-        return
-      }
-      resolve(files)
-    }
-    const fileCallback = async (
-      err: Error | undefined,
-      content: string | Uint8Array,
-      fileName: string,
-      next: Function,
-    ) => {
-      if (err) {
-        reject(err)
-        return
-      }
-      const subDir = fileName.substr(directory.length + 1)
-      const parsedFileName = path.parse(fileName).name
-      content = content instanceof Uint8Array ? bytesToHex(content) : content
-      const testsByName = JSON.parse(content)
-      const testNames = Object.keys(testsByName)
-      for (const testName of testNames) {
-        if (skipPredicate(testName, testsByName[testName]) === false) {
-          await onFile(parsedFileName, subDir, testName, testsByName[testName])
-        }
-      }
-      next()
-    }
+  const testsRoot = path.join(DEFAULT_TESTS_PATH, directory)
+  const filePaths = collectTransactionTestFiles(testsRoot, fileFilter, excludeDir)
 
-    dir.readFiles(path.join(DEFAULT_TESTS_PATH, directory), options, fileCallback, finishedCallback)
-  })
+  for (const fileName of filePaths) {
+    const content = readFileSync(fileName, 'utf8')
+    const subDir = fileName.slice(testsRoot.length + 1)
+    const parsedFileName = path.parse(fileName).name
+    const testsByName = JSON.parse(content)
+    const testNames = Object.keys(testsByName)
+    for (const testName of testNames) {
+      if (skipPredicate(testName, testsByName[testName]) === false) {
+        await onFile(parsedFileName, subDir, testName, testsByName[testName])
+      }
+    }
+  }
+
+  return filePaths
 }

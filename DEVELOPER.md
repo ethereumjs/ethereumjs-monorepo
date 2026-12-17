@@ -47,7 +47,6 @@
 | ----- | ----- |
 | CI job budget, affected packages | [ci.mdc](.cursor/rules/ci.mdc), [ci-affected.mjs](./scripts/ci-affected.mjs) |
 | Typecheck finish steps | [typecheck.mdc](.cursor/rules/typecheck.mdc) |
-| Spellcheck finish steps | [spellcheck.mdc](.cursor/rules/spellcheck.mdc) |
 | Security trust tiers | [security.mdc](.cursor/rules/security.mdc) |
 | API tests (Vitest) | [api-tests.mdc](.cursor/rules/api-tests.mdc) |
 
@@ -70,7 +69,7 @@
 ```
 ethereumjs-monorepo/
 ├── packages/          @ethereumjs/* libraries
-├── config/            shared TS, ESLint, cspell, TypeDoc, legacy-ethereum-tests pin
+├── config/            shared TS, ESLint, TypeDoc, legacy-ethereum-tests pin
 └── packages/vm/test/consensus/      EST manifest + consensus runner (see VM DEVELOPER.md)
 ```
 
@@ -82,6 +81,8 @@ Package scripts call helpers under [`config/cli/`](./config/cli/) (`ts-compile.s
 git clone https://github.com/ethereumjs/ethereumjs-monorepo.git
 cd ethereumjs-monorepo
 npm install
+npm run build
+npm run prepare   # optional: enable local Biome pre-commit hook (.githooks)
 ```
 
 Official **TransactionTests** and legacy **BlockchainTests** from [ethereum/tests](https://github.com/ethereum/tests) are not in git. They are sparse-fetched on demand into `~/.cache/ethereumjs/legacy-ethereum-tests/` (override with `LEGACY_ETHEREUM_TESTS_CACHE`):
@@ -105,7 +106,6 @@ Published packages require **Node.js 22** or newer. Use **Node.js 26** locally (
 | `npm run biome` / `biome:fix` | Biome only: format, imports, syntactic rules (~2s) |
 | `npm run lint` / `lint:fix` | Biome + ESLint on every package |
 | `npm run tsc --workspaces` | Typecheck all packages (CI gate) |
-| `npm run spellcheck` | cspell on TS + markdown |
 | `npm run build --workspaces` | Production build |
 | `npm run docs:build --workspaces` | TypeDoc → `packages/*/docs/` |
 | `npm run clean` | Drop build artifacts + `node_modules` |
@@ -204,11 +204,10 @@ One command and one config pointer per tool. Agent finish steps are in the linke
 | ---- | ------- | ------ | ---------- |
 | TypeScript | `npm run tsc` / `build` | `config/tsconfig*.json` | [typecheck.mdc](.cursor/rules/typecheck.mdc) |
 | Lint | `npm run lint:diff` (changed files) / `lint` / `lint:fix` | root `eslint.config.mjs`, `biome.json`, `eslint-suppressions.json` | see **Lint** below |
-| Spellcheck | `npm run spellcheck` | `config/cspell-*.json` | [spellcheck.mdc](.cursor/rules/spellcheck.mdc) |
 | Tests | `npm run test` | Vitest per package | [api-tests.mdc](.cursor/rules/api-tests.mdc) |
 | API docs | `npm run docs:build` | `config/cli/typedoc.sh`, `typedoc/` | [api-docs.mdc](.cursor/rules/api-docs.mdc) |
 | Examples | `npm run examples` | `packages/*/examples/` | [examples.mdc](.cursor/rules/examples.mdc) |
-| Snippet PNGs | `npm run snippet:png` | `config/code-snippet/` | — |
+| Snippet PNGs | `npm run snippet:png` (after `snippet:setup` + `install-browser-deps`) | `config/code-snippet/` | — |
 | CI | PR check **`Build / CI`** | `.github/workflows/` | [ci.mdc](.cursor/rules/ci.mdc) |
 | Dependabot | Actions: one grouped version-update PR a week, 7-day cooldown. npm: security-update PRs only (repo setting) | [`.github/dependabot.yml`](.github/dependabot.yml) | [dependencies.mdc](.cursor/rules/dependencies.mdc) |
 | Public API snapshots | `node --import tsx/esm --test scripts/public-api-snapshot.spec.mjs` (CI: **Build** job after install) | `config/public-api-snapshots/` | Regenerate: `node --import tsx/esm scripts/regenerate-public-api-snapshots.mjs` |
@@ -247,7 +246,7 @@ Structural refactors (registries, strategies, pipelines) land on **`master`**. L
 
 **TypeScript 6 / 7** — `tsc` is TypeScript 7 (`@typescript/native`, the native compiler: a full `npm run tsc --workspaces` takes ~10s). The `typescript` package is the TS 6 API (`@typescript/typescript6`), because typescript-eslint and TypeDoc need a programmatic API that TS 7 does not ship yet. `npx tsc6` runs the TS 6 compiler if you need to compare.
 
-**Lint** — Biome 2 formats, organizes imports and runs the cheap syntactic rules (pre-commit, via lint-staged; about 2s for the whole repo). ESLint does the type-aware rules and the rest of the syntactic ones (pre-push, via `npm run lint:diff`).
+**Lint** — Biome 2 formats, organizes imports and runs the cheap syntactic rules (pre-commit on staged `*.{js,json,md,ts}` via `.githooks/pre-commit`; about 2s for a typical commit). ESLint does the type-aware rules and the rest of the syntactic ones (pre-push, via `npm run lint:diff`).
 
 - `npm run lint:diff`: ESLint on files changed since the merge-base with `master`, including uncommitted and untracked ones. Seconds, not minutes. Use it while iterating.
 - `npm run lint`: Biome plus ESLint on every package (about 40s, nearly all of it ESLint). `npm run lint` inside a package lints just that package. `node config/cli/eslint.mjs <paths…>` lints specific files.
@@ -266,9 +265,9 @@ VM consensus runners: [packages/vm/DEVELOPER.md](./packages/vm/DEVELOPER.md).
 
 **Examples** — typechecked by `npm run tsc`. README snippets sync with `npm run examples:build` in a package after editing `examples/`; CI fails on stale snippets (`npm run examples:check`).
 
-**Snippet PNGs** — release/social images from `packages/*/examples/` only (local files, Playwright screenshot). Once: `npm run install-browser-deps`. Example: `npm run snippet:png -- --file=packages/vm/examples/runTxGasDimensions.ts --out=tmp/announce/vm.png`. Output defaults to `tmp/announce/`.
+**Snippet PNGs** — release/social images from `packages/*/examples/` only (local files, Playwright screenshot). Once: `npm run install-browser-deps` and `npm run snippet:setup` (isolated syntax-highlighter install under `config/code-snippet/`). Example: `npm run snippet:png -- --file=packages/vm/examples/runTxGasDimensions.ts --out=tmp/announce/vm.png`. Output defaults to `tmp/announce/`.
 
-**npm / `.npmrc`** — `min-release-age=3` (npm 11.10+) blocks third-party versions published in the last three days under this repo. `@ethereumjs/*` is on `min-release-age-exclude` so post-publish registry smokes work the same day. To install a young **external** package from here, use `npm install … --min-release-age=0`.
+**npm / `.npmrc`** — `ignore-scripts=true` disables package lifecycle scripts (`preinstall`/`install`/`postinstall`) repo-wide (run `npm run build` after installing and `npm run prepare` once to enable `.githooks`; `scripts/lockfile-lint.js` also blocks any unexpected `hasInstallScript: true` entry in `package-lock.json`). `min-release-age=7` (npm 11.10+) blocks third-party versions published in the last seven days under this repo; `@ethereumjs/*` is on `min-release-age-exclude` so post-publish registry smokes work the same day. To install a young **external** package from here, use `npm install … --min-release-age=0`.
 
 ---
 
@@ -292,7 +291,7 @@ Active library packages ([README § Package map](./README.md#package-map)) ship 
 
 Open PRs against the working branch unless backporting. Past releases: [tags](https://github.com/ethereumjs/ethereumjs-monorepo/tags).
 
-**Procedure** — [release-round skill](.cursor/skills/release-round/SKILL.md) (six gated phases: intent, CHANGELOG, bump, publish, verify, announce). Invariants: [releases.mdc](.cursor/rules/releases.mdc). Commands live in the script headers ([release-npm.ts](./scripts/release-npm.ts), [release-github.ts](./scripts/release-github.ts)). Do not publish without an explicit maintainer request.
+**Procedure** — [release-round skill](.cursor/skills/release-round/SKILL.md) (six gated phases: intent, CHANGELOG, bump, publish, verify, announce). Invariants: [releases.mdc](.cursor/rules/releases.mdc). Commands live in the script headers ([release-npm.ts](./scripts/release-npm.ts), [release-github.ts](./scripts/release-github.ts)); both run natively on Node (`node scripts/release-npm.ts`, no `tsx`), and `release-npm.ts` enforces token-free `prepublishOnly` checks before prompting `npm login`, publishing with `--ignore-scripts`, and running `npm logout` automatically. Do not publish without an explicit maintainer request.
 
 ---
 
@@ -318,7 +317,7 @@ Rules: [`.cursor/rules/`](.cursor/rules/) (plain markdown + YAML front matter �
 
 | Rule | Scope | Remember |
 | ---- | ----- | -------- |
-| `ci`, `typecheck`, `spellcheck`, `git`, `security`, `dependencies` | Always on | Git rule: explicit ask for commit/push/PR/merge; commit-only ≠ push; PR labels when asked |
+| `ci`, `typecheck`, `git`, `security`, `dependencies` | Always on | Git rule: explicit ask for commit/push/PR/merge; commit-only ≠ push; PR labels when asked |
 | `code-conventions` | `src/`, `examples/` | No public API renames; no Node built-ins in `src/` (browser-first) |
 | `api-docs` | `src/` | Cross-package `{@link @ethereumjs/pkg!Symbol}` |
 | `examples` | `examples/`, READMEs | `examples:build` after editing examples |

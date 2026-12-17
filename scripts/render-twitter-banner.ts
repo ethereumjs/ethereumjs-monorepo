@@ -10,7 +10,8 @@ import { mkdirSync, readFileSync } from 'fs'
 import { dirname, join, relative } from 'path'
 import { fileURLToPath } from 'url'
 import { chromium } from 'playwright'
-import { createHighlighter } from 'shiki'
+
+import { loadShiki } from './load-shiki.ts'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = join(__dirname, '..')
@@ -28,6 +29,7 @@ async function main(): Promise<void> {
   const outArg = process.argv.slice(2).find((arg) => arg.startsWith('--out='))
   const outputPath = outArg?.slice('--out='.length) ?? DEFAULT_OUT
 
+  const { createHighlighter } = await loadShiki()
   const highlighter = await createHighlighter({
     themes: ['github-dark'],
     langs: ['typescript'],

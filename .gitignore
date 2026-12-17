@@ -119,8 +119,5 @@ stats.html
 ## Vitest
 __snapshots__
 
-# CSpell
-.cspellcache
-
 # For local storage
 tmp/

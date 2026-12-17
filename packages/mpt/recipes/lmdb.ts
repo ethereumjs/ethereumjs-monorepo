@@ -1,3 +1,6 @@
+/**
+ * Prerequisite: install `lmdb` in your project (`npm install lmdb`) before importing this recipe.
+ */
 import { Database, open } from 'lmdb'
 
 import type { BatchDBOp, DB } from '@ethereumjs/util'

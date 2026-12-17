@@ -1,3 +1,14 @@
 #!/usr/bin/env sh
+set -eu
 
-node ./node_modules/lint-staged/bin/lint-staged.js
+tmpdir=${TMPDIR:-/tmp}
+list=$(mktemp "$tmpdir/ethereumjs-pre-commit.XXXXXX") || exit 1
+trap 'rm -f "$list"' EXIT HUP INT TERM
+
+git diff --cached --name-only --diff-filter=ACMR -z -- '*.js' '*.json' '*.md' '*.ts' >"$list" || true
+if [ ! -s "$list" ]; then
+  exit 0
+fi
+
+xargs -0 npx @biomejs/biome check --write --no-errors-on-unmatched <"$list"
+xargs -0 git add -- <"$list"
