@@ -1,6 +1,6 @@
 ---
 description: npm release invariants — version bumps, CHANGELOG include/omit, never publish without ask
-globs: scripts/release-npm.ts,scripts/release-github.ts,packages/*/CHANGELOG.md,packages/*/package.json
+globs: CHANGELOG.md,scripts/release-*.ts,packages/*/CHANGELOG.md,packages/*/package.json
 alwaysApply: false
 ---
 
@@ -8,31 +8,29 @@ alwaysApply: false
 
 Human versioning policy: [DEVELOPER.md](../../DEVELOPER.md) § Releases.
 
-**Coordinated release rounds** are the [`release-round` skill](../skills/release-round/SKILL.md). This rule is the seatbelt when editing CHANGELOGs, `package.json`, or release scripts. CLI flags and auth live in the script headers; CHANGELOG craft in [changelog.md](../skills/release-round/changelog.md).
+**Coordinated release rounds** follow the [`release-round` skill](../skills/release-round/SKILL.md). This rule is the seatbelt when editing CHANGELOGs, `package.json`, or release scripts. CLI flags and auth details live in the script headers (`node scripts/release-npm.ts --help`, `node scripts/release-github.ts --help`, `node scripts/release-verify.ts --help`).
 
-Major (breaking) rounds and nightlies need a dedicated procedure. Fork `--scope` publishes (not this skill): see the `release-npm.ts` header.
+Major (breaking) rounds, nightlies, and fork `--scope` publishes are outside the standard v10 round procedure (see `scripts/release-npm.ts` header).
 
 ## Do not
 
-- Publish to npm unless the human explicitly asked in this session.
-- Run `npm publish` outside `scripts/release-npm.ts` unless the human directs otherwise.
-- Skip hooks (`--no-verify`) or weaken `prepublishOnly`.
-- Run `npm test` / `prepublishOnly` while logged into npm — `node scripts/release-npm.ts` enforces token-free checks first, then interactive `npm login`, `--ignore-scripts` publish, and automatic `npm logout`.
-- Invent the active package list from README — use `ACTIVE_PACKAGES` in `scripts/release-npm.ts`.
-- Commit tokens or `_authToken` entries.
+- Publish to npm or create GitHub releases unless the human explicitly asked in this session.
+- Run `npm publish` outside `scripts/release-npm.ts` unless directed otherwise.
+- Skip hooks (`--no-verify`), weaken `prepublishOnly`, or commit npm tokens / `_authToken`.
+- Tell the human to run `npm login` before `release-npm.ts` — the script enforces token-free `prepublishOnly` checks first, prompts interactive `npm login`, publishes with `--ignore-scripts`, and runs `npm logout` automatically.
+- Invent the package list from README or memory — [`scripts/release-packages.ts`](../../scripts/release-packages.ts) is the single source of truth.
 
-## Active vs deps-only vs independent
+## Package tiers (`scripts/release-packages.ts`)
 
-**Active** (`ACTIVE_PACKAGES`): version bump + publish in `PUBLISH_ORDER` (includes experimental libraries such as `beacon-light`). **Deps-only** (`DEPS_ONLY_PACKAGES`: `devp2p` while held for the January Ethy release, plus `ethash`, `wallet`, `testdata`): update `@ethereumjs/*` refs only; own version unchanged; not published. **Independent** (`INDEPENDENT_PACKAGES`: `ethy`): separate `0.x` versioning and release cadence (`AGPL-3.0-only`); explicitly excluded from `release-npm.ts` and `release-github.ts` so it is never bumped or published during synchronized v10 library rounds. **`client`** is archived under `archive/` (outside release tooling).
+- **`ACTIVE_PACKAGES` / `PUBLISH_ORDER`**: synchronized v10 libraries — all share the **same version number** on every round, bumped and published together.
+- **`DEPS_ONLY_PACKAGES`**: deprecated, test-only, or temporarily held packages — internal `@ethereumjs/*` refs updated on bump; own version unchanged; not published.
+- **`INDEPENDENT_PACKAGES`**: separate versioning and cadence (e.g. `@ethereumjs/ethy`) — untouched by synchronized v10 release scripts.
+- Archived packages under `archive/` are outside the workspace and release tooling.
 
-All active packages share the **same new version number** on each round.
+## CHANGELOGs (two layers)
 
-## CHANGELOG include / omit
-
-Update **every** active package `CHANGELOG.md`, even with no user-facing changes.
-
-**Include:** user-facing behavior, API, or defaults; Node/TS support; external (non-monorepo) dependency bumps.
-
-**Omit entirely:** docs-only; `examples/`-only; tests-only; lint, CI, or other tooling-only PRs.
-
-**No included PRs:** still add a version section with `Maintenance release, no active changes`.
+- **Root [`CHANGELOG.md`](../../CHANGELOG.md):** the round-level release hub (`v<version>` GitHub Release, marked **Latest**). Owns the cross-library triage table and weighted stories; single entry point for humans and AI agents.
+- **Per-package `packages/<pkg>/CHANGELOG.md`:** updated for **every** active package (even quiet ones), published as `@ethereumjs/<pkg>@<version>` (`--latest=false`). Promote and clear any `## Unreleased` entries into the new `## <version> - YYYY-MM-DD` section.
+- **Include:** user-facing behavior, APIs, defaults, Node/TS support, external (non-monorepo) dependency bumps, and notable security or compatibility caveats.
+- **Omit:** docs-only, `examples/`-only, tests-only, lint/CI/tooling-only PRs.
+- **No included changes:** still add `## <version> - YYYY-MM-DD` with `Maintenance release, no active changes`.

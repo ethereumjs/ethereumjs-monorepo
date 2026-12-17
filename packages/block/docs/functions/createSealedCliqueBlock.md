@@ -8,7 +8,7 @@
 
 > **createSealedCliqueBlock**(`blockData?`, `cliqueSigner`, `opts?`): [`Block`](../classes/Block.md)
 
-Defined in: [block/constructors.ts:376](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/block/constructors.ts#L376)
+Defined in: [block/constructors.ts:396](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/block/constructors.ts#L396)
 
 Creates a block for Clique networks with the seal applied during instantiation.
 

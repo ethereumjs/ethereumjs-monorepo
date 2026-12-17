@@ -6,7 +6,7 @@
 
 # Interface: BinaryTreeState
 
-Defined in: [types.ts:87](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/types.ts#L87)
+Defined in: [packages/statemanager/src/types.ts:172](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/types.ts#L172)
 
 Binary tree state keyed by hex address with hex slot values.
 

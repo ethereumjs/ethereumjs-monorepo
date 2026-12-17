@@ -6,7 +6,7 @@
 
 # Interface: AccessList2930TxData
 
-Defined in: [types.ts:439](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L439)
+Defined in: [types.ts:454](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L454)
 
 [AccessList2930Tx](../classes/AccessList2930Tx.md) data.
 
@@ -24,7 +24,7 @@ Defined in: [types.ts:439](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > `optional` **accessList?**: [`AccessListBytes`](../type-aliases/AccessListBytes.md) \| [`AccessList`](../type-aliases/AccessList.md) \| `null`
 
-Defined in: [types.ts:448](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L448)
+Defined in: [types.ts:463](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L463)
 
 The access list which contains the addresses/storage slots which the transaction wishes to access
 
@@ -34,7 +34,7 @@ The access list which contains the addresses/storage slots which the transaction
 
 > `optional` **chainId?**: `BigIntLike`
 
-Defined in: [types.ts:443](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L443)
+Defined in: [types.ts:458](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L458)
 
 The transaction's chain ID
 
@@ -44,7 +44,7 @@ The transaction's chain ID
 
 > `optional` **data?**: `""` \| `BytesLike`
 
-Defined in: [types.ts:412](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L412)
+Defined in: [types.ts:427](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L427)
 
 This will contain the data of the message or the init of a contract.
 
@@ -58,7 +58,7 @@ This will contain the data of the message or the init of a contract.
 
 > `optional` **gasLimit?**: `BigIntLike`
 
-Defined in: [types.ts:397](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L397)
+Defined in: [types.ts:412](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L412)
 
 The transaction's gas limit.
 
@@ -72,7 +72,7 @@ The transaction's gas limit.
 
 > `optional` **gasPrice?**: `BigIntLike` \| `null`
 
-Defined in: [types.ts:392](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L392)
+Defined in: [types.ts:407](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L407)
 
 The transaction's gas price.
 
@@ -86,7 +86,7 @@ The transaction's gas price.
 
 > `optional` **nonce?**: `BigIntLike`
 
-Defined in: [types.ts:387](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L387)
+Defined in: [types.ts:402](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L402)
 
 The transaction's nonce.
 
@@ -100,7 +100,7 @@ The transaction's nonce.
 
 > `optional` **r?**: `BigIntLike`
 
-Defined in: [types.ts:422](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L422)
+Defined in: [types.ts:437](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L437)
 
 EC signature parameter.
 
@@ -114,7 +114,7 @@ EC signature parameter.
 
 > `optional` **s?**: `BigIntLike`
 
-Defined in: [types.ts:427](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L427)
+Defined in: [types.ts:442](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L442)
 
 EC signature parameter.
 
@@ -128,7 +128,7 @@ EC signature parameter.
 
 > `optional` **to?**: `""` \| `AddressLike`
 
-Defined in: [types.ts:402](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L402)
+Defined in: [types.ts:417](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L417)
 
 The transaction's the address is sent to.
 
@@ -142,7 +142,7 @@ The transaction's the address is sent to.
 
 > `optional` **type?**: `BigIntLike`
 
-Defined in: [types.ts:433](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L433)
+Defined in: [types.ts:448](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L448)
 
 The transaction type
 
@@ -156,7 +156,7 @@ The transaction type
 
 > `optional` **v?**: `BigIntLike`
 
-Defined in: [types.ts:417](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L417)
+Defined in: [types.ts:432](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L432)
 
 EC recovery ID.
 
@@ -170,7 +170,7 @@ EC recovery ID.
 
 > `optional` **value?**: `BigIntLike`
 
-Defined in: [types.ts:407](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L407)
+Defined in: [types.ts:422](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L422)
 
 The amount of Ether sent.
 

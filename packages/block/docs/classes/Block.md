@@ -6,7 +6,7 @@
 
 # Class: Block
 
-Defined in: [block/block.ts:56](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/block/block.ts#L56)
+Defined in: [block/block.ts:57](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/block/block.ts#L57)
 
 Class representing a block in the Ethereum network. The [BlockHeader](BlockHeader.md) has its own
 class and can be used independently, for a block it is included in the form of the
@@ -29,7 +29,7 @@ A block object can be created with one of the following constructor methods
 
 > **new Block**(`header?`, `transactions?`, `uncleHeaders?`, `withdrawals?`, `opts?`): `Block`
 
-Defined in: [block/block.ts:77](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/block/block.ts#L77)
+Defined in: [block/block.ts:78](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/block/block.ts#L78)
 
 This constructor takes the values, validates them, assigns them and freezes the object.
 
@@ -71,7 +71,7 @@ a Block object from varying data types and options.
 
 > `readonly` **common**: [`Common`](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/docs/classes/Common.md)
 
-Defined in: [block/block.ts:61](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/block/block.ts#L61)
+Defined in: [block/block.ts:62](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/block/block.ts#L62)
 
 ***
 
@@ -79,7 +79,7 @@ Defined in: [block/block.ts:61](https://github.com/ethereumjs/ethereumjs-monorep
 
 > `readonly` **header**: [`BlockHeader`](BlockHeader.md)
 
-Defined in: [block/block.ts:57](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/block/block.ts#L57)
+Defined in: [block/block.ts:58](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/block/block.ts#L58)
 
 ***
 
@@ -87,7 +87,7 @@ Defined in: [block/block.ts:57](https://github.com/ethereumjs/ethereumjs-monorep
 
 > `readonly` **transactions**: `TypedTransaction`[] = `[]`
 
-Defined in: [block/block.ts:58](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/block/block.ts#L58)
+Defined in: [block/block.ts:59](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/block/block.ts#L59)
 
 ***
 
@@ -95,7 +95,7 @@ Defined in: [block/block.ts:58](https://github.com/ethereumjs/ethereumjs-monorep
 
 > `readonly` **uncleHeaders**: [`BlockHeader`](BlockHeader.md)[] = `[]`
 
-Defined in: [block/block.ts:59](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/block/block.ts#L59)
+Defined in: [block/block.ts:60](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/block/block.ts#L60)
 
 ***
 
@@ -103,7 +103,7 @@ Defined in: [block/block.ts:59](https://github.com/ethereumjs/ethereumjs-monorep
 
 > `readonly` `optional` **withdrawals?**: `Withdrawal`[]
 
-Defined in: [block/block.ts:60](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/block/block.ts#L60)
+Defined in: [block/block.ts:61](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/block/block.ts#L61)
 
 ## Methods
 
@@ -111,7 +111,7 @@ Defined in: [block/block.ts:60](https://github.com/ethereumjs/ethereumjs-monorep
 
 > **errorStr**(): `string`
 
-Defined in: [block/block.ts:500](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/block/block.ts#L500)
+Defined in: [block/block.ts:510](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/block/block.ts#L510)
 
 Return a compact error string representation of the object
 
@@ -125,7 +125,7 @@ Return a compact error string representation of the object
 
 > **genTxTrie**(): `Promise`\<`Uint8Array`\<`ArrayBufferLike`\>\>
 
-Defined in: [block/block.ts:162](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/block/block.ts#L162)
+Defined in: [block/block.ts:163](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/block/block.ts#L163)
 
 Generates transaction trie for validation.
 
@@ -139,7 +139,7 @@ Generates transaction trie for validation.
 
 > **getTransactionsValidationErrors**(): `string`[]
 
-Defined in: [block/block.ts:193](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/block/block.ts#L193)
+Defined in: [block/block.ts:194](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/block/block.ts#L194)
 
 Validates transaction signatures and minimum gas requirements.
 
@@ -155,7 +155,7 @@ Human-readable error strings; empty when all txs are valid
 
 > **hash**(): `Uint8Array`
 
-Defined in: [block/block.ts:141](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/block/block.ts#L141)
+Defined in: [block/block.ts:142](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/block/block.ts#L142)
 
 Returns the hash of the block.
 
@@ -169,7 +169,7 @@ Returns the hash of the block.
 
 > **isGenesis**(): `boolean`
 
-Defined in: [block/block.ts:148](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/block/block.ts#L148)
+Defined in: [block/block.ts:149](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/block/block.ts#L149)
 
 Determines if this block is the genesis block.
 
@@ -183,7 +183,7 @@ Determines if this block is the genesis block.
 
 > **raw**(): [`BlockBytes`](../type-aliases/BlockBytes.md)
 
-Defined in: [block/block.ts:122](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/block/block.ts#L122)
+Defined in: [block/block.ts:123](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/block/block.ts#L123)
 
 Returns an array of the raw byte arrays for this block, in order.
 
@@ -197,7 +197,7 @@ Returns an array of the raw byte arrays for this block, in order.
 
 > **serialize**(): `Uint8Array`
 
-Defined in: [block/block.ts:155](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/block/block.ts#L155)
+Defined in: [block/block.ts:156](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/block/block.ts#L156)
 
 Returns the rlp encoding of the block.
 
@@ -211,7 +211,7 @@ Returns the rlp encoding of the block.
 
 > **toExecutionPayload**(): [`ExecutionPayload`](../type-aliases/ExecutionPayload.md)
 
-Defined in: [block/block.ts:466](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/block/block.ts#L466)
+Defined in: [block/block.ts:472](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/block/block.ts#L472)
 
 Maps the block properties to the execution payload structure from the beacon chain,
 see https://github.com/ethereum/consensus-specs/blob/dev/specs/bellatrix/beacon-chain.md#ExecutionPayload
@@ -228,7 +228,7 @@ dict with the execution payload parameters with camel case naming
 
 > **toJSON**(): [`JSONBlock`](../interfaces/JSONBlock.md)
 
-Defined in: [block/block.ts:446](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/block/block.ts#L446)
+Defined in: [block/block.ts:452](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/block/block.ts#L452)
 
 Returns the block in JSON format.
 
@@ -242,7 +242,7 @@ Returns the block in JSON format.
 
 > **transactionsAreValid**(): `boolean`
 
-Defined in: [block/block.ts:243](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/block/block.ts#L243)
+Defined in: [block/block.ts:244](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/block/block.ts#L244)
 
 Validates transaction signatures and minimum gas requirements.
 
@@ -258,7 +258,7 @@ True if all transactions are valid, false otherwise
 
 > **transactionsTrieIsValid**(): `Promise`\<`boolean`\>
 
-Defined in: [block/block.ts:174](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/block/block.ts#L174)
+Defined in: [block/block.ts:175](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/block/block.ts#L175)
 
 Validates the transaction trie by generating a trie
 and do a check on the root hash.
@@ -275,7 +275,7 @@ True if the transaction trie is valid, false otherwise
 
 > **uncleHashIsValid**(): `boolean`
 
-Defined in: [block/block.ts:371](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/block/block.ts#L371)
+Defined in: [block/block.ts:377](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/block/block.ts#L377)
 
 Validates the uncle's hash.
 
@@ -291,11 +291,12 @@ true if the uncle's hash is valid, false otherwise.
 
 > **validateBlobTransactions**(`parentHeader`): `void`
 
-Defined in: [block/block.ts:323](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/block/block.ts#L323)
+Defined in: [block/block.ts:329](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/block/block.ts#L329)
 
-Validates that blob gas fee for each transaction is greater than or equal to the
-blobGasPrice for the block and that total blob gas in block is less than maximum
-blob gas per block
+Validate EIP-4844 blob transactions against the parent header and this block's blob gas fields.
+
+Requires blob txs to meet the block blob gas price, `excessBlobGas` to match the parent schedule,
+and total blob gas to stay under the per-block limit.
 
 #### Parameters
 
@@ -303,11 +304,15 @@ blob gas per block
 
 [`BlockHeader`](BlockHeader.md)
 
-header of parent block
+Parent block header (for `calcNextExcessBlobGas`).
 
 #### Returns
 
 `void`
+
+#### Throws
+
+If any blob fee, excess gas, or per-block limit check fails
 
 ***
 
@@ -315,15 +320,13 @@ header of parent block
 
 > **validateData**(`onlyHeader?`, `verifyTxs?`, `validateBlockSize?`): `Promise`\<`void`\>
 
-Defined in: [block/block.ts:261](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/block/block.ts#L261)
+Defined in: [block/block.ts:263](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/block/block.ts#L263)
 
-Validates the block data, throwing if invalid.
-This can be checked on the Block itself without needing access to any parent block
-It checks:
-- All transactions are valid
-- The transactions trie is valid
-- The uncle hash is valid
-- Block size limit (EIP-7934)
+Validate self-contained block consistency without a parent header.
+
+Covers transaction validity and trie roots, uncle hash, withdrawals trie (EIP-4895),
+and optional EIP-7934 RLP size. EIP-4844 blob fee/header rules need a parent and are
+checked separately via [Block.validateBlobTransactions](#validateblobtransactions).
 
 #### Parameters
 
@@ -331,23 +334,27 @@ It checks:
 
 `boolean` = `false`
 
-if only passed the header, skip validating txTrie and unclesHash (default: false)
+When `true`, skip transaction trie and uncle hash checks (header-only payloads).
 
 ##### verifyTxs?
 
 `boolean` = `true`
 
-if set to `false`, will not check for transaction validation errors (default: true)
+When `false`, skip per-tx validation and unsigned checks (default: `true`).
 
 ##### validateBlockSize?
 
 `boolean` = `false`
 
-if set to `true`, will check for block size limit (EIP-7934) (default: false)
+When `true`, enforce EIP-7934 max RLP block size when the EIP is active.
 
 #### Returns
 
 `Promise`\<`void`\>
+
+#### Throws
+
+If any checked invariant fails
 
 ***
 
@@ -355,7 +362,7 @@ if set to `true`, will check for block size limit (EIP-7934) (default: false)
 
 > **validateGasLimit**(`parentBlock`): `void`
 
-Defined in: [block/block.ts:439](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/block/block.ts#L439)
+Defined in: [block/block.ts:445](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/block/block.ts#L445)
 
 Validates if the block gasLimit remains in the boundaries set by the protocol.
 Throws if invalid
@@ -378,7 +385,7 @@ the parent of this `Block`
 
 > **validateUncles**(): `void`
 
-Defined in: [block/block.ts:414](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/block/block.ts#L414)
+Defined in: [block/block.ts:420](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/block/block.ts#L420)
 
 Consistency checks for uncles included in the block, if any.
 
@@ -398,7 +405,7 @@ Header does not count an uncle twice.
 
 > **withdrawalsTrieIsValid**(): `Promise`\<`boolean`\>
 
-Defined in: [block/block.ts:384](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/block/block.ts#L384)
+Defined in: [block/block.ts:390](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/block/block.ts#L390)
 
 Validates the withdrawal root
 

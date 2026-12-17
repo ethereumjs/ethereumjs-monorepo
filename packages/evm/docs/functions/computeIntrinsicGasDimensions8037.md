@@ -8,7 +8,7 @@
 
 > **computeIntrinsicGasDimensions8037**(`common`, `tx`, `blockGasLimit?`, `_sender?`): `object`
 
-Defined in: [eip8037.ts:53](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/eip8037.ts#L53)
+Defined in: [eip8037.ts:50](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/eip8037.ts#L50)
 
 EIP-8037 intrinsic-gas decomposition.
 
@@ -60,7 +60,3 @@ Reserved for a future derived `costPerStateByte`; unused under v7.
 ### intrinsicState
 
 > **intrinsicState**: `bigint`
-
-## Remarks
-
-Experimental (Amsterdam): may change on patch releases.

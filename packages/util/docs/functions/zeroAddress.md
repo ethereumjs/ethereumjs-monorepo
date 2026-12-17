@@ -8,7 +8,7 @@
 
 > **zeroAddress**(): `` `0x${string}` ``
 
-Defined in: [packages/util/src/account.ts:606](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/account.ts#L606)
+Defined in: [packages/util/src/account.ts:597](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/account.ts#L597)
 
 Returns the zero address.
 

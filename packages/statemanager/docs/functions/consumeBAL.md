@@ -6,9 +6,9 @@
 
 # Function: consumeBAL()
 
-> **consumeBAL**(`stateManager`, `bal`, `expectedStateRoot?`): `Promise`\<`void`\>
+> **consumeBAL**(`stateManager`, `bal`, `optsOrExpectedStateRoot?`): `Promise`\<`void`\>
 
-Defined in: [consumeBAL.ts:26](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/consumeBAL.ts#L26)
+Defined in: [packages/statemanager/src/consumeBAL.ts:162](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/consumeBAL.ts#L162)
 
 Apply an EIP-7928 block-level access list onto `stateManager` without
 executing transactions. Last post-balance / nonce / code / storage win;
@@ -26,16 +26,20 @@ leave `consumeBAL` unimplemented (it is optional on the interface).
 
 ### bal
 
-`BALJSONBlockAccessList`
+`BALInput`
 
-### expectedStateRoot?
+### optsOrExpectedStateRoot?
 
-`Uint8Array`\<`ArrayBufferLike`\>
+`Uint8Array`\<`ArrayBufferLike`\> \| [`ConsumeBALOptions`](../type-aliases/ConsumeBALOptions.md)
 
 ## Returns
 
 `Promise`\<`void`\>
 
-## Remarks
+## Throws
 
-Experimental (Amsterdam): may change on patch releases.
+If the BAL JSON is invalid, an account change is malformed, or `expectedStateRoot` mismatches
+
+## Throws
+
+If the state manager cannot apply account/storage/code deltas

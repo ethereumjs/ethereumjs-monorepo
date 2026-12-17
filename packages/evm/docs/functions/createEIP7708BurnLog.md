@@ -8,7 +8,7 @@
 
 > **createEIP7708BurnLog**(`account`, `value`): [`Log`](../type-aliases/Log.md)
 
-Defined in: [eip7708.ts:58](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/eip7708.ts#L58)
+Defined in: [eip7708.ts:49](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/eip7708.ts#L49)
 
 Builds an EIP-7708 burn log (LOG2) for an account balance removed on selfdestruct.
 
@@ -25,7 +25,3 @@ Builds an EIP-7708 burn log (LOG2) for an account balance removed on selfdestruc
 ## Returns
 
 [`Log`](../type-aliases/Log.md)
-
-## Remarks
-
-Experimental (Amsterdam): may change on patch releases.

@@ -6,7 +6,9 @@
 
 # Class: RPCBlockChain
 
-Defined in: [rpcStateManager.ts:373](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/rpcStateManager.ts#L373)
+Defined in: [packages/statemanager/src/rpcStateManager.ts:390](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/rpcStateManager.ts#L390)
+
+Minimal block-hash helper for RPC workflows (not a full [@ethereumjs/blockchain!Blockchain](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/blockchain/docs/classes/Blockchain.md)).
 
 ## Constructors
 
@@ -14,7 +16,7 @@ Defined in: [rpcStateManager.ts:373](https://github.com/ethereumjs/ethereumjs-mo
 
 > **new RPCBlockChain**(`provider`): `RPCBlockChain`
 
-Defined in: [rpcStateManager.ts:375](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/rpcStateManager.ts#L375)
+Defined in: [packages/statemanager/src/rpcStateManager.ts:392](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/rpcStateManager.ts#L392)
 
 #### Parameters
 
@@ -32,7 +34,7 @@ Defined in: [rpcStateManager.ts:375](https://github.com/ethereumjs/ethereumjs-mo
 
 > `readonly` **provider**: `string`
 
-Defined in: [rpcStateManager.ts:374](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/rpcStateManager.ts#L374)
+Defined in: [packages/statemanager/src/rpcStateManager.ts:391](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/rpcStateManager.ts#L391)
 
 ## Methods
 
@@ -40,7 +42,7 @@ Defined in: [rpcStateManager.ts:374](https://github.com/ethereumjs/ethereumjs-mo
 
 > **getBlock**(`blockId`): `Promise`\<\{ `hash`: () => `Uint8Array`\<`ArrayBufferLike`\>; \}\>
 
-Defined in: [rpcStateManager.ts:380](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/rpcStateManager.ts#L380)
+Defined in: [packages/statemanager/src/rpcStateManager.ts:397](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/rpcStateManager.ts#L397)
 
 #### Parameters
 
@@ -58,7 +60,7 @@ Defined in: [rpcStateManager.ts:380](https://github.com/ethereumjs/ethereumjs-mo
 
 > **shallowCopy**(): `RPCBlockChain`
 
-Defined in: [rpcStateManager.ts:390](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/rpcStateManager.ts#L390)
+Defined in: [packages/statemanager/src/rpcStateManager.ts:407](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/rpcStateManager.ts#L407)
 
 #### Returns
 

@@ -8,7 +8,7 @@
 
 > **createAccountFromBytesArray**(`values`): [`Account`](../classes/Account.md)
 
-Defined in: [packages/util/src/account.ts:334](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/account.ts#L334)
+Defined in: [packages/util/src/account.ts:330](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/account.ts#L330)
 
 Creates an account from an RLP-decoded values array:
 `[nonce, balance, storageRoot, codeHash]`.

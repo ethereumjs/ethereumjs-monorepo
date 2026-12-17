@@ -16,7 +16,7 @@ Call or create message passed into [EVM.runCall](EVM.md#runcall).
 
 > **new Message**(`opts`): `Message`
 
-Defined in: [message.ts:84](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/message.ts#L84)
+Defined in: [message.ts:82](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/message.ts#L82)
 
 #### Parameters
 
@@ -94,15 +94,11 @@ Map of addresses which were created (used in EIP 6780)
 
 > `optional` **createdTargetAlive?**: `boolean`
 
-Defined in: [message.ts:82](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/message.ts#L82)
+Defined in: [message.ts:80](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/message.ts#L80)
 
 EIP-8037: set by the EVM during creation-message execution when the
 create target account was already alive (EIP-161 non-empty). The caller
 refunds the new-account state gas in that case.
-
-#### Remarks
-
-Experimental (Amsterdam): may change on patch releases.
 
 ***
 
@@ -210,7 +206,7 @@ Defined in: [message.ts:48](https://github.com/ethereumjs/ethereumjs-monorepo/bl
 
 > **get** **codeAddress**(): [`Address`](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/docs/classes/Address.md)
 
-Defined in: [message.ts:110](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/message.ts#L110)
+Defined in: [message.ts:108](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/message.ts#L108)
 
 Note: should only be called in instances where `_codeAddress` or `to` is defined.
 

@@ -1,5 +1,5 @@
+import { Writable } from 'node:stream'
 import { concatBytes } from '@ethereumjs/util'
-import { Writable } from 'stream'
 
 import { createCompressStream, createUncompressStream } from './snappy-stream/index.ts'
 /**

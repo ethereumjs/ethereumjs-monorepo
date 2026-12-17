@@ -12,6 +12,16 @@ Full chain specification consumed by [Common](../classes/Common.md).
 
 ## Properties
 
+### beaconLightClient?
+
+> `optional` **beaconLightClient?**: [`BeaconLightClientConfig`](BeaconLightClientConfig.md)
+
+Defined in: [types.ts:58](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/types.ts#L58)
+
+Ethereum consensus light-client parameters (Beacon Chain), when supported
+
+***
+
 ### bootstrapNodes
 
 > **bootstrapNodes**: [`BootstrapNodeConfig`](BootstrapNodeConfig.md)[]
@@ -40,7 +50,7 @@ Defined in: [types.ts:44](https://github.com/ethereumjs/ethereumjs-monorepo/blob
 
 > **consensus**: `ConsensusConfig`
 
-Defined in: [types.ts:51](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/types.ts#L51)
+Defined in: [types.ts:55](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/types.ts#L55)
 
 ***
 
@@ -64,7 +74,7 @@ Defined in: [types.ts:43](https://github.com/ethereumjs/ethereumjs-monorepo/blob
 
 > `optional` **depositContractAddress?**: `` `0x${string}` ``
 
-Defined in: [types.ts:52](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/types.ts#L52)
+Defined in: [types.ts:56](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/types.ts#L56)
 
 ***
 
@@ -73,6 +83,26 @@ Defined in: [types.ts:52](https://github.com/ethereumjs/ethereumjs-monorepo/blob
 > `optional` **dnsNetworks?**: `string`[]
 
 Defined in: [types.ts:50](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/types.ts#L50)
+
+***
+
+### ethyBootstrapNodes?
+
+> `optional` **ethyBootstrapNodes?**: [`BootstrapNodeConfig`](BootstrapNodeConfig.md)[]
+
+Defined in: [types.ts:52](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/types.ts#L52)
+
+Optional Ethy-specific bootnodes (Day-0 discovery; omitted on built-in chains).
+
+***
+
+### ethyDnsNetworks?
+
+> `optional` **ethyDnsNetworks?**: `string`[]
+
+Defined in: [types.ts:54](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/types.ts#L54)
+
+Optional Ethy-specific EIP-1459 DNS tree URLs.
 
 ***
 

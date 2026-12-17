@@ -128,7 +128,7 @@ export const eipsDict: EIPsDict = {
     minimumHardfork: Hardfork.Chainstart,
   },
   /**
-   * Description : Reduce intrinsic transaction gas (Amsterdam, experimental)
+   * Description : Reduce intrinsic transaction gas (Amsterdam)
    * URL         : https://eips.ethereum.org/EIPS/eip-2780
    * Status      : Review
    * Commit      : 8331fb3e
@@ -626,7 +626,7 @@ export const eipsDict: EIPsDict = {
     requiredEIPs: [2930, 7976],
   },
   /**
-   * Description : Deterministic CREATE2 factory predeploy (Amsterdam, experimental)
+   * Description : Deterministic CREATE2 factory predeploy (Amsterdam)
    * URL         : https://eips.ethereum.org/EIPS/eip-7997
    * Status      : Review
    * Commit      : e239a2e8
@@ -649,7 +649,7 @@ export const eipsDict: EIPsDict = {
     requiredEIPs: [2780, 6780, 7702, 7825, 7976, 7981],
   },
   /**
-   * Description : State Access Gas Cost Increase (Amsterdam, experimental)
+   * Description : State Access Gas Cost Increase (Amsterdam)
    * URL         : https://eips.ethereum.org/EIPS/eip-8038
    * Status      : Review
    * Commit      : 8331fb3e
@@ -660,7 +660,7 @@ export const eipsDict: EIPsDict = {
     requiredEIPs: [2929],
   },
   /**
-   * Description : SELFDESTRUCT no burn (Amsterdam, experimental)
+   * Description : SELFDESTRUCT no burn (Amsterdam)
    * URL         : https://eips.ethereum.org/EIPS/eip-8246
    * Status      : Review
    * Commit      : 45b443dc
@@ -671,7 +671,7 @@ export const eipsDict: EIPsDict = {
     requiredEIPs: [6780],
   },
   /**
-   * Description : Builder execution requests (Amsterdam, experimental)
+   * Description : Builder execution requests (Amsterdam)
    * URL         : https://eips.ethereum.org/EIPS/eip-8282
    * Status      : Review
    * Commit      : 2d3c5e59

@@ -32,7 +32,14 @@
 ## Type Aliases
 
 - [BuildStatus](type-aliases/BuildStatus.md)
+- [CreateAccessListOpts](type-aliases/CreateAccessListOpts.md)
+- [CreateAccessListResult](type-aliases/CreateAccessListResult.md)
+- [EstimateGasExecutionError](type-aliases/EstimateGasExecutionError.md)
+- [EstimateGasOpts](type-aliases/EstimateGasOpts.md)
 - [EVMProfilerOpts](type-aliases/EVMProfilerOpts.md)
+- [StateOverride](type-aliases/StateOverride.md)
+- [StateOverrideAccount](type-aliases/StateOverrideAccount.md)
+- [StateOverrideLimits](type-aliases/StateOverrideLimits.md)
 - [TxReceipt](type-aliases/TxReceipt.md)
 - [VMEvent](type-aliases/VMEvent.md)
 - [VMProfilerOpts](type-aliases/VMProfilerOpts.md)
@@ -44,9 +51,12 @@
 
 ## Functions
 
+- [applyStateOverride](functions/applyStateOverride.md)
 - [buildBlock](functions/buildBlock.md)
+- [createAccessList](functions/createAccessList.md)
 - [createVM](functions/createVM.md)
 - [encodeReceipt](functions/encodeReceipt.md)
+- [estimateGas](functions/estimateGas.md)
 - [estimateTxGasDimensions](functions/estimateTxGasDimensions.md)
 - [runBlock](functions/runBlock.md)
 - [runTx](functions/runTx.md)

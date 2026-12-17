@@ -6,7 +6,7 @@
 
 # Interface: TransactionCache
 
-Defined in: [types.ts:135](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L135)
+Defined in: [types.ts:140](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L140)
 
 Per-instance cache populated when [TxOptions.freeze](TxOptions.md#freeze) is enabled.
 
@@ -16,7 +16,7 @@ Per-instance cache populated when [TxOptions.freeze](TxOptions.md#freeze) is ena
 
 > `optional` **accessListJSON?**: [`AccessList`](../type-aliases/AccessList.md)
 
-Defined in: [types.ts:146](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L146)
+Defined in: [types.ts:151](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L151)
 
 Cached JSON representation of the access list
 
@@ -26,7 +26,7 @@ Cached JSON representation of the access list
 
 > `optional` **authorityListJSON?**: `EOACode7702AuthorizationList`
 
-Defined in: [types.ts:148](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L148)
+Defined in: [types.ts:153](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L153)
 
 Cached JSON representation of the EIP-7702 authority list
 
@@ -36,7 +36,7 @@ Cached JSON representation of the EIP-7702 authority list
 
 > `optional` **dataFee?**: `object`
 
-Defined in: [types.ts:139](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L139)
+Defined in: [types.ts:144](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L144)
 
 Cached data fee for blob transactions
 
@@ -54,7 +54,7 @@ Cached data fee for blob transactions
 
 > `optional` **hash?**: `Uint8Array`\<`ArrayBufferLike`\>
 
-Defined in: [types.ts:137](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L137)
+Defined in: [types.ts:142](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L142)
 
 Cached transaction hash (populated when `freeze` is enabled)
 
@@ -64,6 +64,6 @@ Cached transaction hash (populated when `freeze` is enabled)
 
 > `optional` **senderPubKey?**: `Uint8Array`\<`ArrayBufferLike`\>
 
-Defined in: [types.ts:144](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L144)
+Defined in: [types.ts:149](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L149)
 
 Cached sender public key from signature recovery

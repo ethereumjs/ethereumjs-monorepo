@@ -8,6 +8,6 @@
 
 > **BlockHeaderBytes** = `Uint8Array`[]
 
-Defined in: [types.ts:167](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L167)
+Defined in: [types.ts:166](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L166)
 
 RLP-encoded header field values in canonical order.

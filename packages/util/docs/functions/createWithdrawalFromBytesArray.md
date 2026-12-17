@@ -8,10 +8,9 @@
 
 > **createWithdrawalFromBytesArray**(`withdrawalArray`): [`Withdrawal`](../classes/Withdrawal.md)
 
-Defined in: [packages/util/src/withdrawal.ts:129](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/withdrawal.ts#L129)
+Defined in: [packages/util/src/withdrawal.ts:113](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/withdrawal.ts#L113)
 
-Creates a validator withdrawal request to be submitted to the consensus layer from
-an RLP list
+Build a [Withdrawal](../classes/Withdrawal.md) from a decoded four-tuple of unpadded byte fields.
 
 ## Parameters
 
@@ -19,10 +18,6 @@ an RLP list
 
 [`WithdrawalBytes`](../type-aliases/WithdrawalBytes.md)
 
-decoded RLP list of withdrawal data elements
-
 ## Returns
 
 [`Withdrawal`](../classes/Withdrawal.md)
-
-a [Withdrawal](../classes/Withdrawal.md) object

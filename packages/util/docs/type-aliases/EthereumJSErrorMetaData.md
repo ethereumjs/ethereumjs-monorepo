@@ -8,10 +8,6 @@
 
 > **EthereumJSErrorMetaData** = `Record`\<`string`, `string` \| `number` \| `null`\>
 
-Defined in: [packages/rlp/src/errors.ts:8](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/rlp/src/errors.ts#L8)
+Defined in: [packages/rlp/src/errors.ts:2](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/rlp/src/errors.ts#L2)
 
-Generic EthereumJS error class with metadata attached
-
-Kudos to https://github.com/ChainSafe/lodestar monorepo
-for the inspiration :-)
-See: https://github.com/ChainSafe/lodestar/blob/unstable/packages/utils/src/errors.ts
+String-keyed metadata values on [EthereumJSError.type](../classes/EthereumJSError.md#type) (includes at least `code`).

@@ -8,7 +8,7 @@
 
 > **validateBlockAccessListHashFromJSON**(`json`, `expectedHash`): `void`
 
-Defined in: [packages/util/src/bal/validation.ts:122](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/bal/validation.ts#L122)
+Defined in: [packages/util/src/bal/validation.ts:109](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/bal/validation.ts#L109)
 
 Verifies the header hash against the JSON-ordered RLP encoding.
 
@@ -25,7 +25,3 @@ Verifies the header hash against the JSON-ordered RLP encoding.
 ## Returns
 
 `void`
-
-## Remarks
-
-Experimental (Amsterdam): may change on patch releases.

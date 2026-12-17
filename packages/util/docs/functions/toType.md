@@ -12,10 +12,9 @@ Coerce an input value to a selected output representation.
 
 > **toType**\<`T`\>(`input`, `outputType`): `null`
 
-Defined in: [packages/util/src/types.ts:81](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/types.ts#L81)
+Defined in: [packages/util/src/types.ts:74](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/types.ts#L74)
 
-Convert an input to a specified type.
-Input of null/undefined returns null/undefined regardless of the output type.
+Coerce `null` through toType (returns `null` for any output type).
 
 ### Type Parameters
 
@@ -29,13 +28,9 @@ Input of null/undefined returns null/undefined regardless of the output type.
 
 `null`
 
-value to convert
-
 #### outputType
 
 `T`
-
-type to output
 
 ### Returns
 
@@ -45,7 +40,7 @@ type to output
 
 > **toType**\<`T`\>(`input`, `outputType`): `undefined`
 
-Defined in: [packages/util/src/types.ts:83](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/types.ts#L83)
+Defined in: [packages/util/src/types.ts:76](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/types.ts#L76)
 
 Coerce an input value to a selected output representation.
 
@@ -73,7 +68,7 @@ Coerce an input value to a selected output representation.
 
 > **toType**\<`T`\>(`input`, `outputType`): [`TypeOutputReturnType`](../type-aliases/TypeOutputReturnType.md)\[`T`\]
 
-Defined in: [packages/util/src/types.ts:85](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/types.ts#L85)
+Defined in: [packages/util/src/types.ts:78](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/types.ts#L78)
 
 Coerce an input value to a selected output representation.
 

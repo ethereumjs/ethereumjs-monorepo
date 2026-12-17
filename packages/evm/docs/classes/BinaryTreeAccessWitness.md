@@ -6,7 +6,7 @@
 
 # Class: BinaryTreeAccessWitness
 
-Defined in: [binaryTreeAccessWitness.ts:93](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/binaryTreeAccessWitness.ts#L93)
+Defined in: [binaryTreeAccessWitness.ts:94](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/binaryTreeAccessWitness.ts#L94)
 
 Tracks binary-tree stem and chunk accesses for EIP-7864 witness costing.
 
@@ -20,7 +20,7 @@ Tracks binary-tree stem and chunk accesses for EIP-7864 witness costing.
 
 > **new BinaryTreeAccessWitness**(`opts`): `BinaryTreeAccessWitness`
 
-Defined in: [binaryTreeAccessWitness.ts:99](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/binaryTreeAccessWitness.ts#L99)
+Defined in: [binaryTreeAccessWitness.ts:100](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/binaryTreeAccessWitness.ts#L100)
 
 #### Parameters
 
@@ -48,7 +48,7 @@ Defined in: [binaryTreeAccessWitness.ts:99](https://github.com/ethereumjs/ethere
 
 > **chunkCache**: `ChunkCache`
 
-Defined in: [binaryTreeAccessWitness.ts:97](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/binaryTreeAccessWitness.ts#L97)
+Defined in: [binaryTreeAccessWitness.ts:98](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/binaryTreeAccessWitness.ts#L98)
 
 ***
 
@@ -56,7 +56,7 @@ Defined in: [binaryTreeAccessWitness.ts:97](https://github.com/ethereumjs/ethere
 
 > **chunks**: `Map`\<`` `0x${string}` ``, [`BinaryChunkAccessEvent`](../type-aliases/BinaryChunkAccessEvent.md)\>
 
-Defined in: [binaryTreeAccessWitness.ts:95](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/binaryTreeAccessWitness.ts#L95)
+Defined in: [binaryTreeAccessWitness.ts:96](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/binaryTreeAccessWitness.ts#L96)
 
 ***
 
@@ -64,7 +64,7 @@ Defined in: [binaryTreeAccessWitness.ts:95](https://github.com/ethereumjs/ethere
 
 > **hashFunction**: (`msg`) => `Uint8Array`
 
-Defined in: [binaryTreeAccessWitness.ts:98](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/binaryTreeAccessWitness.ts#L98)
+Defined in: [binaryTreeAccessWitness.ts:99](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/binaryTreeAccessWitness.ts#L99)
 
 #### Parameters
 
@@ -82,7 +82,7 @@ Defined in: [binaryTreeAccessWitness.ts:98](https://github.com/ethereumjs/ethere
 
 > **stemCache**: `StemCache`
 
-Defined in: [binaryTreeAccessWitness.ts:96](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/binaryTreeAccessWitness.ts#L96)
+Defined in: [binaryTreeAccessWitness.ts:97](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/binaryTreeAccessWitness.ts#L97)
 
 ***
 
@@ -90,7 +90,7 @@ Defined in: [binaryTreeAccessWitness.ts:96](https://github.com/ethereumjs/ethere
 
 > **stems**: `Map`\<`` `0x${string}` ``, [`BinaryStemAccessEvent`](../type-aliases/BinaryStemAccessEvent.md) & [`BinaryStemMeta`](../type-aliases/BinaryStemMeta.md)\>
 
-Defined in: [binaryTreeAccessWitness.ts:94](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/binaryTreeAccessWitness.ts#L94)
+Defined in: [binaryTreeAccessWitness.ts:95](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/binaryTreeAccessWitness.ts#L95)
 
 ## Methods
 
@@ -98,7 +98,7 @@ Defined in: [binaryTreeAccessWitness.ts:94](https://github.com/ethereumjs/ethere
 
 > **accesses**(): `Generator`\<`BinaryTreeAccessedStateWithAddress`\>
 
-Defined in: [binaryTreeAccessWitness.ts:376](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/binaryTreeAccessWitness.ts#L376)
+Defined in: [binaryTreeAccessWitness.ts:377](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/binaryTreeAccessWitness.ts#L377)
 
 #### Returns
 
@@ -114,7 +114,7 @@ Defined in: [binaryTreeAccessWitness.ts:376](https://github.com/ethereumjs/ether
 
 > **commit**(): `void`
 
-Defined in: [binaryTreeAccessWitness.ts:311](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/binaryTreeAccessWitness.ts#L311)
+Defined in: [binaryTreeAccessWitness.ts:312](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/binaryTreeAccessWitness.ts#L312)
 
 #### Returns
 
@@ -130,7 +130,7 @@ Defined in: [binaryTreeAccessWitness.ts:311](https://github.com/ethereumjs/ether
 
 > **debugWitnessCost**(): `void`
 
-Defined in: [binaryTreeAccessWitness.ts:328](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/binaryTreeAccessWitness.ts#L328)
+Defined in: [binaryTreeAccessWitness.ts:329](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/binaryTreeAccessWitness.ts#L329)
 
 #### Returns
 
@@ -146,7 +146,7 @@ Defined in: [binaryTreeAccessWitness.ts:328](https://github.com/ethereumjs/ether
 
 > **merge**(`accessWitness`): `void`
 
-Defined in: [binaryTreeAccessWitness.ts:286](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/binaryTreeAccessWitness.ts#L286)
+Defined in: [binaryTreeAccessWitness.ts:287](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/binaryTreeAccessWitness.ts#L287)
 
 #### Parameters
 
@@ -168,7 +168,7 @@ Defined in: [binaryTreeAccessWitness.ts:286](https://github.com/ethereumjs/ether
 
 > **rawAccesses**(): `Generator`\<`RawBinaryTreeAccessedState`\>
 
-Defined in: [binaryTreeAccessWitness.ts:361](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/binaryTreeAccessWitness.ts#L361)
+Defined in: [binaryTreeAccessWitness.ts:362](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/binaryTreeAccessWitness.ts#L362)
 
 #### Returns
 
@@ -184,7 +184,7 @@ Defined in: [binaryTreeAccessWitness.ts:361](https://github.com/ethereumjs/ether
 
 > **readAccountBasicData**(`address`): `bigint`
 
-Defined in: [binaryTreeAccessWitness.ts:109](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/binaryTreeAccessWitness.ts#L109)
+Defined in: [binaryTreeAccessWitness.ts:110](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/binaryTreeAccessWitness.ts#L110)
 
 #### Parameters
 
@@ -206,7 +206,7 @@ Defined in: [binaryTreeAccessWitness.ts:109](https://github.com/ethereumjs/ether
 
 > **readAccountCodeChunks**(`contract`, `startPc`, `endPc`): `bigint`
 
-Defined in: [binaryTreeAccessWitness.ts:143](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/binaryTreeAccessWitness.ts#L143)
+Defined in: [binaryTreeAccessWitness.ts:144](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/binaryTreeAccessWitness.ts#L144)
 
 #### Parameters
 
@@ -236,7 +236,7 @@ Defined in: [binaryTreeAccessWitness.ts:143](https://github.com/ethereumjs/ether
 
 > **readAccountCodeHash**(`address`): `bigint`
 
-Defined in: [binaryTreeAccessWitness.ts:117](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/binaryTreeAccessWitness.ts#L117)
+Defined in: [binaryTreeAccessWitness.ts:118](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/binaryTreeAccessWitness.ts#L118)
 
 #### Parameters
 
@@ -258,7 +258,7 @@ Defined in: [binaryTreeAccessWitness.ts:117](https://github.com/ethereumjs/ether
 
 > **readAccountHeader**(`address`): `bigint`
 
-Defined in: [binaryTreeAccessWitness.ts:125](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/binaryTreeAccessWitness.ts#L125)
+Defined in: [binaryTreeAccessWitness.ts:126](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/binaryTreeAccessWitness.ts#L126)
 
 #### Parameters
 
@@ -280,7 +280,7 @@ Defined in: [binaryTreeAccessWitness.ts:125](https://github.com/ethereumjs/ether
 
 > **readAccountStorage**(`address`, `storageSlot`): `bigint`
 
-Defined in: [binaryTreeAccessWitness.ts:161](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/binaryTreeAccessWitness.ts#L161)
+Defined in: [binaryTreeAccessWitness.ts:162](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/binaryTreeAccessWitness.ts#L162)
 
 #### Parameters
 
@@ -306,7 +306,7 @@ Defined in: [binaryTreeAccessWitness.ts:161](https://github.com/ethereumjs/ether
 
 > **revert**(): `void`
 
-Defined in: [binaryTreeAccessWitness.ts:323](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/binaryTreeAccessWitness.ts#L323)
+Defined in: [binaryTreeAccessWitness.ts:324](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/binaryTreeAccessWitness.ts#L324)
 
 #### Returns
 
@@ -322,7 +322,7 @@ Defined in: [binaryTreeAccessWitness.ts:323](https://github.com/ethereumjs/ether
 
 > **touchAddress**(`address`, `treeIndex`, `subIndex`, `__namedParameters?`): `AccessEventFlags`
 
-Defined in: [binaryTreeAccessWitness.ts:230](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/binaryTreeAccessWitness.ts#L230)
+Defined in: [binaryTreeAccessWitness.ts:231](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/binaryTreeAccessWitness.ts#L231)
 
 #### Parameters
 
@@ -354,7 +354,7 @@ Defined in: [binaryTreeAccessWitness.ts:230](https://github.com/ethereumjs/ether
 
 > **touchAddressAndComputeGas**(`address`, `treeIndex`, `subIndex`, `__namedParameters`): `bigint`
 
-Defined in: [binaryTreeAccessWitness.ts:191](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/binaryTreeAccessWitness.ts#L191)
+Defined in: [binaryTreeAccessWitness.ts:192](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/binaryTreeAccessWitness.ts#L192)
 
 #### Parameters
 
@@ -386,7 +386,7 @@ Defined in: [binaryTreeAccessWitness.ts:191](https://github.com/ethereumjs/ether
 
 > **touchAddressOnReadAndComputeGas**(`address`, `treeIndex`, `subIndex`): `bigint`
 
-Defined in: [binaryTreeAccessWitness.ts:181](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/binaryTreeAccessWitness.ts#L181)
+Defined in: [binaryTreeAccessWitness.ts:182](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/binaryTreeAccessWitness.ts#L182)
 
 #### Parameters
 
@@ -412,7 +412,7 @@ Defined in: [binaryTreeAccessWitness.ts:181](https://github.com/ethereumjs/ether
 
 > **touchAddressOnWriteAndComputeGas**(`address`, `treeIndex`, `subIndex`): `bigint`
 
-Defined in: [binaryTreeAccessWitness.ts:171](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/binaryTreeAccessWitness.ts#L171)
+Defined in: [binaryTreeAccessWitness.ts:172](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/binaryTreeAccessWitness.ts#L172)
 
 #### Parameters
 
@@ -438,7 +438,7 @@ Defined in: [binaryTreeAccessWitness.ts:171](https://github.com/ethereumjs/ether
 
 > **writeAccountBasicData**(`address`): `bigint`
 
-Defined in: [binaryTreeAccessWitness.ts:113](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/binaryTreeAccessWitness.ts#L113)
+Defined in: [binaryTreeAccessWitness.ts:114](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/binaryTreeAccessWitness.ts#L114)
 
 #### Parameters
 
@@ -460,7 +460,7 @@ Defined in: [binaryTreeAccessWitness.ts:113](https://github.com/ethereumjs/ether
 
 > **writeAccountCodeChunks**(`contract`, `startPc`, `endPc`): `bigint`
 
-Defined in: [binaryTreeAccessWitness.ts:152](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/binaryTreeAccessWitness.ts#L152)
+Defined in: [binaryTreeAccessWitness.ts:153](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/binaryTreeAccessWitness.ts#L153)
 
 #### Parameters
 
@@ -490,7 +490,7 @@ Defined in: [binaryTreeAccessWitness.ts:152](https://github.com/ethereumjs/ether
 
 > **writeAccountCodeHash**(`address`): `bigint`
 
-Defined in: [binaryTreeAccessWitness.ts:121](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/binaryTreeAccessWitness.ts#L121)
+Defined in: [binaryTreeAccessWitness.ts:122](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/binaryTreeAccessWitness.ts#L122)
 
 #### Parameters
 
@@ -512,7 +512,7 @@ Defined in: [binaryTreeAccessWitness.ts:121](https://github.com/ethereumjs/ether
 
 > **writeAccountHeader**(`address`): `bigint`
 
-Defined in: [binaryTreeAccessWitness.ts:134](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/binaryTreeAccessWitness.ts#L134)
+Defined in: [binaryTreeAccessWitness.ts:135](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/binaryTreeAccessWitness.ts#L135)
 
 #### Parameters
 
@@ -534,7 +534,7 @@ Defined in: [binaryTreeAccessWitness.ts:134](https://github.com/ethereumjs/ether
 
 > **writeAccountStorage**(`address`, `storageSlot`): `bigint`
 
-Defined in: [binaryTreeAccessWitness.ts:166](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/binaryTreeAccessWitness.ts#L166)
+Defined in: [binaryTreeAccessWitness.ts:167](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/binaryTreeAccessWitness.ts#L167)
 
 #### Parameters
 

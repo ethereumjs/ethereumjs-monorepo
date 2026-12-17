@@ -8,7 +8,7 @@
 
 > **validateBlockAccessList**(`bal`, `blockAccessListHash?`): `void`
 
-Defined in: [packages/util/src/bal/validation.ts:59](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/bal/validation.ts#L59)
+Defined in: [packages/util/src/bal/validation.ts:54](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/bal/validation.ts#L54)
 
 Validates canonical BAL structure and, when provided, the header hash commitment.
 
@@ -25,7 +25,3 @@ Validates canonical BAL structure and, when provided, the header hash commitment
 ## Returns
 
 `void`
-
-## Remarks
-
-Experimental (Amsterdam): may change on patch releases.

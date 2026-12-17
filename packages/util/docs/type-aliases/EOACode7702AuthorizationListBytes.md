@@ -8,6 +8,6 @@
 
 > **EOACode7702AuthorizationListBytes** = [`EOACode7702AuthorizationListBytesItem`](EOACode7702AuthorizationListBytesItem.md)[]
 
-Defined in: [packages/util/src/types.ts:159](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/types.ts#L159)
+Defined in: [packages/util/src/types.ts:150](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/types.ts#L150)
 
 Array of byte-form EIP-7702 authorization tuples.

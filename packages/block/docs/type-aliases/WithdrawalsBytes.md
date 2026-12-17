@@ -8,6 +8,6 @@
 
 > **WithdrawalsBytes** = `WithdrawalBytes`[]
 
-Defined in: [types.ts:158](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L158)
+Defined in: [types.ts:157](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L157)
 
 RLP-encoded withdrawal tuples for block serialization.

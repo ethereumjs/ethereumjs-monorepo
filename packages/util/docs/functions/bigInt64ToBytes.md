@@ -8,7 +8,7 @@
 
 > **bigInt64ToBytes**(`value`, `littleEndian?`): `Uint8Array`
 
-Defined in: [packages/util/src/bytes.ts:478](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/bytes.ts#L478)
+Defined in: [packages/util/src/bytes.ts:609](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/bytes.ts#L609)
 
 Convert a 64-bit bigint to an 8-byte Uint8Array.
 

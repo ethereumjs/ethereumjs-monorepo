@@ -8,7 +8,7 @@
 
 > **createEmptyBlock**(`headerData`, `opts?`): [`Block`](../classes/Block.md)
 
-Defined in: [block/constructors.ts:97](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/block/constructors.ts#L97)
+Defined in: [block/constructors.ts:105](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/block/constructors.ts#L105)
 
 Instantiate an empty block (header only) via [createBlockHeader](createBlockHeader.md).
 

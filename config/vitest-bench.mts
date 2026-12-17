@@ -42,7 +42,7 @@ export default defineConfig({
   environments: {
     ssr: {
       resolve: {
-        conditions: ['typescript'],
+        conditions: ['@ethereumjs/source'],
       },
     },
   },

@@ -8,7 +8,7 @@
 
 > **validateBlockAccessListGasLimit**(`bal`, `blockGasLimit`): `void`
 
-Defined in: [packages/util/src/bal/validation.ts:43](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/bal/validation.ts#L43)
+Defined in: [packages/util/src/bal/validation.ts:40](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/bal/validation.ts#L40)
 
 Ensures `bal_items <= block_gas_limit // ITEM_COST` (EIP-7928).
 
@@ -29,7 +29,3 @@ Ensures `bal_items <= block_gas_limit // ITEM_COST` (EIP-7928).
 ## Throws
 
 if the access list exceeds the block gas-derived item cap
-
-## Remarks
-
-Experimental (Amsterdam): may change on patch releases.

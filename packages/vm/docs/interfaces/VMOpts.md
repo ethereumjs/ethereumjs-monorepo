@@ -32,6 +32,22 @@ Default: `false`
 
 ***
 
+### binary?
+
+> `optional` **binary?**: `boolean`
+
+Defined in: [vm/src/types.ts:208](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/vm/src/types.ts#L208)
+
+Forward `EVMOpts.binary` on the nested [@ethereumjs/evm!createEVM](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/docs/functions/createEVM.md)
+instance. When unset, reads `BINARY_EVM=1` in Node. Default `false`.
+
+#### Remarks
+
+Experimental: API and functionality are not yet stable and may change across releases.
+Production usage should be evaluated with care depending on the use case.
+
+***
+
 ### blockchain?
 
 > `optional` **blockchain?**: `EVMMockBlockchainInterface`
@@ -74,7 +90,7 @@ Default setup if no `Common` instance is provided:
 
 > `optional` **evm?**: `EVMInterface`
 
-Defined in: [vm/src/types.ts:181](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/vm/src/types.ts#L181)
+Defined in: [vm/src/types.ts:191](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/vm/src/types.ts#L191)
 
 Use a custom EVM to run Messages on. If this is not present, use the default EVM.
 
@@ -84,7 +100,7 @@ Use a custom EVM to run Messages on. If this is not present, use the default EVM
 
 > `optional` **evmOpts?**: `EVMOpts`
 
-Defined in: [vm/src/types.ts:189](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/vm/src/types.ts#L189)
+Defined in: [vm/src/types.ts:199](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/vm/src/types.ts#L199)
 
 Often there is no need to provide a full custom EVM but only a few options need to be
 adopted. This option allows to provide a custom set of EVM options to be passed.
@@ -97,7 +113,7 @@ Note: This option will throw if used in conjunction with a full custom EVM passe
 
 > `optional` **params?**: `ParamsDict`
 
-Defined in: [vm/src/types.ts:176](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/vm/src/types.ts#L176)
+Defined in: [vm/src/types.ts:186](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/vm/src/types.ts#L186)
 
 VM parameters sorted by EIP can be found in the exported `paramsVM` dictionary,
 which is internally passed to the associated `@ethereumjs/common` instance which
@@ -116,11 +132,26 @@ params['1559']['elasticityMultiplier'] = 10 // 2
 
 ***
 
+### preinstallSystemContracts?
+
+> `optional` **preinstallSystemContracts?**: `boolean`
+
+Defined in: [vm/src/types.ts:158](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/vm/src/types.ts#L158)
+
+If true, install bytecode for checked system contracts required by the active hardfork
+(CL request contracts and similar) on the first [runBlock](../functions/runBlock.md) or [BlockBuilder.build](../classes/BlockBuilder.md#build),
+after you fund lab accounts on the state manager. Pass a fresh options object to each
+[createVM](../functions/createVM.md) call. Does not replace mainnet genesis.
+
+Default: `false`
+
+***
+
 ### profilerOpts?
 
 > `optional` **profilerOpts?**: [`VMProfilerOpts`](../type-aliases/VMProfilerOpts.md)
 
-Defined in: [vm/src/types.ts:194](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/vm/src/types.ts#L194)
+Defined in: [vm/src/types.ts:213](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/vm/src/types.ts#L213)
 
 Optional VM performance profiler settings (mutually exclusive report targets).
 
@@ -130,7 +161,7 @@ Optional VM performance profiler settings (mutually exclusive report targets).
 
 > `optional` **setHardfork?**: `boolean` \| `BigIntLike`
 
-Defined in: [vm/src/types.ts:159](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/vm/src/types.ts#L159)
+Defined in: [vm/src/types.ts:169](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/vm/src/types.ts#L169)
 
 Set the hardfork either by timestamp (for HFs from Shanghai onwards) or by block number
 for older Hfs.

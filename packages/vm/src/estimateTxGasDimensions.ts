@@ -1,5 +1,9 @@
 import { activeCostPerStateByte } from '@ethereumjs/evm'
-import { getCalldataFloorGas, getMinimumGasLimit } from '@ethereumjs/tx'
+import {
+  getCalldataFloorGas,
+  getEip2780RecipientRegularGas,
+  getMinimumGasLimit,
+} from '@ethereumjs/tx'
 import { Address, BIGINT_0, bigIntToUnpaddedBytes, generateAddress } from '@ethereumjs/util'
 
 import type { TypedTransaction } from '@ethereumjs/tx'
@@ -12,8 +16,6 @@ import type { VM } from './vm.ts'
  * State gas is the EIP-8037 new-account charge for a value-bearing call to an
  * empty recipient, or for a create whose target is not already alive. It does
  * **not** simulate execution (SSTORE, inner CREATE, 7702 auth state, …).
- *
- * @remarks Experimental (Amsterdam): may change on patch releases.
  */
 export interface TxGasDimensionsEstimate {
   /** Tx-level minimum (`max(intrinsic, floor)`); no state dimension. */
@@ -61,8 +63,6 @@ function isCreateTx(tx: TypedTransaction): boolean {
  *
  * Does not execute the transaction; use before signing to set `gasLimit` under EIP-8037.
  *
- * @remarks Experimental (Amsterdam): may change on patch releases.
- *
  * @example
  * ```ts
  * const dims = await estimateTxGasDimensions(vm, unsignedTx, { sender })
@@ -75,7 +75,13 @@ export async function estimateTxGasDimensions(
   opts?: { sender?: Address },
 ): Promise<TxGasDimensionsEstimate> {
   const sender = resolveSender(tx, opts?.sender)
-  const intrinsicRegular = tx.getIntrinsicGas()
+  let intrinsicRegular = tx.getIntrinsicGas()
+  if (sender !== undefined && tx.common.isActivatedEIP(2780)) {
+    intrinsicRegular =
+      intrinsicRegular -
+      getEip2780RecipientRegularGas(tx) +
+      getEip2780RecipientRegularGas(tx, sender)
+  }
   const floor = getCalldataFloorGas(tx, sender)
   const minimumGasLimit = getMinimumGasLimit(tx, sender)
 

@@ -63,7 +63,7 @@ export const paramsTx: ParamsDict = {
     totalCostFloorPerToken: 10,
   },
   /**
-   * Reduce intrinsic transaction gas (Amsterdam, experimental).
+   * Reduce intrinsic transaction gas (Amsterdam).
    * `txGas` is TX_BASE. Recipient/value/log extras are also intrinsic
    * (self-transfers skip them) and anchor the EIP-7623 calldata floor
    * together with TX_BASE / CREATE_ACCESS. Charge constants are mirrored
@@ -77,7 +77,7 @@ export const paramsTx: ParamsDict = {
     txRecipientAccessGas: 3000, // Recipient cost for a non-self-transfer call (= COLD_ACCOUNT_ACCESS under EIP-8038)
   },
   /**
-   * Access list data pricing (Amsterdam, experimental).
+   * Access list data pricing (Amsterdam).
    * Repriced to match COLD_ACCOUNT_ACCESS / COLD_STORAGE_ACCESS under EIP-8038
    * before v8. EIP-8038 then sets intrinsic to cold minus WARM_ACCESS (2900).
    * The floor-token component (80 tokens/address + 128 tokens/storage key at

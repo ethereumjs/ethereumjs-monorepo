@@ -6,7 +6,7 @@
 
 # Interface: StatelessVerkleStateManagerOpts
 
-Defined in: [types.ts:71](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/types.ts#L71)
+Defined in: [packages/statemanager/src/types.ts:156](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/types.ts#L156)
 
 Options for a stateless Verkle-backed state manager (requires `common` with verkle crypto).
 
@@ -20,7 +20,7 @@ Options for a stateless Verkle-backed state manager (requires `common` with verk
 
 > `optional` **caches?**: [`Caches`](../classes/Caches.md)
 
-Defined in: [types.ts:73](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/types.ts#L73)
+Defined in: [packages/statemanager/src/types.ts:158](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/types.ts#L158)
 
 ***
 
@@ -28,7 +28,7 @@ Defined in: [types.ts:73](https://github.com/ethereumjs/ethereumjs-monorepo/blob
 
 > **common**: [`Common`](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/docs/classes/Common.md)
 
-Defined in: [types.ts:72](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/types.ts#L72)
+Defined in: [packages/statemanager/src/types.ts:157](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/types.ts#L157)
 
 The common to use
 

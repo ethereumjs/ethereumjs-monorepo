@@ -31,7 +31,7 @@ Defined in: [types.ts:71](https://github.com/ethereumjs/ethereumjs-monorepo/blob
 
 A [@ethereumjs/common!Common](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/docs/classes/Common.md) object defining the chain and hardfork for the transaction.
 
-Object will be internally copied so that tx behavior don't incidentally
+Object will be internally copied so that tx behavior does not incidentally
 change on future HF changes.
 
 Default: [@ethereumjs/common!Common](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/docs/classes/Common.md) object set to `mainnet` and the default hardfork as defined in the [@ethereumjs/common!Common](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/docs/classes/Common.md) class.

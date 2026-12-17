@@ -6,7 +6,7 @@
 
 # Interface: EncodedBinaryTreeState
 
-Defined in: [types.ts:92](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/types.ts#L92)
+Defined in: [packages/statemanager/src/types.ts:177](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/types.ts#L177)
 
 Same as [BinaryTreeState](BinaryTreeState.md) with encoded hex values.
 

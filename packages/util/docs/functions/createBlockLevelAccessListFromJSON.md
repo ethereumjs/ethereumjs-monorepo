@@ -8,7 +8,7 @@
 
 > **createBlockLevelAccessListFromJSON**(`json`): [`BlockLevelAccessList`](../classes/BlockLevelAccessList.md)
 
-Defined in: [packages/util/src/bal/index.ts:622](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/bal/index.ts#L622)
+Defined in: [packages/util/src/bal/index.ts:637](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/bal/index.ts#L637)
 
 Parses a JSON block access list (fixture / Engine API order).
 
@@ -21,7 +21,3 @@ Parses a JSON block access list (fixture / Engine API order).
 ## Returns
 
 [`BlockLevelAccessList`](../classes/BlockLevelAccessList.md)
-
-## Remarks
-
-Experimental (Amsterdam): may change on patch releases.

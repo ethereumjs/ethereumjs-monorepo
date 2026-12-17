@@ -8,9 +8,9 @@
 
 > **accountBodyToRLP**(`body`, `couldBeSlim?`): `Uint8Array`\<`ArrayBufferLike`\>
 
-Defined in: [packages/util/src/account.ts:652](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/account.ts#L652)
+Defined in: [packages/util/src/account.ts:643](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/account.ts#L643)
 
-Converts a slim account (per snap protocol spec) to the RLP encoded version of the account
+RLP-encode a four-field account body, optionally expanding snap slim sentinels first.
 
 ## Parameters
 
@@ -18,14 +18,12 @@ Converts a slim account (per snap protocol spec) to the RLP encoded version of t
 
 [`AccountBodyBytes`](../type-aliases/AccountBodyBytes.md)
 
-Array of 4 Uint8Array-like items to represent the account
-
 ### couldBeSlim?
 
 `boolean` = `true`
 
+When true, treat empty `storageRoot` / `codeHash` as default trie sentinels
+
 ## Returns
 
 `Uint8Array`\<`ArrayBufferLike`\>
-
-RLP encoded version of the account

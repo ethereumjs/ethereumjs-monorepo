@@ -6,13 +6,19 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/)
 (modification: no type change headlines) and this project adheres to
 [Semantic Versioning](http://semver.org/spec/v2.0.0.html).
 
-## Unreleased
+## 10.2.0 - 2026-12-17
 
-### `@ethereumjs/wallet`
+Part of the [EthereumJS v10.2.0](https://github.com/ethereumjs/ethereumjs-monorepo/releases/tag/v10.2.0) release round.
 
-- Restored `@ethereumjs/wallet` to the active `v10` release round and PR CI (`static` job). Because the underlying crypto integration was freshly rewritten, this package is marked **under re-activation review** until the next minor release completes a dedicated S0 security review.
-- Migrated runtime crypto dependencies directly to `@noble/ciphers`, `@noble/hashes`, `@scure/base`, and `@scure/bip32`, dropping `ethereum-cryptography`, `js-md5`, and `uuid` with full public API compatibility.
-- Hardened S0 key handling and keystore parsing: defensive copying on private/public key inputs and getters, constant-time V3 MAC verification, V3 cipher allowlist (`aes-128-ctr`, `aes-128-cbc`) with consistent PKCS#7 padding, bounded `scrypt`/`pbkdf2` KDF work factors and strict hex/structural guards, `@scure/bip32` validation for `xprv`/`xpub` imports, BIP-39 word-count validation in `fromMnemonic()`, best-effort zeroization of transient key/KDF buffers, non-mutating UUID v4 formatting and V3 option merging, stateless vanity regex handling, and `isValidPrivate` key-generation loop guards.
+### Re-activation & S0 hardening *(Under re-activation review)*
+
+> **Under re-activation review:** `@ethereumjs/wallet` returns to the active `v10` release line (from `10.0.0`) with a freshly rewritten pure-JS crypto integration. It remains marked under re-activation review until the next minor release completes a dedicated S0 security review.
+
+### Changes
+
+- Migrate runtime crypto dependencies directly to `@noble/ciphers`, `@noble/hashes`, `@scure/base`, and `@scure/bip32`, dropping `ethereum-cryptography`, `js-md5`, and `uuid` with full public API compatibility, see PR [#4516](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4516)
+- Harden S0 key handling and V3 keystore parsing: defensive copying on private/public key inputs and getters, constant-time V3 MAC verification, V3 cipher allowlist (`aes-128-ctr`, `aes-128-cbc`) with consistent PKCS#7 padding, bounded `scrypt`/`pbkdf2` KDF work factors and strict hex/structural guards, `@scure/bip32` validation for `xprv`/`xpub` imports, BIP-39 word-count validation in `fromMnemonic()`, best-effort zeroization of transient key/KDF buffers, non-mutating UUID v4 formatting and V3 option merging, stateless vanity regex handling, and `isValidPrivate` key-generation loop guards, see PR [#4516](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4516)
+- Require Node.js ≥ 22, fix `package.json` `homepage`/`bugs` links, and clean package `exports` / tarball packaging, see PR [#4388](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4388), [#4519](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4519)
 
 ## 10.0.0 - 2025-04-29
 

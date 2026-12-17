@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/)
 (modification: no type change headlines) and this project adheres to
 [Semantic Versioning](http://semver.org/spec/v2.0.0.html).
 
+## 10.2.0 - 2026-12-17
+
+Part of the [EthereumJS v10.2.0](https://github.com/ethereumjs/ethereumjs-monorepo/releases/tag/v10.2.0) release round.
+
+### Changes
+
+- Clarify chain ID mismatch error messages, see PR [#4413](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4413)
+- Document and unify independent header vs. block head pointer update rules internally (no public API or on-disk key changes), see PR [#4408](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4408)
+- Require Node.js ≥ 22, update `@noble/*` runtime deps to `^2.4.0`, and clean package `exports` / tarball packaging, see PR [#4385](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4385), [#4388](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4388), [#4519](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4519)
+
 ## 10.1.3 - 2026-08-21
 
 ### Release round overview

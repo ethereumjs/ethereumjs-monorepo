@@ -8,18 +8,17 @@
 
 > **createCustomCommon**(`partialConfig`, `baseChain`, `opts?`): [`Common`](../classes/Common.md)
 
-Defined in: [constructors.ts:22](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/constructors.ts#L22)
+Defined in: [constructors.ts:17](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/constructors.ts#L17)
 
-Creates a [Common](../classes/Common.md) object for a custom chain, based on a standard one.
-
-It uses all the [Chain](../type-aliases/Chain.md) parameters from the baseChain option except the ones overridden
-in a provided `partialConfig` object. Some usage example:
+Build a [Common](../classes/Common.md) for a custom chain by overriding fields on a preset [ChainConfig](../interfaces/ChainConfig.md).
 
 ```javascript
 import { createCustomCommon, Mainnet } from '@ethereumjs/common'
 
-createCustomCommon({chainId: 123}, Mainnet)
+createCustomCommon({ chainId: 123 }, Mainnet)
 ```
+
+Hardfork, EIPs, params, and [BaseOpts.customCrypto](../interfaces/BaseOpts.md#customcrypto) come from `opts` when provided.
 
 ## Parameters
 
@@ -27,19 +26,13 @@ createCustomCommon({chainId: 123}, Mainnet)
 
 `Partial`\<[`ChainConfig`](../interfaces/ChainConfig.md)\>
 
-Custom parameter dict
-
 ### baseChain
 
 [`ChainConfig`](../interfaces/ChainConfig.md)
 
-`ChainConfig` chain configuration taken as a base chain, e.g. `Mainnet` (exported at root level)
-
 ### opts?
 
 [`BaseOpts`](../interfaces/BaseOpts.md) = `{}`
-
-Custom chain options to set various [BaseOpts](../interfaces/BaseOpts.md)
 
 ## Returns
 

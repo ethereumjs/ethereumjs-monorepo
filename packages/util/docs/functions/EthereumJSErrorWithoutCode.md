@@ -8,7 +8,9 @@
 
 > **EthereumJSErrorWithoutCode**(`message?`, `stack?`): [`EthereumJSError`](../classes/EthereumJSError.md)\<\{ `code`: `string`; \}\>
 
-Defined in: [packages/rlp/src/errors.ts:55](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/rlp/src/errors.ts#L55)
+Defined in: [packages/rlp/src/errors.ts:51](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/rlp/src/errors.ts#L51)
+
+Build an [EthereumJSError](../classes/EthereumJSError.md) with [DEFAULT\_ERROR\_CODE](../variables/DEFAULT_ERROR_CODE.md) (legacy RLP throws).
 
 ## Parameters
 
@@ -26,8 +28,4 @@ Defined in: [packages/rlp/src/errors.ts:55](https://github.com/ethereumjs/ethere
 
 ## Deprecated
 
-Use `EthereumJSError` with a set error code instead
-
-## Throws
-
-Always uses [DEFAULT\_ERROR\_CODE](../variables/DEFAULT_ERROR_CODE.md)
+Use `new EthereumJSError({ code: '…' }, message)` with a stable code.

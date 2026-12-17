@@ -6,7 +6,7 @@
 
 # Interface: BlockData
 
-Defined in: [types.ts:147](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L147)
+Defined in: [types.ts:146](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L146)
 
 A block's data.
 
@@ -16,7 +16,7 @@ A block's data.
 
 > `optional` **header?**: [`HeaderData`](HeaderData.md)
 
-Defined in: [types.ts:151](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L151)
+Defined in: [types.ts:150](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L150)
 
 Header data for the block
 
@@ -26,7 +26,7 @@ Header data for the block
 
 > `optional` **transactions?**: (`LegacyTxData` \| `AccessList2930TxData` \| `FeeMarketEIP1559TxData` \| `EOACode7702TxData` \| `BlobEIP4844TxData`)[]
 
-Defined in: [types.ts:152](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L152)
+Defined in: [types.ts:151](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L151)
 
 ***
 
@@ -34,7 +34,7 @@ Defined in: [types.ts:152](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > `optional` **uncleHeaders?**: [`HeaderData`](HeaderData.md)[]
 
-Defined in: [types.ts:153](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L153)
+Defined in: [types.ts:152](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L152)
 
 ***
 
@@ -42,4 +42,4 @@ Defined in: [types.ts:153](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > `optional` **withdrawals?**: `WithdrawalData`[]
 
-Defined in: [types.ts:154](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L154)
+Defined in: [types.ts:153](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L153)

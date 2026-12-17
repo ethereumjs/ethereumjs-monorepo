@@ -8,18 +8,15 @@
 
 > **intToUnpaddedBytes**(`value`): `Uint8Array`
 
-Defined in: [packages/util/src/bytes.ts:380](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/bytes.ts#L380)
+Defined in: [packages/util/src/bytes.ts:474](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/bytes.ts#L474)
 
-Convert value from number to an unpadded Uint8Array
-(useful for RLP transport)
+Encode a non-negative safe integer as minimal big-endian bytes (RLP-style).
 
 ## Parameters
 
 ### value
 
 `number`
-
-the bigint to convert
 
 ## Returns
 

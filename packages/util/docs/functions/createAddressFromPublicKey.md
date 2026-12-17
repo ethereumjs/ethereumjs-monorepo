@@ -8,7 +8,7 @@
 
 > **createAddressFromPublicKey**(`pubKey`): [`Address`](../classes/Address.md)
 
-Defined in: [packages/util/src/address.ts:108](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/address.ts#L108)
+Defined in: [packages/util/src/address.ts:106](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/address.ts#L106)
 
 Returns an address for a given public key.
 

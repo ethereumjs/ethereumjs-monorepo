@@ -8,7 +8,7 @@
 
 > **isAccessList**(`input`): `input is AccessList`
 
-Defined in: [types.ts:130](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L130)
+Defined in: [types.ts:135](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L135)
 
 Type guard to check if input is AccessList format
 

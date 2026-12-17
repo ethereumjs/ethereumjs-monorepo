@@ -32,6 +32,8 @@ export type BeaconPayloadJSON = {
   excess_blob_gas?: NumericString
   parent_beacon_block_root?: PrefixedHexString
   requests_hash?: PrefixedHexString
+  block_access_list_hash?: PrefixedHexString
+  slot_number?: NumericString
 }
 
 /**
@@ -76,6 +78,12 @@ export function executionPayloadFromBeaconPayload(payload: BeaconPayloadJSON): E
   }
   if (payload.requests_hash !== undefined && payload.requests_hash !== null) {
     executionPayload.requestsHash = payload.requests_hash
+  }
+  if (payload.block_access_list_hash !== undefined && payload.block_access_list_hash !== null) {
+    executionPayload.blockAccessListHash = payload.block_access_list_hash
+  }
+  if (payload.slot_number !== undefined && payload.slot_number !== null) {
+    executionPayload.slotNumber = bigIntToHex(BigInt(payload.slot_number))
   }
 
   return executionPayload

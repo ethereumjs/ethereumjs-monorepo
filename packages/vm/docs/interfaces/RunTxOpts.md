@@ -6,7 +6,7 @@
 
 # Interface: RunTxOpts
 
-Defined in: [vm/src/types.ts:414](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/vm/src/types.ts#L414)
+Defined in: [vm/src/types.ts:427](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/vm/src/types.ts#L427)
 
 Options for the `runTx` method.
 
@@ -16,7 +16,7 @@ Options for the `runTx` method.
 
 > `optional` **block?**: [`Block`](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/docs/classes/Block.md)
 
-Defined in: [vm/src/types.ts:419](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/vm/src/types.ts#L419)
+Defined in: [vm/src/types.ts:432](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/vm/src/types.ts#L432)
 
 The [Block](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/docs/classes/Block.md) the transaction belongs to.
 If omitted, a default blank block is used.
@@ -27,7 +27,7 @@ If omitted, a default blank block is used.
 
 > `optional` **blockGasUsed?**: `bigint`
 
-Defined in: [vm/src/types.ts:467](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/vm/src/types.ts#L467)
+Defined in: [vm/src/types.ts:480](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/vm/src/types.ts#L480)
 
 To obtain an accurate tx receipt input the block gas used up until this tx.
 
@@ -37,7 +37,7 @@ To obtain an accurate tx receipt input the block gas used up until this tx.
 
 > `optional` **reportAccessList?**: `boolean`
 
-Defined in: [vm/src/types.ts:456](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/vm/src/types.ts#L456)
+Defined in: [vm/src/types.ts:469](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/vm/src/types.ts#L469)
 
 If true, adds a generated EIP-2930 access list
 to the `RunTxResult` returned.
@@ -54,7 +54,7 @@ Note: if this option is used with a custom [@ethereumjs/common!StateManagerInter
 
 > `optional` **reportPreimages?**: `boolean`
 
-Defined in: [vm/src/types.ts:462](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/vm/src/types.ts#L462)
+Defined in: [vm/src/types.ts:475](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/vm/src/types.ts#L475)
 
 If true, adds a hashedKey -> preimages mapping of all touched accounts
 to the `RunTxResult` returned.
@@ -65,7 +65,7 @@ to the `RunTxResult` returned.
 
 > `optional` **skipBalance?**: `boolean`
 
-Defined in: [vm/src/types.ts:432](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/vm/src/types.ts#L432)
+Defined in: [vm/src/types.ts:445](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/vm/src/types.ts#L445)
 
 Skip balance checks if true. Adds transaction cost to balance to ensure execution doesn't fail.
 
@@ -75,7 +75,7 @@ Skip balance checks if true. Adds transaction cost to balance to ensure executio
 
 > `optional` **skipBlockGasLimitValidation?**: `boolean`
 
-Defined in: [vm/src/types.ts:438](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/vm/src/types.ts#L438)
+Defined in: [vm/src/types.ts:451](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/vm/src/types.ts#L451)
 
 If true, skips the validation of the tx's gas limit
 against the block's gas limit.
@@ -86,7 +86,7 @@ against the block's gas limit.
 
 > `optional` **skipHardForkValidation?**: `boolean`
 
-Defined in: [vm/src/types.ts:444](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/vm/src/types.ts#L444)
+Defined in: [vm/src/types.ts:457](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/vm/src/types.ts#L457)
 
 If true, skips the hardfork validation of vm, block
 and tx
@@ -97,7 +97,7 @@ and tx
 
 > `optional` **skipNonce?**: `boolean`
 
-Defined in: [vm/src/types.ts:427](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/vm/src/types.ts#L427)
+Defined in: [vm/src/types.ts:440](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/vm/src/types.ts#L440)
 
 If true, skips the nonce check
 
@@ -107,6 +107,6 @@ If true, skips the nonce check
 
 > **tx**: `TypedTransaction`
 
-Defined in: [vm/src/types.ts:423](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/vm/src/types.ts#L423)
+Defined in: [vm/src/types.ts:436](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/vm/src/types.ts#L436)
 
 Signed transaction to execute

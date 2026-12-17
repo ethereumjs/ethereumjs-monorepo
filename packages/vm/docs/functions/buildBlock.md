@@ -8,7 +8,7 @@
 
 > **buildBlock**(`vm`, `opts`): `Promise`\<[`BlockBuilder`](../classes/BlockBuilder.md)\>
 
-Defined in: [vm/src/buildBlock.ts:544](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/vm/src/buildBlock.ts#L544)
+Defined in: [vm/src/buildBlock.ts:545](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/vm/src/buildBlock.ts#L545)
 
 Incrementally assembles a block by executing transactions against a [VM](../classes/VM.md).
 

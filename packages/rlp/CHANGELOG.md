@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/)
 (modification: no type change headlines) and this project adheres to
 [Semantic Versioning](http://semver.org/spec/v2.0.0.html).
 
+## 10.2.0 - 2026-12-17
+
+Part of the [EthereumJS v10.2.0](https://github.com/ethereumjs/ethereumjs-monorepo/releases/tag/v10.2.0) release round.
+
+### Changes
+
+- Reject `NaN`, `Infinity`, and non-integer `number` inputs in `RLP.encode()` instead of silently encoding `NaN` as `0x80`, see PR [#4460](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4460)
+- **Caveat:** Reject `number` and `bigint` inputs in `RLP.decode()` (pass `Uint8Array`, hex string, or byte array), see PR [#4458](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4458)
+- Require Node.js ≥ 22 and clean package `exports` / tarball packaging, see PR [#4388](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4388), [#4519](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4519)
+
 ## 10.1.3 - 2026-08-21
 
 ### Release round overview

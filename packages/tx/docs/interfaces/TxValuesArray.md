@@ -6,7 +6,7 @@
 
 # Interface: TxValuesArray
 
-Defined in: [types.ts:515](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L515)
+Defined in: [types.ts:530](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L530)
 
 Maps each [TransactionType](../variables/TransactionType.md) to its devp2p byte-array encoding.
 
@@ -16,7 +16,7 @@ Maps each [TransactionType](../variables/TransactionType.md) to its devp2p byte-
 
 > **0**: `LegacyTxValuesArray`
 
-Defined in: [types.ts:516](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L516)
+Defined in: [types.ts:531](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L531)
 
 ***
 
@@ -24,7 +24,7 @@ Defined in: [types.ts:516](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > **1**: `AccessList2930TxValuesArray`
 
-Defined in: [types.ts:517](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L517)
+Defined in: [types.ts:532](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L532)
 
 ***
 
@@ -32,7 +32,7 @@ Defined in: [types.ts:517](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > **2**: `FeeMarketEIP1559TxValuesArray`
 
-Defined in: [types.ts:518](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L518)
+Defined in: [types.ts:533](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L533)
 
 ***
 
@@ -40,7 +40,7 @@ Defined in: [types.ts:518](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > **3**: `BlobEIP4844TxValuesArray`
 
-Defined in: [types.ts:519](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L519)
+Defined in: [types.ts:534](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L534)
 
 ***
 
@@ -48,4 +48,4 @@ Defined in: [types.ts:519](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > **4**: `EOACode7702TxValuesArray`
 
-Defined in: [types.ts:520](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L520)
+Defined in: [types.ts:535](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L535)

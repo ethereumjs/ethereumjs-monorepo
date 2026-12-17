@@ -6,7 +6,7 @@
 
 # Interface: CachesStateManagerOpts
 
-Defined in: [cache/types.ts:38](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/cache/types.ts#L38)
+Defined in: [packages/statemanager/src/cache/types.ts:38](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/cache/types.ts#L38)
 
 Cache configuration passed into [Caches](../classes/Caches.md) / state manager constructors.
 
@@ -16,7 +16,7 @@ Cache configuration passed into [Caches](../classes/Caches.md) / state manager c
 
 > `optional` **account?**: `Partial`\<[`CacheOpts`](CacheOpts.md)\>
 
-Defined in: [cache/types.ts:40](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/cache/types.ts#L40)
+Defined in: [packages/statemanager/src/cache/types.ts:40](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/cache/types.ts#L40)
 
 Account cache options.
 
@@ -26,7 +26,7 @@ Account cache options.
 
 > `optional` **code?**: `Partial`\<[`CacheOpts`](CacheOpts.md)\>
 
-Defined in: [cache/types.ts:42](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/cache/types.ts#L42)
+Defined in: [packages/statemanager/src/cache/types.ts:42](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/cache/types.ts#L42)
 
 Contract code cache options.
 
@@ -36,6 +36,6 @@ Contract code cache options.
 
 > `optional` **storage?**: `Partial`\<[`CacheOpts`](CacheOpts.md)\>
 
-Defined in: [cache/types.ts:44](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/cache/types.ts#L44)
+Defined in: [packages/statemanager/src/cache/types.ts:44](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/cache/types.ts#L44)
 
 Storage slot cache options.

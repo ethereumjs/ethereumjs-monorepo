@@ -8,7 +8,7 @@
 
 > **createBlockFromRLP**(`serialized`, `opts?`): [`Block`](../classes/Block.md)
 
-Defined in: [block/constructors.ts:183](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/block/constructors.ts#L183)
+Defined in: [block/constructors.ts:191](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/block/constructors.ts#L191)
 
 Instantiate a block from RLP-serialized bytes.
 

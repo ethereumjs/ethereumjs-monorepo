@@ -12,7 +12,8 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/ethereumjs/ethereumjs-monorepo.git"
+    "url": "https://github.com/ethereumjs/ethereumjs-monorepo.git",
+    "directory": "packages/statemanager"
   },
   "license": "MPL-2.0",
   "author": "EthereumJS Team",
@@ -24,19 +25,23 @@
   "exports": {
     ".": {
       "import": {
-        "typescript": "./src/index.ts",
+        "@ethereumjs/source": "./src/index.ts",
+        "types": "./dist/esm/index.d.ts",
         "default": "./dist/esm/index.js"
       },
       "require": {
-        "typescript": "./src/index.ts",
+        "@ethereumjs/source": "./src/index.ts",
+        "types": "./dist/cjs/index.d.ts",
         "default": "./dist/cjs/index.js"
       }
     }
   },
   "main": "dist/cjs/index.js",
   "module": "dist/esm/index.js",
+  "types": "dist/cjs/index.d.ts",
   "files": [
-    "dist",
+    "dist/esm",
+    "dist/cjs",
     "src"
   ],
   "scripts": {
@@ -50,7 +55,7 @@
     "examples:build": "node ../../scripts/embed-examples.mjs README.md",
     "lint": "npm run biome && node ../../config/cli/eslint.mjs",
     "lint:fix": "npm run biome:fix && node ../../config/cli/eslint.mjs --fix",
-    "prepublishOnly": "../../config/cli/prepublish.sh && npm run test:node",
+    "prepublishOnly": "../../config/cli/prepublish.sh",
     "test": "npm run test:node && npm run test:browser",
     "test:browser": "npx vitest run --config=./vitest.config.browser.mts",
     "test:node": "npx vitest run -c ../../config/vitest.config.mts",

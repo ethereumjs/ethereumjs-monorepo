@@ -8,6 +8,6 @@
 
 > **ToBytesInputTypes** = [`PrefixedHexString`](PrefixedHexString.md) \| `number` \| `bigint` \| `Uint8Array` \| `number`[] \| [`TransformableToBytes`](../interfaces/TransformableToBytes.md) \| `null` \| `undefined`
 
-Defined in: [packages/util/src/bytes.ts:217](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/bytes.ts#L217)
+Defined in: [packages/util/src/bytes.ts:327](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/bytes.ts#L327)
 
 Union of values accepted by [toBytes](../functions/toBytes.md).

@@ -8,7 +8,7 @@
 
 > **isValidChecksumAddress**(`hexAddress`, `eip1191ChainId?`): `boolean`
 
-Defined in: [packages/util/src/account.ts:463](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/account.ts#L463)
+Defined in: [packages/util/src/account.ts:459](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/account.ts#L459)
 
 Checks if the address is a valid checksummed address.
 

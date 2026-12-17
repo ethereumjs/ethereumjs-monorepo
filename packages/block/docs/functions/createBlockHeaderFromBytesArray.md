@@ -8,7 +8,7 @@
 
 > **createBlockHeaderFromBytesArray**(`values`, `opts?`): [`BlockHeader`](../classes/BlockHeader.md)
 
-Defined in: [header/constructors.ts:26](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/header/constructors.ts#L26)
+Defined in: [header/constructors.ts:158](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/header/constructors.ts#L158)
 
 Instantiate a block header from RLP-encoded field values.
 

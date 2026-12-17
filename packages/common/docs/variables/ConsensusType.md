@@ -8,7 +8,7 @@
 
 > **ConsensusType**: `object`
 
-Defined in: [enums.ts:104](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/enums.ts#L104)
+Defined in: [enums.ts:103](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/enums.ts#L103)
 
 Consensus engine family enum.
 

@@ -8,17 +8,15 @@
 
 > **bigIntMin**(...`args`): `bigint`
 
-Defined in: [packages/util/src/bytes.ts:347](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/bytes.ts#L347)
+Defined in: [packages/util/src/bytes.ts:446](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/bytes.ts#L446)
 
-Calculates min BigInt from an array of BigInts
+Return the smallest of the given bigints.
 
 ## Parameters
 
 ### args
 
 ...`bigint`[]
-
-array of bigints
 
 ## Returns
 

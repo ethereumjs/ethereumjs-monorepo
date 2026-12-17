@@ -6,7 +6,7 @@
 
 # Interface: JSONRPCTx
 
-Defined in: [types.ts:662](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L662)
+Defined in: [types.ts:677](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L677)
 
 JSON-RPC transaction object shape (`eth_getTransactionByHash`).
 
@@ -18,7 +18,7 @@ Based on https://ethereum.org/en/developers/docs/apis/json-rpc/
 
 > `optional` **accessList?**: `JSONAccessListItem`[]
 
-Defined in: [types.ts:671](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L671)
+Defined in: [types.ts:686](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L686)
 
 ***
 
@@ -26,7 +26,7 @@ Defined in: [types.ts:671](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > `optional` **blobVersionedHashes?**: `string`[]
 
-Defined in: [types.ts:683](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L683)
+Defined in: [types.ts:698](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L698)
 
 ***
 
@@ -34,7 +34,7 @@ Defined in: [types.ts:683](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > **blockHash**: `string` \| `null`
 
-Defined in: [types.ts:663](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L663)
+Defined in: [types.ts:678](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L678)
 
 ***
 
@@ -42,7 +42,7 @@ Defined in: [types.ts:663](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > **blockNumber**: `string` \| `null`
 
-Defined in: [types.ts:664](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L664)
+Defined in: [types.ts:679](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L679)
 
 ***
 
@@ -50,7 +50,7 @@ Defined in: [types.ts:664](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > `optional` **chainId?**: `string`
 
-Defined in: [types.ts:672](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L672)
+Defined in: [types.ts:687](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L687)
 
 ***
 
@@ -58,7 +58,7 @@ Defined in: [types.ts:672](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > **from**: `string`
 
-Defined in: [types.ts:665](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L665)
+Defined in: [types.ts:680](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L680)
 
 ***
 
@@ -66,7 +66,7 @@ Defined in: [types.ts:665](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > **gas**: `string`
 
-Defined in: [types.ts:666](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L666)
+Defined in: [types.ts:681](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L681)
 
 ***
 
@@ -74,7 +74,7 @@ Defined in: [types.ts:666](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > **gasPrice**: `string`
 
-Defined in: [types.ts:667](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L667)
+Defined in: [types.ts:682](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L682)
 
 ***
 
@@ -82,7 +82,7 @@ Defined in: [types.ts:667](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > **hash**: `string`
 
-Defined in: [types.ts:673](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L673)
+Defined in: [types.ts:688](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L688)
 
 ***
 
@@ -90,7 +90,7 @@ Defined in: [types.ts:673](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > **input**: `string`
 
-Defined in: [types.ts:674](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L674)
+Defined in: [types.ts:689](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L689)
 
 ***
 
@@ -98,7 +98,7 @@ Defined in: [types.ts:674](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > `optional` **maxFeePerBlobGas?**: `string`
 
-Defined in: [types.ts:682](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L682)
+Defined in: [types.ts:697](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L697)
 
 ***
 
@@ -106,7 +106,7 @@ Defined in: [types.ts:682](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > `optional` **maxFeePerGas?**: `string`
 
-Defined in: [types.ts:668](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L668)
+Defined in: [types.ts:683](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L683)
 
 ***
 
@@ -114,7 +114,7 @@ Defined in: [types.ts:668](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > `optional` **maxPriorityFeePerGas?**: `string`
 
-Defined in: [types.ts:669](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L669)
+Defined in: [types.ts:684](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L684)
 
 ***
 
@@ -122,7 +122,7 @@ Defined in: [types.ts:669](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > **nonce**: `string`
 
-Defined in: [types.ts:675](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L675)
+Defined in: [types.ts:690](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L690)
 
 ***
 
@@ -130,7 +130,7 @@ Defined in: [types.ts:675](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > **r**: `string`
 
-Defined in: [types.ts:680](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L680)
+Defined in: [types.ts:695](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L695)
 
 ***
 
@@ -138,7 +138,7 @@ Defined in: [types.ts:680](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > **s**: `string`
 
-Defined in: [types.ts:681](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L681)
+Defined in: [types.ts:696](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L696)
 
 ***
 
@@ -146,7 +146,7 @@ Defined in: [types.ts:681](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > **to**: `string` \| `null`
 
-Defined in: [types.ts:676](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L676)
+Defined in: [types.ts:691](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L691)
 
 ***
 
@@ -154,7 +154,7 @@ Defined in: [types.ts:676](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > **transactionIndex**: `string` \| `null`
 
-Defined in: [types.ts:677](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L677)
+Defined in: [types.ts:692](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L692)
 
 ***
 
@@ -162,7 +162,7 @@ Defined in: [types.ts:677](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > **type**: `string`
 
-Defined in: [types.ts:670](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L670)
+Defined in: [types.ts:685](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L685)
 
 ***
 
@@ -170,7 +170,7 @@ Defined in: [types.ts:670](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > **v**: `string`
 
-Defined in: [types.ts:679](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L679)
+Defined in: [types.ts:694](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L694)
 
 ***
 
@@ -178,7 +178,7 @@ Defined in: [types.ts:679](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > **value**: `string`
 
-Defined in: [types.ts:678](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L678)
+Defined in: [types.ts:693](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L693)
 
 ***
 
@@ -186,4 +186,4 @@ Defined in: [types.ts:678](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > `optional` **yParity?**: `string`
 
-Defined in: [types.ts:684](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L684)
+Defined in: [types.ts:699](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L699)

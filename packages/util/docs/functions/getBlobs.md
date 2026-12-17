@@ -8,7 +8,7 @@
 
 > **getBlobs**(`input`): `` `0x${string}` ``[]
 
-Defined in: [packages/util/src/blobs.ts:63](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/blobs.ts#L63)
+Defined in: [packages/util/src/blobs.ts:64](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/blobs.ts#L64)
 
 EIP-4844: Converts UTF-8 string(s) into EIP-4844 blob format.
 
@@ -28,7 +28,7 @@ Single UTF-8 string or array of UTF-8 strings to encode
 
 `` `0x${string}` ``[]
 
-Array of hex-prefixed blob strings (0x...), one blob per 131,071 useful bytes per input
+Array of hex-prefixed blob strings (0x...), sized by useful capacity (31 bytes per field element)
 
 ## Throws
 

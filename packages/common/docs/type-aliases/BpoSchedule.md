@@ -8,7 +8,7 @@
 
 > **BpoSchedule** = `object`
 
-Defined in: [types.ts:216](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/types.ts#L216)
+Defined in: [types.ts:273](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/types.ts#L273)
 
 Blob gas schedule parameters for a blob-parameter-only fork.
 
@@ -18,7 +18,7 @@ Blob gas schedule parameters for a blob-parameter-only fork.
 
 > **blobGasPriceUpdateFraction**: `bigint`
 
-Defined in: [types.ts:219](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/types.ts#L219)
+Defined in: [types.ts:276](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/types.ts#L276)
 
 ***
 
@@ -26,7 +26,7 @@ Defined in: [types.ts:219](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > **maxBlobGasPerBlock**: `bigint`
 
-Defined in: [types.ts:218](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/types.ts#L218)
+Defined in: [types.ts:275](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/types.ts#L275)
 
 ***
 
@@ -34,4 +34,4 @@ Defined in: [types.ts:218](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > **targetBlobGasPerBlock**: `bigint`
 
-Defined in: [types.ts:217](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/types.ts#L217)
+Defined in: [types.ts:274](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/types.ts#L274)

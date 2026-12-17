@@ -8,7 +8,7 @@
 
 > **createEIP7708TransferLog**(`from`, `to`, `value`): [`Log`](../type-aliases/Log.md)
 
-Defined in: [eip7708.ts:46](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/eip7708.ts#L46)
+Defined in: [eip7708.ts:39](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/eip7708.ts#L39)
 
 Builds an EIP-7708 ETH transfer log for CALL/CREATE value moves.
 
@@ -29,7 +29,3 @@ Builds an EIP-7708 ETH transfer log for CALL/CREATE value moves.
 ## Returns
 
 [`Log`](../type-aliases/Log.md)
-
-## Remarks
-
-Experimental (Amsterdam): may change on patch releases.

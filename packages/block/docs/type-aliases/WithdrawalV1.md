@@ -8,7 +8,7 @@
 
 > **WithdrawalV1** = `object`
 
-Defined in: [types.ts:257](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L257)
+Defined in: [types.ts:256](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L256)
 
 Withdrawal entry in beacon/Engine API v1 hex encoding.
 
@@ -18,7 +18,7 @@ Withdrawal entry in beacon/Engine API v1 hex encoding.
 
 > **address**: `PrefixedHexString`
 
-Defined in: [types.ts:260](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L260)
+Defined in: [types.ts:259](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L259)
 
 ***
 
@@ -26,7 +26,7 @@ Defined in: [types.ts:260](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > **amount**: `PrefixedHexString`
 
-Defined in: [types.ts:261](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L261)
+Defined in: [types.ts:260](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L260)
 
 ***
 
@@ -34,7 +34,7 @@ Defined in: [types.ts:261](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > **index**: `PrefixedHexString`
 
-Defined in: [types.ts:258](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L258)
+Defined in: [types.ts:257](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L257)
 
 ***
 
@@ -42,4 +42,4 @@ Defined in: [types.ts:258](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > **validatorIndex**: `PrefixedHexString`
 
-Defined in: [types.ts:259](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L259)
+Defined in: [types.ts:258](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L258)

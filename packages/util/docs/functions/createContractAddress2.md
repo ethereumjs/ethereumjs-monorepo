@@ -8,7 +8,7 @@
 
 > **createContractAddress2**(`from`, `salt`, `initCode`): [`Address`](../classes/Address.md)
 
-Defined in: [packages/util/src/address.ts:146](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/address.ts#L146)
+Defined in: [packages/util/src/address.ts:144](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/address.ts#L144)
 
 Generates an address for a contract created using CREATE2.
 

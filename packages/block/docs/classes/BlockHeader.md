@@ -6,7 +6,7 @@
 
 # Class: BlockHeader
 
-Defined in: [header/header.ts:44](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/header/header.ts#L44)
+Defined in: [header/header.ts:50](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/header/header.ts#L50)
 
 An object that represents the block header.
 
@@ -16,7 +16,7 @@ An object that represents the block header.
 
 > **new BlockHeader**(`headerData`, `opts?`): `BlockHeader`
 
-Defined in: [header/header.ts:100](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/header/header.ts#L100)
+Defined in: [header/header.ts:111](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/header/header.ts#L111)
 
 This constructor takes the values, validates them, assigns them and freezes the object.
 
@@ -46,7 +46,7 @@ a BlockHeader from varying data types.
 
 > `readonly` `optional` **baseFeePerGas?**: `bigint`
 
-Defined in: [header/header.ts:60](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/header/header.ts#L60)
+Defined in: [header/header.ts:66](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/header/header.ts#L66)
 
 ***
 
@@ -54,7 +54,9 @@ Defined in: [header/header.ts:60](https://github.com/ethereumjs/ethereumjs-monor
 
 > `readonly` `optional` **blobGasUsed?**: `bigint`
 
-Defined in: [header/header.ts:62](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/header/header.ts#L62)
+Defined in: [header/header.ts:70](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/header/header.ts#L70)
+
+Total blob gas consumed in this block (EIP-4844).
 
 ***
 
@@ -62,9 +64,9 @@ Defined in: [header/header.ts:62](https://github.com/ethereumjs/ethereumjs-monor
 
 > `readonly` `optional` **blockAccessListHash?**: `Uint8Array`\<`ArrayBufferLike`\>
 
-Defined in: [header/header.ts:67](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/header/header.ts#L67)
+Defined in: [header/header.ts:78](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/header/header.ts#L78)
 
-EIP-7928 block access list hash. Experimental (Amsterdam); may change on patch releases.
+EIP-7928 block access list hash (Amsterdam).
 
 ***
 
@@ -72,7 +74,7 @@ EIP-7928 block access list hash. Experimental (Amsterdam); may change on patch r
 
 > `readonly` **coinbase**: [`Address`](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/docs/classes/Address.md)
 
-Defined in: [header/header.ts:47](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/header/header.ts#L47)
+Defined in: [header/header.ts:53](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/header/header.ts#L53)
 
 ***
 
@@ -80,7 +82,7 @@ Defined in: [header/header.ts:47](https://github.com/ethereumjs/ethereumjs-monor
 
 > `readonly` **common**: [`Common`](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/docs/classes/Common.md)
 
-Defined in: [header/header.ts:71](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/header/header.ts#L71)
+Defined in: [header/header.ts:82](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/header/header.ts#L82)
 
 ***
 
@@ -88,7 +90,7 @@ Defined in: [header/header.ts:71](https://github.com/ethereumjs/ethereumjs-monor
 
 > `readonly` **difficulty**: `bigint`
 
-Defined in: [header/header.ts:52](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/header/header.ts#L52)
+Defined in: [header/header.ts:58](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/header/header.ts#L58)
 
 ***
 
@@ -96,7 +98,9 @@ Defined in: [header/header.ts:52](https://github.com/ethereumjs/ethereumjs-monor
 
 > `readonly` `optional` **excessBlobGas?**: `bigint`
 
-Defined in: [header/header.ts:63](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/header/header.ts#L63)
+Defined in: [header/header.ts:72](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/header/header.ts#L72)
+
+Running excess blob gas after this block (EIP-4844).
 
 ***
 
@@ -104,7 +108,7 @@ Defined in: [header/header.ts:63](https://github.com/ethereumjs/ethereumjs-monor
 
 > `readonly` **extraData**: `Uint8Array`
 
-Defined in: [header/header.ts:57](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/header/header.ts#L57)
+Defined in: [header/header.ts:63](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/header/header.ts#L63)
 
 ***
 
@@ -112,7 +116,7 @@ Defined in: [header/header.ts:57](https://github.com/ethereumjs/ethereumjs-monor
 
 > `readonly` **gasLimit**: `bigint`
 
-Defined in: [header/header.ts:54](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/header/header.ts#L54)
+Defined in: [header/header.ts:60](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/header/header.ts#L60)
 
 ***
 
@@ -120,7 +124,7 @@ Defined in: [header/header.ts:54](https://github.com/ethereumjs/ethereumjs-monor
 
 > `readonly` **gasUsed**: `bigint`
 
-Defined in: [header/header.ts:55](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/header/header.ts#L55)
+Defined in: [header/header.ts:61](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/header/header.ts#L61)
 
 ***
 
@@ -128,7 +132,7 @@ Defined in: [header/header.ts:55](https://github.com/ethereumjs/ethereumjs-monor
 
 > `readonly` **logsBloom**: `Uint8Array`
 
-Defined in: [header/header.ts:51](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/header/header.ts#L51)
+Defined in: [header/header.ts:57](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/header/header.ts#L57)
 
 ***
 
@@ -136,7 +140,7 @@ Defined in: [header/header.ts:51](https://github.com/ethereumjs/ethereumjs-monor
 
 > `readonly` **mixHash**: `Uint8Array`
 
-Defined in: [header/header.ts:58](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/header/header.ts#L58)
+Defined in: [header/header.ts:64](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/header/header.ts#L64)
 
 ***
 
@@ -144,7 +148,7 @@ Defined in: [header/header.ts:58](https://github.com/ethereumjs/ethereumjs-monor
 
 > `readonly` **nonce**: `Uint8Array`
 
-Defined in: [header/header.ts:59](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/header/header.ts#L59)
+Defined in: [header/header.ts:65](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/header/header.ts#L65)
 
 ***
 
@@ -152,7 +156,7 @@ Defined in: [header/header.ts:59](https://github.com/ethereumjs/ethereumjs-monor
 
 > `readonly` **number**: `bigint`
 
-Defined in: [header/header.ts:53](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/header/header.ts#L53)
+Defined in: [header/header.ts:59](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/header/header.ts#L59)
 
 ***
 
@@ -160,7 +164,9 @@ Defined in: [header/header.ts:53](https://github.com/ethereumjs/ethereumjs-monor
 
 > `readonly` `optional` **parentBeaconBlockRoot?**: `Uint8Array`\<`ArrayBufferLike`\>
 
-Defined in: [header/header.ts:64](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/header/header.ts#L64)
+Defined in: [header/header.ts:74](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/header/header.ts#L74)
+
+Parent beacon block root (EIP-4788).
 
 ***
 
@@ -168,7 +174,7 @@ Defined in: [header/header.ts:64](https://github.com/ethereumjs/ethereumjs-monor
 
 > `readonly` **parentHash**: `Uint8Array`
 
-Defined in: [header/header.ts:45](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/header/header.ts#L45)
+Defined in: [header/header.ts:51](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/header/header.ts#L51)
 
 ***
 
@@ -176,7 +182,7 @@ Defined in: [header/header.ts:45](https://github.com/ethereumjs/ethereumjs-monor
 
 > `readonly` **receiptTrie**: `Uint8Array`
 
-Defined in: [header/header.ts:50](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/header/header.ts#L50)
+Defined in: [header/header.ts:56](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/header/header.ts#L56)
 
 ***
 
@@ -184,7 +190,9 @@ Defined in: [header/header.ts:50](https://github.com/ethereumjs/ethereumjs-monor
 
 > `readonly` `optional` **requestsHash?**: `Uint8Array`\<`ArrayBufferLike`\>
 
-Defined in: [header/header.ts:65](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/header/header.ts#L65)
+Defined in: [header/header.ts:76](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/header/header.ts#L76)
+
+Requests trie root (EIP-7685).
 
 ***
 
@@ -192,9 +200,9 @@ Defined in: [header/header.ts:65](https://github.com/ethereumjs/ethereumjs-monor
 
 > `readonly` `optional` **slotNumber?**: `bigint`
 
-Defined in: [header/header.ts:69](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/header/header.ts#L69)
+Defined in: [header/header.ts:80](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/header/header.ts#L80)
 
-EIP-7843 slot number. Experimental (Amsterdam); may change on patch releases.
+EIP-7843 slot number (Amsterdam).
 
 ***
 
@@ -202,7 +210,7 @@ EIP-7843 slot number. Experimental (Amsterdam); may change on patch releases.
 
 > `readonly` **stateRoot**: `Uint8Array`
 
-Defined in: [header/header.ts:48](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/header/header.ts#L48)
+Defined in: [header/header.ts:54](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/header/header.ts#L54)
 
 ***
 
@@ -210,7 +218,7 @@ Defined in: [header/header.ts:48](https://github.com/ethereumjs/ethereumjs-monor
 
 > `readonly` **timestamp**: `bigint`
 
-Defined in: [header/header.ts:56](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/header/header.ts#L56)
+Defined in: [header/header.ts:62](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/header/header.ts#L62)
 
 ***
 
@@ -218,7 +226,7 @@ Defined in: [header/header.ts:56](https://github.com/ethereumjs/ethereumjs-monor
 
 > `readonly` **transactionsTrie**: `Uint8Array`
 
-Defined in: [header/header.ts:49](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/header/header.ts#L49)
+Defined in: [header/header.ts:55](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/header/header.ts#L55)
 
 ***
 
@@ -226,7 +234,7 @@ Defined in: [header/header.ts:49](https://github.com/ethereumjs/ethereumjs-monor
 
 > `readonly` **uncleHash**: `Uint8Array`
 
-Defined in: [header/header.ts:46](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/header/header.ts#L46)
+Defined in: [header/header.ts:52](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/header/header.ts#L52)
 
 ***
 
@@ -234,7 +242,9 @@ Defined in: [header/header.ts:46](https://github.com/ethereumjs/ethereumjs-monor
 
 > `readonly` `optional` **withdrawalsRoot?**: `Uint8Array`\<`ArrayBufferLike`\>
 
-Defined in: [header/header.ts:61](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/header/header.ts#L61)
+Defined in: [header/header.ts:68](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/header/header.ts#L68)
+
+Withdrawals trie root (EIP-4895).
 
 ## Accessors
 
@@ -244,7 +254,7 @@ Defined in: [header/header.ts:61](https://github.com/ethereumjs/ethereumjs-monor
 
 > **get** **prevRandao**(): `Uint8Array`\<`ArrayBufferLike`\>
 
-Defined in: [header/header.ts:82](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/header/header.ts#L82)
+Defined in: [header/header.ts:93](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/header/header.ts#L93)
 
 EIP-4399: After merge to PoS, `mixHash` supplanted as `prevRandao`
 
@@ -258,7 +268,7 @@ EIP-4399: After merge to PoS, `mixHash` supplanted as `prevRandao`
 
 > **calcDataFee**(`numBlobs`): `bigint`
 
-Defined in: [header/header.ts:595](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/header/header.ts#L595)
+Defined in: [header/header.ts:546](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/header/header.ts#L546)
 
 Returns the total fee for blob gas spent for including blobs in block.
 
@@ -282,7 +292,7 @@ the total blob gas fee for numBlobs blobs
 
 > **calcNextBaseFee**(): `bigint`
 
-Defined in: [header/header.ts:544](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/header/header.ts#L544)
+Defined in: [header/header.ts:495](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/header/header.ts#L495)
 
 Calculates the base fee for a potential next block
 
@@ -296,7 +306,7 @@ Calculates the base fee for a potential next block
 
 > **calcNextBlobGasPrice**(`childCommon`): `bigint`
 
-Defined in: [header/header.ts:639](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/header/header.ts#L639)
+Defined in: [header/header.ts:590](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/header/header.ts#L590)
 
 Calculate the blob gas price of the block built on top of this one
 
@@ -318,7 +328,7 @@ The blob gas price
 
 > **calcNextExcessBlobGas**(`childCommon`): `bigint`
 
-Defined in: [header/header.ts:606](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/header/header.ts#L606)
+Defined in: [header/header.ts:557](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/header/header.ts#L557)
 
 Calculates the excess blob gas for next (hopefully) post EIP 4844 block.
 
@@ -338,7 +348,7 @@ Calculates the excess blob gas for next (hopefully) post EIP 4844 block.
 
 > **errorStr**(): `string`
 
-Defined in: [header/header.ts:866](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/header/header.ts#L866)
+Defined in: [header/header.ts:793](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/header/header.ts#L793)
 
 Return a compact error string representation of the object
 
@@ -352,7 +362,7 @@ Return a compact error string representation of the object
 
 > **ethashCanonicalDifficulty**(`parentBlockHeader`): `bigint`
 
-Defined in: [header/header.ts:716](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/header/header.ts#L716)
+Defined in: [header/header.ts:643](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/header/header.ts#L643)
 
 Returns the canonical difficulty for this block.
 
@@ -374,7 +384,7 @@ the header from the parent `Block` of this header
 
 > **getBlobGasPrice**(): `bigint`
 
-Defined in: [header/header.ts:582](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/header/header.ts#L582)
+Defined in: [header/header.ts:533](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/header/header.ts#L533)
 
 Returns the price per unit of blob gas for a blob transaction in the current/pending block
 
@@ -390,7 +400,7 @@ the price in gwei per unit of blob gas spent
 
 > **hash**(): `Uint8Array`
 
-Defined in: [header/header.ts:696](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/header/header.ts#L696)
+Defined in: [header/header.ts:623](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/header/header.ts#L623)
 
 Returns the hash of the block header.
 
@@ -404,7 +414,7 @@ Returns the hash of the block header.
 
 > **isGenesis**(): `boolean`
 
-Defined in: [header/header.ts:707](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/header/header.ts#L707)
+Defined in: [header/header.ts:634](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/header/header.ts#L634)
 
 Checks if the block header is a genesis header.
 
@@ -418,7 +428,7 @@ Checks if the block header is a genesis header.
 
 > **raw**(): [`BlockHeaderBytes`](../type-aliases/BlockHeaderBytes.md)
 
-Defined in: [header/header.ts:646](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/header/header.ts#L646)
+Defined in: [header/header.ts:597](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/header/header.ts#L597)
 
 Returns a Uint8Array Array of the raw Bytes in this header, in order.
 
@@ -432,7 +442,7 @@ Returns a Uint8Array Array of the raw Bytes in this header, in order.
 
 > **serialize**(): `Uint8Array`
 
-Defined in: [header/header.ts:787](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/header/header.ts#L787)
+Defined in: [header/header.ts:714](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/header/header.ts#L714)
 
 Returns the rlp encoding of the block header.
 
@@ -446,7 +456,7 @@ Returns the rlp encoding of the block header.
 
 > **toJSON**(): [`JSONHeader`](../interfaces/JSONHeader.md)
 
-Defined in: [header/header.ts:794](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/header/header.ts#L794)
+Defined in: [header/header.ts:721](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/header/header.ts#L721)
 
 Returns the block header in JSON format.
 
@@ -460,7 +470,7 @@ Returns the block header in JSON format.
 
 > **validateGasLimit**(`parentBlockHeader`): `void`
 
-Defined in: [header/header.ts:498](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/header/header.ts#L498)
+Defined in: [header/header.ts:449](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/header/header.ts#L449)
 
 Validates if the block gasLimit remains in the boundaries set by the protocol.
 Throws if out of bounds.

@@ -6,7 +6,7 @@
 
 # Class: RPCStateManager
 
-Defined in: [rpcStateManager.ts:37](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/rpcStateManager.ts#L37)
+Defined in: [packages/statemanager/src/rpcStateManager.ts:40](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/rpcStateManager.ts#L40)
 
 State manager backed by an Ethereum JSON-RPC provider.
 
@@ -23,7 +23,7 @@ fixed block tag. Suitable for simulations against live or archive nodes.
 
 > **new RPCStateManager**(`opts`): `RPCStateManager`
 
-Defined in: [rpcStateManager.ts:47](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/rpcStateManager.ts#L47)
+Defined in: [packages/statemanager/src/rpcStateManager.ts:50](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/rpcStateManager.ts#L50)
 
 #### Parameters
 
@@ -41,7 +41,7 @@ Defined in: [rpcStateManager.ts:47](https://github.com/ethereumjs/ethereumjs-mon
 
 > `readonly` **common**: [`Common`](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/docs/classes/Common.md)
 
-Defined in: [rpcStateManager.ts:45](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/rpcStateManager.ts#L45)
+Defined in: [packages/statemanager/src/rpcStateManager.ts:48](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/rpcStateManager.ts#L48)
 
 ***
 
@@ -49,7 +49,9 @@ Defined in: [rpcStateManager.ts:45](https://github.com/ethereumjs/ethereumjs-mon
 
 > **originalStorageCache**: [`OriginalStorageCache`](OriginalStorageCache.md)
 
-Defined in: [rpcStateManager.ts:41](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/rpcStateManager.ts#L41)
+Defined in: [packages/statemanager/src/rpcStateManager.ts:44](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/rpcStateManager.ts#L44)
+
+EIP-2929/EIP-2200 original storage values for the active transaction.
 
 #### Implementation of
 
@@ -61,7 +63,7 @@ Defined in: [rpcStateManager.ts:41](https://github.com/ethereumjs/ethereumjs-mon
 
 > **checkpoint**(): `Promise`\<`void`\>
 
-Defined in: [rpcStateManager.ts:315](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/rpcStateManager.ts#L315)
+Defined in: [packages/statemanager/src/rpcStateManager.ts:318](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/rpcStateManager.ts#L318)
 
 Checkpoints the current state of this [@ethereumjs/common!StateManagerInterface](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/docs/interfaces/StateManagerInterface.md) instance.
 State changes that follow can then be committed by calling
@@ -81,7 +83,7 @@ State changes that follow can then be committed by calling
 
 > **clearCaches**(): `void`
 
-Defined in: [rpcStateManager.ts:97](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/rpcStateManager.ts#L97)
+Defined in: [packages/statemanager/src/rpcStateManager.ts:100](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/rpcStateManager.ts#L100)
 
 Clears the internal cache so all accounts, contract code, and storage slots will
 initially be retrieved from the provider
@@ -100,7 +102,7 @@ initially be retrieved from the provider
 
 > **clearStorage**(`address`): `Promise`\<`void`\>
 
-Defined in: [rpcStateManager.ts:181](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/rpcStateManager.ts#L181)
+Defined in: [packages/statemanager/src/rpcStateManager.ts:184](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/rpcStateManager.ts#L184)
 
 Clears all storage entries for the account corresponding to `address`.
 
@@ -126,7 +128,7 @@ Address to clear the storage of
 
 > **commit**(): `Promise`\<`void`\>
 
-Defined in: [rpcStateManager.ts:325](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/rpcStateManager.ts#L325)
+Defined in: [packages/statemanager/src/rpcStateManager.ts:328](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/rpcStateManager.ts#L328)
 
 Commits the current change-set to the instance since the
 last call to checkpoint.
@@ -145,9 +147,9 @@ Partial implementation, called from the subclass.
 
 ### consumeBAL()
 
-> **consumeBAL**(`bal`, `expectedStateRoot?`): `Promise`\<`void`\>
+> **consumeBAL**(`bal`, `optsOrExpectedStateRoot?`): `Promise`\<`void`\>
 
-Defined in: [rpcStateManager.ts:356](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/rpcStateManager.ts#L356)
+Defined in: [packages/statemanager/src/rpcStateManager.ts:359](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/rpcStateManager.ts#L359)
 
 Apply an EIP-7928 BAL onto this state. See [consumeBAL](#consumebal).
 
@@ -155,19 +157,15 @@ Apply an EIP-7928 BAL onto this state. See [consumeBAL](#consumebal).
 
 ##### bal
 
-`BALJSONBlockAccessList`
+`BALInput`
 
-##### expectedStateRoot?
+##### optsOrExpectedStateRoot?
 
-`Uint8Array`\<`ArrayBufferLike`\>
+`Uint8Array`\<`ArrayBufferLike`\> \| [`ConsumeBALOptions`](../type-aliases/ConsumeBALOptions.md)
 
 #### Returns
 
 `Promise`\<`void`\>
-
-#### Remarks
-
-Experimental (Amsterdam): may change on patch releases.
 
 #### Implementation of
 
@@ -175,11 +173,39 @@ Experimental (Amsterdam): may change on patch releases.
 
 ***
 
+### consumeBALBatch()
+
+> **consumeBALBatch**(`accessLists`, `optsOrExpectedStateRoot?`): `Promise`\<`void`\>
+
+Defined in: [packages/statemanager/src/rpcStateManager.ts:369](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/rpcStateManager.ts#L369)
+
+Merge and apply multiple BAL payloads. See [consumeBALBatch](#consumebalbatch).
+
+#### Parameters
+
+##### accessLists
+
+`BALInput`[]
+
+##### optsOrExpectedStateRoot?
+
+`Uint8Array`\<`ArrayBufferLike`\> \| [`ConsumeBALOptions`](../type-aliases/ConsumeBALOptions.md)
+
+#### Returns
+
+`Promise`\<`void`\>
+
+#### Implementation of
+
+`StateManagerInterface.consumeBALBatch`
+
+***
+
 ### deleteAccount()
 
 > **deleteAccount**(`address`): `Promise`\<`void`\>
 
-Defined in: [rpcStateManager.ts:293](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/rpcStateManager.ts#L293)
+Defined in: [packages/statemanager/src/rpcStateManager.ts:296](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/rpcStateManager.ts#L296)
 
 Deletes an account from state under the provided `address`.
 
@@ -205,7 +231,7 @@ Address of the account which should be deleted
 
 > **dumpStorage**(`address`): `Promise`\<`StorageDump`\>
 
-Defined in: [rpcStateManager.ts:190](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/rpcStateManager.ts#L190)
+Defined in: [packages/statemanager/src/rpcStateManager.ts:193](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/rpcStateManager.ts#L193)
 
 Dumps the RLP-encoded storage values for an `account` specified by `address`.
 
@@ -233,7 +259,9 @@ Hex-keyed map of storage slots (values as `0x`-prefixed strings)
 
 > **flush**(): `Promise`\<`void`\>
 
-Defined in: [rpcStateManager.ts:340](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/rpcStateManager.ts#L340)
+Defined in: [packages/statemanager/src/rpcStateManager.ts:345](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/rpcStateManager.ts#L345)
+
+Drop flushed account cache entries only; RPC-backed state is not written locally.
 
 #### Returns
 
@@ -245,7 +273,7 @@ Defined in: [rpcStateManager.ts:340](https://github.com/ethereumjs/ethereumjs-mo
 
 > **getAccount**(`address`): `Promise`\<`Account` \| `undefined`\>
 
-Defined in: [rpcStateManager.ts:205](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/rpcStateManager.ts#L205)
+Defined in: [packages/statemanager/src/rpcStateManager.ts:208](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/rpcStateManager.ts#L208)
 
 Gets the account associated with `address` or `undefined` if account does not exist
 
@@ -271,7 +299,7 @@ Address of the `account` to get
 
 > **getAppliedKey**(`address`): `Uint8Array`
 
-Defined in: [rpcStateManager.ts:306](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/rpcStateManager.ts#L306)
+Defined in: [packages/statemanager/src/rpcStateManager.ts:309](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/rpcStateManager.ts#L309)
 
 Returns the applied key for a given address
 Used for saving preimages
@@ -300,7 +328,7 @@ Key after trie key hashing (e.g. keccak of the address)
 
 > **getCode**(`address`): `Promise`\<`Uint8Array`\<`ArrayBufferLike`\>\>
 
-Defined in: [rpcStateManager.ts:107](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/rpcStateManager.ts#L107)
+Defined in: [packages/statemanager/src/rpcStateManager.ts:110](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/rpcStateManager.ts#L110)
 
 Gets the code corresponding to the provided `address`.
 
@@ -328,7 +356,9 @@ Contract bytecode, or an empty array when no code is stored
 
 > **getCodeSize**(`address`): `Promise`\<`number`\>
 
-Defined in: [rpcStateManager.ts:119](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/rpcStateManager.ts#L119)
+Defined in: [packages/statemanager/src/rpcStateManager.ts:122](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/rpcStateManager.ts#L122)
+
+Byte length of code at `address` (may avoid loading full bytecode).
 
 #### Parameters
 
@@ -350,7 +380,7 @@ Defined in: [rpcStateManager.ts:119](https://github.com/ethereumjs/ethereumjs-mo
 
 > **getStateRoot**(): `Promise`\<`Uint8Array`\<`ArrayBuffer`\>\>
 
-Defined in: [rpcStateManager.ts:347](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/rpcStateManager.ts#L347)
+Defined in: [packages/statemanager/src/rpcStateManager.ts:352](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/rpcStateManager.ts#L352)
 
 #### Returns
 
@@ -370,7 +400,7 @@ This method is not used by the RPC State Manager and is a stub required by the S
 
 > **getStorage**(`address`, `key`): `Promise`\<`Uint8Array`\<`ArrayBufferLike`\>\>
 
-Defined in: [rpcStateManager.ts:142](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/rpcStateManager.ts#L142)
+Defined in: [packages/statemanager/src/rpcStateManager.ts:145](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/rpcStateManager.ts#L145)
 
 Gets the storage value associated with the provided `address` and `key`. This method returns
 the shortest representation of the stored value.
@@ -405,7 +435,7 @@ RLP-decoded storage value, or empty bytes when unset
 
 > **hasStateRoot**(): `never`
 
-Defined in: [rpcStateManager.ts:368](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/rpcStateManager.ts#L368)
+Defined in: [packages/statemanager/src/rpcStateManager.ts:384](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/rpcStateManager.ts#L384)
 
 #### Returns
 
@@ -425,7 +455,7 @@ This method is not used by the RPC State Manager and is a stub required by the S
 
 > **modifyAccountFields**(`address`, `accountFields`): `Promise`\<`void`\>
 
-Defined in: [rpcStateManager.ts:272](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/rpcStateManager.ts#L272)
+Defined in: [packages/statemanager/src/rpcStateManager.ts:275](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/rpcStateManager.ts#L275)
 
 Gets the account associated with `address`, modifies the given account
 fields, then saves the account into state. Account fields can include
@@ -459,7 +489,7 @@ Object containing account fields and values to modify
 
 > **putAccount**(`address`, `account`): `Promise`\<`void`\>
 
-Defined in: [rpcStateManager.ts:248](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/rpcStateManager.ts#L248)
+Defined in: [packages/statemanager/src/rpcStateManager.ts:251](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/rpcStateManager.ts#L251)
 
 Saves an account into state under the provided `address`.
 
@@ -491,7 +521,7 @@ The account to store
 
 > **putCode**(`address`, `value`): `Promise`\<`void`\>
 
-Defined in: [rpcStateManager.ts:130](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/rpcStateManager.ts#L130)
+Defined in: [packages/statemanager/src/rpcStateManager.ts:133](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/rpcStateManager.ts#L133)
 
 Adds `value` to the state trie as code, and sets `codeHash` on the account
 corresponding to `address` to reference this.
@@ -524,7 +554,7 @@ The value of the `code`
 
 > **putStorage**(`address`, `key`, `value`): `Promise`\<`void`\>
 
-Defined in: [rpcStateManager.ts:173](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/rpcStateManager.ts#L173)
+Defined in: [packages/statemanager/src/rpcStateManager.ts:176](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/rpcStateManager.ts#L176)
 
 Adds value to the cache for the `account`
 corresponding to `address` at the provided `key`.
@@ -565,7 +595,7 @@ If it is empty or filled with zeros, deletes the value.
 
 > **revert**(): `Promise`\<`void`\>
 
-Defined in: [rpcStateManager.ts:336](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/rpcStateManager.ts#L336)
+Defined in: [packages/statemanager/src/rpcStateManager.ts:338](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/rpcStateManager.ts#L338)
 
 Reverts the current change-set to the instance since the
 last call to checkpoint.
@@ -586,7 +616,7 @@ Partial implementation , called from the subclass.
 
 > **setBlockTag**(`blockTag`): `void`
 
-Defined in: [rpcStateManager.ts:87](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/rpcStateManager.ts#L87)
+Defined in: [packages/statemanager/src/rpcStateManager.ts:90](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/rpcStateManager.ts#L90)
 
 Sets the new block tag used when querying the provider and clears the
 internal cache.
@@ -609,7 +639,7 @@ the new block tag to use when querying the provider
 
 > **setStateRoot**(`_root`): `Promise`\<`void`\>
 
-Defined in: [rpcStateManager.ts:363](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/rpcStateManager.ts#L363)
+Defined in: [packages/statemanager/src/rpcStateManager.ts:379](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/rpcStateManager.ts#L379)
 
 #### Parameters
 
@@ -635,7 +665,7 @@ This method is not used by the RPC State Manager and is a stub required by the S
 
 > **shallowCopy**(): `RPCStateManager`
 
-Defined in: [rpcStateManager.ts:72](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/rpcStateManager.ts#L72)
+Defined in: [packages/statemanager/src/rpcStateManager.ts:75](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/rpcStateManager.ts#L75)
 
 Note that the returned statemanager will share the same JSONRPCProvider as the original
 

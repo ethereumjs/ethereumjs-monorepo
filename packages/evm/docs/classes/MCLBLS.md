@@ -11,7 +11,7 @@ Defined in: [precompiles/bls12\_381/mcl.ts:210](https://github.com/ethereumjs/et
 Implementation of the `EVMBLSInterface` using the `mcl-wasm` WASM `mcl` wrapper library,
 see https://github.com/herumi/mcl-wasm.
 
-This can be optionally used to replace the build-in Noble implementation (`NobleBLS`) with
+This can be optionally used to replace the built-in Noble implementation (`NobleBLS`) with
 a more performant WASM variant. See EVM `bls` constructor option on how to use.
 
 ## Implements

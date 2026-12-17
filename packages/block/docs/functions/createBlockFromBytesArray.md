@@ -8,7 +8,7 @@
 
 > **createBlockFromBytesArray**(`values`, `opts?`): [`Block`](../classes/Block.md)
 
-Defined in: [block/constructors.ts:109](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/block/constructors.ts#L109)
+Defined in: [block/constructors.ts:117](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/block/constructors.ts#L117)
 
 Instantiate a block from RLP-encoded field values.
 

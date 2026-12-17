@@ -61,6 +61,10 @@ jobs:
         run: node --import tsx/esm --test scripts/public-api-snapshot.spec.mjs
         working-directory: ${{ github.workspace }}
 
+      - name: Verify built dist packages (ESM, CJS, pack hygiene)
+        run: node --test scripts/dist-smoke.spec.mjs
+        working-directory: ${{ github.workspace }}
+
       - name: Verify legacy ethereum/tests manifest
         run: node --test scripts/legacyEthereumTests.spec.mjs
         working-directory: ${{ github.workspace }}

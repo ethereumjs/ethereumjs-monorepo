@@ -402,12 +402,7 @@ export async function runBlock(vm: VM, opts: RunBlockOpts): Promise<RunBlockResu
           )
           throw EthereumJSErrorWithoutCode(msg)
         }
-        // Header defaults fill an omitted RLP field with 32 zero bytes; real blocks commit a non-zero hash.
-        const isZeroBalHash =
-          headerBalHash.length === 32 && headerBalHash.every((byte) => byte === 0)
-        if (isZeroBalHash) {
-          validateBlockAccessListHash(vm.evm.blockLevelAccessList, headerBalHash)
-        }
+        validateBlockAccessListHash(vm.evm.blockLevelAccessList, headerBalHash)
       }
 
       if (vm.common.isActivatedEIP(7864)) {

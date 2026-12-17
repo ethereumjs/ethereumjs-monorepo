@@ -8,7 +8,7 @@
 
 > **BinaryStemAccessEvent** = `object`
 
-Defined in: [binaryTreeAccessWitness.ts:45](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/binaryTreeAccessWitness.ts#L45)
+Defined in: [binaryTreeAccessWitness.ts:46](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/binaryTreeAccessWitness.ts#L46)
 
 Stem-level binary-tree access event (read by default; optional write).
 
@@ -18,4 +18,4 @@ Stem-level binary-tree access event (read by default; optional write).
 
 > `optional` **write?**: `boolean`
 
-Defined in: [binaryTreeAccessWitness.ts:45](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/binaryTreeAccessWitness.ts#L45)
+Defined in: [binaryTreeAccessWitness.ts:46](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/binaryTreeAccessWitness.ts#L46)

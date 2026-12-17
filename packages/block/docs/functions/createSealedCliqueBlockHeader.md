@@ -8,7 +8,7 @@
 
 > **createSealedCliqueBlockHeader**(`headerData?`, `cliqueSigner`, `opts?`): [`BlockHeader`](../classes/BlockHeader.md)
 
-Defined in: [header/constructors.ts:87](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/header/constructors.ts#L87)
+Defined in: [header/constructors.ts:221](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/header/constructors.ts#L221)
 
 Creates a Clique block header with the seal applied during instantiation.
 

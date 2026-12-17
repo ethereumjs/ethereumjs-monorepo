@@ -1,6 +1,6 @@
+import { Transform } from 'node:stream'
 import { EthereumJSErrorWithoutCode } from '@ethereumjs/util'
 import { uncompress } from 'snappyjs'
-import { Transform } from 'stream'
 
 import { checksum } from './checksum.ts'
 

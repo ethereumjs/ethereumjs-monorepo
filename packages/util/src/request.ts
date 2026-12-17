@@ -14,11 +14,11 @@ export const CLRequestType = {
   Withdrawal: 1,
   Consolidation: 2,
   /**
-   * EIP-8282 builder deposit request (Amsterdam, experimental)
+   * EIP-8282 builder deposit request (Amsterdam)
    */
   BuilderDeposit: 3,
   /**
-   * EIP-8282 builder exit request (Amsterdam, experimental)
+   * EIP-8282 builder exit request (Amsterdam)
    */
   BuilderExit: 4,
 } as const

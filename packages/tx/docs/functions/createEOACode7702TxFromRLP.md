@@ -8,7 +8,7 @@
 
 > **createEOACode7702TxFromRLP**(`serialized`, `opts?`): [`EOACode7702Tx`](../classes/EOACode7702Tx.md)
 
-Defined in: [7702/constructors.ts:98](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/7702/constructors.ts#L98)
+Defined in: [7702/constructors.ts:108](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/7702/constructors.ts#L108)
 
 Instantiate an EIP-7702 transaction from RLP-serialized bytes.
 

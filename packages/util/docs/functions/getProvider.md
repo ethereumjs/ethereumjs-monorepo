@@ -8,7 +8,9 @@
 
 > **getProvider**(`provider`): `string`
 
-Defined in: [packages/util/src/provider.ts:91](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/provider.ts#L91)
+Defined in: [packages/util/src/provider.ts:115](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/provider.ts#L115)
+
+Resolve a JSON-RPC endpoint URL from a string or ethers-style provider object.
 
 ## Parameters
 
@@ -16,10 +18,6 @@ Defined in: [packages/util/src/provider.ts:91](https://github.com/ethereumjs/eth
 
 `string` \| [`EthersProvider`](../interfaces/EthersProvider.md)
 
-a URL string or [EthersProvider](../interfaces/EthersProvider.md)
-
 ## Returns
 
 `string`
-
-the extracted URL string for the JSON-RPC Provider

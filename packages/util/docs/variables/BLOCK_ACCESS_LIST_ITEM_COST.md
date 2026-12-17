@@ -11,7 +11,3 @@
 Defined in: [packages/util/src/bal/validation.ts:21](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/bal/validation.ts#L21)
 
 EIP-7928 gas cost attributed to each BAL item (one address or one storage key).
-
-## Remarks
-
-Experimental (Amsterdam): may change on patch releases.

@@ -6,7 +6,7 @@
 
 # Interface: RunBlockOpts
 
-Defined in: [vm/src/types.ts:260](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/vm/src/types.ts#L260)
+Defined in: [vm/src/types.ts:279](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/vm/src/types.ts#L279)
 
 Options for running a block.
 
@@ -16,7 +16,7 @@ Options for running a block.
 
 > **block**: [`Block`](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/docs/classes/Block.md)
 
-Defined in: [vm/src/types.ts:264](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/vm/src/types.ts#L264)
+Defined in: [vm/src/types.ts:283](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/vm/src/types.ts#L283)
 
 The [Block](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/docs/classes/Block.md) to process
 
@@ -24,18 +24,13 @@ The [Block](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packag
 
 ### blockAccessList?
 
-> `optional` **blockAccessList?**: `Uint8Array`\<`ArrayBufferLike`\> \| `BlockLevelAccessList` \| `BALJSONBlockAccessList`
+> `optional` **blockAccessList?**: `BALInput`
 
-Defined in: [vm/src/types.ts:340](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/vm/src/types.ts#L340)
+Defined in: [vm/src/types.ts:356](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/vm/src/types.ts#L356)
 
 Block-level access list supplied with the block (e.g. from an execution payload).
 When set and EIP-7928 is active, [runBlock](../functions/runBlock.md) validates structure and header hash
 before execution and RLP equality against the generated list after execution.
-
-#### Remarks
-
-Experimental (Amsterdam): may change on patch releases. See `@ethereumjs/vm`
-README section `Amsterdam hardfork (experimental)` for release ↔ spec tracking.
 
 ***
 
@@ -43,7 +38,7 @@ README section `Amsterdam hardfork (experimental)` for release ↔ spec tracking
 
 > `optional` **clearCache?**: `boolean`
 
-Defined in: [vm/src/types.ts:276](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/vm/src/types.ts#L276)
+Defined in: [vm/src/types.ts:295](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/vm/src/types.ts#L295)
 
 Clearing the StateManager cache.
 
@@ -57,7 +52,7 @@ Default: true
 
 > `optional` **generate?**: `boolean`
 
-Defined in: [vm/src/types.ts:283](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/vm/src/types.ts#L283)
+Defined in: [vm/src/types.ts:302](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/vm/src/types.ts#L302)
 
 Whether to generate the stateRoot and other related fields.
 If `true`, `runBlock` will set the fields `stateRoot`, `receiptTrie`, `gasUsed`, and `bloom` (logs bloom) after running the block.
@@ -70,7 +65,7 @@ Defaults to `false`.
 
 > `optional` **reportPreimages?**: `boolean`
 
-Defined in: [vm/src/types.ts:324](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/vm/src/types.ts#L324)
+Defined in: [vm/src/types.ts:343](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/vm/src/types.ts#L343)
 
 If true, adds a hashedKey -> preimages mapping of all touched accounts
 to the `RunTxResult` returned.
@@ -81,7 +76,7 @@ to the `RunTxResult` returned.
 
 > `optional` **root?**: `Uint8Array`\<`ArrayBufferLike`\>
 
-Defined in: [vm/src/types.ts:268](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/vm/src/types.ts#L268)
+Defined in: [vm/src/types.ts:287](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/vm/src/types.ts#L287)
 
 Root of the state trie
 
@@ -91,7 +86,7 @@ Root of the state trie
 
 > `optional` **setHardfork?**: `boolean`
 
-Defined in: [vm/src/types.ts:318](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/vm/src/types.ts#L318)
+Defined in: [vm/src/types.ts:337](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/vm/src/types.ts#L337)
 
 Set the hardfork either by timestamp (for HFs from Shanghai onwards) or by block number
 for older Hfs.
@@ -104,7 +99,7 @@ Default: `false` (HF is set to whatever default HF is set by the [@ethereumjs/co
 
 > `optional` **skipBalance?**: `boolean`
 
-Defined in: [vm/src/types.ts:311](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/vm/src/types.ts#L311)
+Defined in: [vm/src/types.ts:330](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/vm/src/types.ts#L330)
 
 If true, checks the balance of the `from` account for the transaction and sets its
 balance equal equal to the upfront cost (gas limit * gas price + transaction value)
@@ -115,7 +110,7 @@ balance equal equal to the upfront cost (gas limit * gas price + transaction val
 
 > `optional` **skipBlockValidation?**: `boolean`
 
-Defined in: [vm/src/types.ts:290](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/vm/src/types.ts#L290)
+Defined in: [vm/src/types.ts:309](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/vm/src/types.ts#L309)
 
 If true, will skip "Block validation":
 Block validation validates the header (with respect to the blockchain),
@@ -127,7 +122,7 @@ the transactions, the transaction trie and the uncle hash.
 
 > `optional` **skipHardForkValidation?**: `boolean`
 
-Defined in: [vm/src/types.ts:295](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/vm/src/types.ts#L295)
+Defined in: [vm/src/types.ts:314](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/vm/src/types.ts#L314)
 
 If true, skips the hardfork validation of vm, block
 and tx
@@ -138,7 +133,7 @@ and tx
 
 > `optional` **skipHeaderValidation?**: `boolean`
 
-Defined in: [vm/src/types.ts:302](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/vm/src/types.ts#L302)
+Defined in: [vm/src/types.ts:321](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/vm/src/types.ts#L321)
 
 if true, will skip "Header validation"
 If the block has been picked from the blockchain to be executed,
@@ -151,7 +146,7 @@ consensus of the chain has moved ahead.
 
 > `optional` **skipNonce?**: `boolean`
 
-Defined in: [vm/src/types.ts:306](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/vm/src/types.ts#L306)
+Defined in: [vm/src/types.ts:325](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/vm/src/types.ts#L325)
 
 If true, skips the nonce check
 
@@ -161,7 +156,7 @@ If true, skips the nonce check
 
 > `optional` **validateBlockSize?**: `boolean`
 
-Defined in: [vm/src/types.ts:330](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/vm/src/types.ts#L330)
+Defined in: [vm/src/types.ts:349](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/vm/src/types.ts#L349)
 
 If true, will validate block size limit (EIP-7934) when validating block data.
 Defaults to false.

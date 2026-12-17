@@ -8,10 +8,11 @@
 
 > **eoaCode7702SignAuthorization**(`input`, `privateKey`, `ecSign?`): [`EOACode7702AuthorizationListBytesItem`](../type-aliases/EOACode7702AuthorizationListBytesItem.md)
 
-Defined in: [packages/util/src/authorization.ts:128](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/authorization.ts#L128)
+Defined in: [packages/util/src/authorization.ts:116](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/authorization.ts#L116)
 
-Signs an authorization list item and returns it in `bytes` format.
-To get the JSON format, use `authorizationListBytesToJSON([signed])[0] to convert it`
+Sign an unsigned EIP-7702 authorization and return the six-field bytes tuple.
+
+Optional `ecSign` overrides the default `@noble/secp256k1` path (tests or custom crypto).
 
 ## Parameters
 

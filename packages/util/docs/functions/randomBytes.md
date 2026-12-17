@@ -8,9 +8,9 @@
 
 > **randomBytes**(`length`): `Uint8Array`
 
-Defined in: [packages/util/src/bytes.ts:405](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/bytes.ts#L405)
+Defined in: [packages/util/src/bytes.ts:495](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/bytes.ts#L495)
 
-Generates a Uint8Array of random bytes of specified length.
+Return `length` cryptographically random bytes.
 
 ## Parameters
 
@@ -18,10 +18,6 @@ Generates a Uint8Array of random bytes of specified length.
 
 `number`
 
-The length of the Uint8Array.
-
 ## Returns
 
 `Uint8Array`
-
-A Uint8Array of random bytes of specified length.

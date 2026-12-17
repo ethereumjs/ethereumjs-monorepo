@@ -6,7 +6,7 @@
 
 # Variable: SHA256\_NULL
 
-> `const` **SHA256\_NULL**: `Uint8Array`\<`ArrayBufferLike`\>
+> `const` **SHA256\_NULL**: `Uint8Array`\<`ArrayBuffer`\>
 
 Defined in: [packages/util/src/constants.ts:71](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/constants.ts#L71)
 

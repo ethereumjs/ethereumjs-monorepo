@@ -8,10 +8,11 @@
 
 > **ecrecover**(`msgHash`, `v`, `r`, `s`, `chainId?`): `Uint8Array`
 
-Defined in: [packages/util/src/signature.ts:46](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/signature.ts#L46)
+Defined in: [packages/util/src/signature.ts:53](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/signature.ts#L53)
 
-ECDSA public key recovery from signature.
-NOTE: Accepts `v === 0 | v === 1` for EIP1559 transactions
+Recover the uncompressed secp256k1 public key (64-byte x‖y) for a signed message hash.
+
+Pass `chainId` when `v` is EIP-155-encoded.
 
 ## Parameters
 
@@ -39,4 +40,6 @@ NOTE: Accepts `v === 0 | v === 1` for EIP1559 transactions
 
 `Uint8Array`
 
-Recovered public key
+## Throws
+
+If `v` does not yield recovery id `0` or `1` after [calculateSigRecovery](calculateSigRecovery.md)

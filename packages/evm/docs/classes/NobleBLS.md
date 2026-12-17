@@ -6,7 +6,7 @@
 
 # Class: NobleBLS
 
-Defined in: [precompiles/bls12\_381/noble.ts:158](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/precompiles/bls12_381/noble.ts#L158)
+Defined in: [precompiles/bls12\_381/noble.ts:183](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/precompiles/bls12_381/noble.ts#L183)
 
 Implementation of the `EVMBLSInterface` using the `ethereum-cryptography (`@noble/curves`)
 JS library, see https://github.com/ethereum/js-ethereum-cryptography.
@@ -33,7 +33,7 @@ This is the EVM default implementation.
 
 > **addG1**(`input`): `Uint8Array`
 
-Defined in: [precompiles/bls12\_381/noble.ts:159](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/precompiles/bls12_381/noble.ts#L159)
+Defined in: [precompiles/bls12\_381/noble.ts:184](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/precompiles/bls12_381/noble.ts#L184)
 
 #### Parameters
 
@@ -55,7 +55,7 @@ Defined in: [precompiles/bls12\_381/noble.ts:159](https://github.com/ethereumjs/
 
 > **addG2**(`input`): `Uint8Array`
 
-Defined in: [precompiles/bls12\_381/noble.ts:172](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/precompiles/bls12_381/noble.ts#L172)
+Defined in: [precompiles/bls12\_381/noble.ts:197](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/precompiles/bls12_381/noble.ts#L197)
 
 #### Parameters
 
@@ -77,7 +77,7 @@ Defined in: [precompiles/bls12\_381/noble.ts:172](https://github.com/ethereumjs/
 
 > **mapFP2toG2**(`input`): `Uint8Array`
 
-Defined in: [precompiles/bls12\_381/noble.ts:194](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/precompiles/bls12_381/noble.ts#L194)
+Defined in: [precompiles/bls12\_381/noble.ts:219](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/precompiles/bls12_381/noble.ts#L219)
 
 #### Parameters
 
@@ -99,7 +99,7 @@ Defined in: [precompiles/bls12\_381/noble.ts:194](https://github.com/ethereumjs/
 
 > **mapFPtoG1**(`input`): `Uint8Array`
 
-Defined in: [precompiles/bls12\_381/noble.ts:184](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/precompiles/bls12_381/noble.ts#L184)
+Defined in: [precompiles/bls12\_381/noble.ts:209](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/precompiles/bls12_381/noble.ts#L209)
 
 #### Parameters
 
@@ -121,7 +121,7 @@ Defined in: [precompiles/bls12\_381/noble.ts:184](https://github.com/ethereumjs/
 
 > **msmG1**(`input`): `Uint8Array`
 
-Defined in: [precompiles/bls12\_381/noble.ts:204](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/precompiles/bls12_381/noble.ts#L204)
+Defined in: [precompiles/bls12\_381/noble.ts:229](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/precompiles/bls12_381/noble.ts#L229)
 
 #### Parameters
 
@@ -143,7 +143,7 @@ Defined in: [precompiles/bls12\_381/noble.ts:204](https://github.com/ethereumjs/
 
 > **msmG2**(`input`): `Uint8Array`
 
-Defined in: [precompiles/bls12\_381/noble.ts:236](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/precompiles/bls12_381/noble.ts#L236)
+Defined in: [precompiles/bls12\_381/noble.ts:257](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/precompiles/bls12_381/noble.ts#L257)
 
 #### Parameters
 
@@ -165,7 +165,7 @@ Defined in: [precompiles/bls12\_381/noble.ts:236](https://github.com/ethereumjs/
 
 > **pairingCheck**(`input`): `Uint8Array`
 
-Defined in: [precompiles/bls12\_381/noble.ts:268](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/precompiles/bls12_381/noble.ts#L268)
+Defined in: [precompiles/bls12\_381/noble.ts:285](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/precompiles/bls12_381/noble.ts#L285)
 
 #### Parameters
 

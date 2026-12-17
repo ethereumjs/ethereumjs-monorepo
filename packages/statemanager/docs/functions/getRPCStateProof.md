@@ -8,7 +8,7 @@
 
 > **getRPCStateProof**(`sm`, `address`, `storageSlots?`): `Promise`\<[`Proof`](../type-aliases/Proof.md)\>
 
-Defined in: [proof/rpc.ts:12](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/proof/rpc.ts#L12)
+Defined in: [packages/statemanager/src/proof/rpc.ts:12](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/proof/rpc.ts#L12)
 
 Fetch an EIP-1186 proof from the RPC provider backing a [RPCStateManager](../classes/RPCStateManager.md).
 

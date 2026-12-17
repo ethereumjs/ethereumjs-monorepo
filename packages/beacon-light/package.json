@@ -15,7 +15,8 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/ethereumjs/ethereumjs-monorepo.git"
+    "url": "https://github.com/ethereumjs/ethereumjs-monorepo.git",
+    "directory": "packages/beacon-light"
   },
   "license": "MIT",
   "author": "EthereumJS Team",
@@ -24,22 +25,26 @@
   "exports": {
     ".": {
       "import": {
-        "typescript": "./src/index.ts",
+        "@ethereumjs/source": "./src/index.ts",
+        "types": "./dist/esm/index.d.ts",
         "default": "./dist/esm/index.js"
       },
       "require": {
-        "typescript": "./src/index.ts",
+        "@ethereumjs/source": "./src/index.ts",
+        "types": "./dist/cjs/index.d.ts",
         "default": "./dist/cjs/index.js"
       }
     }
   },
   "main": "dist/cjs/index.js",
   "module": "dist/esm/index.js",
+  "types": "dist/cjs/index.d.ts",
   "bin": {
     "beacon-light": "bin/beacon-light.cjs"
   },
   "files": [
-    "dist",
+    "dist/esm",
+    "dist/cjs",
     "bin",
     "src"
   ],

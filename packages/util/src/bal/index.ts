@@ -96,8 +96,7 @@ interface BALJSONAccountChanges {
   storageReads: BALStorageKeyHex[]
 }
 
-// Top level JSON type (Engine API / fixture form).
-/** @remarks Experimental (Amsterdam): may change on patch releases. */
+/** Top-level JSON representation of a block access list (Engine API / fixture form). */
 export type BALJSONBlockAccessList = BALJSONAccountChanges[]
 
 // Re-export JSON types for external use
@@ -113,9 +112,6 @@ export type {
 /**
  * In-memory [EIP-7928](https://eips.ethereum.org/EIPS/eip-7928) block access list with
  * canonical RLP/JSON encoding, checkpointing, and mutation helpers used by the VM during execution.
- *
- * @remarks Experimental (Amsterdam): public API and behaviour may change on patch releases.
- * See `@ethereumjs/vm` README section `Amsterdam hardfork (experimental)` for release ↔ spec tracking.
  */
 export class BlockLevelAccessList {
   /** Account-level access entries keyed by address. */
@@ -138,8 +134,6 @@ export class BlockLevelAccessList {
 
   /**
    * Canonical RLP encoding of the access list (`RLP.encode(raw())`).
-   *
-   * @remarks Experimental (Amsterdam): may change on patch releases.
    */
   public serialize(): Uint8Array {
     if (this.cachedRlp !== undefined) {
@@ -150,8 +144,6 @@ export class BlockLevelAccessList {
 
   /**
    * Header commitment `keccak256(serialize())` used as `blockAccessListHash`.
-   *
-   * @remarks Experimental (Amsterdam): may change on patch releases.
    */
   public hash(keccak256Fn: (data: Uint8Array) => Uint8Array = keccak_256): Uint8Array {
     if (this.cachedRlp !== undefined) {
@@ -248,8 +240,6 @@ export class BlockLevelAccessList {
 
   /**
    * Canonical sorted tuple view used for RLP and validation.
-   *
-   * @remarks Experimental (Amsterdam): may change on patch releases.
    */
   public raw(): BALRawBlockAccessList {
     const bal: BALRawBlockAccessList = []
@@ -307,8 +297,6 @@ export class BlockLevelAccessList {
   /**
    * Lookup the per-account access entry without walking {@link toJSON}.
    * Address keys are lower-case `0x`-prefixed hex (same as `Address.toString()`).
-   *
-   * @remarks Experimental (Amsterdam): may change on patch releases.
    */
   public get(address: Address | string): BALAccountAccess | undefined {
     const key = (
@@ -533,8 +521,6 @@ export class BlockLevelAccessList {
   /**
    * Converts the internal representation to JSON fixture / Engine API form.
    * Inverse of {@link createBlockLevelAccessListFromJSON}.
-   *
-   * @remarks Experimental (Amsterdam): may change on patch releases.
    */
   public toJSON(): BALJSONBlockAccessList {
     const result: BALJSONBlockAccessList = []
@@ -599,8 +585,6 @@ export class BlockLevelAccessList {
    * For selfdestructed accounts, drop state changes while preserving read footprints.
    * Any `storageChanges` are converted to `storageReads`. Per EIP-7928, a positive
    * pre-transaction balance reduced to zero via `SELFDESTRUCT` keeps the balance change.
-   *
-   * @remarks Experimental (Amsterdam): may change on patch releases.
    */
   public cleanupSelfdestructed(
     addresses: Array<BALAddressHex>,
@@ -642,8 +626,6 @@ export class BlockLevelAccessList {
 
 /**
  * Creates an empty {@link BlockLevelAccessList}.
- *
- * @remarks Experimental (Amsterdam): may change on patch releases.
  */
 export function createBlockLevelAccessList(): BlockLevelAccessList {
   return new BlockLevelAccessList()
@@ -651,8 +633,6 @@ export function createBlockLevelAccessList(): BlockLevelAccessList {
 
 /**
  * Parses a JSON block access list (fixture / Engine API order).
- *
- * @remarks Experimental (Amsterdam): may change on patch releases.
  */
 export function createBlockLevelAccessListFromJSON(
   json: BALJSONBlockAccessList,
@@ -726,8 +706,6 @@ function normalizeQuantityHexForRLP(hex: PrefixedHexString): PrefixedHexString {
 
 /**
  * Parses an RLP-encoded block access list.
- *
- * @remarks Experimental (Amsterdam): may change on patch releases.
  */
 export function createBlockLevelAccessListFromRLP(rlp: Uint8Array): BlockLevelAccessList {
   const bal = new BlockLevelAccessList()

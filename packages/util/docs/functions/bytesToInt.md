@@ -8,7 +8,7 @@
 
 > **bytesToInt**(`bytes`): `number`
 
-Defined in: [packages/util/src/bytes.ts:83](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/bytes.ts#L83)
+Defined in: [packages/util/src/bytes.ts:137](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/bytes.ts#L137)
 
 Interpret bytes as an unsigned big-endian integer and coerce to a safe JS number.
 

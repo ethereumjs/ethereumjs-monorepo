@@ -30,6 +30,14 @@ Defined in: [from-beacon-payload.ts:31](https://github.com/ethereumjs/ethereumjs
 
 ***
 
+### block\_access\_list\_hash?
+
+> `optional` **block\_access\_list\_hash?**: `PrefixedHexString`
+
+Defined in: [from-beacon-payload.ts:35](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/from-beacon-payload.ts#L35)
+
+***
+
 ### block\_hash
 
 > **block\_hash**: `PrefixedHexString`
@@ -131,6 +139,14 @@ Defined in: [from-beacon-payload.ts:19](https://github.com/ethereumjs/ethereumjs
 > `optional` **requests\_hash?**: `PrefixedHexString`
 
 Defined in: [from-beacon-payload.ts:34](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/from-beacon-payload.ts#L34)
+
+***
+
+### slot\_number?
+
+> `optional` **slot\_number?**: `NumericString`
+
+Defined in: [from-beacon-payload.ts:36](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/from-beacon-payload.ts#L36)
 
 ***
 

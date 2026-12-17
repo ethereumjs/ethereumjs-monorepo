@@ -8,7 +8,7 @@
 
 Defined in: [gethGenesis.ts:81](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/gethGenesis.ts#L81)
 
-Interface for Geth Genesis object
+Top-level Geth genesis JSON (`config`, header fields, and `alloc`).
 
 ## Properties
 
@@ -25,6 +25,22 @@ Defined in: [gethGenesis.ts:93](https://github.com/ethereumjs/ethereumjs-monorep
 > `optional` **baseFeePerGas?**: `number` \| `` `0x${string}` `` \| `null`
 
 Defined in: [gethGenesis.ts:97](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/gethGenesis.ts#L97)
+
+***
+
+### blobGasUsed?
+
+> `optional` **blobGasUsed?**: `` `0x${string}` ``
+
+Defined in: [gethGenesis.ts:98](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/gethGenesis.ts#L98)
+
+***
+
+### blockAccessListHash?
+
+> `optional` **blockAccessListHash?**: `` `0x${string}` ``
+
+Defined in: [gethGenesis.ts:100](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/gethGenesis.ts#L100)
 
 ***
 
@@ -116,6 +132,14 @@ Defined in: [gethGenesis.ts:94](https://github.com/ethereumjs/ethereumjs-monorep
 
 ***
 
+### parentBeaconBlockRoot?
+
+> `optional` **parentBeaconBlockRoot?**: `` `0x${string}` ``
+
+Defined in: [gethGenesis.ts:99](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/gethGenesis.ts#L99)
+
+***
+
 ### parentHash?
 
 > `optional` **parentHash?**: `` `0x${string}` ``
@@ -129,6 +153,14 @@ Defined in: [gethGenesis.ts:96](https://github.com/ethereumjs/ethereumjs-monorep
 > `optional` **requestsHash?**: `string`
 
 Defined in: [gethGenesis.ts:85](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/gethGenesis.ts#L85)
+
+***
+
+### slotNumber?
+
+> `optional` **slotNumber?**: `` `0x${string}` ``
+
+Defined in: [gethGenesis.ts:101](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/gethGenesis.ts#L101)
 
 ***
 

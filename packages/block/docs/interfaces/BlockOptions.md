@@ -37,7 +37,7 @@ Defined in: [types.ts:32](https://github.com/ethereumjs/ethereumjs-monorepo/blob
 
 A [@ethereumjs/common!Common](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/docs/classes/Common.md) object defining the chain and the hardfork a block/block header belongs to.
 
-Object will be internally copied so that tx behavior don't incidentally
+Object will be internally copied so that block behavior does not incidentally
 change on future HF changes.
 
 Default: [@ethereumjs/common!Common](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/docs/classes/Common.md) object set to `mainnet` and the HF currently defined as the default
@@ -105,6 +105,9 @@ Default: `false` (HF is set to whatever default HF is set by the [@ethereumjs/co
 
 > `optional` **skipConsensusFormatValidation?**: `boolean`
 
-Defined in: [types.ts:81](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L81)
+Defined in: [types.ts:84](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L84)
 
-Skip consensus format validation checks on header if set. Defaults to false.
+Skip extra-formal header consensus checks in [BlockHeader](../classes/BlockHeader.md) (Clique vanity/seal layout, extra-data size).
+
+Does not skip [Block.validateData](../classes/Block.md#validatedata) trie/signature checks on full blocks.
+Default: `false`.

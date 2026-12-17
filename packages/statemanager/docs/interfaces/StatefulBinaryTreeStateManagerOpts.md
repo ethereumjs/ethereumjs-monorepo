@@ -6,7 +6,7 @@
 
 # Interface: StatefulBinaryTreeStateManagerOpts
 
-Defined in: [types.ts:77](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/types.ts#L77)
+Defined in: [packages/statemanager/src/types.ts:162](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/types.ts#L162)
 
 Options for constructing a [StatefulBinaryTreeStateManager](../classes/StatefulBinaryTreeStateManager.md).
 
@@ -20,7 +20,7 @@ Options for constructing a [StatefulBinaryTreeStateManager](../classes/StatefulB
 
 > `optional` **caches?**: [`Caches`](../classes/Caches.md)
 
-Defined in: [types.ts:83](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/types.ts#L83)
+Defined in: [packages/statemanager/src/types.ts:168](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/types.ts#L168)
 
 Read-through caches for account, code, and storage.
 
@@ -30,7 +30,7 @@ Read-through caches for account, code, and storage.
 
 > `optional` **common?**: [`Common`](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/docs/classes/Common.md)
 
-Defined in: [types.ts:14](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/types.ts#L14)
+Defined in: [packages/statemanager/src/types.ts:14](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/types.ts#L14)
 
 The common to use
 
@@ -44,7 +44,7 @@ The common to use
 
 > `optional` **hashFunction?**: (`data`) => `Uint8Array`
 
-Defined in: [types.ts:79](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/types.ts#L79)
+Defined in: [packages/statemanager/src/types.ts:164](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/types.ts#L164)
 
 Node hash function (defaults to the tree's hash function).
 
@@ -64,6 +64,6 @@ Node hash function (defaults to the tree's hash function).
 
 > `optional` **tree?**: [`BinaryTree`](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/binarytree/docs/classes/BinaryTree.md)
 
-Defined in: [types.ts:81](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/types.ts#L81)
+Defined in: [packages/statemanager/src/types.ts:166](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/types.ts#L166)
 
 Pre-existing [BinaryTree](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/binarytree/docs/classes/BinaryTree.md) instance.

@@ -8,7 +8,7 @@
 
 > **toUnsigned**(`num`): `Uint8Array`
 
-Defined in: [packages/util/src/bytes.ts:279](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/bytes.ts#L279)
+Defined in: [packages/util/src/bytes.ts:384](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/bytes.ts#L384)
 
 Encode a 256-bit unsigned integer from a bigint.
 

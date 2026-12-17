@@ -8,7 +8,7 @@
 
 > **eoaCode7702RecoverAuthority**(`input`): [`Address`](../classes/Address.md)
 
-Defined in: [packages/util/src/authorization.ts:165](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/authorization.ts#L165)
+Defined in: [packages/util/src/authorization.ts:156](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/authorization.ts#L156)
 
 Recover the authority address from a signed EIP-7702 authorization tuple.
 
@@ -21,3 +21,7 @@ Recover the authority address from a signed EIP-7702 authorization tuple.
 ## Returns
 
 [`Address`](../classes/Address.md)
+
+## Throws
+
+If `yParity` is not 0 or 1, or `s` is above `secp256k1n / 2` (EIP-7702, Behavior step 3)

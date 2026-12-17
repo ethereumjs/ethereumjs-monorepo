@@ -351,7 +351,7 @@ export const paramsEVM: ParamsDict = {
     clzGas: 5, // Base fee of the CLZ opcode (matching MUL as per EIP-7939)
   },
   /**
-   * Reduce intrinsic transaction gas (Amsterdam, experimental).
+   * Reduce intrinsic transaction gas (Amsterdam).
    * Recipient/value/log extras are intrinsic on `@ethereumjs/tx`
    * (`getIntrinsicGas()` / the calldata floor). The EVM still charges
    * new-account state gas at the top frame. Keep in sync with
@@ -391,7 +391,7 @@ export const paramsEVM: ParamsDict = {
     systemMaxSstoresPerCall: 16, // Reservoir headroom for system contract calls
   },
   /**
-   * State Access Gas Cost Increase (Amsterdam, experimental).
+   * State Access Gas Cost Increase (Amsterdam).
    * Repriced access/write constants per the pinned execution-specs Amsterdam
    * gas schedule. The SSTORE model becomes: access cost (cold/warm) always,
    * plus a flat storageWriteGas on the first change to a slot in the

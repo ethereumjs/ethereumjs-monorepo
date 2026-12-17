@@ -8,7 +8,7 @@
 
 > **commitmentsToVersionedHashes**(`commitments`): `` `0x${string}` ``[]
 
-Defined in: [packages/util/src/blobs.ts:148](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/blobs.ts#L148)
+Defined in: [packages/util/src/blobs.ts:150](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/blobs.ts#L150)
 
 EIP-4844: Generate an array of versioned hashes from corresponding kzg commitments
 

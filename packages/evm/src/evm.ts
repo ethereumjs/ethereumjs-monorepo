@@ -227,8 +227,6 @@ export class EVM implements EVMInterface {
 
   /**
    * Accumulated block access list when EIP-7928 is active.
-   *
-   * @remarks Experimental (Amsterdam): may change on patch releases.
    */
   public readonly blockLevelAccessList?: BlockLevelAccessList
 
@@ -252,37 +250,27 @@ export class EVM implements EVMInterface {
    * the regular `gasLeft`. Refunds (revert / exceptional halt / SELFDESTRUCT
    * of same-tx-created accounts) refill it.
    * Initialized by `runTx` at the start of each transaction; `0` when EIP-8037 is inactive.
-   *
-   * @remarks Experimental (Amsterdam): may change on patch releases.
    */
   public stateGasReservoir: bigint = BIGINT_0
   /**
    * EIP-8037 cumulative state-gas used by the current transaction.
-   *
-   * @remarks Experimental (Amsterdam): may change on patch releases.
    */
   public executionStateGasUsed: bigint = BIGINT_0
   /**
    * EIP-7928 CALL post-state OOG: set while handling post-target access failure so
    * `runTx` drains the state-gas reservoir and the sender pays the full tx gas limit.
-   *
-   * @remarks Experimental (Amsterdam): may change on patch releases.
    */
   public eip7928CallPostTargetOog = false
   /**
    * EIP-2780 / EIP-8037: set when a top-frame access charge (new-account
    * state or 7702 delegation resolution) OOGs before opcodes run. runTx uses this to
    * revert 7702 delegations applied in the prepare region.
-   *
-   * @remarks Experimental (Amsterdam): may change on patch releases.
    */
   public eip2780PrepOog = false
   /**
    * EIP-8037: whether the target account of a top-level creation transaction
    * was already alive (EIP-161 non-empty) before creation. runTx refunds the
    * intrinsic new-account state gas when this is true or the creation failed.
-   *
-   * @remarks Experimental (Amsterdam): may change on patch releases.
    */
   public createTxTargetAlive = false
   /**
@@ -461,8 +449,6 @@ export class EVM implements EVMInterface {
 
   /**
    * Emits a `log` tracing event when listeners are registered.
-   *
-   * @remarks Experimental (Amsterdam): may change on patch releases.
    */
   async emitLog(event: LogEvent): Promise<void> {
     if (this.events.listenerCount('log') === 0) {
@@ -580,7 +566,7 @@ export class EVM implements EVMInterface {
       }
     }
 
-    // EIP-2780 / EIP-8037 top-frame charges (Amsterdam, experimental):
+    // EIP-2780 / EIP-8037 top-frame charges (Amsterdam):
     // recipient/value/log regular gas is intrinsic (state-independent). What
     // remains here depends on pre-state: new-account state gas and 7702
     // delegation-resolution cold access. Reads pre-value-transfer state so

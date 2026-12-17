@@ -8,7 +8,7 @@
 
 > **createBlockFromRPC**(`blockParams`, `uncles?`, `options?`): [`Block`](../classes/Block.md)
 
-Defined in: [block/constructors.ts:207](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/block/constructors.ts#L207)
+Defined in: [block/constructors.ts:227](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/block/constructors.ts#L227)
 
 Instantiate a block from JSON-RPC block and uncle responses.
 

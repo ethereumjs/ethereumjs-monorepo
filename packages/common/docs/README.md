@@ -11,6 +11,8 @@
 ## Interfaces
 
 - [BaseOpts](interfaces/BaseOpts.md)
+- [BeaconForkScheduleEntry](interfaces/BeaconForkScheduleEntry.md)
+- [BeaconLightClientConfig](interfaces/BeaconLightClientConfig.md)
 - [BinaryTreeAccessWitnessInterface](interfaces/BinaryTreeAccessWitnessInterface.md)
 - [BinaryTreeStateManagerInterface](interfaces/BinaryTreeStateManagerInterface.md)
 - [BootstrapNodeConfig](interfaces/BootstrapNodeConfig.md)
@@ -48,6 +50,7 @@
 - [CliqueConfig](type-aliases/CliqueConfig.md)
 - [ConsensusAlgorithm](type-aliases/ConsensusAlgorithm.md)
 - [ConsensusType](type-aliases/ConsensusType.md)
+- [ConsumeBALOptions](type-aliases/ConsumeBALOptions.md)
 - [EIPConfig](type-aliases/EIPConfig.md)
 - [EIPsDict](type-aliases/EIPsDict.md)
 - [EthashConfig](type-aliases/EthashConfig.md)
@@ -69,16 +72,21 @@
 - [ChainNameFromNumber](variables/ChainNameFromNumber.md)
 - [ConsensusAlgorithm](variables/ConsensusAlgorithm.md)
 - [ConsensusType](variables/ConsensusType.md)
+- [EIP\_NUMBERS](variables/EIP_NUMBERS.md)
 - [Hardfork](variables/Hardfork.md)
 - [Holesky](variables/Holesky.md)
 - [Hoodi](variables/Hoodi.md)
 - [Mainnet](variables/Mainnet.md)
+- [PRESET\_CHAIN\_CONFIGS](variables/PRESET_CHAIN_CONFIGS.md)
 - [Sepolia](variables/Sepolia.md)
 
 ## Functions
 
 - [createCommonFromGethGenesis](functions/createCommonFromGethGenesis.md)
 - [createCustomCommon](functions/createCustomCommon.md)
+- [findPresetChainConfig](functions/findPresetChainConfig.md)
 - [getPresetChainConfig](functions/getPresetChainConfig.md)
+- [listPresetChainNames](functions/listPresetChainNames.md)
 - [parseGethGenesis](functions/parseGethGenesis.md)
 - [parseGethGenesisState](functions/parseGethGenesisState.md)
+- [resolveEIPs](functions/resolveEIPs.md)

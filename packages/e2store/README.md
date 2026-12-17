@@ -34,6 +34,8 @@
 
 ## Installation
 
+> **Runtime note:** `@ethereumjs/e2store` targets **Node.js ≥ 22** (it uses `node:fs` and `node:stream` for file loading and Snappy framing streams and is not browser-compatible).
+
 To obtain the latest version, simply require the project using `npm`:
 
 ```shell
@@ -265,7 +267,7 @@ The `EthereumJS` GitHub organization and its repositories are managed by members
 
 ## License
 
-[MPL-2.0](<https://tldrlegal.com/license/mozilla-public-license-2.0-(mpl-2)>)
+[MIT](./LICENSE)
 
 [e2store-npm-badge]: https://img.shields.io/npm/v/@ethereumjs/e2store.svg
 [e2store-npm-link]: https://www.npmjs.com/package/@ethereumjs/e2store

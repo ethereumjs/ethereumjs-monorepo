@@ -6,12 +6,17 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/)
 (modification: no type change headlines) and this project adheres to
 [Semantic Versioning](http://semver.org/spec/v2.0.0.html).
 
-## Unreleased
+## 10.2.0 - 2026-12-17
 
-### `@ethereumjs/block`
+Part of the [EthereumJS v10.2.0](https://github.com/ethereumjs/ethereumjs-monorepo/releases/tag/v10.2.0) release round.
 
-- Export `createGenesisBlockHeader` to build a canonical genesis `BlockHeader` from a `Common` and state root (EIP-gated defaults including empty BAL `KECCAK256_RLP`).
-- Export `verifyBlockBundleRoots` and `peekBlockHeaderRlp` for wire bundle root checks and fast header field peek without full validation.
+### Changes
+
+- Graduate Amsterdam (`Hardfork.Amsterdam`) header & execution-payload handling (`blockAccessListHash`, `slotNumber`) to mainnet-scheduled alignment with `tests@v21.0.3`, see PR [#4395](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4395), [#4402](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4402), [#4519](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4519)
+- Export `createGenesisBlockHeader()` to build a canonical genesis `BlockHeader` from a `Common` and state root (including EIP-gated defaults such as empty BAL `KECCAK256_RLP`), see PR [#4487](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4487)
+- Export `verifyBlockBundleRoots()` and `peekBlockHeaderRlp()` for wire bundle root verification and fast header field inspection without full deserialization, see PR [#4481](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4481)
+- Preserve full decimal difficulty precision in `createBlockHeaderFromRPC()`, see PR [#4424](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4424)
+- Require Node.js ≥ 22, update `@noble/*` runtime deps to `^2.4.0`, and clean package `exports` / tarball packaging, see PR [#4385](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4385), [#4388](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4388), [#4519](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4519)
 
 ## 10.1.3 - 2026-08-21
 

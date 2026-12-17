@@ -6,7 +6,7 @@
 
 # Interface: HeaderData
 
-Defined in: [types.ts:87](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L87)
+Defined in: [types.ts:90](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L90)
 
 A block header's data.
 
@@ -16,7 +16,7 @@ A block header's data.
 
 > `optional` **baseFeePerGas?**: `BigIntLike`
 
-Defined in: [types.ts:119](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L119)
+Defined in: [types.ts:122](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L122)
 
 EIP-1559 base fee per gas; required from London activation block onward.
 
@@ -26,7 +26,7 @@ EIP-1559 base fee per gas; required from London activation block onward.
 
 > `optional` **blobGasUsed?**: `BigIntLike`
 
-Defined in: [types.ts:123](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L123)
+Defined in: [types.ts:126](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L126)
 
 Total blob gas consumed in this block (EIP-4844).
 
@@ -36,13 +36,9 @@ Total blob gas consumed in this block (EIP-4844).
 
 > `optional` **blockAccessListHash?**: `BytesLike`
 
-Defined in: [types.ts:135](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L135)
+Defined in: [types.ts:136](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L136)
 
 32-byte `keccak256(rlp(bal))` commitment when [EIP-7928](https://eips.ethereum.org/EIPS/eip-7928) is active.
-
-#### Remarks
-
-Experimental (Amsterdam): may change on patch releases.
 
 ***
 
@@ -50,7 +46,7 @@ Experimental (Amsterdam): may change on patch releases.
 
 > `optional` **coinbase?**: `AddressLike`
 
-Defined in: [types.ts:93](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L93)
+Defined in: [types.ts:96](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L96)
 
 Beneficiary address (miner/coinbase).
 
@@ -60,7 +56,7 @@ Beneficiary address (miner/coinbase).
 
 > `optional` **difficulty?**: `BigIntLike`
 
-Defined in: [types.ts:103](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L103)
+Defined in: [types.ts:106](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L106)
 
 Block difficulty (PoW) or Clique turn indicator (PoA).
 
@@ -70,7 +66,7 @@ Block difficulty (PoW) or Clique turn indicator (PoA).
 
 > `optional` **excessBlobGas?**: `BigIntLike`
 
-Defined in: [types.ts:125](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L125)
+Defined in: [types.ts:128](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L128)
 
 Running excess blob gas after this block (EIP-4844).
 
@@ -80,7 +76,7 @@ Running excess blob gas after this block (EIP-4844).
 
 > `optional` **extraData?**: `BytesLike`
 
-Defined in: [types.ts:113](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L113)
+Defined in: [types.ts:116](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L116)
 
 Arbitrary extra data (Clique seal lives here on PoA chains).
 
@@ -90,7 +86,7 @@ Arbitrary extra data (Clique seal lives here on PoA chains).
 
 > `optional` **gasLimit?**: `BigIntLike`
 
-Defined in: [types.ts:107](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L107)
+Defined in: [types.ts:110](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L110)
 
 Maximum gas allowed in this block.
 
@@ -100,7 +96,7 @@ Maximum gas allowed in this block.
 
 > `optional` **gasUsed?**: `BigIntLike`
 
-Defined in: [types.ts:109](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L109)
+Defined in: [types.ts:112](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L112)
 
 Total gas used by all transactions.
 
@@ -110,7 +106,7 @@ Total gas used by all transactions.
 
 > `optional` **logsBloom?**: `BytesLike`
 
-Defined in: [types.ts:101](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L101)
+Defined in: [types.ts:104](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L104)
 
 Bloom filter of block logs.
 
@@ -120,7 +116,7 @@ Bloom filter of block logs.
 
 > `optional` **mixHash?**: `BytesLike`
 
-Defined in: [types.ts:115](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L115)
+Defined in: [types.ts:118](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L118)
 
 Mix hash / prevRandao (PoW mix digest or post-merge randomness).
 
@@ -130,7 +126,7 @@ Mix hash / prevRandao (PoW mix digest or post-merge randomness).
 
 > `optional` **nonce?**: `BytesLike`
 
-Defined in: [types.ts:117](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L117)
+Defined in: [types.ts:120](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L120)
 
 PoW nonce (8 bytes) or Clique vote nonce.
 
@@ -140,7 +136,7 @@ PoW nonce (8 bytes) or Clique vote nonce.
 
 > `optional` **number?**: `BigIntLike`
 
-Defined in: [types.ts:105](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L105)
+Defined in: [types.ts:108](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L108)
 
 Canonical block height.
 
@@ -150,7 +146,7 @@ Canonical block height.
 
 > `optional` **parentBeaconBlockRoot?**: `BytesLike`
 
-Defined in: [types.ts:127](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L127)
+Defined in: [types.ts:130](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L130)
 
 Parent beacon block root (EIP-4788).
 
@@ -160,7 +156,7 @@ Parent beacon block root (EIP-4788).
 
 > `optional` **parentHash?**: `BytesLike`
 
-Defined in: [types.ts:89](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L89)
+Defined in: [types.ts:92](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L92)
 
 Hash of the parent block header.
 
@@ -170,7 +166,7 @@ Hash of the parent block header.
 
 > `optional` **receiptTrie?**: `BytesLike`
 
-Defined in: [types.ts:99](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L99)
+Defined in: [types.ts:102](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L102)
 
 Receipts trie root.
 
@@ -180,7 +176,7 @@ Receipts trie root.
 
 > `optional` **requestsHash?**: `BytesLike`
 
-Defined in: [types.ts:129](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L129)
+Defined in: [types.ts:132](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L132)
 
 Requests trie root (EIP-7685).
 
@@ -190,13 +186,9 @@ Requests trie root (EIP-7685).
 
 > `optional` **slotNumber?**: `BigIntLike`
 
-Defined in: [types.ts:141](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L141)
+Defined in: [types.ts:140](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L140)
 
 Consensus slot number when [EIP-7843](https://eips.ethereum.org/EIPS/eip-7843) is active.
-
-#### Remarks
-
-Experimental (Amsterdam): may change on patch releases.
 
 ***
 
@@ -204,7 +196,7 @@ Experimental (Amsterdam): may change on patch releases.
 
 > `optional` **stateRoot?**: `BytesLike`
 
-Defined in: [types.ts:95](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L95)
+Defined in: [types.ts:98](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L98)
 
 State trie root after executing this block.
 
@@ -214,7 +206,7 @@ State trie root after executing this block.
 
 > `optional` **timestamp?**: `BigIntLike`
 
-Defined in: [types.ts:111](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L111)
+Defined in: [types.ts:114](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L114)
 
 Unix timestamp when the block was collated.
 
@@ -224,7 +216,7 @@ Unix timestamp when the block was collated.
 
 > `optional` **transactionsTrie?**: `BytesLike`
 
-Defined in: [types.ts:97](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L97)
+Defined in: [types.ts:100](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L100)
 
 Transactions trie root.
 
@@ -234,7 +226,7 @@ Transactions trie root.
 
 > `optional` **uncleHash?**: `BytesLike`
 
-Defined in: [types.ts:91](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L91)
+Defined in: [types.ts:94](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L94)
 
 Keccak256 hash of the uncle headers list.
 
@@ -244,6 +236,6 @@ Keccak256 hash of the uncle headers list.
 
 > `optional` **withdrawalsRoot?**: `BytesLike`
 
-Defined in: [types.ts:121](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L121)
+Defined in: [types.ts:124](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L124)
 
 Withdrawals trie root (EIP-4895).

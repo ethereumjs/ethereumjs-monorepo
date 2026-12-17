@@ -8,11 +8,9 @@
 
 > **concatBytes**(...`arrays`): `Uint8Array`\<`ArrayBuffer`\>
 
-Defined in: [packages/util/src/bytes.ts:417](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/bytes.ts#L417)
+Defined in: [packages/util/src/bytes.ts:500](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/bytes.ts#L500)
 
-This mirrors the functionality of the `ethereum-cryptography` export except
-it skips the check to validate that every element of `arrays` is indeed a `uint8Array`
-Can give small performance gains on large arrays
+Concatenate byte arrays in order (like `Buffer.concat`; inputs must be `Uint8Array`).
 
 ## Parameters
 
@@ -20,11 +18,6 @@ Can give small performance gains on large arrays
 
 ...`Uint8Array`\<`ArrayBufferLike`\>[]
 
-an array of Uint8Arrays
-
 ## Returns
 
 `Uint8Array`\<`ArrayBuffer`\>
-
-one Uint8Array with all the elements of the original set
-works like `Buffer.concat`

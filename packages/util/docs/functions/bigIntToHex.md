@@ -8,9 +8,9 @@
 
 > **bigIntToHex**(`num`): `` `0x${string}` ``
 
-Defined in: [packages/util/src/bytes.ts:333](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/bytes.ts#L333)
+Defined in: [packages/util/src/bytes.ts:435](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/bytes.ts#L435)
 
-Converts a `bigint` to a `0x` prefixed hex string
+Convert a non-negative bigint to a `0x`-prefixed hex string.
 
 ## Parameters
 
@@ -18,8 +18,10 @@ Converts a `bigint` to a `0x` prefixed hex string
 
 `bigint`
 
-the bigint to convert
-
 ## Returns
 
 `` `0x${string}` ``
+
+## Throws
+
+If `num` is negative

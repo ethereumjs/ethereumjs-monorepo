@@ -122,7 +122,7 @@ the remaining gas in the block (EIP-8037: per-dimension remaining).
 
 > **build**(`sealOpts?`): `Promise`\<\{ `block`: [`Block`](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/docs/classes/Block.md); `blockLevelAccessList`: `BlockLevelAccessList` \| `undefined`; `requests`: `CLRequest`\<`CLRequestType`\>[] \| `undefined`; \}\>
 
-Defined in: [vm/src/buildBlock.ts:396](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/vm/src/buildBlock.ts#L396)
+Defined in: [vm/src/buildBlock.ts:398](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/vm/src/buildBlock.ts#L398)
 
 This method constructs the finalized block, including withdrawals and any CLRequests.
 It also:
@@ -165,7 +165,7 @@ Defined in: [vm/src/buildBlock.ts:179](https://github.com/ethereumjs/ethereumjs-
 
 > **initState**(): `Promise`\<`void`\>
 
-Defined in: [vm/src/buildBlock.ts:496](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/vm/src/buildBlock.ts#L496)
+Defined in: [vm/src/buildBlock.ts:499](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/vm/src/buildBlock.ts#L499)
 
 #### Returns
 
@@ -205,7 +205,7 @@ Calculates and returns the receiptTrie for the block.
 
 > **revert**(): `Promise`\<`void`\>
 
-Defined in: [vm/src/buildBlock.ts:374](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/vm/src/buildBlock.ts#L374)
+Defined in: [vm/src/buildBlock.ts:376](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/vm/src/buildBlock.ts#L376)
 
 Reverts the checkpoint on the StateManager to reset the state from any transactions that have been run.
 

@@ -41,70 +41,14 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
+import {
+  ACTIVE_PACKAGES,
+  DEPS_ONLY_PACKAGES,
+  INDEPENDENT_PACKAGES,
+  PUBLISH_ORDER,
+} from './release-packages.ts'
+
 const DEFAULT_SCOPE = 'ethereumjs'
-
-// Active packages from README.md (version + dependencies updated, published)
-const ACTIVE_PACKAGES = [
-  'binarytree',
-  'block',
-  'blockchain',
-  'common',
-  'beacon-light',
-  'e2store',
-  'evm',
-  'genesis',
-  'mpt',
-  'rlp',
-  'statemanager',
-  'tx',
-  'util',
-  'vm',
-  'wallet',
-]
-
-// Dependency order for npm publish (deps must exist on the registry first)
-const PUBLISH_ORDER = [
-  'rlp',
-  'util',
-  'wallet',
-  'common',
-  'beacon-light',
-  'binarytree',
-  'genesis',
-  'tx',
-  'mpt',
-  'block',
-  'e2store',
-  'statemanager',
-  'evm',
-  'blockchain',
-  'vm',
-]
-
-// Deprecated packages, testdata, and temporarily held packages (only dependencies updated, not published)
-// These packages keep their own version but need @ethereumjs/* deps updated
-const DEPS_ONLY_PACKAGES = [
-  // Held from synchronized v10.2.0 publish until @ethereumjs/ethy networking settles (Jan 2027)
-  'devp2p',
-  'ethash',
-  'testdata',
-]
-
-// Independent applications (own 0.x versioning & release cadence, AGPL-3.0-only).
-// Never version-bumped, dep-rewritten, or published by the synchronized v10 library release script.
-const INDEPENDENT_PACKAGES = ['ethy']
-
-for (const pkg of INDEPENDENT_PACKAGES) {
-  if (
-    ACTIVE_PACKAGES.includes(pkg) ||
-    PUBLISH_ORDER.includes(pkg) ||
-    DEPS_ONLY_PACKAGES.includes(pkg)
-  ) {
-    throw new Error(
-      `Independent package "${pkg}" must not be listed in ACTIVE_PACKAGES, PUBLISH_ORDER, or DEPS_ONLY_PACKAGES`,
-    )
-  }
-}
 
 interface PackageJson {
   name: string
@@ -134,7 +78,8 @@ function printUsage(): void {
   console.log(`Usage: node scripts/release-npm.ts [options]
 
 Options:
-  --bump-version=<version>   Update package versions and internal @ethereumjs/* refs
+  --bump-version=<version>   Update package versions, internal @ethereumjs/* refs,
+                             and package-lock.json
   --publish=<tag>            Run token-free prepublishOnly checks, npm login, publish
                              with --ignore-scripts, and automatic npm logout
   --scope=<scope>            Target npm scope (default: ${DEFAULT_SCOPE})
@@ -635,6 +580,18 @@ async function main(): Promise<void> {
       updatePackages(packages, version, scope, true)
       if (!isFork) {
         updatePackages(depsOnlyPackages, version, scope, false)
+        console.log('🔒 Syncing package-lock.json (`npm install --package-lock-only`)...\n')
+        const lockResult = spawnSync('npm', ['install', '--package-lock-only', '--ignore-scripts'], {
+          cwd: rootPath,
+          stdio: 'inherit',
+        })
+        if (lockResult.status !== 0) {
+          console.error(
+            '\n⚠️  `npm install --package-lock-only` failed — run it manually before committing so `npm ci` stays in sync.\n',
+          )
+        } else {
+          console.log('\n✅ package-lock.json synced\n')
+        }
       }
     } else {
       console.log('\n📋 Skipping version bump (use --bump-version to update versions)\n')

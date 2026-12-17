@@ -8,7 +8,7 @@
 
 > **createBlockFromJSONRPCProvider**(`provider`, `blockTag`, `opts`): `Promise`\<[`Block`](../classes/Block.md)\>
 
-Defined in: [block/constructors.ts:238](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/block/constructors.ts#L238)
+Defined in: [block/constructors.ts:258](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/block/constructors.ts#L258)
 
 Fetch a block from a JSON-RPC provider and instantiate it.
 

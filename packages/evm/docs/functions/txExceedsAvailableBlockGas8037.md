@@ -8,7 +8,7 @@
 
 > **txExceedsAvailableBlockGas8037**(`txGasLimit`, `txMaxGasLimit`, `blockGasLimit`, `blockRegularGasUsed`, `blockStateGasUsed`): `boolean`
 
-Defined in: [eip8037.ts:82](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/eip8037.ts#L82)
+Defined in: [eip8037.ts:78](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/eip8037.ts#L78)
 
 EIP-8037 per-tx block inclusion check (v7+).
 
@@ -45,7 +45,3 @@ Rejects when `min(TX_MAX, tx.gas) > regular_available` or
 `boolean`
 
 `true` when either dimension would exceed the block's remaining gas.
-
-## Remarks
-
-Experimental (Amsterdam): may change on patch releases.

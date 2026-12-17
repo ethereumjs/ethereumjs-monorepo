@@ -6,7 +6,7 @@
 
 # Interface: StorageDump
 
-Defined in: [interfaces.ts:14](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L14)
+Defined in: [interfaces.ts:22](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L22)
 
 Flat map of hashed storage keys to hex values.
 

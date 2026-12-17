@@ -6,13 +6,16 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/)
 (modification: no type change headlines) and this project adheres to
 [Semantic Versioning](http://semver.org/spec/v2.0.0.html).
 
-## Unreleased
+## 10.2.0 - 2026-12-17
 
-### `@ethereumjs/tx`
+Part of the [EthereumJS v10.2.0](https://github.com/ethereumjs/ethereumjs-monorepo/releases/tag/v10.2.0) release round.
 
-- Export `getEffectiveChainId`, `validateTxAdmission`, and `Blob4844Tx.getBlobFeeCost()` for pool admission without changing `getUpfrontCost()` semantics.
-- `validateTxAdmission()` checks `maxFeePerBlobGas` against an optional `blobBaseFee`, can reject legacy transactions without EIP-155 replay protection (`requireReplayProtection`), and applies the byte cap from `tx.serialize()` when `rawByteLength` is omitted.
-- `createBlob4844TxFromSerializedNetworkWrapper()` now rejects a five-item network wrapper whose `wrapper_version` is not 1 (EIP-7594). Version 0 is only valid as the four-item EIP-4844 wrapper.
+### Changes
+
+- Export `validateTxAdmission()`, `getEffectiveChainId()`, and `Blob4844Tx.getBlobFeeCost()` for tx-pool admission (checks `maxFeePerBlobGas` vs. optional `blobBaseFee`, optional EIP-155 `requireReplayProtection`, and serialized byte-length caps without changing `getUpfrontCost()`), see PR [#4481](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4481), [#4488](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4488)
+- **S0 validation hardening:** reject 5-item blob network wrappers with `wrapper_version !== 1` (EIP-7594), reject leading zeroes in typed-tx `chainId`, reject non-RLP-list access lists, and verify blob versioned-hash version byte, see PR [#4415](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4415), [#4433](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4433), [#4445](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4445), [#4468](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4468)
+- Graduate Amsterdam intrinsic/floor gas validation (`tests@v21.0.3`), fix duplicate `Common` param merge on legacy txs, and clarify chain ID mismatch error messages, see PR [#4395](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4395), [#4399](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4399), [#4413](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4413), [#4519](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4519)
+- Require Node.js ≥ 22, update `@noble/*` runtime deps to `^2.4.0`, and clean package `exports` / tarball packaging, see PR [#4385](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4385), [#4388](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4388), [#4519](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4519)
 
 ## 10.1.3 - 2026-08-21
 

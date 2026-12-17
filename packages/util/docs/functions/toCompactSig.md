@@ -8,10 +8,9 @@
 
 > **toCompactSig**(`v`, `r`, `s`, `chainId?`): `string`
 
-Defined in: [packages/util/src/signature.ts:90](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/signature.ts#L90)
+Defined in: [packages/util/src/signature.ts:97](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/signature.ts#L97)
 
-Convert signature parameters into the format of Compact Signature Representation (EIP-2098).
-NOTE: Accepts `v === 0 | v === 1` for EIP1559 transactions
+Pack `(r, s, v)` into the 64-byte EIP-2098 compact signature (parity in the high bit of `s`).
 
 ## Parameters
 
@@ -35,4 +34,6 @@ NOTE: Accepts `v === 0 | v === 1` for EIP1559 transactions
 
 `string`
 
-Signature
+## Throws
+
+If `v` does not yield recovery id `0` or `1` after [calculateSigRecovery](calculateSigRecovery.md)

@@ -6,7 +6,7 @@
 
 # Interface: BinaryTreeStateManagerInterface
 
-Defined in: [interfaces.ts:146](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L146)
+Defined in: [interfaces.ts:154](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L154)
 
 Minimal surface of a binary-tree-backed state manager as required for
 binary execution witness generation (see `generateBinaryExecutionWitness`
@@ -26,7 +26,7 @@ class) so that this package does not depend on `@ethereumjs/binarytree`;
 
 > `readonly` **tree**: `object`
 
-Defined in: [interfaces.ts:154](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L154)
+Defined in: [interfaces.ts:162](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L162)
 
 The underlying binary tree holding the state.
 
@@ -96,7 +96,7 @@ lock when the returned promise settles.
 
 > **getStateRoot**(): `Promise`\<`Uint8Array`\<`ArrayBufferLike`\>\>
 
-Defined in: [interfaces.ts:150](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L150)
+Defined in: [interfaces.ts:158](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L158)
 
 Gets the current state root of the underlying tree.
 

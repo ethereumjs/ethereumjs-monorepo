@@ -3,7 +3,7 @@
     "allowImportingTsExtensions": true,
     "allowSyntheticDefaultImports": true,
     "composite": true,
-    "customConditions": ["typescript"],
+    "customConditions": ["@ethereumjs/source"],
     "declaration": true,
     "declarationMap": true,
     "lib": ["ES2020", "DOM"],

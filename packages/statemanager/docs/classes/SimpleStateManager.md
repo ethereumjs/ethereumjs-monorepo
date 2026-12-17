@@ -6,7 +6,7 @@
 
 # Class: SimpleStateManager
 
-Defined in: [simpleStateManager.ts:27](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/simpleStateManager.ts#L27)
+Defined in: [packages/statemanager/src/simpleStateManager.ts:67](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/simpleStateManager.ts#L67)
 
 Simple and dependency-free state manager for basic state access use cases
 where a merkle-patricia or binary tree backed state manager is too heavy-weight.
@@ -32,7 +32,7 @@ have a look at the [`@ethereumjs/statemanager` package docs](https://github.com/
 
 > **new SimpleStateManager**(`opts?`): `SimpleStateManager`
 
-Defined in: [simpleStateManager.ts:39](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/simpleStateManager.ts#L39)
+Defined in: [packages/statemanager/src/simpleStateManager.ts:82](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/simpleStateManager.ts#L82)
 
 #### Parameters
 
@@ -50,7 +50,9 @@ Defined in: [simpleStateManager.ts:39](https://github.com/ethereumjs/ethereumjs-
 
 > **accountStack**: `Map`\<`` `0x${string}` ``, `Account` \| `undefined`\>[] = `[]`
 
-Defined in: [simpleStateManager.ts:28](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/simpleStateManager.ts#L28)
+Defined in: [packages/statemanager/src/simpleStateManager.ts:69](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/simpleStateManager.ts#L69)
+
+Index 0 is always the live account map; checkpoint depth is the private undo stack.
 
 ***
 
@@ -58,7 +60,9 @@ Defined in: [simpleStateManager.ts:28](https://github.com/ethereumjs/ethereumjs-
 
 > **codeStack**: `Map`\<`` `0x${string}` ``, `Uint8Array`\<`ArrayBufferLike`\>\>[] = `[]`
 
-Defined in: [simpleStateManager.ts:29](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/simpleStateManager.ts#L29)
+Defined in: [packages/statemanager/src/simpleStateManager.ts:71](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/simpleStateManager.ts#L71)
+
+Index 0 is always the live code map.
 
 ***
 
@@ -66,41 +70,17 @@ Defined in: [simpleStateManager.ts:29](https://github.com/ethereumjs/ethereumjs-
 
 > `readonly` `optional` **common?**: [`Common`](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/docs/classes/Common.md)
 
-Defined in: [simpleStateManager.ts:37](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/simpleStateManager.ts#L37)
+Defined in: [packages/statemanager/src/simpleStateManager.ts:80](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/simpleStateManager.ts#L80)
 
 ***
 
 ### originalStorageCache
 
-> **originalStorageCache**: `object`
+> **originalStorageCache**: [`OriginalStorageCache`](OriginalStorageCache.md)
 
-Defined in: [simpleStateManager.ts:32](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/simpleStateManager.ts#L32)
+Defined in: [packages/statemanager/src/simpleStateManager.ts:78](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/simpleStateManager.ts#L78)
 
-#### clear()
-
-> **clear**(): `void`
-
-##### Returns
-
-`void`
-
-#### get()
-
-> **get**(`address`, `key`): `Promise`\<`Uint8Array`\<`ArrayBufferLike`\>\>
-
-##### Parameters
-
-###### address
-
-[`Address`](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/docs/classes/Address.md)
-
-###### key
-
-`Uint8Array`
-
-##### Returns
-
-`Promise`\<`Uint8Array`\<`ArrayBufferLike`\>\>
+EIP-2929/EIP-2200 original storage values for the active transaction.
 
 #### Implementation of
 
@@ -112,7 +92,9 @@ Defined in: [simpleStateManager.ts:32](https://github.com/ethereumjs/ethereumjs-
 
 > **storageStack**: `Map`\<`string`, `Uint8Array`\<`ArrayBufferLike`\>\>[] = `[]`
 
-Defined in: [simpleStateManager.ts:30](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/simpleStateManager.ts#L30)
+Defined in: [packages/statemanager/src/simpleStateManager.ts:73](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/simpleStateManager.ts#L73)
+
+Index 0 is always the live storage map.
 
 ## Methods
 
@@ -120,7 +102,9 @@ Defined in: [simpleStateManager.ts:30](https://github.com/ethereumjs/ethereumjs-
 
 > **checkpoint**(): `Promise`\<`void`\>
 
-Defined in: [simpleStateManager.ts:130](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/simpleStateManager.ts#L130)
+Defined in: [packages/statemanager/src/simpleStateManager.ts:332](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/simpleStateManager.ts#L332)
+
+Open a reversible journal checkpoint (nested checkpoints supported).
 
 #### Returns
 
@@ -136,7 +120,9 @@ Defined in: [simpleStateManager.ts:130](https://github.com/ethereumjs/ethereumjs
 
 > **clearCaches**(): `void`
 
-Defined in: [simpleStateManager.ts:146](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/simpleStateManager.ts#L146)
+Defined in: [packages/statemanager/src/simpleStateManager.ts:345](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/simpleStateManager.ts#L345)
+
+Drop in-memory caches without changing committed trie state.
 
 #### Returns
 
@@ -152,7 +138,9 @@ Defined in: [simpleStateManager.ts:146](https://github.com/ethereumjs/ethereumjs
 
 > **clearStorage**(`address`): `Promise`\<`void`\>
 
-Defined in: [simpleStateManager.ts:115](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/simpleStateManager.ts#L115)
+Defined in: [packages/statemanager/src/simpleStateManager.ts:279](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/simpleStateManager.ts#L279)
+
+Drop all slots for `address` (e.g. before `SELFDESTRUCT` cleanup).
 
 #### Parameters
 
@@ -174,7 +162,9 @@ Defined in: [simpleStateManager.ts:115](https://github.com/ethereumjs/ethereumjs
 
 > **commit**(): `Promise`\<`void`\>
 
-Defined in: [simpleStateManager.ts:133](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/simpleStateManager.ts#L133)
+Defined in: [packages/statemanager/src/simpleStateManager.ts:335](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/simpleStateManager.ts#L335)
+
+Persist the top checkpoint to the parent journal level.
 
 #### Returns
 
@@ -188,9 +178,9 @@ Defined in: [simpleStateManager.ts:133](https://github.com/ethereumjs/ethereumjs
 
 ### consumeBAL()
 
-> **consumeBAL**(`bal`, `expectedStateRoot?`): `Promise`\<`void`\>
+> **consumeBAL**(`bal`, `optsOrExpectedStateRoot?`): `Promise`\<`void`\>
 
-Defined in: [simpleStateManager.ts:164](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/simpleStateManager.ts#L164)
+Defined in: [packages/statemanager/src/simpleStateManager.ts:372](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/simpleStateManager.ts#L372)
 
 Apply an EIP-7928 BAL onto this state. See [consumeBAL](#consumebal).
 Do not pass `expectedStateRoot` — this manager does not implement state roots.
@@ -199,19 +189,15 @@ Do not pass `expectedStateRoot` — this manager does not implement state roots.
 
 ##### bal
 
-`BALJSONBlockAccessList`
+`BALInput`
 
-##### expectedStateRoot?
+##### optsOrExpectedStateRoot?
 
-`Uint8Array`\<`ArrayBufferLike`\>
+`Uint8Array`\<`ArrayBufferLike`\> \| [`ConsumeBALOptions`](../type-aliases/ConsumeBALOptions.md)
 
 #### Returns
 
 `Promise`\<`void`\>
-
-#### Remarks
-
-Experimental (Amsterdam): may change on patch releases.
 
 #### Implementation of
 
@@ -219,11 +205,41 @@ Experimental (Amsterdam): may change on patch releases.
 
 ***
 
+### consumeBALBatch()
+
+> **consumeBALBatch**(`accessLists`, `optsOrExpectedStateRoot?`): `Promise`\<`void`\>
+
+Defined in: [packages/statemanager/src/simpleStateManager.ts:379](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/simpleStateManager.ts#L379)
+
+Apply multiple consecutive block access lists in one pass (compacted when possible).
+
+#### Parameters
+
+##### accessLists
+
+`BALInput`[]
+
+##### optsOrExpectedStateRoot?
+
+`Uint8Array`\<`ArrayBufferLike`\> \| [`ConsumeBALOptions`](../type-aliases/ConsumeBALOptions.md)
+
+#### Returns
+
+`Promise`\<`void`\>
+
+#### Implementation of
+
+`StateManagerInterface.consumeBALBatch`
+
+***
+
 ### deleteAccount()
 
 > **deleteAccount**(`address`): `Promise`\<`void`\>
 
-Defined in: [simpleStateManager.ts:78](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/simpleStateManager.ts#L78)
+Defined in: [packages/statemanager/src/simpleStateManager.ts:236](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/simpleStateManager.ts#L236)
+
+Remove the account and its storage from the trie overlay.
 
 #### Parameters
 
@@ -245,7 +261,9 @@ Defined in: [simpleStateManager.ts:78](https://github.com/ethereumjs/ethereumjs-
 
 > **flush**(): `Promise`\<`void`\>
 
-Defined in: [simpleStateManager.ts:145](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/simpleStateManager.ts#L145)
+Defined in: [packages/statemanager/src/simpleStateManager.ts:344](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/simpleStateManager.ts#L344)
+
+No-op: SimpleStateManager keeps state in memory maps only.
 
 #### Returns
 
@@ -257,7 +275,9 @@ Defined in: [simpleStateManager.ts:145](https://github.com/ethereumjs/ethereumjs
 
 > **getAccount**(`address`): `Promise`\<`Account` \| `undefined`\>
 
-Defined in: [simpleStateManager.ts:70](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/simpleStateManager.ts#L70)
+Defined in: [packages/statemanager/src/simpleStateManager.ts:225](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/simpleStateManager.ts#L225)
+
+Read account header fields, or `undefined` if absent.
 
 #### Parameters
 
@@ -275,11 +295,49 @@ Defined in: [simpleStateManager.ts:70](https://github.com/ethereumjs/ethereumjs-
 
 ***
 
+### getBinaryAccountSync()
+
+> **getBinaryAccountSync**(`addressBytes`, `target?`, `offset?`): `BinaryAccount` \| `null` \| `undefined`
+
+Defined in: [packages/statemanager/src/simpleStateManager.ts:290](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/simpleStateManager.ts#L290)
+
+Resident 104-byte account, written at `target[offset]` when `target` is passed.
+
+`BinaryAccount` view on a hit (aliases `target` when passed).
+`null` when the account is known absent (tombstone, proven empty, closed bucket, or missing in a closed world).
+`undefined` when the caller must await `getAccount` (cold lookup or open-world resolver).
+
+#### Parameters
+
+##### addressBytes
+
+`Uint8Array`
+
+##### target?
+
+`Uint8Array`\<`ArrayBufferLike`\>
+
+##### offset?
+
+`number` = `0`
+
+#### Returns
+
+`BinaryAccount` \| `null` \| `undefined`
+
+#### Implementation of
+
+`StateManagerInterface.getBinaryAccountSync`
+
+***
+
 ### getCode()
 
 > **getCode**(`address`): `Promise`\<`Uint8Array`\<`ArrayBufferLike`\>\>
 
-Defined in: [simpleStateManager.ts:86](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/simpleStateManager.ts#L86)
+Defined in: [packages/statemanager/src/simpleStateManager.ts:246](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/simpleStateManager.ts#L246)
+
+Return deployed bytecode (empty when none).
 
 #### Parameters
 
@@ -301,7 +359,9 @@ Defined in: [simpleStateManager.ts:86](https://github.com/ethereumjs/ethereumjs-
 
 > **getCodeSize**(`address`): `Promise`\<`number`\>
 
-Defined in: [simpleStateManager.ts:100](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/simpleStateManager.ts#L100)
+Defined in: [packages/statemanager/src/simpleStateManager.ts:262](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/simpleStateManager.ts#L262)
+
+Byte length of code at `address` (may avoid loading full bytecode).
 
 #### Parameters
 
@@ -319,11 +379,66 @@ Defined in: [simpleStateManager.ts:100](https://github.com/ethereumjs/ethereumjs
 
 ***
 
+### getCodeSync()
+
+> **getCodeSync**(`addressBytes`): `Uint8Array`
+
+Defined in: [packages/statemanager/src/simpleStateManager.ts:319](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/simpleStateManager.ts#L319)
+
+Resident bytecode. Empty `Uint8Array` means known empty code.
+`undefined` means await `getCode`. The returned buffer aliases manager memory; callers must not write to it.
+
+#### Parameters
+
+##### addressBytes
+
+`Uint8Array`
+
+#### Returns
+
+`Uint8Array`
+
+#### Implementation of
+
+`StateManagerInterface.getCodeSync`
+
+***
+
+### getOriginalStorageSync()
+
+> **getOriginalStorageSync**(`addressBytes`, `slotBytes32`): `Uint8Array`
+
+Defined in: [packages/statemanager/src/simpleStateManager.ts:311](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/simpleStateManager.ts#L311)
+
+Cached pre-transaction storage value. `undefined` on a cache miss (do not read the trie or the network).
+
+#### Parameters
+
+##### addressBytes
+
+`Uint8Array`
+
+##### slotBytes32
+
+`Uint8Array`
+
+#### Returns
+
+`Uint8Array`
+
+#### Implementation of
+
+`StateManagerInterface.getOriginalStorageSync`
+
+***
+
 ### getStateRoot()
 
 > **getStateRoot**(): `Promise`\<`Uint8Array`\<`ArrayBufferLike`\>\>
 
-Defined in: [simpleStateManager.ts:169](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/simpleStateManager.ts#L169)
+Defined in: [packages/statemanager/src/simpleStateManager.ts:387](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/simpleStateManager.ts#L387)
+
+Current world-state root hash.
 
 #### Returns
 
@@ -339,7 +454,9 @@ Defined in: [simpleStateManager.ts:169](https://github.com/ethereumjs/ethereumjs
 
 > **getStorage**(`address`, `key`): `Promise`\<`Uint8Array`\<`ArrayBufferLike`\>\>
 
-Defined in: [simpleStateManager.ts:105](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/simpleStateManager.ts#L105)
+Defined in: [packages/statemanager/src/simpleStateManager.ts:267](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/simpleStateManager.ts#L267)
+
+Read one 32-byte storage slot.
 
 #### Parameters
 
@@ -361,11 +478,42 @@ Defined in: [simpleStateManager.ts:105](https://github.com/ethereumjs/ethereumjs
 
 ***
 
+### getStorageSync()
+
+> **getStorageSync**(`addressBytes`, `slotBytes32`): `Uint8Array`
+
+Defined in: [packages/statemanager/src/simpleStateManager.ts:300](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/simpleStateManager.ts#L300)
+
+Resident storage value. Empty `Uint8Array` means a known zero.
+`undefined` means await `getStorage`. The returned buffer aliases manager memory; callers must not write to it.
+
+#### Parameters
+
+##### addressBytes
+
+`Uint8Array`
+
+##### slotBytes32
+
+`Uint8Array`
+
+#### Returns
+
+`Uint8Array`
+
+#### Implementation of
+
+`StateManagerInterface.getStorageSync`
+
+***
+
 ### hasStateRoot()
 
 > **hasStateRoot**(): `Promise`\<`boolean`\>
 
-Defined in: [simpleStateManager.ts:175](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/simpleStateManager.ts#L175)
+Defined in: [packages/statemanager/src/simpleStateManager.ts:393](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/simpleStateManager.ts#L393)
+
+Whether `root` is available locally (client sync helper).
 
 #### Returns
 
@@ -381,7 +529,9 @@ Defined in: [simpleStateManager.ts:175](https://github.com/ethereumjs/ethereumjs
 
 > **modifyAccountFields**(`address`, `accountFields`): `Promise`\<`void`\>
 
-Defined in: [simpleStateManager.ts:82](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/simpleStateManager.ts#L82)
+Defined in: [packages/statemanager/src/simpleStateManager.ts:242](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/simpleStateManager.ts#L242)
+
+Patch selected account fields without a full read-modify-write.
 
 #### Parameters
 
@@ -407,7 +557,9 @@ Defined in: [simpleStateManager.ts:82](https://github.com/ethereumjs/ethereumjs-
 
 > **putAccount**(`address`, `account?`): `Promise`\<`void`\>
 
-Defined in: [simpleStateManager.ts:74](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/simpleStateManager.ts#L74)
+Defined in: [packages/statemanager/src/simpleStateManager.ts:230](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/simpleStateManager.ts#L230)
+
+Create or replace the account at `address`; omit `account` to clear it.
 
 #### Parameters
 
@@ -429,11 +581,42 @@ Defined in: [simpleStateManager.ts:74](https://github.com/ethereumjs/ethereumjs-
 
 ***
 
+### putBinaryAccount()
+
+> **putBinaryAccount**(`addressBytes`, `binary?`): `Promise`\<`void`\>
+
+Defined in: [packages/statemanager/src/simpleStateManager.ts:323](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/simpleStateManager.ts#L323)
+
+Write a 104-byte account, or delete when `binary` is omitted.
+Materialize an `Account` only inside this method. Not used by the binary `SLOAD` / `SSTORE` loop.
+
+#### Parameters
+
+##### addressBytes
+
+`Uint8Array`
+
+##### binary?
+
+`BinaryAccount`
+
+#### Returns
+
+`Promise`\<`void`\>
+
+#### Implementation of
+
+`StateManagerInterface.putBinaryAccount`
+
+***
+
 ### putCode()
 
 > **putCode**(`address`, `value`): `Promise`\<`void`\>
 
-Defined in: [simpleStateManager.ts:90](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/simpleStateManager.ts#L90)
+Defined in: [packages/statemanager/src/simpleStateManager.ts:250](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/simpleStateManager.ts#L250)
+
+Store runtime bytecode and update `codeHash` / `codeSize` for `address`.
 
 #### Parameters
 
@@ -459,7 +642,9 @@ Defined in: [simpleStateManager.ts:90](https://github.com/ethereumjs/ethereumjs-
 
 > **putStorage**(`address`, `key`, `value`): `Promise`\<`void`\>
 
-Defined in: [simpleStateManager.ts:111](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/simpleStateManager.ts#L111)
+Defined in: [packages/statemanager/src/simpleStateManager.ts:273](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/simpleStateManager.ts#L273)
+
+Write one 32-byte storage slot.
 
 #### Parameters
 
@@ -485,11 +670,47 @@ Defined in: [simpleStateManager.ts:111](https://github.com/ethereumjs/ethereumjs
 
 ***
 
+### putStorageSync()
+
+> **putStorageSync**(`addressBytes`, `slotBytes32`, `value`): `boolean`
+
+Defined in: [packages/statemanager/src/simpleStateManager.ts:304](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/simpleStateManager.ts#L304)
+
+In-memory storage write. `true` when the write completed. `false` means await `putStorage`
+(missing method, cold account, or an account that is known absent — the async path still throws).
+Throws the same key/value length errors as `putStorage`.
+
+#### Parameters
+
+##### addressBytes
+
+`Uint8Array`
+
+##### slotBytes32
+
+`Uint8Array`
+
+##### value
+
+`Uint8Array`
+
+#### Returns
+
+`boolean`
+
+#### Implementation of
+
+`StateManagerInterface.putStorageSync`
+
+***
+
 ### revert()
 
 > **revert**(): `Promise`\<`void`\>
 
-Defined in: [simpleStateManager.ts:139](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/simpleStateManager.ts#L139)
+Defined in: [packages/statemanager/src/simpleStateManager.ts:339](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/simpleStateManager.ts#L339)
+
+Discard changes back to the last [checkpoint](#checkpoint).
 
 #### Returns
 
@@ -505,7 +726,9 @@ Defined in: [simpleStateManager.ts:139](https://github.com/ethereumjs/ethereumjs
 
 > **setStateRoot**(): `Promise`\<`void`\>
 
-Defined in: [simpleStateManager.ts:172](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/simpleStateManager.ts#L172)
+Defined in: [packages/statemanager/src/simpleStateManager.ts:390](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/simpleStateManager.ts#L390)
+
+Switch the manager to `stateRoot`, optionally clearing warm caches.
 
 #### Returns
 
@@ -521,7 +744,9 @@ Defined in: [simpleStateManager.ts:172](https://github.com/ethereumjs/ethereumjs
 
 > **shallowCopy**(): [`StateManagerInterface`](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/docs/interfaces/StateManagerInterface.md)
 
-Defined in: [simpleStateManager.ts:148](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/simpleStateManager.ts#L148)
+Defined in: [packages/statemanager/src/simpleStateManager.ts:347](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/simpleStateManager.ts#L347)
+
+Lightweight duplicate sharing underlying storage; optional colder caches when `downlevelCaches` is true.
 
 #### Returns
 

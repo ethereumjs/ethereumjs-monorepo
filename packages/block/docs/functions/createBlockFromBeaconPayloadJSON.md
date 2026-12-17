@@ -8,7 +8,7 @@
 
 > **createBlockFromBeaconPayloadJSON**(`payload`, `opts?`): `Promise`\<[`Block`](../classes/Block.md)\>
 
-Defined in: [block/constructors.ts:361](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/block/constructors.ts#L361)
+Defined in: [block/constructors.ts:381](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/block/constructors.ts#L381)
 
 Instantiate a block from a beacon REST `execution_payload` JSON object.
 

@@ -12,7 +12,7 @@ import type {
   PrefixedHexString,
 } from '@ethereumjs/util'
 
-/** Options for experimental Amsterdam {@link StateManagerInterface.consumeBAL}. */
+/** Options for {@link StateManagerInterface.consumeBAL}. */
 export type ConsumeBALOptions = {
   expectedStateRoot?: Uint8Array
   shouldApplyAccount?: (address: Address) => boolean
@@ -232,8 +232,6 @@ export interface StateManagerInterface {
   /**
    * Apply an EIP-7928 block-level access list onto this state (no EVM execution).
    * Implementations in `@ethereumjs/statemanager` forward to the shared `consumeBAL()` helper.
-   *
-   * @remarks Experimental (Amsterdam): may change on patch releases.
    */
   consumeBAL?(
     bal: BALInput,
@@ -242,8 +240,6 @@ export interface StateManagerInterface {
 
   /**
    * Apply multiple consecutive block access lists in one pass (compacted when possible).
-   *
-   * @remarks Experimental (Amsterdam): may change on patch releases.
    */
   consumeBALBatch?(
     accessLists: BALInput[],

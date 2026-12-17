@@ -6,14 +6,12 @@
 
 # Class: VM
 
-Defined in: [vm/src/vm.ts:21](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/vm/src/vm.ts#L21)
+Defined in: [vm/src/vm.ts:19](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/vm/src/vm.ts#L19)
 
-The VM is a state transition machine that executes EVM bytecode and updates the state.
-It can be used to execute transactions, blocks, individual transactions, or snippets of EVM bytecode.
+State transition machine: [@ethereumjs/vm!runTx](../functions/runTx.md), [runBlock](../functions/runBlock.md), and [buildBlock](../functions/buildBlock.md)
+orchestrate the nested [@ethereumjs/evm!EVM](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/docs/classes/EVM.md).
 
-A VM can be created with the constructor method:
-
-- [createVM](../functions/createVM.md)
+Create with [createVM](../functions/createVM.md).
 
 ## Constructors
 
@@ -42,11 +40,23 @@ from partially constructed instances.
 
 ## Properties
 
+### \_systemContractsPreinstalled
+
+> **\_systemContractsPreinstalled**: `boolean` = `false`
+
+Defined in: [vm/src/vm.ts:43](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/vm/src/vm.ts#L43)
+
+**`Internal`**
+
+One-shot lab predeploy install ([VMOpts.preinstallSystemContracts](../interfaces/VMOpts.md#preinstallsystemcontracts)).
+
+***
+
 ### blockchain
 
 > `readonly` **blockchain**: `EVMMockBlockchainInterface`
 
-Defined in: [vm/src/vm.ts:30](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/vm/src/vm.ts#L30)
+Defined in: [vm/src/vm.ts:28](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/vm/src/vm.ts#L28)
 
 The blockchain the VM operates on
 
@@ -56,7 +66,7 @@ The blockchain the VM operates on
 
 > `readonly` **common**: [`Common`](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/docs/classes/Common.md)
 
-Defined in: [vm/src/vm.ts:32](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/vm/src/vm.ts#L32)
+Defined in: [vm/src/vm.ts:30](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/vm/src/vm.ts#L30)
 
 ***
 
@@ -64,7 +74,7 @@ Defined in: [vm/src/vm.ts:32](https://github.com/ethereumjs/ethereumjs-monorepo/
 
 > `readonly` **events**: `EventEmitter`\<[`VMEvent`](../type-aliases/VMEvent.md)\>
 
-Defined in: [vm/src/vm.ts:34](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/vm/src/vm.ts#L34)
+Defined in: [vm/src/vm.ts:32](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/vm/src/vm.ts#L32)
 
 ***
 
@@ -72,7 +82,7 @@ Defined in: [vm/src/vm.ts:34](https://github.com/ethereumjs/ethereumjs-monorepo/
 
 > `readonly` **evm**: `EVMInterface`
 
-Defined in: [vm/src/vm.ts:38](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/vm/src/vm.ts#L38)
+Defined in: [vm/src/vm.ts:36](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/vm/src/vm.ts#L36)
 
 The EVM used for bytecode execution
 
@@ -82,7 +92,7 @@ The EVM used for bytecode execution
 
 > `readonly` **stateManager**: [`StateManagerInterface`](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/docs/interfaces/StateManagerInterface.md)
 
-Defined in: [vm/src/vm.ts:25](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/vm/src/vm.ts#L25)
+Defined in: [vm/src/vm.ts:23](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/vm/src/vm.ts#L23)
 
 The StateManager used by the VM
 

@@ -8,7 +8,7 @@
 
 > **createBlock**(`blockData?`, `opts?`): [`Block`](../classes/Block.md)
 
-Defined in: [block/constructors.ts:50](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/block/constructors.ts#L50)
+Defined in: [block/constructors.ts:58](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/block/constructors.ts#L58)
 
 Instantiate a block from [BlockData](../interfaces/BlockData.md).
 

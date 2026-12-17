@@ -8,9 +8,11 @@
 
 > **estimateTxGasDimensions**(`vm`, `tx`, `opts?`): `Promise`\<[`TxGasDimensionsEstimate`](../interfaces/TxGasDimensionsEstimate.md)\>
 
-Defined in: [vm/src/estimateTxGasDimensions.ts:64](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/vm/src/estimateTxGasDimensions.ts#L64)
+Defined in: [vm/src/estimateTxGasDimensions.ts:72](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/vm/src/estimateTxGasDimensions.ts#L72)
 
 Estimate regular / floor / first-touch state gas for `tx` against `vm` state.
+
+Does not execute the transaction; use before signing to set `gasLimit` under EIP-8037.
 
 ## Parameters
 
@@ -32,6 +34,9 @@ Estimate regular / floor / first-touch state gas for `tx` against `vm` state.
 
 `Promise`\<[`TxGasDimensionsEstimate`](../interfaces/TxGasDimensionsEstimate.md)\>
 
-## Remarks
+## Example
 
-Experimental (Amsterdam): may change on patch releases.
+```ts
+const dims = await estimateTxGasDimensions(vm, unsignedTx, { sender })
+const tx = createTx({ ...fields, gasLimit: dims.recommendedGasLimit })
+```

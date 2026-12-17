@@ -6,14 +6,21 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/)
 (modification: no type change headlines) and this project adheres to
 [Semantic Versioning](http://semver.org/spec/v2.0.0.html).
 
-## Unreleased
+## 10.2.0 - 2026-12-17
+
+Part of the [EthereumJS v10.2.0](https://github.com/ethereumjs/ethereumjs-monorepo/releases/tag/v10.2.0) release round.
+
+### Standalone `BinaryPathMPT` *(Experimental)*
+
+`10.2.0` introduces an additive, path-keyed **`BinaryPathMPT`** engine (`packages/mpt/src/binaryPath/`) tailored for snap sync, custody subtrees, and bulk trie builds — zero coupling to classic `MapDB`, with bit-for-bit root and EIP-1186 / range-proof parity against `MerklePatriciaTrie` (`useKeyHashing: false`).
 
 ### Changes
 
-- Export synchronous `computeSortedTrieRoot` and batched `verifyMultiProof` for sorted trie roots and shared multi-account proofs.
-- Additive opt-in standalone `BinaryPathMPT` strain (`packages/mpt/src/binaryPath/`): true path-keyed `BinaryPathNodeStore` engine (zero classic `MapDB` or `mpt.ts` coupling) with `BinaryPathMPT.open()`, packed branch/extension/leaf/external-leaf binary codec with 32-byte RLP hash trailer, deferred single-pass `applyBatch` hashing, `O(depth)` streaming `buildFromSortedStream` with 4096-node store flushes, lock-free reverse-diff anchor snapshots (`captureAnchor`/`releaseAnchor`), EIP-1186 + `verifyMerkleRangeProof` boundary proofs, `prefixNibbles` custody subtrees (`branchSlotReference()`), optional external leaf store, and ascending `walkLeaves()` export — consensus roots and proofs match classic `MerklePatriciaTrie` (`useKeyHashing: false`) bit-for-bit
-- `MerklePatriciaTrie.putSortedLeaves()` batches sorted inserts with a dirty stack so each modified node is hashed once; `verifyMerkleRangeProof` uses it on all-elements and two-edge paths
-- `findPath()` uses a direct single-child walk instead of `WalkController` (same `Path` result; faster warm `get` / `findPath` on MapDB benches)
+- Add opt-in standalone `BinaryPathMPT` (`BinaryPathMPT.open()`, `BinaryPathNodeStore`, packed binary node codec with 32-byte RLP hash trailer, deferred single-pass `applyBatch`, `O(depth)` streaming `buildFromSortedStream`, lock-free `captureAnchor`/`releaseAnchor` reverse-diff snapshots, EIP-1186 & `verifyMerkleRangeProof` boundary proofs, `prefixNibbles` custody subtrees with `branchSlotReference()`, optional external leaf store, and ascending `walkLeaves()`), see PR [#4457](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4457), [#4462](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4462), [#4476](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4476)
+- Export synchronous `computeSortedTrieRoot()` and batched `verifyMultiProof()`, see PR [#4481](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4481)
+- Add `MerklePatriciaTrie.putSortedLeaves()` for single-pass sorted batch inserts (used by `verifyMerkleRangeProof`) and switch `findPath()` to a direct single-child walk for faster warm lookups, see PR [#4411](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4411), [#4429](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4429)
+- Fix `del()` preserving branch values on sibling and root empty-key deletes, fix zero-element range proof leaf-key comparison, report missing trie nodes on `put()`/`del()`, and prevent lock leaks on errors, see PR [#4381](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4381), [#4407](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4407), [#4448](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4448), [#4469](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4469)
+- Require Node.js ≥ 22, update `@noble/hashes` to `^2.4.0`, and clean package `exports` / tarball packaging, see PR [#4385](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4385), [#4388](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4388), [#4519](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4519)
 
 ## 10.1.3 - 2026-08-21
 

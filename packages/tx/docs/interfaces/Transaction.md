@@ -6,7 +6,7 @@
 
 # Interface: Transaction
 
-Defined in: [types.ts:171](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L171)
+Defined in: [types.ts:176](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L176)
 
 Maps each [TransactionType](../variables/TransactionType.md) numeric ID to its concrete transaction class.
 
@@ -18,7 +18,7 @@ Use [TypedTransaction](../type-aliases/TypedTransaction.md) for a value that may
 
 > **0**: [`LegacyTx`](../classes/LegacyTx.md)
 
-Defined in: [types.ts:172](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L172)
+Defined in: [types.ts:177](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L177)
 
 ***
 
@@ -26,7 +26,7 @@ Defined in: [types.ts:172](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > **1**: [`AccessList2930Tx`](../classes/AccessList2930Tx.md)
 
-Defined in: [types.ts:174](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L174)
+Defined in: [types.ts:179](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L179)
 
 ***
 
@@ -34,7 +34,7 @@ Defined in: [types.ts:174](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > **2**: [`FeeMarket1559Tx`](../classes/FeeMarket1559Tx.md)
 
-Defined in: [types.ts:173](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L173)
+Defined in: [types.ts:178](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L178)
 
 ***
 
@@ -42,7 +42,7 @@ Defined in: [types.ts:173](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > **3**: [`Blob4844Tx`](../classes/Blob4844Tx.md)
 
-Defined in: [types.ts:175](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L175)
+Defined in: [types.ts:180](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L180)
 
 ***
 
@@ -50,4 +50,4 @@ Defined in: [types.ts:175](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > **4**: [`EOACode7702Tx`](../classes/EOACode7702Tx.md)
 
-Defined in: [types.ts:176](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L176)
+Defined in: [types.ts:181](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L181)

@@ -6,7 +6,7 @@
 
 # Interface: BootstrapNodeConfig
 
-Defined in: [types.ts:76](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/types.ts#L76)
+Defined in: [types.ts:116](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/types.ts#L116)
 
 ENR/bootstrap node entry for a chain config.
 
@@ -16,7 +16,7 @@ ENR/bootstrap node entry for a chain config.
 
 > `optional` **chainId?**: `number`
 
-Defined in: [types.ts:80](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/types.ts#L80)
+Defined in: [types.ts:120](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/types.ts#L120)
 
 ***
 
@@ -24,7 +24,7 @@ Defined in: [types.ts:80](https://github.com/ethereumjs/ethereumjs-monorepo/blob
 
 > **comment**: `string`
 
-Defined in: [types.ts:83](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/types.ts#L83)
+Defined in: [types.ts:123](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/types.ts#L123)
 
 ***
 
@@ -32,7 +32,7 @@ Defined in: [types.ts:83](https://github.com/ethereumjs/ethereumjs-monorepo/blob
 
 > **id**: `string`
 
-Defined in: [types.ts:81](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/types.ts#L81)
+Defined in: [types.ts:121](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/types.ts#L121)
 
 ***
 
@@ -40,7 +40,7 @@ Defined in: [types.ts:81](https://github.com/ethereumjs/ethereumjs-monorepo/blob
 
 > **ip**: `string`
 
-Defined in: [types.ts:77](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/types.ts#L77)
+Defined in: [types.ts:117](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/types.ts#L117)
 
 ***
 
@@ -48,7 +48,7 @@ Defined in: [types.ts:77](https://github.com/ethereumjs/ethereumjs-monorepo/blob
 
 > **location**: `string`
 
-Defined in: [types.ts:82](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/types.ts#L82)
+Defined in: [types.ts:122](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/types.ts#L122)
 
 ***
 
@@ -56,7 +56,7 @@ Defined in: [types.ts:82](https://github.com/ethereumjs/ethereumjs-monorepo/blob
 
 > `optional` **network?**: `string`
 
-Defined in: [types.ts:79](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/types.ts#L79)
+Defined in: [types.ts:119](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/types.ts#L119)
 
 ***
 
@@ -64,4 +64,4 @@ Defined in: [types.ts:79](https://github.com/ethereumjs/ethereumjs-monorepo/blob
 
 > **port**: `string` \| `number`
 
-Defined in: [types.ts:78](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/types.ts#L78)
+Defined in: [types.ts:118](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/types.ts#L118)

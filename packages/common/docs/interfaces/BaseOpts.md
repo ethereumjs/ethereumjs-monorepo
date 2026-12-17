@@ -6,9 +6,9 @@
 
 # Interface: BaseOpts
 
-Defined in: [types.ts:106](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/types.ts#L106)
+Defined in: [types.ts:149](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/types.ts#L149)
 
-BaseOpts type.
+Shared [Common](../classes/Common.md) constructor options (hardfork, EIPs, params, crypto overrides).
 
 ## Extended by
 
@@ -21,7 +21,7 @@ BaseOpts type.
 
 > `optional` **customCrypto?**: [`CustomCrypto`](CustomCrypto.md)
 
-Defined in: [types.ts:150](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/types.ts#L150)
+Defined in: [types.ts:194](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/types.ts#L194)
 
 This option can be used to replace the most common crypto primitives
 (keccak256 hashing e.g.) within the EthereumJS ecosystem libraries
@@ -38,7 +38,7 @@ and be made with eventual security implications considered.
 
 > `optional` **eips?**: `number`[]
 
-Defined in: [types.ts:121](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/types.ts#L121)
+Defined in: [types.ts:165](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/types.ts#L165)
 
 Selected EIPs which can be activated, please use an array for instantiation
 (e.g. `eips: [ 2537, ]`)
@@ -53,11 +53,12 @@ Currently supported:
 
 > `optional` **hardfork?**: `string`
 
-Defined in: [types.ts:112](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/types.ts#L112)
+Defined in: [types.ts:156](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/types.ts#L156)
 
-String identifier ('byzantium') for hardfork or [Hardfork](../variables/Hardfork.md) enum.
+Active hardfork name or [Hardfork](../variables/Hardfork.md) enum member.
 
-Default: Hardfork.London
+Default: the chain's [ChainConfig.defaultHardfork](ChainConfig.md#defaulthardfork), or [Hardfork.Prague](../variables/Hardfork.md#prague)
+when that field is unset (see [Common.DEFAULT\_HARDFORK](../classes/Common.md#default_hardfork)).
 
 ***
 
@@ -65,7 +66,7 @@ Default: Hardfork.London
 
 > `optional` **params?**: [`ParamsDict`](../type-aliases/ParamsDict.md)
 
-Defined in: [types.ts:139](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/types.ts#L139)
+Defined in: [types.ts:183](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/types.ts#L183)
 
 Optionally pass in an EIP params dictionary, see one of the
 EthereumJS library `params.ts` files for an example (e.g. tx, evm).

@@ -153,7 +153,7 @@ Adds `DUPN` (`0xe6`), `SWAPN` (`0xe7`), and `EXCHANGE` (`0xe8`), each taking a 1
 
 ### EIP-7843 SLOTNUM opcode (Amsterdam)
 
-`SLOTNUM` (`0x4b`) pushes the block header's consensus `slotNumber` (defaults to `0n` when `runCode()` runs without a block). Walkthrough: [`examples/opcodes/eip7843SlotnumOpcode.ts`](./examples/opcodes/eip7843SlotnumOpcode.ts); header setup: [`@ethereumjs/block`](../block/README.md#eip-7843-slot-number).
+`SLOTNUM` (`0x4b`) pushes the block header's consensus `slotNumber` (defaults to `0n` when `runCode()` runs without a block). Walkthrough: [`examples/opcodes/eip7843SlotnumOpcode.ts`](./examples/opcodes/eip7843SlotnumOpcode.ts); header setup: [`@ethereumjs/block`](../block/README.md#amsterdam-header-fields-eip-7843--eip-7928).
 
 ### EIP-7954 contract and initcode size limits (Amsterdam)
 

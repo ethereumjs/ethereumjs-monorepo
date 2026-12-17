@@ -10,4 +10,4 @@
 
 Defined in: [packages/util/src/units.ts:7](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/units.ts#L7)
 
-Multiplier to convert whole ether units to wei.
+One ether in wei (`10^18`); account balances and tx `value` on the execution layer are wei.

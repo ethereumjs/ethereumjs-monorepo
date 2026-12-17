@@ -8,7 +8,7 @@
 
 > **accountBodyFromSlim**(`body`): `Uint8Array`\<`ArrayBufferLike`\>[]
 
-Defined in: [packages/util/src/account.ts:625](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/account.ts#L625)
+Defined in: [packages/util/src/account.ts:616](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/account.ts#L616)
 
 Expand a slim RLP account body to the full four-field layout.
 

@@ -8,11 +8,13 @@
 
 > **runTx**(`vm`, `opts`): `Promise`\<[`RunTxResult`](../interfaces/RunTxResult.md)\>
 
-Defined in: [vm/src/runTx.ts:479](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/vm/src/runTx.ts#L479)
+Defined in: [vm/src/runTx/inner.ts:495](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/vm/src/runTx/inner.ts#L495)
 
-Executes a single transaction against the VM state and returns the receipt.
+Execute one signed transaction: intrinsic gas, EIP-7702 prep, nested @ethereumjs/evm!EVM.runCall, receipt.
 
-Options are documented on [RunTxOpts](../interfaces/RunTxOpts.md). Emits `beforeTx` / `afterTx` on the VM.
+Options live on [RunTxOpts](../interfaces/RunTxOpts.md). Emits `beforeTx` / `afterTx` on the VM. With EIP-8037 active,
+[RunTxResult.txStateGas](../interfaces/RunTxResult.md#txstategas) and `txRegularGas` separate the two gas dimensions; use
+[estimateTxGasDimensions](estimateTxGasDimensions.md) for wallet-side limits without full execution.
 
 ## Parameters
 
@@ -31,3 +33,9 @@ Options are documented on [RunTxOpts](../interfaces/RunTxOpts.md). Emits `before
 ## Throws
 
 If balance, nonce, or hardfork validation fails, or execution reverts
+
+## Example
+
+```ts
+const { receipt, totalGasSpent } = await runTx(vm, { tx: signed })
+```

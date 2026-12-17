@@ -8,7 +8,7 @@
 
 > **createBlob4844TxFromRLP**(`serialized`, `opts?`): [`Blob4844Tx`](../classes/Blob4844Tx.md)
 
-Defined in: [4844/constructors.ts:227](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/4844/constructors.ts#L227)
+Defined in: [4844/constructors.ts:228](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/4844/constructors.ts#L228)
 
 Instantiate a [Blob4844Tx](../classes/Blob4844Tx.md) from RLP-serialized bytes (canonical form only).
 

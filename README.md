@@ -81,7 +81,7 @@ For raw bytecode execution without transaction rules, start with [`@ethereumjs/e
 
 ## Package map
 
-Active `v10` libraries are versioned and published together (see [`scripts/release-npm.ts`](./scripts/release-npm.ts)):
+Active `v10` libraries are versioned and published together (see [`scripts/release-packages.ts`](./scripts/release-packages.ts)):
 
 | Layer | Package | Version | Role |
 | --- | --- | --- | --- |

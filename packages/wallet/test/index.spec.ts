@@ -8,6 +8,7 @@ import { Thirdparty } from '../src/thirdparty.ts'
 const n = 262144
 const r = 8
 const p = 1
+const fastScrypt = { n: 1024, r: 8, p: 1 } as const
 
 const fixturePrivateKey = '0xefca4cdd31923b50f4214af5d2ae10e7ac45a5019e9431cc195482d707485378'
 const fixturePrivateKeyBytes = hexToBytes(fixturePrivateKey)
@@ -387,15 +388,13 @@ describe('Wallet tests', () => {
         iv,
         uuid,
         kdf: 'scrypt',
-        n,
-        r,
-        p,
+        ...fastScrypt,
       })
       const wEthersStr = encryptKeystoreJsonSync(
         new ethersWallet(fixtureWallet.getPrivateKeyString()),
         pw,
         {
-          scrypt: { N: n, r, p },
+          scrypt: { N: fastScrypt.n, r: fastScrypt.r, p: fastScrypt.p },
           salt: ethersSalt,
           iv: ethersIv,
           uuid: ethersUuid,
@@ -576,12 +575,14 @@ describe('Wallet tests', () => {
       iv: '0X' + iv,
       uuid: '0x' + uuid,
       kdf: 'scrypt',
+      ...fastScrypt,
     })
     w2 = await fixtureWallet.toV3(pw, {
       salt: '0x' + salt,
       iv: '0X' + iv,
       uuid,
       kdf: 'scrypt',
+      ...fastScrypt,
     })
 
     assert.strictEqual(salt, w.crypto.kdfparams.salt)

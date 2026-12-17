@@ -132,14 +132,10 @@ export interface HeaderData {
   requestsHash?: BytesLike
   /**
    * 32-byte `keccak256(rlp(bal))` commitment when [EIP-7928](https://eips.ethereum.org/EIPS/eip-7928) is active.
-   *
-   * @remarks Experimental (Amsterdam): may change on patch releases.
    */
   blockAccessListHash?: BytesLike
   /**
    * Consensus slot number when [EIP-7843](https://eips.ethereum.org/EIPS/eip-7843) is active.
-   *
-   * @remarks Experimental (Amsterdam): may change on patch releases.
    */
   slotNumber?: BigIntLike
 }
@@ -215,9 +211,9 @@ export interface JSONHeader {
   excessBlobGas?: PrefixedHexString
   parentBeaconBlockRoot?: PrefixedHexString
   requestsHash?: PrefixedHexString
-  /** EIP-7928 (Amsterdam, experimental). May change on patch releases. */
+  /** EIP-7928 block access list hash (Amsterdam). */
   blockAccessListHash?: PrefixedHexString
-  /** EIP-7843 (Amsterdam, experimental). May change on patch releases. */
+  /** EIP-7843 slot number (Amsterdam). */
   slotNumber?: PrefixedHexString
 }
 
@@ -252,8 +248,8 @@ export interface JSONRPCBlock {
   excessBlobGas?: PrefixedHexString // If EIP-4844 is enabled for this block, returns the excess blob gas for the block
   parentBeaconBlockRoot?: PrefixedHexString // If EIP-4788 is enabled for this block, returns parent beacon block root
   requestsHash?: PrefixedHexString // If EIP-7685 is enabled for this block, returns the requests root
-  blockAccessListHash?: PrefixedHexString // EIP-7928 (Amsterdam, experimental): DATA, 32 Bytes
-  slotNumber?: PrefixedHexString // EIP-7843 (Amsterdam, experimental): QUANTITY, 64 Bits
+  blockAccessListHash?: PrefixedHexString // EIP-7928 (Amsterdam): DATA, 32 Bytes
+  slotNumber?: PrefixedHexString // EIP-7843 (Amsterdam): QUANTITY, 64 Bits
 }
 
 /** Withdrawal entry in beacon/Engine API v1 hex encoding. */
@@ -285,6 +281,6 @@ export type ExecutionPayload = {
   excessBlobGas?: PrefixedHexString // QUANTITY, 64 Bits
   parentBeaconBlockRoot?: PrefixedHexString // QUANTITY, 64 Bits
   requestsHash?: PrefixedHexString
-  blockAccessListHash?: PrefixedHexString // DATA, 32 Bytes (EIP-7928, Amsterdam experimental)
-  slotNumber?: PrefixedHexString // QUANTITY, 64 Bits (EIP-7843, Amsterdam experimental)
+  blockAccessListHash?: PrefixedHexString // DATA, 32 Bytes (EIP-7928, Amsterdam)
+  slotNumber?: PrefixedHexString // QUANTITY, 64 Bits (EIP-7843, Amsterdam)
 }

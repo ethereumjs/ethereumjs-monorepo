@@ -1,3 +1,4 @@
+import { getMinimumGasLimit } from '@ethereumjs/tx'
 import { EthereumJSErrorWithoutCode } from '@ethereumjs/util'
 
 import { runTx } from './runTx.ts'
@@ -71,7 +72,7 @@ function executionError(result: RunTxResult): EstimateGasExecutionError | undefi
 export async function estimateGas(vm: VM, opts: EstimateGasOpts): Promise<bigint> {
   const sender = opts.sender ?? opts.tx.getSenderAddress()
   const gasCap = opts.gasCap ?? opts.tx.gasLimit
-  const minimum = opts.tx.getMinimumGasLimit()
+  const minimum = getMinimumGasLimit(opts.tx, sender)
   if (gasCap < minimum) {
     throw EthereumJSErrorWithoutCode(
       `gas cap ${gasCap} is below the transaction minimum gas ${minimum}`,

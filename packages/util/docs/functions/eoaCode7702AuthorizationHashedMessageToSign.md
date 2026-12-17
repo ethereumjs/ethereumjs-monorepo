@@ -6,11 +6,11 @@
 
 # Function: eoaCode7702AuthorizationHashedMessageToSign()
 
-> **eoaCode7702AuthorizationHashedMessageToSign**(`input`): `Uint8Array`\<`ArrayBufferLike`\>
+> **eoaCode7702AuthorizationHashedMessageToSign**(`input`): `Uint8Array`\<`ArrayBuffer`\>
 
-Defined in: [packages/util/src/authorization.ts:114](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/authorization.ts#L114)
+Defined in: [packages/util/src/authorization.ts:105](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/authorization.ts#L105)
 
-Hashes the RLP-encoded message to sign
+Keccak-256 hash of [eoaCode7702AuthorizationMessageToSign](eoaCode7702AuthorizationMessageToSign.md).
 
 ## Parameters
 
@@ -20,4 +20,4 @@ Hashes the RLP-encoded message to sign
 
 ## Returns
 
-`Uint8Array`\<`ArrayBufferLike`\>
+`Uint8Array`\<`ArrayBuffer`\>

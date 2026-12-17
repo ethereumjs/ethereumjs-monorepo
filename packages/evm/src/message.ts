@@ -76,8 +76,6 @@ export class Message {
    * EIP-8037: set by the EVM during creation-message execution when the
    * create target account was already alive (EIP-161 non-empty). The caller
    * refunds the new-account state gas in that case.
-   *
-   * @remarks Experimental (Amsterdam): may change on patch releases.
    */
   createdTargetAlive?: boolean
 

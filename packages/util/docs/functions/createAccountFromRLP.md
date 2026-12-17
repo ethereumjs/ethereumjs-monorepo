@@ -8,7 +8,7 @@
 
 > **createAccountFromRLP**(`serialized`): [`Account`](../classes/Account.md)
 
-Defined in: [packages/util/src/account.ts:369](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/account.ts#L369)
+Defined in: [packages/util/src/account.ts:365](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/account.ts#L365)
 
 Creates an account from an RLP-serialized account body.
 

@@ -8,14 +8,11 @@
 
 > **fromRPCSig**(`sig`): `object`
 
-Defined in: [packages/util/src/signature.ts:117](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/signature.ts#L117)
+Defined in: [packages/util/src/signature.ts:123](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/signature.ts#L123)
 
-Convert signature format of the `eth_sign` RPC method to signature parameters
+Parse a 65-byte `eth_sign` or 64-byte EIP-2098 compact signature into `(v, r, s)`.
 
-NOTE: For an extracted `v` value < 27 (see Geth bug https://github.com/ethereum/go-ethereum/issues/2053)
-`v + 27` is returned for the `v` value
-NOTE: After EIP1559, `v` could be `0` or `1` but this function assumes
-it's a signed message (EIP-191 or EIP-712) adding `27` at the end. Remove if needed.
+Normalizes historic `v < 27` values by adding `27` (see [go-ethereum#2053](https://github.com/ethereum/go-ethereum/issues/2053)).
 
 ## Parameters
 
@@ -38,3 +35,7 @@ it's a signed message (EIP-191 or EIP-712) adding `27` at the end. Remove if nee
 ### v
 
 > **v**: `bigint`
+
+## Throws
+
+If the hex body length is not 64 or 65 bytes

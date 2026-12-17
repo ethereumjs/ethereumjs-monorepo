@@ -8,7 +8,7 @@
 
 > **isValidAddress**(`hexAddress`): `` hexAddress is `0x${string}` ``
 
-Defined in: [packages/util/src/account.ts:408](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/account.ts#L408)
+Defined in: [packages/util/src/account.ts:404](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/account.ts#L404)
 
 Checks if the address is a valid. Accepts checksummed addresses too.
 

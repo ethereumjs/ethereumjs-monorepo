@@ -6,7 +6,7 @@
 
 # Class: LegacyTx
 
-Defined in: [legacy/tx.ts:84](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/legacy/tx.ts#L84)
+Defined in: [legacy/tx.ts:83](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/legacy/tx.ts#L83)
 
 An Ethereum non-typed (legacy) transaction
 
@@ -20,13 +20,7 @@ An Ethereum non-typed (legacy) transaction
 
 > **new LegacyTx**(`txData`, `opts?`): `LegacyTx`
 
-Defined in: [legacy/tx.ts:125](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/legacy/tx.ts#L125)
-
-This constructor takes the values, validates them, assigns them and freezes the object.
-
-It is not recommended to use this constructor directly. Instead use
-the module-level factory functions such as [createLegacyTx](../functions/createLegacyTx.md),
-[createLegacyTxFromRLP](../functions/createLegacyTxFromRLP.md), and [createLegacyTxFromBytesArray](../functions/createLegacyTxFromBytesArray.md).
+Defined in: [legacy/tx.ts:121](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/legacy/tx.ts#L121)
 
 #### Parameters
 
@@ -42,13 +36,18 @@ the module-level factory functions such as [createLegacyTx](../functions/createL
 
 `LegacyTx`
 
+#### Deprecated
+
+Use the module-level factory functions such as [createLegacyTx](../functions/createLegacyTx.md),
+[createLegacyTxFromRLP](../functions/createLegacyTxFromRLP.md), and [createLegacyTxFromBytesArray](../functions/createLegacyTxFromBytesArray.md) instead.
+
 ## Properties
 
 ### cache
 
 > `readonly` **cache**: [`TransactionCache`](../interfaces/TransactionCache.md) = `{}`
 
-Defined in: [legacy/tx.ts:109](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/legacy/tx.ts#L109)
+Defined in: [legacy/tx.ts:108](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/legacy/tx.ts#L108)
 
 #### Implementation of
 
@@ -60,7 +59,7 @@ Defined in: [legacy/tx.ts:109](https://github.com/ethereumjs/ethereumjs-monorepo
 
 > `readonly` **common**: [`Common`](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/docs/classes/Common.md)
 
-Defined in: [legacy/tx.ts:104](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/legacy/tx.ts#L104)
+Defined in: [legacy/tx.ts:103](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/legacy/tx.ts#L103)
 
 #### Implementation of
 
@@ -72,7 +71,7 @@ Defined in: [legacy/tx.ts:104](https://github.com/ethereumjs/ethereumjs-monorepo
 
 > `readonly` **data**: `Uint8Array`
 
-Defined in: [legacy/tx.ts:93](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/legacy/tx.ts#L93)
+Defined in: [legacy/tx.ts:92](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/legacy/tx.ts#L92)
 
 #### Implementation of
 
@@ -84,7 +83,7 @@ Defined in: [legacy/tx.ts:93](https://github.com/ethereumjs/ethereumjs-monorepo/
 
 > `readonly` **gasLimit**: `bigint`
 
-Defined in: [legacy/tx.ts:91](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/legacy/tx.ts#L91)
+Defined in: [legacy/tx.ts:90](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/legacy/tx.ts#L90)
 
 #### Implementation of
 
@@ -96,7 +95,7 @@ Defined in: [legacy/tx.ts:91](https://github.com/ethereumjs/ethereumjs-monorepo/
 
 > `readonly` **gasPrice**: `bigint`
 
-Defined in: [legacy/tx.ts:89](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/legacy/tx.ts#L89)
+Defined in: [legacy/tx.ts:88](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/legacy/tx.ts#L88)
 
 ***
 
@@ -104,7 +103,7 @@ Defined in: [legacy/tx.ts:89](https://github.com/ethereumjs/ethereumjs-monorepo/
 
 > `readonly` **nonce**: `bigint`
 
-Defined in: [legacy/tx.ts:90](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/legacy/tx.ts#L90)
+Defined in: [legacy/tx.ts:89](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/legacy/tx.ts#L89)
 
 #### Implementation of
 
@@ -116,7 +115,7 @@ Defined in: [legacy/tx.ts:90](https://github.com/ethereumjs/ethereumjs-monorepo/
 
 > `readonly` `optional` **r?**: `bigint`
 
-Defined in: [legacy/tx.ts:98](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/legacy/tx.ts#L98)
+Defined in: [legacy/tx.ts:97](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/legacy/tx.ts#L97)
 
 #### Implementation of
 
@@ -128,7 +127,7 @@ Defined in: [legacy/tx.ts:98](https://github.com/ethereumjs/ethereumjs-monorepo/
 
 > `readonly` `optional` **s?**: `bigint`
 
-Defined in: [legacy/tx.ts:99](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/legacy/tx.ts#L99)
+Defined in: [legacy/tx.ts:98](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/legacy/tx.ts#L98)
 
 #### Implementation of
 
@@ -140,7 +139,7 @@ Defined in: [legacy/tx.ts:99](https://github.com/ethereumjs/ethereumjs-monorepo/
 
 > `readonly` `optional` **to?**: [`Address`](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/docs/classes/Address.md)
 
-Defined in: [legacy/tx.ts:94](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/legacy/tx.ts#L94)
+Defined in: [legacy/tx.ts:93](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/legacy/tx.ts#L93)
 
 #### Implementation of
 
@@ -152,7 +151,7 @@ Defined in: [legacy/tx.ts:94](https://github.com/ethereumjs/ethereumjs-monorepo/
 
 > `readonly` **txOptions**: [`TxOptions`](../interfaces/TxOptions.md)
 
-Defined in: [legacy/tx.ts:107](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/legacy/tx.ts#L107)
+Defined in: [legacy/tx.ts:106](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/legacy/tx.ts#L106)
 
 #### Implementation of
 
@@ -164,7 +163,7 @@ Defined in: [legacy/tx.ts:107](https://github.com/ethereumjs/ethereumjs-monorepo
 
 > **type**: `0` = `TransactionType.Legacy`
 
-Defined in: [legacy/tx.ts:86](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/legacy/tx.ts#L86)
+Defined in: [legacy/tx.ts:85](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/legacy/tx.ts#L85)
 
 #### Implementation of
 
@@ -176,7 +175,7 @@ Defined in: [legacy/tx.ts:86](https://github.com/ethereumjs/ethereumjs-monorepo/
 
 > `readonly` `optional` **v?**: `bigint`
 
-Defined in: [legacy/tx.ts:97](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/legacy/tx.ts#L97)
+Defined in: [legacy/tx.ts:96](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/legacy/tx.ts#L96)
 
 #### Implementation of
 
@@ -188,7 +187,7 @@ Defined in: [legacy/tx.ts:97](https://github.com/ethereumjs/ethereumjs-monorepo/
 
 > `readonly` **value**: `bigint`
 
-Defined in: [legacy/tx.ts:92](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/legacy/tx.ts#L92)
+Defined in: [legacy/tx.ts:91](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/legacy/tx.ts#L91)
 
 #### Implementation of
 
@@ -200,7 +199,7 @@ Defined in: [legacy/tx.ts:92](https://github.com/ethereumjs/ethereumjs-monorepo/
 
 > **addSignature**(`v`, `r`, `s`, `convertV?`): `LegacyTx`
 
-Defined in: [legacy/tx.ts:368](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/legacy/tx.ts#L368)
+Defined in: [legacy/tx.ts:361](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/legacy/tx.ts#L361)
 
 Adds a signature (or replaces an existing one) and returns a new transaction instance.
 
@@ -246,7 +245,7 @@ A new `LegacyTx` that includes the provided signature
 
 > **errorStr**(): `string`
 
-Defined in: [legacy/tx.ts:464](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/legacy/tx.ts#L464)
+Defined in: [legacy/tx.ts:457](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/legacy/tx.ts#L457)
 
 Return a compact error string representation of the object
 
@@ -266,7 +265,7 @@ Human-readable error summary
 
 > **getDataGas**(): `bigint`
 
-Defined in: [legacy/tx.ts:292](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/legacy/tx.ts#L292)
+Defined in: [legacy/tx.ts:285](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/legacy/tx.ts#L285)
 
 The amount of gas paid for the data in this tx
 
@@ -284,7 +283,7 @@ The amount of gas paid for the data in this tx
 
 > **getEffectivePriorityFee**(`baseFee?`): `bigint`
 
-Defined in: [legacy/tx.ts:202](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/legacy/tx.ts#L202)
+Defined in: [legacy/tx.ts:195](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/legacy/tx.ts#L195)
 
 Computes the effective priority fee for this legacy transaction, optionally considering a base fee.
 
@@ -308,7 +307,7 @@ Priority fee portion denominated in wei
 
 > **getHashedMessageToSign**(): `Uint8Array`\<`ArrayBufferLike`\>
 
-Defined in: [legacy/tx.ts:284](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/legacy/tx.ts#L284)
+Defined in: [legacy/tx.ts:277](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/legacy/tx.ts#L277)
 
 Returns the hashed serialized unsigned tx, which can be used
 to sign the transaction (e.g. for sending to a hardware wallet).
@@ -329,7 +328,7 @@ Hash of the unsigned transaction payload
 
 > **getIntrinsicGas**(): `bigint`
 
-Defined in: [legacy/tx.ts:310](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/legacy/tx.ts#L310)
+Defined in: [legacy/tx.ts:303](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/legacy/tx.ts#L303)
 
 The minimum gas limit which the tx to have to be valid.
 This covers costs as the standard fee (21000 gas), the data fee (paid for each calldata byte),
@@ -350,7 +349,7 @@ to be paid for access lists (EIP-2930) and authority lists (EIP-7702).
 
 > **getMessageToSign**(): `Uint8Array`\<`ArrayBufferLike`\>[]
 
-Defined in: [legacy/tx.ts:260](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/legacy/tx.ts#L260)
+Defined in: [legacy/tx.ts:253](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/legacy/tx.ts#L253)
 
 Returns the raw unsigned tx, which can be used
 to sign the transaction (e.g. for sending to a hardware wallet).
@@ -380,7 +379,7 @@ Array representing the unsigned transaction fields
 
 > **getMessageToVerifySignature**(): `Uint8Array`\<`ArrayBufferLike`\>
 
-Defined in: [legacy/tx.ts:344](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/legacy/tx.ts#L344)
+Defined in: [legacy/tx.ts:337](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/legacy/tx.ts#L337)
 
 Computes a sha3-256 hash which can be used to verify the signature
 
@@ -400,7 +399,7 @@ Hash used when verifying the signature
 
 > **getMinimumGasLimit**(): `bigint`
 
-Defined in: [legacy/tx.ts:318](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/legacy/tx.ts#L318)
+Defined in: [legacy/tx.ts:311](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/legacy/tx.ts#L311)
 
 `max(getIntrinsicGas(), calldata floor)` when EIP-7623 is active, otherwise intrinsic.
 Does not include EIP-8037 first-touch state gas.
@@ -419,7 +418,7 @@ Does not include EIP-8037 first-touch state gas.
 
 > **getSenderAddress**(): [`Address`](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/docs/classes/Address.md)
 
-Defined in: [legacy/tx.ts:446](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/legacy/tx.ts#L446)
+Defined in: [legacy/tx.ts:439](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/legacy/tx.ts#L439)
 
 Returns the recovered sender address.
 
@@ -439,7 +438,7 @@ Sender [Address](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/p
 
 > **getSenderPublicKey**(): `Uint8Array`
 
-Defined in: [legacy/tx.ts:356](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/legacy/tx.ts#L356)
+Defined in: [legacy/tx.ts:349](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/legacy/tx.ts#L349)
 
 Returns the public key of the sender
 
@@ -459,7 +458,7 @@ Sender public key
 
 > **getUpfrontCost**(): `bigint`
 
-Defined in: [legacy/tx.ts:325](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/legacy/tx.ts#L325)
+Defined in: [legacy/tx.ts:318](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/legacy/tx.ts#L318)
 
 The up front amount that an account must have for this transaction to be valid
 
@@ -477,7 +476,7 @@ The up front amount that an account must have for this transaction to be valid
 
 > **getValidationErrors**(): `string`[]
 
-Defined in: [legacy/tx.ts:422](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/legacy/tx.ts#L422)
+Defined in: [legacy/tx.ts:415](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/legacy/tx.ts#L415)
 
 Validates the transaction and returns any encountered errors.
 
@@ -497,7 +496,7 @@ Array containing validation error messages
 
 > **hash**(): `Uint8Array`
 
-Defined in: [legacy/tx.ts:336](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/legacy/tx.ts#L336)
+Defined in: [legacy/tx.ts:329](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/legacy/tx.ts#L329)
 
 Computes a sha3-256 hash of the serialized tx.
 
@@ -520,7 +519,7 @@ Hash of the serialized signed transaction
 
 > **isSigned**(): `boolean`
 
-Defined in: [legacy/tx.ts:193](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/legacy/tx.ts#L193)
+Defined in: [legacy/tx.ts:186](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/legacy/tx.ts#L186)
 
 Indicates whether the transaction already contains signature values.
 
@@ -540,7 +539,7 @@ true if `v`, `r`, and `s` are populated
 
 > **isValid**(): `boolean`
 
-Defined in: [legacy/tx.ts:430](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/legacy/tx.ts#L430)
+Defined in: [legacy/tx.ts:423](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/legacy/tx.ts#L423)
 
 Determines whether the transaction passes all validation checks.
 
@@ -560,7 +559,7 @@ true if no validation errors were found
 
 > **raw**(): `LegacyTxValuesArray`
 
-Defined in: [legacy/tx.ts:219](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/legacy/tx.ts#L219)
+Defined in: [legacy/tx.ts:212](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/legacy/tx.ts#L212)
 
 Returns a Uint8Array Array of the raw Bytes of the legacy transaction, in order.
 
@@ -588,7 +587,7 @@ representation have a look at [LegacyTx.getMessageToSign](#getmessagetosign).
 
 > **serialize**(): `Uint8Array`
 
-Defined in: [legacy/tx.ts:242](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/legacy/tx.ts#L242)
+Defined in: [legacy/tx.ts:235](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/legacy/tx.ts#L235)
 
 Returns the serialized encoding of the legacy transaction.
 
@@ -612,7 +611,7 @@ representation for external signing use [LegacyTx.getMessageToSign](#getmessaget
 
 > **sign**(`privateKey`, `extraEntropy?`): `LegacyTx`
 
-Defined in: [legacy/tx.ts:456](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/legacy/tx.ts#L456)
+Defined in: [legacy/tx.ts:449](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/legacy/tx.ts#L449)
 
 Signs the transaction with the provided private key and returns the new signed instance.
 
@@ -646,7 +645,7 @@ A new signed `LegacyTx`
 
 > **supports**(`capability`): `boolean`
 
-Defined in: [legacy/tx.ts:185](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/legacy/tx.ts#L185)
+Defined in: [legacy/tx.ts:178](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/legacy/tx.ts#L178)
 
 Checks if a tx type defining capability is active
 on a tx, for example the EIP-1559 fee market mechanism
@@ -683,7 +682,7 @@ on all supported capabilities.
 
 > **toCreationAddress**(): `boolean`
 
-Defined in: [legacy/tx.ts:300](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/legacy/tx.ts#L300)
+Defined in: [legacy/tx.ts:293](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/legacy/tx.ts#L293)
 
 If the tx's `to` is to the creation address
 
@@ -701,7 +700,7 @@ If the tx's `to` is to the creation address
 
 > **toJSON**(): [`JSONTx`](../interfaces/JSONTx.md)
 
-Defined in: [legacy/tx.ts:409](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/legacy/tx.ts#L409)
+Defined in: [legacy/tx.ts:402](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/legacy/tx.ts#L402)
 
 Returns an object with the JSON representation of the transaction.
 
@@ -721,7 +720,7 @@ JSON encoding of the transaction
 
 > **verifySignature**(): `boolean`
 
-Defined in: [legacy/tx.ts:438](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/legacy/tx.ts#L438)
+Defined in: [legacy/tx.ts:431](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/legacy/tx.ts#L431)
 
 Checks whether the stored signature can be successfully verified.
 

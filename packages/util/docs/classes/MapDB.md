@@ -58,15 +58,13 @@ Defined in: [packages/util/src/mapDB.ts:11](https://github.com/ethereumjs/ethere
 
 Defined in: [packages/util/src/mapDB.ts:34](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/mapDB.ts#L34)
 
-Performs a batch operation on db.
+Apply put/delete operations atomically when the backend supports it.
 
 #### Parameters
 
 ##### opStack
 
 [`BatchDBOp`](../type-aliases/BatchDBOp.md)\<`TKey`, `TValue`\>[]
-
-A stack of levelup operations
 
 #### Returns
 
@@ -84,7 +82,7 @@ A stack of levelup operations
 
 Defined in: [packages/util/src/mapDB.ts:28](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/mapDB.ts#L28)
 
-Removes a raw value in the underlying db.
+Delete `key` if present.
 
 #### Parameters
 
@@ -108,7 +106,7 @@ Removes a raw value in the underlying db.
 
 Defined in: [packages/util/src/mapDB.ts:17](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/mapDB.ts#L17)
 
-Retrieves a raw value from db.
+Load a value by key, or `undefined` when missing.
 
 #### Parameters
 
@@ -120,8 +118,6 @@ Retrieves a raw value from db.
 
 `Promise`\<`TValue` \| `undefined`\>
 
-A Promise that resolves to `Uint8Array` if a value is found or `undefined` if no value is found.
-
 #### Implementation of
 
 [`DB`](../interfaces/DB.md).[`get`](../interfaces/DB.md#get)
@@ -132,9 +128,9 @@ A Promise that resolves to `Uint8Array` if a value is found or `undefined` if no
 
 > **open**(): `Promise`\<`void`\>
 
-Defined in: [packages/util/src/mapDB.ts:55](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/mapDB.ts#L55)
+Defined in: [packages/util/src/mapDB.ts:51](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/mapDB.ts#L51)
 
-Opens the database -- if applicable
+Open the backend when required (no-op for in-memory implementations).
 
 #### Returns
 
@@ -152,7 +148,7 @@ Opens the database -- if applicable
 
 Defined in: [packages/util/src/mapDB.ts:22](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/mapDB.ts#L22)
 
-Writes a value directly to db.
+Store a value under `key`.
 
 #### Parameters
 
@@ -160,13 +156,9 @@ Writes a value directly to db.
 
 `TKey`
 
-The key as a `TValue`
-
 ##### val
 
 `TValue`
-
-The value to be stored
 
 #### Returns
 
@@ -182,15 +174,13 @@ The value to be stored
 
 > **shallowCopy**(): [`DB`](../interfaces/DB.md)\<`TKey`, `TValue`\>
 
-Defined in: [packages/util/src/mapDB.ts:51](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/mapDB.ts#L51)
+Defined in: [packages/util/src/mapDB.ts:47](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/mapDB.ts#L47)
 
-Note that the returned shallow copy will share the underlying database with the original
+Shallow clone that shares the same underlying `Map` with this instance.
 
 #### Returns
 
 [`DB`](../interfaces/DB.md)\<`TKey`, `TValue`\>
-
-DB
 
 #### Implementation of
 
