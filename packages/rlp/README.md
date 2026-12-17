@@ -6,24 +6,14 @@
 [![Code Coverage][rlp-coverage-badge]][rlp-coverage-link]
 [![Discord][discord-badge]][discord-link]
 
-| [Recursive Length Prefix](https://ethereum.org/en/developers/docs/data-structures-and-encoding/rlp) encoding for Node.js and the browser. |
-| ----------------------------------------------------------------------------------------------------------------------------------------- |
+Zero-dependency [Recursive Length Prefix (RLP)](https://ethereum.org/en/developers/docs/data-structures-and-encoding/rlp) encoder and decoder for Node.js and browsers — the canonical wire encoding behind Ethereum transactions, blocks, trie nodes, and devp2p messages.
 
-RLP serializes nested byte arrays — the wire format behind Ethereum transactions, blocks, and trie nodes. This package exposes a small `encode` / `decode` API plus lightweight byte helpers that do not depend on `@ethereumjs/util`.
+- **Zero dependencies** — pure TypeScript, tree-shakeable, no `@ethereumjs/util` required
+- **Stream decoding** — `stream: true` decodes the first RLP item and returns unconsumed trailing bytes
+- **Bundled byte helpers** — `RLP.utils` (`hexToBytes`, `bytesToHex`, `utf8ToBytes`, `concatBytes`)
+- **Global CLI** — quick shell encoding/decoding (`rlp encode` / `rlp decode`)
 
 Runnable examples live in [`examples/`](./examples/).
-
-## Table of Contents
-
-- [Installation](#installation)
-- [Getting Started](#getting-started)
-- [Scalar Input Types](#scalar-input-types)
-- [Stream Decoding](#stream-decoding)
-- [CLI](#cli)
-- [Browser](#browser)
-- [API](#api)
-- [EthereumJS](#ethereumjs)
-- [License](#license)
 
 ## Installation
 
@@ -31,9 +21,9 @@ Runnable examples live in [`examples/`](./examples/).
 npm install @ethereumjs/rlp
 ```
 
-Install with `-g` if you want to use the [CLI](#cli).
+Install globally (`npm install -g @ethereumjs/rlp`) to use the `rlp` CLI.
 
-## Getting Started
+## Quick start
 
 ```ts
 // ./examples/encodeDecode.ts
@@ -48,32 +38,11 @@ console.log(`Encoded ${encoded.length} bytes`)
 console.log(`Decoded top-level is array: ${Array.isArray(decoded)}`)
 ```
 
-`RLP.encode()` accepts nested arrays of scalars (see below) and always returns a `Uint8Array`. `RLP.decode()` returns a `NestedUint8Array` — nested lists of `Uint8Array` leaves.
+`RLP.encode()` accepts nested arrays of `Uint8Array`, `string`, `number`, `bigint`, `0x`-prefixed hex, or `null`/`undefined` (see [`examples/scalarTypes.ts`](./examples/scalarTypes.ts)) and always returns a `Uint8Array`. `RLP.decode()` returns a `Uint8Array` or `NestedUint8Array`.
 
-## Scalar Input Types
+## Stream decoding & `RLP.utils`
 
-Strings, numbers, bigint, and `0x`-prefixed hex are accepted on encode. Each scalar becomes a byte string in the output.
-
-```ts
-// ./examples/scalarTypes.ts
-
-import { RLP, utils } from '@ethereumjs/rlp'
-
-const { bytesToHex } = utils
-
-// Strings, numbers, bigint, and 0x-prefixed hex all encode to Uint8Array output
-console.log(`encode('dog'): ${bytesToHex(RLP.encode('dog'))}`)
-console.log(`encode(15): ${bytesToHex(RLP.encode(15))}`)
-console.log(`encode(15n): ${bytesToHex(RLP.encode(15n))}`)
-console.log(`encode('0x01'): ${bytesToHex(RLP.encode('0x01'))}`)
-console.log(`encode(['cat','dog']): ${bytesToHex(RLP.encode(['cat', 'dog']))}`)
-```
-
-## Stream Decoding
-
-Pass `stream: true` to decode only the first RLP item and receive the unconsumed remainder. Useful when a buffer holds multiple back-to-back RLP values.
-
-The package also exports `RLP.utils` (`hexToBytes`, `bytesToHex`, `utf8ToBytes`, `concatBytes`) for byte work without pulling in `@ethereumjs/util`.
+Pass `stream: true` when a buffer contains back-to-back RLP values:
 
 ```ts
 // ./examples/decodeStream.ts
@@ -100,52 +69,30 @@ console.log(`remainder length: ${decoded.remainder.length}`)
 console.log(`hexToBytes('0x05'): ${bytesToHex(hexToBytes('0x05'))}`)
 ```
 
-By default, `decode()` throws if trailing bytes remain after the first RLP sequence.
-
 ## CLI
 
-When installed globally:
-
 ```shell
-rlp encode '<JSON string>'
-rlp decode <0x-prefixed hex string>
+rlp encode '5'                 # → 0x05
+rlp encode '[5]'               # → 0xc105
+rlp encode '["cat", "dog"]'    # → 0xc88363617483646f67
+rlp decode 0xc88363617483646f67 # → ["cat","dog"]
 ```
 
-Examples:
+## API & gotchas
 
-- `rlp encode '5'` → `0x05`
-- `rlp encode '[5]'` → `0xc105`
-- `rlp encode '["cat", "dog"]'` → `0xc88363617483646f67`
-- `rlp decode 0xc88363617483646f67` → `["cat","dog"]`
+| Export | Behavior |
+| --- | --- |
+| `RLP.encode(input)` | Encodes scalars and nested arrays to `Uint8Array` |
+| `RLP.decode(input, stream?)` | Decodes RLP bytes; throws on trailing bytes unless `stream: true` (returns `{ data, remainder }`) |
+| `RLP.utils` | `hexToBytes`, `bytesToHex`, `utf8ToBytes`, `concatBytes` |
 
-## Browser
+- **Canonical integer encoding:** unsigned integers (`number` / `bigint`) encode as minimal big-endian bytes with no leading zeros; `0` / `0n` encodes as empty bytes (`0x80`), never `0x00`.
+- **Types:** `Input`, `NestedUint8Array`, `Decoded` (see [`src/index.ts`](./src/index.ts)).
 
-We provide hybrid ESM/CJS builds for all our libraries. With the v10 breaking release round from Spring 2025, all libraries are "pure-JS" by default and we have eliminated all hard-wired WASM code. Additionally we have substantially lowered the bundle sizes, reduced the number of dependencies, and cut out all usages of Node.js-specific primitives (like the Node.js event emitter).
+## Browser & runtime
 
-It is easily possible to run a browser build of one of the EthereumJS libraries within a modern browser using the provided ESM build. For a setup example see [./examples/browser.html](./examples/browser.html).
-
-## API
-
-### `RLP.encode(input)`
-
-RLP-encodes an `Array`, `Uint8Array`, `string`, `number`, `bigint`, or `null`/`undefined` and returns a `Uint8Array`.
-
-### `RLP.decode(input, stream?)`
-
-Decodes an RLP-encoded `Uint8Array`, `Array`, or `string`. Returns a `Uint8Array` or `NestedUint8Array`. With `stream: true`, returns `{ data, remainder }` and decodes only the first sequence.
-
-### `RLP.utils`
-
-- `hexToBytes(hex)` — parse a hex string (with or without `0x`) to `Uint8Array`
-- `bytesToHex(bytes)` — format bytes as a `0x`-prefixed hex string
-- `utf8ToBytes(str)` — encode a UTF-8 string to bytes
-- `concatBytes(...arrays)` — concatenate byte arrays
-
-Types: `Input`, `NestedUint8Array`, `Decoded`. See [source](./src/index.ts).
-
-## EthereumJS
-
-The `EthereumJS` GitHub organization and its repositories are managed by members of the former Ethereum Foundation JavaScript team and the broader Ethereum community. If you want to join for work or carry out improvements on the libraries see the [developer docs](../../DEVELOPER.md) for an overview of current standards and tools and review our [code of conduct](../../CODE_OF_CONDUCT.md).
+- Dual ESM/CJS builds (`dist/esm/`, `dist/cjs/`) · pure-JS browser-ready ([`examples/browser.html`](./examples/browser.html)) · Node.js ≥ 22
+- Monorepo overview & architecture: [README](../../README.md) · [ARCHITECTURE.md](../../ARCHITECTURE.md) · [DEVELOPER.md](../../DEVELOPER.md)
 
 ## License
 

@@ -6,32 +6,15 @@
 [![Code Coverage][genesis-coverage-badge]][genesis-coverage-link]
 [![Discord][discord-badge]][discord-link]
 
-| A module to provide genesis states of well known networks. |
-| ---------------------------------------------------------- |
-
-This module provides access to Ethereum genesis state for the following networks:
-
-- Mainnet
-- Sepolia
-- Holesky
-- Hoodi
-
-## Table of Contents
-
-- [Installation](#installation)
-- [Usage](#usage)
-- [EthereumJS](#ethereumjs)
-- [License](#license)
+Canonical Ethereum genesis state maps (`GenesisState`) for **Mainnet**, **Sepolia**, **Holesky**, and **Hoodi** — ready to pass into [`@ethereumjs/blockchain`](../blockchain/README.md) or [`@ethereumjs/vm`](../vm/README.md).
 
 ## Installation
 
-The package can be install with:
-
 ```shell
-npm i @ethereumjs/genesis
+npm install @ethereumjs/genesis
 ```
 
-## Usage
+## Quick start
 
 ```ts
 // ./examples/mainnetGenesis.ts
@@ -47,9 +30,21 @@ console.log(
 )
 ```
 
-## EthereumJS
+## Supported networks
 
-The `EthereumJS` GitHub organization and its repositories are managed by members of the former Ethereum Foundation JavaScript team and the broader Ethereum community. If you want to join for work or carry out improvements on the libraries see the [developer docs](../../DEVELOPER.md) for an overview of current standards and tools and review our [code of conduct](../../CODE_OF_CONDUCT.md).
+| Network | `Chain` enum | Chain ID |
+| --- | --- | --- |
+| Mainnet | `Chain.Mainnet` | `1` |
+| Sepolia | `Chain.Sepolia` | `11155111` |
+| Holesky | `Chain.Holesky` | `17000` |
+| Hoodi | `Chain.Hoodi` | `560048` |
+
+`getGenesis(chainId)` returns a `GenesisState` record (`@ethereumjs/common`) or `undefined` for unsupported chain IDs. For custom Geth `genesis.json` files, use `parseGethGenesisState()` in [`@ethereumjs/common`](../common/README.md).
+
+## API & browser
+
+- Dual ESM/CJS builds (`dist/esm/`, `dist/cjs/`) · pure-JS browser-ready · Node.js ≥ 22
+- Monorepo overview & architecture: [README](../../README.md) · [ARCHITECTURE.md](../../ARCHITECTURE.md) · [DEVELOPER.md](../../DEVELOPER.md)
 
 ## License
 
