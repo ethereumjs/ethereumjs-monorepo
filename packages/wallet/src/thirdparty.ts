@@ -111,11 +111,20 @@ export async function fromEtherWallet(
   input: string | EtherWalletOptions,
   password: string,
 ): Promise<Wallet> {
-  const json: EtherWalletOptions = typeof input === 'object' ? input : JSON.parse(input)
+  const raw: unknown = typeof input === 'object' ? input : JSON.parse(input)
+  if (
+    typeof raw !== 'object' ||
+    raw === null ||
+    typeof (raw as Record<string, unknown>).private !== 'string' ||
+    typeof (raw as Record<string, unknown>).address !== 'string'
+  ) {
+    throw EthereumJSErrorWithoutCode('Invalid EtherWallet keystore')
+  }
+  const json = raw as EtherWalletOptions
 
   let privateKey: Uint8Array
   if (!json.locked) {
-    if (json.private.length !== 64) {
+    if (!/^[0-9a-f]{64}$/i.test(json.private)) {
       throw EthereumJSErrorWithoutCode('Invalid private key length')
     }
     privateKey = unprefixedHexToBytes(json.private)
@@ -144,10 +153,14 @@ export async function fromEtherWallet(
     const pr = decrypt(cipher.ciphertext, evp.key, evp.iv, 'aes-256-cbc')
 
     // NOTE: yes, they've run it through UTF8
-    privateKey = unprefixedHexToBytes(bytesToUtf8(pr))
+    const privHex = bytesToUtf8(pr)
+    if (!/^[0-9a-f]{64}$/i.test(privHex)) {
+      throw EthereumJSErrorWithoutCode('Invalid decrypted private key')
+    }
+    privateKey = unprefixedHexToBytes(privHex)
   }
   const wallet = new Wallet(privateKey)
-  if (wallet.getAddressString() !== json.address) {
+  if (wallet.getAddressString() !== json.address.toLowerCase()) {
     throw EthereumJSErrorWithoutCode('Invalid private key or address')
   }
   return wallet
