@@ -1,6 +1,6 @@
 {
   "name": "@ethereumjs/rlp",
-  "version": "10.1.3",
+  "version": "10.2.0",
   "description": "Recursive Length Prefix Encoding Module",
   "keywords": [
     "rlp",
