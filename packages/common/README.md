@@ -6,29 +6,14 @@
 [![Code Coverage][common-coverage-badge]][common-coverage-link]
 [![Discord][discord-badge]][discord-link]
 
-| Resources common to all EthereumJS implementations. |
-| --------------------------------------------------- |
+Shared **chain configuration**, **hardfork schedule**, **EIP flags**, **Beacon metadata**, and **cryptography hooks** for the EthereumJS stack. Instantiate one `Common` per network context and pass it to `tx`, `block`, `evm`, `vm`, `statemanager`, `devp2p`, and `beacon-light`.
 
-`Common` holds the **chain configuration**, **active hardfork**, **EIP set**, and **protocol parameters** shared across the EthereumJS libraries. Instantiate one `Common` per network context and pass it to `tx`, `block`, `evm`, `vm`, and related packages.
+- **Built-in presets** — `Mainnet`, `Sepolia`, `Holesky`, and `Hoodi`, including full **Osaka** and **Amsterdam** schedules + fork hashes
+- **Fork & EIP gating** — pin a hardfork upfront, resolve automatically by block number / timestamp, or toggle individual EIPs
+- **Hot-path friendly** — O(1) `hardforkRank()`, cached numeric `paramNumber()`, and `configVersion` cache invalidation
+- **Opt-in cryptography** — pure-JS `@noble/*` defaults; swap in `@awasm/noble` or KZG via `customCrypto` across the whole stack
 
 Runnable examples live in [`examples/`](./examples/).
-
-## Table of Contents
-
-- [Installation](#installation)
-- [Getting Started](#getting-started)
-- [Chain Presets](#chain-presets)
-- [Hardfork Selection](#hardfork-selection)
-- [Parameter Access](#parameter-access)
-- [Blob Gas Schedule](#blob-gas-schedule)
-- [EIP Activation](#eip-activation)
-- [Events](#events)
-- [Custom and Private Chains](#custom-and-private-chains)
-- [Custom Cryptography (WASM / KZG)](#custom-cryptography-wasm--kzg)
-- [Browser](#browser)
-- [API](#api)
-- [EthereumJS](#ethereumjs)
-- [License](#license)
 
 ## Installation
 
@@ -36,68 +21,42 @@ Runnable examples live in [`examples/`](./examples/).
 npm install @ethereumjs/common
 ```
 
-## Getting Started
-
-### import / require
-
-import (ESM, TypeScript):
+## Quick start
 
 ```ts
-import { Chain, Common, Hardfork, Mainnet } from '@ethereumjs/common'
-```
-
-require (CommonJS, Node.js):
-
-```ts
-const { Common, Hardfork, Mainnet } = require('@ethereumjs/common')
-```
-
-### Instantiate `Common`
-
-Pick a built-in chain preset (`Mainnet`, `Sepolia`, …) and optionally pin a hardfork. When omitted, the chain's `defaultHardfork` is used (`Hardfork.Prague` on Mainnet today).
-
-```ts
-// ./examples/instantiation.ts
-
 import { Common, Hardfork, Mainnet } from '@ethereumjs/common'
 
-const withHardfork = new Common({ chain: Mainnet, hardfork: Hardfork.Prague })
-const withDefault = new Common({ chain: Mainnet })
-
-console.log(`Explicit hardfork: ${withHardfork.hardfork()}`)
-console.log(
-  `Default hardfork: ${withDefault.hardfork()} (DEFAULT_HARDFORK=${withDefault.DEFAULT_HARDFORK})`,
-)
+const common = new Common({ chain: Mainnet, hardfork: Hardfork.Amsterdam })
+console.log(common.chainId()) // 1n
+console.log(common.hardfork()) // 'amsterdam'
+console.log(common.isActivatedEIP(7928)) // true (Block Level Access Lists)
 ```
 
-## Chain Presets
+Omit `hardfork` to use the chain's `DEFAULT_HARDFORK` (`Hardfork.Prague` today; explicit `Hardfork.Osaka` or `Hardfork.Amsterdam` is recommended for current mainnet and upcoming fork work).
 
-Built-in presets: `Mainnet`, `Sepolia`, `Holesky`, `Hoodi`. Each exposes `chainId()`, `genesis()`, `hardforks()`, `bootstrapNodes()`, `dnsNetworks()`, and consensus metadata.
+## Built-in chains & hardfork schedule
 
-```ts
-// ./examples/testnetChains.ts
+| Chain preset | Chain ID | Highlights |
+| --- | --- | --- |
+| `Mainnet` | `1` | Full Frontier → **Osaka** (live) → **Amsterdam** (scheduled Jan 26, 2027), bootnodes, Beacon metadata |
+| `Sepolia` | `11155111` | **Amsterdam** active (Oct 6, 2026), Beacon metadata |
+| `Hoodi` | `560048` | **Amsterdam** active (Dec 15, 2026), Beacon metadata |
+| `Holesky` | `17000` | Full schedule through Osaka, Beacon metadata |
 
-import { Common, Holesky, Hoodi, Mainnet, Sepolia } from '@ethereumjs/common'
+Chain definitions live in [`src/chains.ts`](./src/chains.ts) and Beacon light-client metadata in [`src/beaconLightClientConfigs.ts`](./src/beaconLightClientConfigs.ts). See [`examples/testnetChains.ts`](./examples/testnetChains.ts).
 
-for (const chain of [Mainnet, Sepolia, Holesky, Hoodi]) {
-  const common = new Common({ chain })
-  console.log(
-    `${common.chainName()}: chainId=${common.chainId()} hardfork=${common.hardfork()} bootstrapNodes=${common.bootstrapNodes().length}`,
-  )
-}
-```
+For release ↔ spec tracking and the full 14-EIP Amsterdam bundle, see the [canonical Amsterdam overview](../vm/README.md#amsterdam-hardfork) in `@ethereumjs/vm`.
 
-Chain fields are defined in [`chains.ts`](./src/chains.ts) and the `ChainConfig` type in [`types.ts`](./src/types.ts).
+## Hardfork selection & EIPs
 
-## Hardfork Selection
+| Pattern | API | Use when |
+| --- | --- | --- |
+| Pin upfront | `new Common({ chain, hardfork })` | Tests, single-fork tooling, simulations |
+| Resolve from headers | `getHardforkBy()` / `setHardforkBy()` | Block replay, syncing, multi-fork runners |
+| Toggle individual EIPs | `new Common({ chain, hardfork, eips: [7702] })` | Testing or enabling an EIP outside its default fork |
+| Watch changes | `common.events.on('hardforkChanged', fn)` | Invalidating derived state on fork rollover |
 
-### Pin at construction
-
-Set `hardfork` in the constructor when you know the fork up front (tests, single-fork tooling).
-
-### Resolve from block headers
-
-For block replay, syncing, or VM runs, use `getHardforkBy()` / `setHardforkBy()`. Pre-merge forks use **block number**; post-merge forks need **timestamp** (and typically block number as well).
+Pre-merge forks resolve by **block number**; post-merge forks require **timestamp** (and block number):
 
 ```ts
 // ./examples/hardforkByBlock.ts
@@ -124,195 +83,24 @@ console.log(
 )
 ```
 
-This mirrors what `@ethereumjs/vm` does when executing a block.
+More examples: [`examples/activateEIPs.ts`](./examples/activateEIPs.ts), [`examples/hardforkEvents.ts`](./examples/hardforkEvents.ts). Full EIP definitions live in [`src/eips.ts`](./src/eips.ts).
 
-### Supported hardforks
+## Parameter access & hot-path helpers
 
-Past and upcoming hardforks include `chainstart` through `amsterdam` (Sepolia & Hoodi active, Mainnet scheduled Jan 26, 2027). `Hardfork.Prague` is the current default — see the [canonical Amsterdam overview](https://github.com/ethereumjs/ethereumjs-monorepo/tree/master/packages/vm#amsterdam-hardfork) in `@ethereumjs/vm` for release ↔ spec tracking.
+Gas costs, limits, and fork parameters live in [`src/hardforks.ts`](./src/hardforks.ts) and [`src/eips.ts`](./src/eips.ts) and are merged automatically by downstream packages (`@ethereumjs/tx`, `@ethereumjs/evm`, `@ethereumjs/vm`).
 
-## Parameter Access
+| Method / property | Purpose |
+| --- | --- |
+| `param(name)` / `paramByHardfork()` / `paramByBlock()` | Read active `bigint` protocol parameters |
+| `paramNumber(name)` | Cached JS `number` lookup for hot loops (throws above `Number.MAX_SAFE_INTEGER`) |
+| `hardforkRank()` / `hardforkGteHardfork()` | O(1) hardfork ordering checks |
+| `configVersion` | Monotonic counter incremented on hardfork, EIP, or param changes for cheap cache invalidation |
+| `getBlobGasSchedule()` | EIP-4844 / EIP-7892 BPO blob gas targets & update fraction ([example](./examples/blobGasSchedule.ts)) |
+| `updateParams(params)` | Inject or override parameter dictionaries on a standalone `Common` ([example](./examples/paramAccess.ts)) |
 
-Hardfork and EIP parameters (gas costs, limits, rewards, …) are read with `param()`, `paramByHardfork()`, and `paramByBlock()`. Parameter definitions live in [`hardforks.ts`](./src/hardforks.ts) and [`eips.ts`](./src/eips.ts).
+## Custom & private chains
 
-```ts
-// ./examples/paramAccess.ts
-
-import { Common, Hardfork, Mainnet } from '@ethereumjs/common'
-
-// Hardfork-local params (defined on the BPO hardfork schedule)
-const bpo = new Common({ chain: Mainnet, hardfork: Hardfork.Bpo1 })
-console.log(`BPO target blob count: ${bpo.param('target')}`)
-
-// Downstream packages ship default EIP param sets; inject manually on standalone Common
-const common = new Common({ chain: Mainnet, hardfork: Hardfork.London })
-common.updateParams({ 1559: { initialBaseFee: 1_000_000_000 } })
-console.log(`London initialBaseFee: ${common.param('initialBaseFee')}`)
-
-// paramByBlock() picks the hardfork active at a block (then reads the param)
-console.log(`HF at block 12_965_000: ${common.getHardforkBy({ blockNumber: 12_965_000n })}`)
-console.log(
-  `initialBaseFee at block 12_965_000: ${common.paramByBlock('initialBaseFee', 12_965_000n)}`,
-)
-```
-
-Downstream packages may supply extra param dictionaries (e.g. `@ethereumjs/tx` `paramsTx` for tx-specific EIP params). Pass them via the constructor `params` option when needed.
-
-For performance-sensitive consumers (such as the EVM interpreter), `paramNumber()` returns cached JS `number` values (throwing if a parameter exceeds `Number.MAX_SAFE_INTEGER`), `hardforkRank()` compares hardfork order in O(1), and `configVersion` increments whenever the active hardfork, EIP set, or parameter dictionary changes so derived caches can invalidate cheaply.
-
-## Blob Gas Schedule
-
-EIP-4844 blob gas limits and EIP-7892 BPO schedule changes are exposed through `getBlobGasSchedule()`. BPO hardforks (`Bpo1`, …) carry `target` / `max` on the hardfork definition; earlier forks need EIP-4844 params (merged automatically when using `@ethereumjs/vm` / `@ethereumjs/evm`, or via `updateParams()` on standalone `Common`).
-
-```ts
-// ./examples/blobGasSchedule.ts
-
-import { Common, Hardfork, Mainnet } from '@ethereumjs/common'
-
-const blob4844Params = {
-  targetBlobGasPerBlock: 393216,
-  maxBlobGasPerBlock: 786432,
-  blobGasPriceUpdateFraction: 3338477,
-  blobGasPerBlob: 131072,
-}
-
-// Pre-BPO: EIP-4844 param names
-const cancun = new Common({ chain: Mainnet, hardfork: Hardfork.Cancun })
-cancun.updateParams({ 4844: blob4844Params })
-const cancunSchedule = cancun.getBlobGasSchedule()
-console.log(
-  `Cancun: target=${cancunSchedule.targetBlobGasPerBlock} max=${cancunSchedule.maxBlobGasPerBlock}`,
-)
-
-// BPO hardforks: target/max counts are on the HF; multiply by blobGasPerBlob
-for (const hardfork of [Hardfork.Bpo1, Hardfork.Bpo2]) {
-  const common = new Common({ chain: Mainnet, hardfork })
-  common.updateParams({ 4844: { blobGasPerBlob: blob4844Params.blobGasPerBlob } })
-  const schedule = common.getBlobGasSchedule()
-  console.log(
-    `${hardfork}: target=${schedule.targetBlobGasPerBlock} max=${schedule.maxBlobGasPerBlock} updateFraction=${schedule.blobGasPriceUpdateFraction}`,
-  )
-}
-```
-
-## EIP Activation
-
-EIPs activate through the hardfork schedule and/or the constructor `eips` array. Query with `isActivatedEIP()`.
-
-```ts
-// ./examples/activateEIPs.ts
-
-import { Common, Hardfork, Mainnet } from '@ethereumjs/common'
-
-// Default-on via hardfork schedule (Prague ships EIP-7702)
-const prague = new Common({ chain: Mainnet, hardfork: Hardfork.Prague })
-console.log(`EIP-7702 on Prague: ${prague.isActivatedEIP(7702)}`)
-
-// Opt-in before schedule: activate on an earlier hardfork via constructor `eips`
-const early7702 = new Common({ chain: Mainnet, hardfork: Hardfork.Cancun, eips: [7702] })
-console.log(`EIP-7702 forced on Cancun: ${early7702.isActivatedEIP(7702)}`)
-
-// Amsterdam fork — full bundle via Hardfork.Amsterdam
-const amsterdam = new Common({ chain: Mainnet, hardfork: Hardfork.Amsterdam })
-console.log(`EIP-7928 BAL on Amsterdam: ${amsterdam.isActivatedEIP(7928)}`)
-console.log(`EIP-7708 transfer logs: ${amsterdam.isActivatedEIP(7708)}`)
-console.log(`EIP-8037 two-dimensional gas: ${amsterdam.isActivatedEIP(8037)}`)
-console.log(`EIP-7843 SLOTNUM / slotNumber: ${amsterdam.isActivatedEIP(7843)}`)
-```
-
-### Supported EIPs
-
-The following EIPs are currently supported (sorted by EIP number):
-
-- [EIP-1153](https://eips.ethereum.org/EIPS/eip-1153) - Transient storage opcodes (Cancun)
-- [EIP-1559](https://eips.ethereum.org/EIPS/eip-1559) - Fee market change for ETH 1.0 chain
-- [EIP-2537](https://eips.ethereum.org/EIPS/eip-2537) - Precompile for BLS12-381 curve operations (Prague)
-- [EIP-2565](https://eips.ethereum.org/EIPS/eip-2565) - ModExp gas cost
-- [EIP-2718](https://eips.ethereum.org/EIPS/eip-2718) - Transaction Types
-- [EIP-2929](https://eips.ethereum.org/EIPS/eip-2929) - Gas cost increases for state access opcodes
-- [EIP-2930](https://eips.ethereum.org/EIPS/eip-2930) - Optional access list tx type
-- [EIP-2935](https://eips.ethereum.org/EIPS/eip-2935) - Serve historical block hashes in state (Prague)
-- [EIP-3198](https://eips.ethereum.org/EIPS/eip-3198) - Base fee opcode
-- [EIP-3529](https://eips.ethereum.org/EIPS/eip-3529) - Reduction in refunds
-- [EIP-3541](https://eips.ethereum.org/EIPS/eip-3541) - Reject new contracts starting with the 0xEF byte
-- [EIP-3554](https://eips.ethereum.org/EIPS/eip-3554) - Difficulty Bomb Delay to December 2021 (only PoW networks)
-- [EIP-3607](https://eips.ethereum.org/EIPS/eip-3607) - Reject transactions from senders with deployed code
-- [EIP-3651](https://eips.ethereum.org/EIPS/eip-3651) - Warm COINBASE (Shanghai)
-- [EIP-3675](https://eips.ethereum.org/EIPS/eip-3675) - Upgrade consensus to Proof-of-Stake
-- [EIP-3855](https://eips.ethereum.org/EIPS/eip-3855) - PUSH0 opcode (Shanghai)
-- [EIP-3860](https://eips.ethereum.org/EIPS/eip-3860) - Limit and meter initcode (Shanghai)
-- [EIP-4345](https://eips.ethereum.org/EIPS/eip-4345) - Difficulty Bomb Delay to June 2022
-- [EIP-4399](https://eips.ethereum.org/EIPS/eip-4399) - Supplant DIFFICULTY opcode with PREVRANDAO (Merge)
-- [EIP-4788](https://eips.ethereum.org/EIPS/eip-4788) - Beacon block root in the EVM (Cancun)
-- [EIP-4844](https://eips.ethereum.org/EIPS/eip-4844) - Shard Blob Transactions (Cancun)
-- [EIP-4895](https://eips.ethereum.org/EIPS/eip-4895) - Beacon chain push withdrawals as operations (Shanghai)
-- [EIP-5133](https://eips.ethereum.org/EIPS/eip-5133) - Delaying Difficulty Bomb to mid-September 2022 (Gray Glacier)
-- [EIP-5656](https://eips.ethereum.org/EIPS/eip-5656) - MCOPY - Memory copying instruction (Cancun)
-- [EIP-6110](https://eips.ethereum.org/EIPS/eip-6110) - Supply validator deposits on chain (Prague)
-- [EIP-6780](https://eips.ethereum.org/EIPS/eip-6780) - SELFDESTRUCT only in same transaction (Cancun)
-- [EIP-7002](https://eips.ethereum.org/EIPS/eip-7002) - Execution layer triggerable exits (Prague)
-- [EIP-7251](https://eips.ethereum.org/EIPS/eip-7251) - Increase the MAX_EFFECTIVE_BALANCE (Prague)
-- [EIP-7516](https://eips.ethereum.org/EIPS/eip-7516) - BLOBBASEFEE opcode (Cancun)
-- [EIP-7594](https://eips.ethereum.org/EIPS/eip-7594) - PeerDAS blob transactions (Osaka)
-- [EIP-7623](https://eips.ethereum.org/EIPS/eip-7623) - Increase calldata cost (Prague)
-- [EIP-7685](https://eips.ethereum.org/EIPS/eip-7685) - General purpose execution layer requests (Prague)
-- [EIP-7691](https://eips.ethereum.org/EIPS/eip-7691) - Blob throughput increase (Prague)
-- [EIP-7702](https://eips.ethereum.org/EIPS/eip-7702) - Set EOA account code (Prague)
-- [EIP-7708](https://eips.ethereum.org/EIPS/eip-7708) - ETH transfers emit a log (Amsterdam)
-- [EIP-7709](https://eips.ethereum.org/EIPS/eip-7709) - Read BLOCKHASH from storage and update cost (Verkle, experimental)
-- [EIP-7778](https://eips.ethereum.org/EIPS/eip-7778) - Block-level gas accounting without refunds (Amsterdam)
-- [EIP-7823](https://eips.ethereum.org/EIPS/eip-7823) - Set upper bounds for MODEXP (Osaka)
-- [EIP-7825](https://eips.ethereum.org/EIPS/eip-7825) - Transaction gas limit cap (Osaka)
-- [EIP-7843](https://eips.ethereum.org/EIPS/eip-7843) - SLOTNUM opcode (Amsterdam)
-- [EIP-7864](https://eips.ethereum.org/EIPS/eip-7864) - Ethereum state using a unified binary tree (experimental)
-- [EIP-7883](https://eips.ethereum.org/EIPS/eip-7883) - ModExp gas cost increase (Osaka)
-- [EIP-7918](https://eips.ethereum.org/EIPS/eip-7918) - Blob base fee bounded by execution cost (Osaka)
-- [EIP-7928](https://eips.ethereum.org/EIPS/eip-7928) - Block Level Access Lists (Amsterdam)
-- [EIP-7934](https://eips.ethereum.org/EIPS/eip-7934) - RLP Execution Block Size Limit (Osaka)
-- [EIP-7939](https://eips.ethereum.org/EIPS/eip-7939) - Count leading zeros (CLZ) opcode (Osaka)
-- [EIP-7951](https://eips.ethereum.org/EIPS/eip-7951) - Precompile for secp256r1 curve support (Osaka)
-- [EIP-7954](https://eips.ethereum.org/EIPS/eip-7954) - Increase max contract and initcode size (Amsterdam)
-- [EIP-7976](https://eips.ethereum.org/EIPS/eip-7976) - Increase calldata floor cost (Amsterdam)
-- [EIP-7981](https://eips.ethereum.org/EIPS/eip-7981) - Access list data pricing (Amsterdam)
-- [EIP-7997](https://eips.ethereum.org/EIPS/eip-7997) - Deterministic CREATE2 factory predeploy (Amsterdam)
-- [EIP-8024](https://eips.ethereum.org/EIPS/eip-8024) - DUPN, SWAPN and EXCHANGE instructions (Amsterdam)
-- [EIP-8037](https://eips.ethereum.org/EIPS/eip-8037) - State creation gas cost increase (Amsterdam)
-- [EIP-8038](https://eips.ethereum.org/EIPS/eip-8038) - State access gas cost increase (Amsterdam)
-- [EIP-8246](https://eips.ethereum.org/EIPS/eip-8246) - SELFDESTRUCT no burn (Amsterdam)
-- [EIP-8282](https://eips.ethereum.org/EIPS/eip-8282) - Builder execution requests (Amsterdam)
-
-Annotations:
-
-- Hardfork labels (e.g. `(Prague)`) indicate default activation on that fork
-- `(experimental)` marks unstable specs; behaviour may change on patch releases
-- Release ↔ spec tracking: [canonical Amsterdam overview](https://github.com/ethereumjs/ethereumjs-monorepo/tree/master/packages/vm#amsterdam-hardfork) in `@ethereumjs/vm`
-
-## Events
-
-`common.events` is an [EventEmitter3](https://github.com/primus/eventemitter3) instance:
-
-| Event             | Description                                                |
-| ----------------- | ---------------------------------------------------------- |
-| `hardforkChanged` | Emitted when `setHardfork()` changes the active hardfork   |
-
-```ts
-// ./examples/hardforkEvents.ts
-
-import { Common, Hardfork, Mainnet } from '@ethereumjs/common'
-
-const common = new Common({ chain: Mainnet, hardfork: Hardfork.London })
-
-common.events.on('hardforkChanged', (hardfork) => {
-  console.log(`hardforkChanged event: ${hardfork}`)
-})
-
-common.setHardfork(Hardfork.Prague)
-```
-
-## Custom and Private Chains
-
-`createCustomCommon()` adjusts a base preset or supplies a full `ChainConfig`. Use it for L2 chain IDs, devnets, and PoA networks.
-
-### Chain ID override (L2 pattern)
+Use `createCustomCommon()` for L2 chain IDs or custom schedules, and `createCommonFromGethGenesis()` for devnets started from a Geth `genesis.json`:
 
 ```ts
 // ./examples/customChainId.ts
@@ -326,75 +114,15 @@ console.log(`chainId=${l2Common.chainId()} name=${l2Common.chainName()}`)
 console.log(`Hardfork schedule inherited (${l2Common.hardforks().length} entries)`)
 ```
 
-See the [`@ethereumjs/tx` README](https://github.com/ethereumjs/ethereumjs-monorepo/tree/master/packages/tx) for signing with a custom `Common`.
-
-### Full custom `ChainConfig`
-
-```ts
-// ./examples/customChain.ts
-
-import { Hardfork, Mainnet, createCustomCommon } from '@ethereumjs/common'
-import { customChainConfig } from '@ethereumjs/testdata'
-
-const common = createCustomCommon(customChainConfig, Mainnet)
-
-console.log(`Chain ${common.chainName()} (chainId=${common.chainId()})`)
-console.log(`Hardfork at block 4: ${common.getHardforkBy({ blockNumber: 4n })}`)
-console.log(`Bootstrap nodes: ${common.bootstrapNodes().length}`)
-
-common.setHardfork(Hardfork.Byzantium)
-console.log(`Active hardfork on custom chain: ${common.hardfork()}`)
-```
-
-### PoA / Clique consensus metadata
-
-```ts
-// ./examples/consensusConfig.ts
-
-import { Common, Hardfork } from '@ethereumjs/common'
-import { testnetMergeChainConfig } from '@ethereumjs/testdata'
-
-const common = new Common({ chain: testnetMergeChainConfig, hardfork: Hardfork.London })
-
-console.log(`consensusType: ${common.consensusType()}`)
-console.log(`consensusAlgorithm: ${common.consensusAlgorithm()}`)
-
-const clique = common.consensusConfig()
-console.log(`clique period=${clique.period}s epoch=${clique.epoch} blocks`)
-```
-
-### From Geth genesis JSON
-
-For devnets and testnets, derive `Common` from a Geth `genesis.json` (chain config + alloc):
-
-```ts
-// ./examples/fromGethGenesis.ts
-
-import { createCommonFromGethGenesis } from '@ethereumjs/common'
-import { postMergeGethGenesis } from '@ethereumjs/testdata'
-import { hexToBytes } from '@ethereumjs/util'
-
-const genesisHash = hexToBytes('0x3b8fb240d288781d4aac94d3fd16809ee413bc99294a085798a589dae51ddd4a')
-// Load geth genesis JSON file into lets say `genesisJSON` and optional `chain` and `genesisHash`
-const common = createCommonFromGethGenesis(postMergeGethGenesis, {
-  chain: 'customChain',
-  genesisHash,
-})
-// If you don't have `genesisHash` while initiating common, you can later configure common (for e.g.
-// after calculating it via `blockchain`)
-common.setForkHashes(genesisHash)
-
-console.log(`Hardfork is ${common.hardfork()} chainId=${common.chainId()}`)
-console.log(`Paris fork hash: ${common.forkHash('paris')}`)
-```
+More chain configs: [`examples/fromGethGenesis.ts`](./examples/fromGethGenesis.ts) (Geth `genesis.json` + `setForkHashes`), [`examples/customChain.ts`](./examples/customChain.ts) (full `ChainConfig`), [`examples/consensusConfig.ts`](./examples/consensusConfig.ts) (PoA / Clique metadata).
 
 ## Custom Cryptography (WASM / KZG)
 
-By default, EthereumJS uses audited pure-JS crypto from `@noble/hashes` and `@noble/curves`. For performance or blob/KZG support, pass replacements on `customCrypto` ([`types.ts`](./src/types.ts)).
+By default, EthereumJS uses audited pure-JS crypto from `@noble/hashes` and `@noble/curves`. Pass overrides on `customCrypto` ([`src/types.ts`](./src/types.ts)) to accelerate hashing or enable KZG across every library that receives that `Common` instance.
 
-Note: WASM backends add supply-chain and audit surface. Evaluate before enabling in production.
+> **Security note:** WASM backends add supply-chain and audit surface. Keep pure-JS defaults unless profiling shows hashing or KZG is your bottleneck.
 
-### keccak256 (WASM example)
+### WASM `keccak256` with `@awasm/noble`
 
 ```ts
 // ./examples/customCrypto.ts
@@ -415,9 +143,9 @@ const main = () => {
 main()
 ```
 
-### KZG for EIP-4844 / PeerDAS
+### KZG for EIP-4844 / PeerDAS (EIP-7594)
 
-KZG is required for blob transactions (EIP-4844) and cell proofs (EIP-7594). Wire any library implementing the [`KZG` interface](./src/types.ts); the example below uses `micro-eth-signer`:
+Wire any library implementing the `KZG` interface (for example `micro-eth-signer`):
 
 ```ts
 // ./examples/initKZG.ts
@@ -439,21 +167,16 @@ const main = async () => {
 void main()
 ```
 
-## Browser
+## Gotchas & defaults
 
-Hybrid ESM/CJS builds ship with v10; libraries are pure JS by default (no hard-wired WASM). See [`examples/browser.html`](./examples/browser.html) for a local dev-server setup.
+- **`Common` is mutable:** calling `setHardfork()` or `setHardforkBy()` mutates the instance in place; use `common.copy()` before sharing across independent runners.
+- **Standalone param dicts:** `new Common()` ships hardfork schedules, while tx/EVM-specific EIP gas tables (`paramsTx`, `paramsEVM`, `paramsVM`) are merged automatically when passed into `@ethereumjs/tx`, `@ethereumjs/evm`, or `@ethereumjs/vm`.
 
-## API
+## API & browser
 
-Generated TypeDoc: [Documentation](./docs/README.md)
-
-Helper methods include `paramByBlock()`, `hardforkIsActiveOnBlock()`, `forkHash()`, `setForkHashes()`, `copy()`, and `updateParams()` for advanced overrides.
-
-Hybrid CJS/ESM builds: ESM `import` resolves to `dist/esm/`; Node `require` resolves to `dist/cjs/`.
-
-## EthereumJS
-
-The `EthereumJS` GitHub organization and its repositories are managed by members of the former Ethereum Foundation JavaScript team and the broader Ethereum community. See [developer docs](../../DEVELOPER.md) and [code of conduct](../../CODE_OF_CONDUCT.md).
+- Generated TypeDoc: [Documentation](./docs/README.md)
+- Dual ESM/CJS builds (`dist/esm/`, `dist/cjs/`) · pure-JS browser-ready ([`examples/browser.html`](./examples/browser.html)) · Node.js ≥ 22
+- Monorepo overview & architecture: [README](../../README.md) · [ARCHITECTURE.md](../../ARCHITECTURE.md) · [DEVELOPER.md](../../DEVELOPER.md)
 
 ## License
 

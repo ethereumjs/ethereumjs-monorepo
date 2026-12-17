@@ -6,24 +6,16 @@
 [![Code Coverage][binarytree-coverage-badge]][binarytree-coverage-link]
 [![Discord][discord-badge]][discord-link]
 
-| Implementation of Binary Trees as specified in [EIP-7864](https://eips.ethereum.org/EIPS/eip-7864) |
-| -------------------------------------------------------------------------------------------------- |
+Pure-TypeScript implementation of **EIP-7864 Unified Binary State Trees** — a binary-branching alternative to Ethereum's Merkle Patricia Trie designed for smaller stateless proofs. Keys map to a 31-byte **stem** and a 1-byte **slot index** within a stem node.
 
-Binary Trees are a novel cryptographic data structure proposed for Ethereum state storage with smaller proof sizes than Merkle Patricia Tries. Keys map to a **stem** (first 31 bytes) and **index** (last byte) within a stem node.
+> **Experimental:** [EIP-7864](https://eips.ethereum.org/EIPS/eip-7864) is an active research proposal. APIs and proof formats are not stable and this package must not be used in production.
 
-**This library is experimental** — APIs are not stable and it must not be used in production.
+- **Stem-indexed layout** — batch `put(stem, indices, values)` / `get(stem, indices)` for 256-slot stem nodes
+- **Inclusion & exclusion proofs** — `createBinaryProof()`, `verifyBinaryProof()`, and `binaryTreeFromProof()`
+- **Pluggable DB & hash** — defaults to in-memory `MapDB` and BLAKE3 (`@noble/hashes`)
+- **State manager integration** — backs `StatefulBinaryTreeStateManager` in [`@ethereumjs/statemanager`](../statemanager/README.md)
 
 Runnable examples live in [`examples/`](./examples/).
-
-## Table of Contents
-
-- [Installation](#installation)
-- [Getting Started](#getting-started)
-- [Proofs](#proofs)
-- [Browser](#browser)
-- [API](#api)
-- [EthereumJS](#ethereumjs)
-- [License](#license)
 
 ## Installation
 
@@ -31,9 +23,7 @@ Runnable examples live in [`examples/`](./examples/).
 npm install @ethereumjs/binarytree
 ```
 
-## Getting Started
-
-Use `createBinaryTree()` to instantiate a tree. By default an in-memory `MapDB` is used; pass `db` for persistence.
+## Quick start
 
 ```ts
 // ./examples/basicUsage.ts
@@ -59,13 +49,9 @@ const main = async () => {
 void main()
 ```
 
-`put(stem, indices, values)` accepts parallel arrays of slot indices and 32-byte values within one stem. `get(stem, indices)` returns values in the same order.
-
-Options (`BinaryTreeOpts`): `db`, `useRootPersistence`, `cacheSize`, `hashFunction` (defaults to BLAKE3).
+Options (`BinaryTreeOpts`): `db`, `useRootPersistence`, `cacheSize`, and `hashFunction` (defaults to BLAKE3).
 
 ## Proofs
-
-Create inclusion proofs with `tree.createBinaryProof(key)`, verify with `verifyBinaryProof()`, and rebuild a sparse tree from proof nodes with `binaryTreeFromProof()`:
 
 ```ts
 // ./examples/binaryProof.ts
@@ -97,23 +83,13 @@ const main = async () => {
 void main()
 ```
 
-Proof keys are typically `blake3(address || treeIndex || subIndex)` as used by the Verkle/binary-tree state layer. A valid proof of non-existence returns `null` / `undefined` from `verifyBinaryProof()`.
+Proof keys typically follow `blake3(address || treeIndex || subIndex)`. A valid exclusion proof returns `null` / `undefined` from `verifyBinaryProof()`.
 
-## Browser
+## API & browser
 
-Hybrid ESM/CJS builds are provided. For a browser setup see [./examples/browser.html](./examples/browser.html) (build the package, then `npx vite` from the package root).
-
-## API
-
-Generated TypeDoc [documentation](./docs/README.md).
-
-Main exports: `BinaryTree`, `createBinaryTree`, `binaryTreeFromProof`, `verifyBinaryProof`, `CheckpointDB`, node types under `./node`.
-
-Used by [`StatefulBinaryTreeStateManager`](../statemanager) in `@ethereumjs/statemanager` when EIP-7864 is activated on `Common`.
-
-## EthereumJS
-
-The `EthereumJS` GitHub organization and its repositories are managed by members of the former Ethereum Foundation JavaScript team and the broader Ethereum community. If you want to join for work or carry out improvements on the libraries see the [developer docs](../../DEVELOPER.md) for an overview of current standards and tools and review our [code of conduct](../../CODE_OF_CONDUCT.md).
+- Generated TypeDoc: [Documentation](./docs/README.md) — main exports: `BinaryTree`, `createBinaryTree`, `binaryTreeFromProof`, `verifyBinaryProof`, `CheckpointDB`
+- Dual ESM/CJS builds (`dist/esm/`, `dist/cjs/`) · pure-JS browser-ready ([`examples/browser.html`](./examples/browser.html)) · Node.js ≥ 22
+- Monorepo overview & architecture: [README](../../README.md) · [ARCHITECTURE.md](../../ARCHITECTURE.md) · [DEVELOPER.md](../../DEVELOPER.md)
 
 ## License
 

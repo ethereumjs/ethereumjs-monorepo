@@ -6,28 +6,14 @@
 [![Code Coverage][blockchain-coverage-badge]][blockchain-coverage-link]
 [![Discord][discord-badge]][discord-link]
 
-| A module to store and interact with blocks. |
-| ------------------------------------------- |
+Persistent or in-memory Ethereum chain store for [`@ethereumjs/block`](../block/README.md) blocks — tracks the canonical head, handles reorgs via `putBlock()`, iterates blocks sequentially, and integrates directly with [`@ethereumjs/vm`](../vm/README.md).
 
-Stores a sequential chain of [@ethereumjs/block](../block) blocks, tracks the canonical head, and supports reorgs via `putBlock()`. Used by `@ethereumjs/client` and `@ethereumjs/vm`.
+- **Canonical head & reorgs** — validates parent links, updates canonical pointers, and emits `deletedCanonicalBlocks` on reorg
+- **Pluggable storage** — in-memory `MapDB` by default, or any `@ethereumjs/util` `DB`-compatible persistent backend
+- **Flexible genesis & hardforks** — built-in network genesis states (`@ethereumjs/genesis`), Geth `genesis.json`, and `hardforkByHeadBlockNumber`
+- **Pluggable consensus** — PoS (`CasperConsensus`, default), PoW (`EthashConsensus`), PoA (`CliqueConsensus`), or custom implementations
 
 Runnable examples live in [`examples/`](./examples/).
-
-## Table of Contents
-
-- [Installation](#installation)
-- [Getting Started](#getting-started)
-- [Block Lookup](#block-lookup)
-- [Chain Iteration](#chain-iteration)
-- [Hardfork by Head](#hardfork-by-head)
-- [Custom Genesis](#custom-genesis)
-- [Consensus Types](#consensus-types)
-- [Supported Block Features](#supported-block-features)
-- [Events and Debugging](#events-and-debugging)
-- [Browser](#browser)
-- [API](#api)
-- [EthereumJS](#ethereumjs)
-- [License](#license)
 
 ## Installation
 
@@ -35,159 +21,31 @@ Runnable examples live in [`examples/`](./examples/).
 npm install @ethereumjs/blockchain
 ```
 
-## Getting Started
+## Quick start
 
-Use `createBlockchain()` — it awaits async initialization (genesis setup, consensus wiring):
+Use the async factory `createBlockchain()` (it awaits genesis setup and consensus initialization):
 
 ```ts
 import { createBlockchain } from '@ethereumjs/blockchain'
-import { Common, Mainnet } from '@ethereumjs/common'
+import { Common, Hardfork, Mainnet } from '@ethereumjs/common'
+import { bytesToHex } from '@ethereumjs/util'
 
-const common = new Common({ chain: Mainnet })
+const common = new Common({ chain: Mainnet, hardfork: Hardfork.Osaka })
 const blockchain = await createBlockchain({ common })
-console.log(`Genesis hash: ${blockchain.genesisBlock.hash()}`)
+console.log(`Genesis hash: ${bytesToHex(blockchain.genesisBlock.hash())}`)
 ```
 
-Main constructors: `createBlockchain()`, `createBlockchainFromBlocksData()`.
+## Core workflows
 
-Pass `validateBlocks: false` / `validateConsensus: false` in examples and tests when blocks are intentionally incomplete.
+| Task | API | Example |
+| --- | --- | --- |
+| Initialize chain | `createBlockchain()`, `createBlockchainFromBlocksData()` | [`hardforkByHead.ts`](./examples/hardforkByHead.ts) |
+| Append & look up blocks | `putBlock()`, `getBlock(num \| hash)`, `getBlocks()`, `getLatestHeader()` | [`getBlock.ts`](./examples/getBlock.ts) |
+| Walk canonical chain | `iterator(name, fn)`, `getIteratorHead()` | [`iterateChain.ts`](./examples/iterateChain.ts) |
+| Load Geth `genesis.json` | `createCommonFromGethGenesis()` + `parseGethGenesisState()` | [`gethGenesis.ts`](./examples/gethGenesis.ts) |
+| Configure PoA / custom consensus | `consensusDict`, `CliqueConsensus`, `Consensus` interface | [`clique.ts`](./examples/clique.ts) · [`customConsensus.spec.ts`](./test/customConsensus.spec.ts) |
 
-## Block Lookup
-
-Retrieve blocks by number or hash after adding them with `putBlock()`:
-
-```ts
-// ./examples/getBlock.ts
-
-import { createBlock } from '@ethereumjs/block'
-import { createBlockchain } from '@ethereumjs/blockchain'
-import { Common, Hardfork, Mainnet } from '@ethereumjs/common'
-import { bytesToHex } from '@ethereumjs/util'
-
-const main = async () => {
-  const common = new Common({ chain: Mainnet, hardfork: Hardfork.Prague })
-  const blockchain = await createBlockchain({
-    validateBlocks: false,
-    validateConsensus: false,
-    common,
-  })
-
-  const block1 = createBlock(
-    {
-      header: {
-        number: 1n,
-        parentHash: blockchain.genesisBlock.hash(),
-        difficulty: blockchain.genesisBlock.header.difficulty + 1n,
-      },
-    },
-    { common, setHardfork: true },
-  )
-  const block2 = createBlock(
-    {
-      header: {
-        number: 2n,
-        parentHash: block1.header.hash(),
-        difficulty: block1.header.difficulty + 1n,
-      },
-    },
-    { common, setHardfork: true },
-  )
-  await blockchain.putBlock(block1)
-  await blockchain.putBlock(block2)
-
-  const byNumber = await blockchain.getBlock(2n)
-  const byHash = await blockchain.getBlock(block2.hash())
-
-  console.log(`Block ${byNumber.header.number} hash: ${bytesToHex(byNumber.hash())}`)
-  console.log(`Lookup by hash matches: ${bytesToHex(byHash.hash()) === bytesToHex(block2.hash())}`)
-}
-
-void main()
-```
-
-Also: `getBlocks()`, `getIteratorHead()`, `getLatestHeader()`.
-
-## Chain Iteration
-
-Walk the canonical chain with `iterator()`:
-
-```ts
-// ./examples/iterateChain.ts
-
-import { createBlock } from '@ethereumjs/block'
-import { createBlockchain } from '@ethereumjs/blockchain'
-import { Common, Hardfork, Mainnet } from '@ethereumjs/common'
-import { bytesToHex } from '@ethereumjs/util'
-
-const main = async () => {
-  const common = new Common({ chain: Mainnet, hardfork: Hardfork.Prague })
-  // Use the safe static constructor which awaits the init method
-  const blockchain = await createBlockchain({
-    validateBlocks: false, // Skipping validation so we can make a simple chain without having to provide complete blocks
-    validateConsensus: false,
-    common,
-  })
-
-  // We use minimal data to provide a sequence of blocks (increasing number, difficulty, and then setting parent hash to previous block)
-  const block = createBlock(
-    {
-      header: {
-        number: 1n,
-        parentHash: blockchain.genesisBlock.hash(),
-        difficulty: blockchain.genesisBlock.header.difficulty + 1n,
-      },
-    },
-    { common, setHardfork: true },
-  )
-  const block2 = createBlock(
-    {
-      header: {
-        number: 2n,
-        parentHash: block.header.hash(),
-        difficulty: block.header.difficulty + 1n,
-      },
-    },
-    { common, setHardfork: true },
-  )
-  // See @ethereumjs/block for more details on how to create a block
-  await blockchain.putBlock(block)
-  await blockchain.putBlock(block2)
-
-  // We iterate over the blocks in the chain to the current head (block 2)
-  await blockchain.iterator('i', (block) => {
-    const blockNumber = block.header.number.toString()
-    const blockHash = bytesToHex(block.hash())
-    console.log(`Block ${blockNumber}: ${blockHash}`)
-  })
-
-  // Block 1: 0xa1a061528d74ba81f560e1ebc4f29d6b58171fc13b72b876cdffe6e43b01bdc5
-  // Block 2: 0x5583be91cf9fb14f5dbeb03ad56e8cef19d1728f267c35a25ba5a355a528f602
-}
-void main()
-```
-
-## Hardfork by Head
-
-Pin `Common` hardfork to the current head block number on init:
-
-```ts
-// ./examples/hardforkByHead.ts
-
-import { createBlockchain } from '@ethereumjs/blockchain'
-import { Common, Mainnet } from '@ethereumjs/common'
-
-const main = async () => {
-  const common = new Common({ chain: Mainnet })
-  await createBlockchain({ common, hardforkByHeadBlockNumber: true })
-  console.log(`Hardfork at genesis head: ${common.hardfork()}`)
-}
-
-void main()
-```
-
-## Custom Genesis
-
-Build a chain from a Geth genesis JSON file:
+## Custom genesis (Geth JSON)
 
 ```ts
 // ./examples/gethGenesis.ts
@@ -215,72 +73,33 @@ const main = async () => {
 void main()
 ```
 
-Built-in network genesis state lives in [@ethereumjs/genesis](../genesis). Access the genesis block via `blockchain.genesisBlock`.
+Built-in network genesis states (`Mainnet`, `Sepolia`, `Holesky`, `Hoodi`) live in [`@ethereumjs/genesis`](../genesis/README.md).
 
-## Consensus Types
+## Consensus types
 
 | Algorithm | Class | Notes |
 | --- | --- | --- |
-| PoS (default post-merge) | `CasperConsensus` | Difficulty `0`, beacon client does validation |
-| PoW (pre-merge) | `EthashConsensus` | Ethash difficulty rules |
+| PoS (default post-merge) | `CasperConsensus` | Difficulty `0`; beacon consensus handles finality |
+| PoW (pre-merge) | `EthashConsensus` | Historical Ethash difficulty rules |
 | PoA (historical testnets) | `CliqueConsensus` | Goerli-style signer voting |
 
-Clique example:
+## Storage, events & debugging
 
-```ts
-// ./examples/clique.ts
+- **Storage:** defaults to in-memory `MapDB` (`@ethereumjs/util`). Pass any `DB`-conforming wrapper for persistence (see [`@ethereumjs/mpt` LevelDB recipe](../mpt/recipes/level.ts)).
+- **Events:** `blockchain.events.on('deletedCanonicalBlocks', (blocks) => …)` fires whenever a reorg unwinds canonical blocks.
+- **Debug logs:** enable with `DEBUG=ethjs,blockchain:*` (loggers: `blockchain:#`, `blockchain:clique`, `blockchain:ethash`).
 
-import { CliqueConsensus, createBlockchain } from '@ethereumjs/blockchain'
-import { Common, ConsensusAlgorithm, Hardfork } from '@ethereumjs/common'
-import { goerliChainConfig } from '@ethereumjs/testdata'
+## Gotchas & defaults
 
-import type { ConsensusDict } from '@ethereumjs/blockchain'
+- **Strict validation by default:** `putBlock()` validates block headers and consensus rules; pass `validateBlocks: false` / `validateConsensus: false` only for synthetic tests or examples with partial headers.
+- **Pinning hardfork to head:** pass `hardforkByHeadBlockNumber: true` to sync `Common` to the stored canonical head on startup ([`examples/hardforkByHead.ts`](./examples/hardforkByHead.ts)).
+- **Blob blocks:** EIP-4844 / EIP-7594 blocks require `Common.customCrypto.kzg` — see [`@ethereumjs/tx` KZG setup](../tx/README.md#kzg-setup).
 
-const main = async () => {
-  const common = new Common({ chain: goerliChainConfig, hardfork: Hardfork.London })
+## API & browser
 
-  const consensusDict: ConsensusDict = {}
-  consensusDict[ConsensusAlgorithm.Clique] = new CliqueConsensus()
-  const blockchain = await createBlockchain({
-    consensusDict,
-    common,
-  })
-  console.log(`Created blockchain with ${blockchain.consensus!.algorithm} consensus algorithm`)
-}
-
-void main()
-```
-
-Custom consensus: implement the `Consensus` interface and pass via `consensusDict` or `consensus` option. See [customConsensus.spec.ts](./test/customConsensus.spec.ts).
-
-### Storage
-
-Default DB is in-memory `MapDB`. For persistence, pass a `DB`-conforming backend (see [@ethereumjs/client level wrapper](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/archive/client/src/execution/level.ts)).
-
-## Supported Block Features
-
-- **EIP-1559** — base fee blocks (default post-London)
-- **EIP-4844** — blob txs (requires KZG on `Common`, see [@ethereumjs/tx](../tx#kzg-setup))
-- **EIP-7685** — CL requests in block headers
-- **EIP-4895** — withdrawals
-
-## Events and Debugging
-
-`blockchain.events` emits `deletedCanonicalBlocks` on reorgs.
-
-Debug loggers: `blockchain:#`, `blockchain:clique`, `blockchain:ethash`. Enable with `DEBUG=ethjs,blockchain:clique`.
-
-## Browser
-
-Hybrid ESM/CJS builds are provided. See [./examples/browser.html](./examples/browser.html).
-
-## API
-
-Generated TypeDoc [documentation](./docs/README.md).
-
-## EthereumJS
-
-The `EthereumJS` GitHub organization and its repositories are managed by members of the former Ethereum Foundation JavaScript team and the broader Ethereum community. If you want to join for work or carry out improvements on the libraries see the [developer docs](../../DEVELOPER.md) for an overview of current standards and tools and review our [code of conduct](../../CODE_OF_CONDUCT.md).
+- Generated TypeDoc: [Documentation](./docs/README.md)
+- Dual ESM/CJS builds (`dist/esm/`, `dist/cjs/`) · pure-JS browser-ready ([`examples/browser.html`](./examples/browser.html)) · Node.js ≥ 22
+- Monorepo overview & architecture: [README](../../README.md) · [ARCHITECTURE.md](../../ARCHITECTURE.md) · [DEVELOPER.md](../../DEVELOPER.md)
 
 ## License
 
