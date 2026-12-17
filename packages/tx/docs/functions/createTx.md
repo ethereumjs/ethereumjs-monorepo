@@ -8,7 +8,7 @@
 
 > **createTx**\<`T`\>(`txData`, `txOptions?`): [`Transaction`](../interfaces/Transaction.md)\[`T`\]
 
-Defined in: [transactionFactory.ts:32](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/transactionFactory.ts#L32)
+Defined in: [transactionFactory.ts:22](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/transactionFactory.ts#L22)
 
 Instantiate a transaction; the `type` field selects the concrete [TypedTransaction](../type-aliases/TypedTransaction.md) class.
 

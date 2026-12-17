@@ -5,7 +5,7 @@
  *    EVM execution dominates -> large speedup, identical state & receipts roots.
  * 2. Plain ETH transfer block (Osaka, MerkleStateManager):
  *    Zero contract bytecode -> MPT hashing & pure-JS ecrecover dominate (~1x).
- * 3. Experimental Amsterdam block (EIP-7928 BAL + EIP-8037 gas dimensions):
+ * 3. Amsterdam block (EIP-7928 BAL + EIP-8037 gas dimensions):
  *    Verifies identical stateRoot, gasUsed, and blockAccessListHash.
  */
 import { createBlock } from '@ethereumjs/block'

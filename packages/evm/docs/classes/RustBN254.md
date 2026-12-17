@@ -8,11 +8,11 @@
 
 Defined in: [precompiles/bn254/rustbn.ts:12](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/precompiles/bn254/rustbn.ts#L12)
 
-Implementation of the `EVMBN254Interface` using a WASM wrapper https://github.com/ethereumjs/rustbn.js
+Implementation of the `EVMBN254Interface` using a WASM wrapper https://github.com/ethereumjs/rustbn-wasm
 around the Parity fork of the Zcash bn pairing cryptography library.
 
-This can be optionally used to replace the build-in Noble implementation (`NobleBN254`) with
-a more performant WASM variant. See EVM `bls` constructor option on how to use.
+This can be optionally used to replace the built-in Noble implementation (`NobleBN254`) with
+a more performant WASM variant. See EVM `bn254` constructor option on how to use.
 
 ## Implements
 

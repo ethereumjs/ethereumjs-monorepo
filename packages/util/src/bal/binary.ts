@@ -19,15 +19,11 @@ function stripLeadingZeros(bytes: Uint8Array): Uint8Array {
 
 /**
  * Wire, in-memory, or JSON block access list input accepted by BAL helpers.
- *
- * @remarks Experimental (Amsterdam): may change on patch releases.
  */
 export type BALInput = BALJSONBlockAccessList | BlockLevelAccessList | Uint8Array
 
 /**
  * One account diff in minimal big-endian binary (no hex round-trips).
- *
- * @remarks Experimental (Amsterdam): may change on patch releases.
  */
 export interface CompactBinaryBALAccount {
   address: Uint8Array
@@ -39,8 +35,6 @@ export interface CompactBinaryBALAccount {
 
 /**
  * Block access list as compact binary account rows (mutated accounts only).
- *
- * @remarks Experimental (Amsterdam): may change on patch releases.
  */
 export type CompactBinaryBAL = CompactBinaryBALAccount[]
 
@@ -186,8 +180,6 @@ function decodeBALToBinaryFromObject(bal: BlockLevelAccessList): CompactBinaryBA
 
 /**
  * Decode any {@link BALInput} into a compact binary diff (mutated accounts only).
- *
- * @remarks Experimental (Amsterdam): may change on patch releases.
  */
 export function decodeBALToBinary(input: BALInput): CompactBinaryBAL {
   if (input instanceof Uint8Array) return decodeBALToBinaryFromRLP(input)
@@ -201,8 +193,6 @@ function addrKey(addr: Uint8Array): string {
 
 /**
  * Merge consecutive {@link BALInput} lists into one compact binary diff (EIP-161 semantics match {@link mergeBALs}).
- *
- * @remarks Experimental (Amsterdam): may change on patch releases.
  */
 export function mergeBALsBinary(inputs: BALInput[]): CompactBinaryBAL {
   const byAddr = new Map<string, MergeBinAcc>()
@@ -248,8 +238,6 @@ const MERGED_IDX = '0x00' as PrefixedHexString
 
 /**
  * Convert compact binary rows back to JSON block access list form (merged batch index).
- *
- * @remarks Experimental (Amsterdam): may change on patch releases.
  */
 export function compactBinaryToJSON(compact: CompactBinaryBAL): BALJSONBlockAccessList {
   const out: BALJSONBlockAccessList = []
@@ -287,8 +275,6 @@ function isJSONBlockAccessList(input: BALInput): input is BALJSONBlockAccessList
 
 /**
  * Normalize any {@link BALInput} to JSON block access list form.
- *
- * @remarks Experimental (Amsterdam): may change on patch releases.
  */
 export function balInputToJSON(input: BALInput): BALJSONBlockAccessList {
   if (isJSONBlockAccessList(input)) return input
@@ -297,8 +283,6 @@ export function balInputToJSON(input: BALInput): BALJSONBlockAccessList {
 
 /**
  * Deduplicated 20-byte addresses with at least one mutation across the input(s).
- *
- * @remarks Experimental (Amsterdam): may change on patch releases.
  */
 export function extractBALMutatedAddresses(inputs: BALInput[]): Uint8Array[] {
   const seen = new Set<string>()

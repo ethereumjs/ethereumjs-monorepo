@@ -6,11 +6,15 @@
 
 # Class: StatefulBinaryTreeStateManager
 
-Defined in: [statefulBinaryTreeStateManager.ts:72](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/statefulBinaryTreeStateManager.ts#L72)
+Defined in: [packages/statemanager/src/statefulBinaryTreeStateManager.ts:77](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/statefulBinaryTreeStateManager.ts#L77)
 
 [@ethereumjs/common!StateManagerInterface](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/docs/interfaces/StateManagerInterface.md) backed by an EIP-7864 [@ethereumjs/binarytree!BinaryTree](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/binarytree/docs/classes/BinaryTree.md).
 
 Supports execution witnesses, binary-tree access lists, and checkpointing for VM use.
+
+## Remarks
+
+Experimental: Verkle/binary-tree state is not mainnet production shape; API may change.
 
 ## Implements
 
@@ -23,7 +27,7 @@ Supports execution witnesses, binary-tree access lists, and checkpointing for VM
 
 > **new StatefulBinaryTreeStateManager**(`opts`): `StatefulBinaryTreeStateManager`
 
-Defined in: [statefulBinaryTreeStateManager.ts:102](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/statefulBinaryTreeStateManager.ts#L102)
+Defined in: [packages/statemanager/src/statefulBinaryTreeStateManager.ts:107](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/statefulBinaryTreeStateManager.ts#L107)
 
 #### Parameters
 
@@ -41,7 +45,7 @@ Defined in: [statefulBinaryTreeStateManager.ts:102](https://github.com/ethereumj
 
 > **hashFunction**: (`input`) => `Uint8Array`
 
-Defined in: [statefulBinaryTreeStateManager.ts:80](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/statefulBinaryTreeStateManager.ts#L80)
+Defined in: [packages/statemanager/src/statefulBinaryTreeStateManager.ts:85](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/statefulBinaryTreeStateManager.ts#L85)
 
 #### Parameters
 
@@ -59,7 +63,9 @@ Defined in: [statefulBinaryTreeStateManager.ts:80](https://github.com/ethereumjs
 
 > **originalStorageCache**: [`OriginalStorageCache`](OriginalStorageCache.md)
 
-Defined in: [statefulBinaryTreeStateManager.ts:79](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/statefulBinaryTreeStateManager.ts#L79)
+Defined in: [packages/statemanager/src/statefulBinaryTreeStateManager.ts:84](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/statefulBinaryTreeStateManager.ts#L84)
+
+EIP-2929/EIP-2200 original storage values for the active transaction.
 
 #### Implementation of
 
@@ -71,7 +77,7 @@ Defined in: [statefulBinaryTreeStateManager.ts:79](https://github.com/ethereumjs
 
 > **preStateRoot**: `Uint8Array`
 
-Defined in: [statefulBinaryTreeStateManager.ts:78](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/statefulBinaryTreeStateManager.ts#L78)
+Defined in: [packages/statemanager/src/statefulBinaryTreeStateManager.ts:83](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/statefulBinaryTreeStateManager.ts#L83)
 
 ## Accessors
 
@@ -81,7 +87,7 @@ Defined in: [statefulBinaryTreeStateManager.ts:78](https://github.com/ethereumjs
 
 > **get** **tree**(): [`BinaryTree`](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/binarytree/docs/classes/BinaryTree.md)
 
-Defined in: [statefulBinaryTreeStateManager.ts:733](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/statefulBinaryTreeStateManager.ts#L733)
+Defined in: [packages/statemanager/src/statefulBinaryTreeStateManager.ts:738](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/statefulBinaryTreeStateManager.ts#L738)
 
 The underlying binary tree holding the state, as exposed through
 [BinaryTreeStateManagerInterface](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/docs/interfaces/BinaryTreeStateManagerInterface.md) for interface-based consumers
@@ -101,7 +107,7 @@ The underlying binary tree holding the state, as exposed through
 
 > **checkChunkWitnessPresent**(`_address`, `_codeOffset`): `Promise`\<`boolean`\>
 
-Defined in: [statefulBinaryTreeStateManager.ts:770](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/statefulBinaryTreeStateManager.ts#L770)
+Defined in: [packages/statemanager/src/statefulBinaryTreeStateManager.ts:783](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/statefulBinaryTreeStateManager.ts#L783)
 
 #### Parameters
 
@@ -127,7 +133,7 @@ Defined in: [statefulBinaryTreeStateManager.ts:770](https://github.com/ethereumj
 
 > **checkpoint**(): `Promise`\<`void`\>
 
-Defined in: [statefulBinaryTreeStateManager.ts:464](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/statefulBinaryTreeStateManager.ts#L464)
+Defined in: [packages/statemanager/src/statefulBinaryTreeStateManager.ts:469](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/statefulBinaryTreeStateManager.ts#L469)
 
 #### Returns
 
@@ -143,7 +149,9 @@ Defined in: [statefulBinaryTreeStateManager.ts:464](https://github.com/ethereumj
 
 > **clearCaches**(): `void`
 
-Defined in: [statefulBinaryTreeStateManager.ts:764](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/statefulBinaryTreeStateManager.ts#L764)
+Defined in: [packages/statemanager/src/statefulBinaryTreeStateManager.ts:777](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/statefulBinaryTreeStateManager.ts#L777)
+
+Drop in-memory caches without changing committed trie state.
 
 #### Returns
 
@@ -159,7 +167,7 @@ Defined in: [statefulBinaryTreeStateManager.ts:764](https://github.com/ethereumj
 
 > **clearStorage**(`address`): `Promise`\<`void`\>
 
-Defined in: [statefulBinaryTreeStateManager.ts:460](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/statefulBinaryTreeStateManager.ts#L460)
+Defined in: [packages/statemanager/src/statefulBinaryTreeStateManager.ts:465](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/statefulBinaryTreeStateManager.ts#L465)
 
 #### Parameters
 
@@ -181,7 +189,7 @@ Defined in: [statefulBinaryTreeStateManager.ts:460](https://github.com/ethereumj
 
 > **commit**(): `Promise`\<`void`\>
 
-Defined in: [statefulBinaryTreeStateManager.ts:469](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/statefulBinaryTreeStateManager.ts#L469)
+Defined in: [packages/statemanager/src/statefulBinaryTreeStateManager.ts:474](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/statefulBinaryTreeStateManager.ts#L474)
 
 #### Returns
 
@@ -195,9 +203,9 @@ Defined in: [statefulBinaryTreeStateManager.ts:469](https://github.com/ethereumj
 
 ### consumeBAL()
 
-> **consumeBAL**(`bal`, `expectedStateRoot?`): `Promise`\<`void`\>
+> **consumeBAL**(`bal`, `optsOrExpectedStateRoot?`): `Promise`\<`void`\>
 
-Defined in: [statefulBinaryTreeStateManager.ts:746](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/statefulBinaryTreeStateManager.ts#L746)
+Defined in: [packages/statemanager/src/statefulBinaryTreeStateManager.ts:749](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/statefulBinaryTreeStateManager.ts#L749)
 
 Apply an EIP-7928 BAL onto this state. See [consumeBAL](#consumebal).
 
@@ -205,19 +213,15 @@ Apply an EIP-7928 BAL onto this state. See [consumeBAL](#consumebal).
 
 ##### bal
 
-`BALJSONBlockAccessList`
+`BALInput`
 
-##### expectedStateRoot?
+##### optsOrExpectedStateRoot?
 
-`Uint8Array`\<`ArrayBufferLike`\>
+`Uint8Array`\<`ArrayBufferLike`\> \| [`ConsumeBALOptions`](../type-aliases/ConsumeBALOptions.md)
 
 #### Returns
 
 `Promise`\<`void`\>
-
-#### Remarks
-
-Experimental (Amsterdam): may change on patch releases.
 
 #### Implementation of
 
@@ -225,11 +229,39 @@ Experimental (Amsterdam): may change on patch releases.
 
 ***
 
+### consumeBALBatch()
+
+> **consumeBALBatch**(`accessLists`, `optsOrExpectedStateRoot?`): `Promise`\<`void`\>
+
+Defined in: [packages/statemanager/src/statefulBinaryTreeStateManager.ts:756](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/statefulBinaryTreeStateManager.ts#L756)
+
+Apply multiple consecutive block access lists in one pass (compacted when possible).
+
+#### Parameters
+
+##### accessLists
+
+`BALInput`[]
+
+##### optsOrExpectedStateRoot?
+
+`Uint8Array`\<`ArrayBufferLike`\> \| [`ConsumeBALOptions`](../type-aliases/ConsumeBALOptions.md)
+
+#### Returns
+
+`Promise`\<`void`\>
+
+#### Implementation of
+
+`StateManagerInterface.consumeBALBatch`
+
+***
+
 ### deleteAccount()
 
 > **deleteAccount**(`address`): `Promise`\<`void`\>
 
-Defined in: [statefulBinaryTreeStateManager.ts:259](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/statefulBinaryTreeStateManager.ts#L259)
+Defined in: [packages/statemanager/src/statefulBinaryTreeStateManager.ts:264](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/statefulBinaryTreeStateManager.ts#L264)
 
 Deletes an account from state under the provided `address`.
 
@@ -255,7 +287,7 @@ Address of the account which should be deleted
 
 > `optional` **dumpStorage**(`_address`): `Promise`\<`StorageDump`\>
 
-Defined in: [statefulBinaryTreeStateManager.ts:758](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/statefulBinaryTreeStateManager.ts#L758)
+Defined in: [packages/statemanager/src/statefulBinaryTreeStateManager.ts:771](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/statefulBinaryTreeStateManager.ts#L771)
 
 #### Parameters
 
@@ -277,7 +309,7 @@ Defined in: [statefulBinaryTreeStateManager.ts:758](https://github.com/ethereumj
 
 > `optional` **dumpStorageRange**(`_address`, `_startKey`, `_limit`): `Promise`\<[`StorageRange`](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/docs/interfaces/StorageRange.md)\>
 
-Defined in: [statefulBinaryTreeStateManager.ts:761](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/statefulBinaryTreeStateManager.ts#L761)
+Defined in: [packages/statemanager/src/statefulBinaryTreeStateManager.ts:774](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/statefulBinaryTreeStateManager.ts#L774)
 
 #### Parameters
 
@@ -307,7 +339,7 @@ Defined in: [statefulBinaryTreeStateManager.ts:761](https://github.com/ethereumj
 
 > **flush**(): `Promise`\<`void`\>
 
-Defined in: [statefulBinaryTreeStateManager.ts:495](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/statefulBinaryTreeStateManager.ts#L495)
+Defined in: [packages/statemanager/src/statefulBinaryTreeStateManager.ts:500](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/statefulBinaryTreeStateManager.ts#L500)
 
 #### Returns
 
@@ -319,7 +351,7 @@ Defined in: [statefulBinaryTreeStateManager.ts:495](https://github.com/ethereumj
 
 > **generateCanonicalGenesis**(`genesisState`): `Promise`\<`void`\>
 
-Defined in: [statefulBinaryTreeStateManager.ts:773](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/statefulBinaryTreeStateManager.ts#L773)
+Defined in: [packages/statemanager/src/statefulBinaryTreeStateManager.ts:786](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/statefulBinaryTreeStateManager.ts#L786)
 
 #### Parameters
 
@@ -341,7 +373,7 @@ Defined in: [statefulBinaryTreeStateManager.ts:773](https://github.com/ethereumj
 
 > **getAccount**(`address`): `Promise`\<`Account` \| `undefined`\>
 
-Defined in: [statefulBinaryTreeStateManager.ts:132](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/statefulBinaryTreeStateManager.ts#L132)
+Defined in: [packages/statemanager/src/statefulBinaryTreeStateManager.ts:137](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/statefulBinaryTreeStateManager.ts#L137)
 
 Gets the account associated with `address` or `undefined` if account does not exist
 
@@ -367,7 +399,7 @@ Address of the `account` to get
 
 > **getCode**(`address`): `Promise`\<`Uint8Array`\<`ArrayBufferLike`\>\>
 
-Defined in: [statefulBinaryTreeStateManager.ts:338](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/statefulBinaryTreeStateManager.ts#L338)
+Defined in: [packages/statemanager/src/statefulBinaryTreeStateManager.ts:343](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/statefulBinaryTreeStateManager.ts#L343)
 
 #### Parameters
 
@@ -389,7 +421,7 @@ Defined in: [statefulBinaryTreeStateManager.ts:338](https://github.com/ethereumj
 
 > **getCodeSize**(`address`): `Promise`\<`number`\>
 
-Defined in: [statefulBinaryTreeStateManager.ts:413](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/statefulBinaryTreeStateManager.ts#L413)
+Defined in: [packages/statemanager/src/statefulBinaryTreeStateManager.ts:418](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/statefulBinaryTreeStateManager.ts#L418)
 
 #### Parameters
 
@@ -411,7 +443,7 @@ Defined in: [statefulBinaryTreeStateManager.ts:413](https://github.com/ethereumj
 
 > **getComputedValue**(`accessedState`): `Promise`\<`` `0x${string}` `` \| `null`\>
 
-Defined in: [statefulBinaryTreeStateManager.ts:535](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/statefulBinaryTreeStateManager.ts#L535)
+Defined in: [packages/statemanager/src/statefulBinaryTreeStateManager.ts:540](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/statefulBinaryTreeStateManager.ts#L540)
 
 #### Parameters
 
@@ -429,7 +461,9 @@ Defined in: [statefulBinaryTreeStateManager.ts:535](https://github.com/ethereumj
 
 > **getStateRoot**(): `Promise`\<`Uint8Array`\<`ArrayBufferLike`\>\>
 
-Defined in: [statefulBinaryTreeStateManager.ts:737](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/statefulBinaryTreeStateManager.ts#L737)
+Defined in: [packages/statemanager/src/statefulBinaryTreeStateManager.ts:742](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/statefulBinaryTreeStateManager.ts#L742)
+
+Current world-state root hash.
 
 #### Returns
 
@@ -445,7 +479,7 @@ Defined in: [statefulBinaryTreeStateManager.ts:737](https://github.com/ethereumj
 
 > **getStorage**(`address`, `key`): `Promise`\<`Uint8Array`\<`ArrayBufferLike`\>\>
 
-Defined in: [statefulBinaryTreeStateManager.ts:422](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/statefulBinaryTreeStateManager.ts#L422)
+Defined in: [packages/statemanager/src/statefulBinaryTreeStateManager.ts:427](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/statefulBinaryTreeStateManager.ts#L427)
 
 #### Parameters
 
@@ -471,7 +505,9 @@ Defined in: [statefulBinaryTreeStateManager.ts:422](https://github.com/ethereumj
 
 > **hasStateRoot**(`root`): `Promise`\<`boolean`\>
 
-Defined in: [statefulBinaryTreeStateManager.ts:755](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/statefulBinaryTreeStateManager.ts#L755)
+Defined in: [packages/statemanager/src/statefulBinaryTreeStateManager.ts:768](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/statefulBinaryTreeStateManager.ts#L768)
+
+Whether `root` is available locally (client sync helper).
 
 #### Parameters
 
@@ -493,7 +529,7 @@ Defined in: [statefulBinaryTreeStateManager.ts:755](https://github.com/ethereumj
 
 > **initBinaryTreeExecutionWitness**(`_blockNum`, `executionWitness?`): `void`
 
-Defined in: [statefulBinaryTreeStateManager.ts:179](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/statefulBinaryTreeStateManager.ts#L179)
+Defined in: [packages/statemanager/src/statefulBinaryTreeStateManager.ts:184](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/statefulBinaryTreeStateManager.ts#L184)
 
 #### Parameters
 
@@ -519,7 +555,7 @@ Defined in: [statefulBinaryTreeStateManager.ts:179](https://github.com/ethereumj
 
 > **modifyAccountFields**(`address`, `accountFields`): `Promise`\<`void`\>
 
-Defined in: [statefulBinaryTreeStateManager.ts:277](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/statefulBinaryTreeStateManager.ts#L277)
+Defined in: [packages/statemanager/src/statefulBinaryTreeStateManager.ts:282](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/statefulBinaryTreeStateManager.ts#L282)
 
 #### Parameters
 
@@ -545,7 +581,7 @@ Defined in: [statefulBinaryTreeStateManager.ts:277](https://github.com/ethereumj
 
 > **putAccount**(`address`, `account?`): `Promise`\<`void`\>
 
-Defined in: [statefulBinaryTreeStateManager.ts:223](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/statefulBinaryTreeStateManager.ts#L223)
+Defined in: [packages/statemanager/src/statefulBinaryTreeStateManager.ts:228](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/statefulBinaryTreeStateManager.ts#L228)
 
 Saves an account into state under the provided `address`.
 
@@ -577,7 +613,7 @@ The account to store or undefined if to be deleted
 
 > **putCode**(`address`, `value`): `Promise`\<`void`\>
 
-Defined in: [statefulBinaryTreeStateManager.ts:280](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/statefulBinaryTreeStateManager.ts#L280)
+Defined in: [packages/statemanager/src/statefulBinaryTreeStateManager.ts:285](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/statefulBinaryTreeStateManager.ts#L285)
 
 #### Parameters
 
@@ -603,7 +639,7 @@ Defined in: [statefulBinaryTreeStateManager.ts:280](https://github.com/ethereumj
 
 > **putStorage**(`address`, `key`, `value`): `Promise`\<`void`\>
 
-Defined in: [statefulBinaryTreeStateManager.ts:448](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/statefulBinaryTreeStateManager.ts#L448)
+Defined in: [packages/statemanager/src/statefulBinaryTreeStateManager.ts:453](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/statefulBinaryTreeStateManager.ts#L453)
 
 #### Parameters
 
@@ -633,7 +669,7 @@ Defined in: [statefulBinaryTreeStateManager.ts:448](https://github.com/ethereumj
 
 > **revert**(): `Promise`\<`void`\>
 
-Defined in: [statefulBinaryTreeStateManager.ts:483](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/statefulBinaryTreeStateManager.ts#L483)
+Defined in: [packages/statemanager/src/statefulBinaryTreeStateManager.ts:488](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/statefulBinaryTreeStateManager.ts#L488)
 
 #### Returns
 
@@ -649,7 +685,9 @@ Defined in: [statefulBinaryTreeStateManager.ts:483](https://github.com/ethereumj
 
 > **setStateRoot**(`stateRoot`, `clearCache?`): `Promise`\<`void`\>
 
-Defined in: [statefulBinaryTreeStateManager.ts:750](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/statefulBinaryTreeStateManager.ts#L750)
+Defined in: [packages/statemanager/src/statefulBinaryTreeStateManager.ts:763](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/statefulBinaryTreeStateManager.ts#L763)
+
+Switch the manager to `stateRoot`, optionally clearing warm caches.
 
 #### Parameters
 
@@ -675,7 +713,9 @@ Defined in: [statefulBinaryTreeStateManager.ts:750](https://github.com/ethereumj
 
 > **shallowCopy**(`_downlevelCaches?`): [`StateManagerInterface`](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/docs/interfaces/StateManagerInterface.md)
 
-Defined in: [statefulBinaryTreeStateManager.ts:767](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/statefulBinaryTreeStateManager.ts#L767)
+Defined in: [packages/statemanager/src/statefulBinaryTreeStateManager.ts:780](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/statefulBinaryTreeStateManager.ts#L780)
+
+Lightweight duplicate sharing underlying storage; optional colder caches when `downlevelCaches` is true.
 
 #### Parameters
 
@@ -697,7 +737,7 @@ Defined in: [statefulBinaryTreeStateManager.ts:767](https://github.com/ethereumj
 
 > **verifyBinaryTreePostState**(`accessWitness`): `Promise`\<`boolean`\>
 
-Defined in: [statefulBinaryTreeStateManager.ts:629](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/statefulBinaryTreeStateManager.ts#L629)
+Defined in: [packages/statemanager/src/statefulBinaryTreeStateManager.ts:634](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/statefulBinaryTreeStateManager.ts#L634)
 
 #### Parameters
 

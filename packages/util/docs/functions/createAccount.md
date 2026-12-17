@@ -8,7 +8,7 @@
 
 > **createAccount**(`accountData`): [`Account`](../classes/Account.md)
 
-Defined in: [packages/util/src/account.ts:316](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/account.ts#L316)
+Defined in: [packages/util/src/account.ts:312](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/account.ts#L312)
 
 Creates an account from a plain data object with all required fields present.
 

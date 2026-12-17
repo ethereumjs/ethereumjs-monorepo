@@ -355,8 +355,6 @@ export class RPCStateManager implements StateManagerInterface {
 
   /**
    * Apply an EIP-7928 BAL onto this state. See {@link consumeBAL}.
-   *
-   * @remarks Experimental (Amsterdam): may change on patch releases.
    */
   async consumeBAL(
     bal: BALInput,
@@ -367,8 +365,6 @@ export class RPCStateManager implements StateManagerInterface {
 
   /**
    * Merge and apply multiple BAL payloads. See {@link consumeBALBatch}.
-   *
-   * @remarks Experimental (Amsterdam): may change on patch releases.
    */
   async consumeBALBatch(
     accessLists: BALInput[],

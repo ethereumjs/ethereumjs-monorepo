@@ -6,16 +6,15 @@
 
 # Class: Account
 
-Defined in: [packages/util/src/account.ts:88](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/account.ts#L88)
+Defined in: [packages/util/src/account.ts:83](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/account.ts#L83)
 
-Account class to load and maintain the  basic account objects.
-Supports partial loading and access required for stateless with null
-as the placeholder.
+Ethereum account state with optional partial loading for witness-based execution.
 
-Note: passing undefined in constructor is different from null
-While undefined leads to default assignment, null is retained
-to track the information not available/loaded because of partial
-witness access
+`undefined` constructor arguments pick defaults; `null` retains an explicitly unloaded field.
+
+## Throws
+
+When reading a getter for a field that was left `null`
 
 ## Constructors
 
@@ -23,7 +22,7 @@ witness access
 
 > **new Account**(`nonce?`, `balance?`, `storageRoot?`, `codeHash?`, `codeSize?`, `version?`): `Account`
 
-Defined in: [packages/util/src/account.ts:170](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/account.ts#L170)
+Defined in: [packages/util/src/account.ts:165](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/account.ts#L165)
 
 This constructor assigns and validates the values.
 It is not recommended to use this constructor directly. Instead use the static
@@ -68,7 +67,7 @@ undefined get assigned with the defaults, but null args are retained as is
 
 > **\_balance**: `bigint` \| `null` = `null`
 
-Defined in: [packages/util/src/account.ts:90](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/account.ts#L90)
+Defined in: [packages/util/src/account.ts:85](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/account.ts#L85)
 
 ***
 
@@ -76,7 +75,7 @@ Defined in: [packages/util/src/account.ts:90](https://github.com/ethereumjs/ethe
 
 > **\_codeHash**: `Uint8Array`\<`ArrayBufferLike`\> \| `null` = `null`
 
-Defined in: [packages/util/src/account.ts:92](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/account.ts#L92)
+Defined in: [packages/util/src/account.ts:87](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/account.ts#L87)
 
 ***
 
@@ -84,7 +83,7 @@ Defined in: [packages/util/src/account.ts:92](https://github.com/ethereumjs/ethe
 
 > **\_codeSize**: `number` \| `null` = `null`
 
-Defined in: [packages/util/src/account.ts:94](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/account.ts#L94)
+Defined in: [packages/util/src/account.ts:89](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/account.ts#L89)
 
 ***
 
@@ -92,7 +91,7 @@ Defined in: [packages/util/src/account.ts:94](https://github.com/ethereumjs/ethe
 
 > **\_nonce**: `bigint` \| `null` = `null`
 
-Defined in: [packages/util/src/account.ts:89](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/account.ts#L89)
+Defined in: [packages/util/src/account.ts:84](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/account.ts#L84)
 
 ***
 
@@ -100,7 +99,7 @@ Defined in: [packages/util/src/account.ts:89](https://github.com/ethereumjs/ethe
 
 > **\_storageRoot**: `Uint8Array`\<`ArrayBufferLike`\> \| `null` = `null`
 
-Defined in: [packages/util/src/account.ts:91](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/account.ts#L91)
+Defined in: [packages/util/src/account.ts:86](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/account.ts#L86)
 
 ***
 
@@ -108,7 +107,7 @@ Defined in: [packages/util/src/account.ts:91](https://github.com/ethereumjs/ethe
 
 > **\_version**: `number` \| `null` = `null`
 
-Defined in: [packages/util/src/account.ts:95](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/account.ts#L95)
+Defined in: [packages/util/src/account.ts:90](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/account.ts#L90)
 
 ## Accessors
 
@@ -118,7 +117,7 @@ Defined in: [packages/util/src/account.ts:95](https://github.com/ethereumjs/ethe
 
 > **get** **balance**(): `bigint`
 
-Defined in: [packages/util/src/account.ts:119](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/account.ts#L119)
+Defined in: [packages/util/src/account.ts:114](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/account.ts#L114)
 
 ##### Returns
 
@@ -128,7 +127,7 @@ Defined in: [packages/util/src/account.ts:119](https://github.com/ethereumjs/eth
 
 > **set** **balance**(`_balance`): `void`
 
-Defined in: [packages/util/src/account.ts:126](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/account.ts#L126)
+Defined in: [packages/util/src/account.ts:121](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/account.ts#L121)
 
 ##### Parameters
 
@@ -148,7 +147,7 @@ Defined in: [packages/util/src/account.ts:126](https://github.com/ethereumjs/eth
 
 > **get** **codeHash**(): `Uint8Array`\<`ArrayBufferLike`\>
 
-Defined in: [packages/util/src/account.ts:141](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/account.ts#L141)
+Defined in: [packages/util/src/account.ts:136](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/account.ts#L136)
 
 ##### Returns
 
@@ -158,7 +157,7 @@ Defined in: [packages/util/src/account.ts:141](https://github.com/ethereumjs/eth
 
 > **set** **codeHash**(`_codeHash`): `void`
 
-Defined in: [packages/util/src/account.ts:148](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/account.ts#L148)
+Defined in: [packages/util/src/account.ts:143](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/account.ts#L143)
 
 ##### Parameters
 
@@ -178,7 +177,7 @@ Defined in: [packages/util/src/account.ts:148](https://github.com/ethereumjs/eth
 
 > **get** **codeSize**(): `number`
 
-Defined in: [packages/util/src/account.ts:152](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/account.ts#L152)
+Defined in: [packages/util/src/account.ts:147](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/account.ts#L147)
 
 ##### Returns
 
@@ -188,7 +187,7 @@ Defined in: [packages/util/src/account.ts:152](https://github.com/ethereumjs/eth
 
 > **set** **codeSize**(`_codeSize`): `void`
 
-Defined in: [packages/util/src/account.ts:159](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/account.ts#L159)
+Defined in: [packages/util/src/account.ts:154](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/account.ts#L154)
 
 ##### Parameters
 
@@ -208,7 +207,7 @@ Defined in: [packages/util/src/account.ts:159](https://github.com/ethereumjs/eth
 
 > **get** **nonce**(): `bigint`
 
-Defined in: [packages/util/src/account.ts:108](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/account.ts#L108)
+Defined in: [packages/util/src/account.ts:103](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/account.ts#L103)
 
 ##### Returns
 
@@ -218,7 +217,7 @@ Defined in: [packages/util/src/account.ts:108](https://github.com/ethereumjs/eth
 
 > **set** **nonce**(`_nonce`): `void`
 
-Defined in: [packages/util/src/account.ts:115](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/account.ts#L115)
+Defined in: [packages/util/src/account.ts:110](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/account.ts#L110)
 
 ##### Parameters
 
@@ -238,7 +237,7 @@ Defined in: [packages/util/src/account.ts:115](https://github.com/ethereumjs/eth
 
 > **get** **storageRoot**(): `Uint8Array`\<`ArrayBufferLike`\>
 
-Defined in: [packages/util/src/account.ts:130](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/account.ts#L130)
+Defined in: [packages/util/src/account.ts:125](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/account.ts#L125)
 
 ##### Returns
 
@@ -248,7 +247,7 @@ Defined in: [packages/util/src/account.ts:130](https://github.com/ethereumjs/eth
 
 > **set** **storageRoot**(`_storageRoot`): `void`
 
-Defined in: [packages/util/src/account.ts:137](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/account.ts#L137)
+Defined in: [packages/util/src/account.ts:132](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/account.ts#L132)
 
 ##### Parameters
 
@@ -268,7 +267,7 @@ Defined in: [packages/util/src/account.ts:137](https://github.com/ethereumjs/eth
 
 > **get** **version**(): `number`
 
-Defined in: [packages/util/src/account.ts:97](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/account.ts#L97)
+Defined in: [packages/util/src/account.ts:92](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/account.ts#L92)
 
 ##### Returns
 
@@ -278,7 +277,7 @@ Defined in: [packages/util/src/account.ts:97](https://github.com/ethereumjs/ethe
 
 > **set** **version**(`_version`): `void`
 
-Defined in: [packages/util/src/account.ts:104](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/account.ts#L104)
+Defined in: [packages/util/src/account.ts:99](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/account.ts#L99)
 
 ##### Parameters
 
@@ -296,7 +295,7 @@ Defined in: [packages/util/src/account.ts:104](https://github.com/ethereumjs/eth
 
 > **isContract**(): `boolean`
 
-Defined in: [packages/util/src/account.ts:276](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/account.ts#L276)
+Defined in: [packages/util/src/account.ts:272](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/account.ts#L272)
 
 Returns a `Boolean` determining if the account is a contract.
 
@@ -310,7 +309,7 @@ Returns a `Boolean` determining if the account is a contract.
 
 > **isEmpty**(): `boolean`
 
-Defined in: [packages/util/src/account.ts:291](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/account.ts#L291)
+Defined in: [packages/util/src/account.ts:287](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/account.ts#L287)
 
 Returns a `Boolean` determining if the account is empty complying to the definition of
 account emptiness in [EIP-161](https://eips.ethereum.org/EIPS/eip-161):
@@ -326,7 +325,7 @@ account emptiness in [EIP-161](https://eips.ethereum.org/EIPS/eip-161):
 
 > **raw**(): `Uint8Array`\<`ArrayBufferLike`\>[]
 
-Defined in: [packages/util/src/account.ts:213](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/account.ts#L213)
+Defined in: [packages/util/src/account.ts:208](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/account.ts#L208)
 
 Returns an array of Uint8Arrays of the raw bytes for the account, in order.
 
@@ -340,7 +339,7 @@ Returns an array of Uint8Arrays of the raw bytes for the account, in order.
 
 > **serialize**(): `Uint8Array`
 
-Defined in: [packages/util/src/account.ts:225](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/account.ts#L225)
+Defined in: [packages/util/src/account.ts:220](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/account.ts#L220)
 
 Returns the RLP serialization of the account as a `Uint8Array`.
 
@@ -354,7 +353,9 @@ Returns the RLP serialization of the account as a `Uint8Array`.
 
 > **serializeWithPartialInfo**(): `Uint8Array`
 
-Defined in: [packages/util/src/account.ts:229](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/account.ts#L229)
+Defined in: [packages/util/src/account.ts:225](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/account.ts#L225)
+
+RLP-encode loaded fields only, using `[1, value]` / `[0]` tuples per EIP partial accounts.
 
 #### Returns
 

@@ -8,7 +8,7 @@
 
 > **fromSigned**(`num`): `bigint`
 
-Defined in: [packages/util/src/bytes.ts:274](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/bytes.ts#L274)
+Defined in: [packages/util/src/bytes.ts:379](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/bytes.ts#L379)
 
 Interpret bytes as a 256-bit signed integer.
 

@@ -6,7 +6,7 @@
 
 # Interface: CacheOpts
 
-Defined in: [cache/types.ts:11](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/cache/types.ts#L11)
+Defined in: [packages/statemanager/src/cache/types.ts:11](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/cache/types.ts#L11)
 
 Per-cache sizing and implementation options.
 
@@ -16,7 +16,7 @@ Per-cache sizing and implementation options.
 
 > **size**: `number`
 
-Defined in: [cache/types.ts:22](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/cache/types.ts#L22)
+Defined in: [packages/statemanager/src/cache/types.ts:22](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/cache/types.ts#L22)
 
 Size of the cache (only for LRU cache)
 
@@ -33,7 +33,7 @@ old modifications resulting in an incomplete set of trie-flushed accounts.
 
 > **type**: [`CacheType`](../type-aliases/CacheType.md)
 
-Defined in: [cache/types.ts:34](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/cache/types.ts#L34)
+Defined in: [packages/statemanager/src/cache/types.ts:34](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/cache/types.ts#L34)
 
 Cache type to use.
 

@@ -8,7 +8,7 @@
 
 > **createBlob4844TxFromSerializedNetworkWrapper**(`serialized`, `opts?`): [`Blob4844Tx`](../classes/Blob4844Tx.md)
 
-Defined in: [4844/constructors.ts:266](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/4844/constructors.ts#L266)
+Defined in: [4844/constructors.ts:267](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/4844/constructors.ts#L267)
 
 Instantiate a [Blob4844Tx](../classes/Blob4844Tx.md) from a network-wrapper RLP payload (blobs + KZG proofs).
 
@@ -51,7 +51,7 @@ If the decoded tx has no `to` address
 
 ## Throws
 
-If the network wrapper version is invalid
+If the network wrapper version is invalid, or a five-item wrapper has a version other than 1
 
 ## Throws
 

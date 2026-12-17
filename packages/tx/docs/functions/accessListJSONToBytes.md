@@ -8,7 +8,7 @@
 
 > **accessListJSONToBytes**(`accessList`): [`AccessListBytes`](../type-aliases/AccessListBytes.md)
 
-Defined in: [util/access.ts:19](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/util/access.ts#L19)
+Defined in: [util/access.ts:20](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/util/access.ts#L20)
 
 Converts an access list from JSON to bytes (unpadded address and 32-byte storage keys).
 

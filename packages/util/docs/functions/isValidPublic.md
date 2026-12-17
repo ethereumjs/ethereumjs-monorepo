@@ -8,7 +8,7 @@
 
 > **isValidPublic**(`publicKey`, `sanitize?`): `boolean`
 
-Defined in: [packages/util/src/account.ts:529](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/account.ts#L529)
+Defined in: [packages/util/src/account.ts:520](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/account.ts#L520)
 
 Checks if the public key satisfies the rules of the curve secp256k1
 and the requirements of Ethereum.

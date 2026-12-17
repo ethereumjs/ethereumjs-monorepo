@@ -8,7 +8,7 @@
 
 > **equalsBlockAccessList**(`a`, `b`): `boolean`
 
-Defined in: [packages/util/src/bal/validation.ts:155](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/bal/validation.ts#L155)
+Defined in: [packages/util/src/bal/validation.ts:157](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/bal/validation.ts#L157)
 
 Returns true when two access lists produce identical canonical RLP.
 
@@ -25,7 +25,3 @@ Returns true when two access lists produce identical canonical RLP.
 ## Returns
 
 `boolean`
-
-## Remarks
-
-Experimental (Amsterdam): may change on patch releases.

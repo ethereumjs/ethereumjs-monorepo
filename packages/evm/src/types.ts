@@ -145,8 +145,6 @@ export interface EVMRunCallOpts extends EVMRunOpts {
    * callers should leave this unset.
    *
    * Distinct from `RunTxOpts.skipNonce`, which skips the nonce *check*.
-   *
-   * @remarks Experimental (Amsterdam): may change on patch releases.
    */
   skipNonceIncrement?: boolean
   /**
@@ -177,8 +175,6 @@ interface NewContractEvent {
  * `selfdestructBurn` and `finalizationBurn` occur only when EIP-7708 is active and EIP-8246
  * is not. Amsterdam activates both, so a self-selfdestruct there keeps the balance and emits
  * neither burn.
- *
- * @remarks Experimental (Amsterdam): may change on patch releases.
  */
 export type LogOrigin =
   | 'opcode'
@@ -193,8 +189,6 @@ export type LogOrigin =
  *
  * The `log` tuple uses the on-chain emitter address (for EIP-7708 synthetic logs this is the
  * system address). `address` is the executing call-frame address for attribution.
- *
- * @remarks Experimental (Amsterdam): may change on patch releases.
  */
 export interface LogEvent {
   log: Log
@@ -248,34 +242,24 @@ export interface EVMInterface {
   systemBinaryTreeAccessWitness?: BinaryTreeAccessWitness
   /**
    * Accumulated block access list when EIP-7928 is active.
-   *
-   * @remarks Experimental (Amsterdam): may change on patch releases.
    */
   blockLevelAccessList?: BlockLevelAccessList
   /**
    * EIP-8037 per-tx state-gas reservoir (set by `runTx`, read/written by opcodes).
-   *
-   * @remarks Experimental (Amsterdam): may change on patch releases.
    */
   stateGasReservoir: bigint
   /**
    * EIP-8037 per-tx cumulative state-gas used.
-   *
-   * @remarks Experimental (Amsterdam): may change on patch releases.
    */
   executionStateGasUsed: bigint
   /**
    * EIP-7928: set during CALL post-target OOG so `runTx` can drain the state-gas reservoir
    * on exceptional halt. Optional for custom {@link EVMInterface} implementations.
-   *
-   * @remarks Experimental (Amsterdam): may change on patch releases.
    */
   eip7928CallPostTargetOog?: boolean
   /**
    * EIP-2780 / EIP-8037: set when a top-frame access charge OOGs before opcodes.
    * runTx reverts prepare-region 7702 delegations when this is true.
-   *
-   * @remarks Experimental (Amsterdam): may change on patch releases.
    */
   eip2780PrepOog?: boolean
   /**
@@ -283,8 +267,6 @@ export interface EVMInterface {
    * was already alive (EIP-161 non-empty) before creation; `runTx` refunds
    * the intrinsic new-account state gas when true or the creation failed.
    * Optional for custom {@link EVMInterface} implementations.
-   *
-   * @remarks Experimental (Amsterdam): may change on patch releases.
    */
   createTxTargetAlive?: boolean
 }
@@ -310,7 +292,7 @@ export interface EVMOpts {
    * - [EIP-2537](https://eips.ethereum.org/EIPS/eip-2537) - Precompile for BLS12-381 curve operations (Prague)
    * - [EIP-2565](https://eips.ethereum.org/EIPS/eip-2565) - ModExp gas cost
    * - [EIP-2718](https://eips.ethereum.org/EIPS/eip-2718) - Transaction Types
-   * - [EIP-2780](https://eips.ethereum.org/EIPS/eip-2780) - Reduce intrinsic transaction gas (Amsterdam, experimental)
+   * - [EIP-2780](https://eips.ethereum.org/EIPS/eip-2780) - Reduce intrinsic transaction gas (Amsterdam)
    * - [EIP-2929](https://eips.ethereum.org/EIPS/eip-2929) - Gas cost increases for state access opcodes
    * - [EIP-2930](https://eips.ethereum.org/EIPS/eip-2930) - Optional access list tx type
    * - [EIP-2935](https://eips.ethereum.org/EIPS/eip-2935) - Serve historical block hashes in state (Prague)
@@ -515,8 +497,6 @@ export interface EVMOpts {
   /**
    * Optional pre-built block access list when EIP-7928 is active.
    * If omitted, {@link EVM} creates one automatically when the EIP is activated.
-   *
-   * @remarks Experimental (Amsterdam): may change on patch releases.
    */
   blockLevelAccessList?: BlockLevelAccessList
 
@@ -589,8 +569,6 @@ export interface ExecResult {
    * EIP-8037: state gas paid from the frame's regular gas (spilled),
    * including spill merged from successful child frames. Propagated to the
    * parent frame's spill tracker on success; zeroed on frame failure.
-   *
-   * @remarks Experimental (Amsterdam): may change on patch releases.
    */
   stateGasSpilled?: bigint
 }

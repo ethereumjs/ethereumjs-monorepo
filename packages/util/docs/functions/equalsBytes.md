@@ -8,7 +8,7 @@
 
 > **equalsBytes**(`a`, `b`): `boolean`
 
-Defined in: [packages/util/src/bytes.ts:503](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/bytes.ts#L503)
+Defined in: [packages/util/src/bytes.ts:635](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/bytes.ts#L635)
 
 Compare two Uint8Arrays for byte-wise equality.
 

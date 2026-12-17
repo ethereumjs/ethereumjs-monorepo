@@ -8,7 +8,7 @@
 
 > **CacheType**: `object`
 
-Defined in: [cache/types.ts:2](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/cache/types.ts#L2)
+Defined in: [packages/statemanager/src/cache/types.ts:2](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/cache/types.ts#L2)
 
 Supported cache implementations.
 

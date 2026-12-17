@@ -42,8 +42,6 @@ function mergeRowTriggersEip161Empty(acc: MergeAcc, row: BALJSONAccountChanges):
 /**
  * Compact an ordered slice of EIP-7928 block access lists into one JSON list
  * whose single {@link consumeBAL} application matches sequential application.
- *
- * @remarks Experimental (Amsterdam): may change on patch releases.
  */
 export function mergeBALs(accessLists: BALJSONBlockAccessList[]): BALJSONBlockAccessList {
   const byAddr = new Map<string, MergeAcc>()
@@ -117,8 +115,6 @@ export function mergeBALs(accessLists: BALJSONBlockAccessList[]): BALJSONBlockAc
 
 /**
  * Apply multiple consecutive block access lists in one state pass via {@link mergeBALs}.
- *
- * @remarks Experimental (Amsterdam): may change on patch releases.
  */
 export async function consumeBALBatch(
   stateManager: StateManagerInterface,
@@ -159,8 +155,6 @@ function normalizeConsumeBALOpts(
  * Shared by every state manager in this package (`sm.consumeBAL(...)`).
  * Custom `StateManagerInterface` implementations can call this helper or
  * leave `consumeBAL` unimplemented (it is optional on the interface).
- *
- * @remarks Experimental (Amsterdam): may change on patch releases.
  *
  * @throws If the BAL JSON is invalid, an account change is malformed, or `expectedStateRoot` mismatches
  * @throws If the state manager cannot apply account/storage/code deltas

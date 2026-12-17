@@ -6,7 +6,7 @@
 
 # Class: OriginalStorageCache
 
-Defined in: [cache/originalStorageCache.ts:16](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/cache/originalStorageCache.ts#L16)
+Defined in: [packages/statemanager/src/cache/originalStorageCache.ts:16](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/cache/originalStorageCache.ts#L16)
 
 Helper class to cache original storage values (so values already being present in
 the pre-state of a call), mainly for correct gas cost calculation in EVM/VM.
@@ -21,7 +21,7 @@ designs being more transparent and direct along the next breaking release round.
 
 > **new OriginalStorageCache**(`getStorage`): `OriginalStorageCache`
 
-Defined in: [cache/originalStorageCache.ts:19](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/cache/originalStorageCache.ts#L19)
+Defined in: [packages/statemanager/src/cache/originalStorageCache.ts:19](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/cache/originalStorageCache.ts#L19)
 
 #### Parameters
 
@@ -39,7 +39,31 @@ Defined in: [cache/originalStorageCache.ts:19](https://github.com/ethereumjs/eth
 
 > **clear**(): `void`
 
-Defined in: [cache/originalStorageCache.ts:54](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/cache/originalStorageCache.ts#L54)
+Defined in: [packages/statemanager/src/cache/originalStorageCache.ts:76](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/cache/originalStorageCache.ts#L76)
+
+#### Returns
+
+`void`
+
+***
+
+### forget()
+
+> **forget**(`address`, `key`): `void`
+
+Defined in: [packages/statemanager/src/cache/originalStorageCache.ts:81](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/cache/originalStorageCache.ts#L81)
+
+Drop a cached original value for one address/slot pair (reorg open-world eviction).
+
+#### Parameters
+
+##### address
+
+[`Address`](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/docs/classes/Address.md)
+
+##### key
+
+`Uint8Array`
 
 #### Returns
 
@@ -51,7 +75,7 @@ Defined in: [cache/originalStorageCache.ts:54](https://github.com/ethereumjs/eth
 
 > **get**(`address`, `key`): `Promise`\<`Uint8Array`\<`ArrayBufferLike`\>\>
 
-Defined in: [cache/originalStorageCache.ts:24](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/cache/originalStorageCache.ts#L24)
+Defined in: [packages/statemanager/src/cache/originalStorageCache.ts:49](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/cache/originalStorageCache.ts#L49)
 
 #### Parameters
 
@@ -69,17 +93,69 @@ Defined in: [cache/originalStorageCache.ts:24](https://github.com/ethereumjs/eth
 
 ***
 
+### peek()
+
+> **peek**(`addressBytes`, `key`): `Uint8Array`\<`ArrayBufferLike`\> \| `undefined`
+
+Defined in: [packages/statemanager/src/cache/originalStorageCache.ts:27](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/cache/originalStorageCache.ts#L27)
+
+Returns a cached original value without inserting or calling `getStorage`.
+
+#### Parameters
+
+##### addressBytes
+
+`Uint8Array`
+
+##### key
+
+`Uint8Array`
+
+#### Returns
+
+`Uint8Array`\<`ArrayBufferLike`\> \| `undefined`
+
+***
+
 ### put()
 
 > **put**(`address`, `key`, `value`): `void`
 
-Defined in: [cache/originalStorageCache.ts:40](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/cache/originalStorageCache.ts#L40)
+Defined in: [packages/statemanager/src/cache/originalStorageCache.ts:63](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/cache/originalStorageCache.ts#L63)
 
 #### Parameters
 
 ##### address
 
 [`Address`](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/docs/classes/Address.md)
+
+##### key
+
+`Uint8Array`
+
+##### value
+
+`Uint8Array`
+
+#### Returns
+
+`void`
+
+***
+
+### remember()
+
+> **remember**(`addressBytes`, `key`, `value`): `void`
+
+Defined in: [packages/statemanager/src/cache/originalStorageCache.ts:36](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/cache/originalStorageCache.ts#L36)
+
+Records an original value with the same "set only if absent" rule as [put](#put).
+
+#### Parameters
+
+##### addressBytes
+
+`Uint8Array`
 
 ##### key
 

@@ -107,7 +107,7 @@ export const paramsVM: ParamsDict = {
     blobGasPriceUpdateFraction: 5007716, // The denominator used in the exponential when calculating a blob gas price
   },
   /**
-   * Builder execution requests (Amsterdam, experimental)
+   * Builder execution requests (Amsterdam)
    */
   8282: {
     // config

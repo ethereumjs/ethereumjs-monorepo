@@ -6,7 +6,7 @@
 
 # Interface: EVMMockBlockchainInterface
 
-Defined in: [types.ts:610](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L610)
+Defined in: [types.ts:644](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L644)
 
 Lightweight blockchain interface used by stand-alone EVM execution.
 
@@ -16,7 +16,7 @@ Lightweight blockchain interface used by stand-alone EVM execution.
 
 > **getBlock**(`blockId`): `Promise`\<`EVMMockBlock`\>
 
-Defined in: [types.ts:611](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L611)
+Defined in: [types.ts:645](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L645)
 
 #### Parameters
 
@@ -34,7 +34,7 @@ Defined in: [types.ts:611](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > **putBlock**(`block`): `Promise`\<`void`\>
 
-Defined in: [types.ts:612](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L612)
+Defined in: [types.ts:646](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L646)
 
 #### Parameters
 
@@ -52,7 +52,7 @@ Defined in: [types.ts:612](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > **shallowCopy**(): `EVMMockBlockchainInterface`
 
-Defined in: [types.ts:613](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L613)
+Defined in: [types.ts:647](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L647)
 
 #### Returns
 

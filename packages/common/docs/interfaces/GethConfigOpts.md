@@ -6,9 +6,9 @@
 
 # Interface: GethConfigOpts
 
-Defined in: [types.ts:165](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/types.ts#L165)
+Defined in: [types.ts:210](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/types.ts#L210)
 
-Options when constructing [Common](../classes/Common.md) from a geth genesis file.
+Options when constructing [Common](../classes/Common.md) from a Geth genesis file ([createCommonFromGethGenesis](../functions/createCommonFromGethGenesis.md)).
 
 ## Extends
 
@@ -20,7 +20,9 @@ Options when constructing [Common](../classes/Common.md) from a geth genesis fil
 
 > `optional` **chain?**: `string`
 
-Defined in: [types.ts:166](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/types.ts#L166)
+Defined in: [types.ts:212](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/types.ts#L212)
+
+Network name passed to [parseGethGenesis](../functions/parseGethGenesis.md) when the JSON omits `name`.
 
 ***
 
@@ -28,7 +30,7 @@ Defined in: [types.ts:166](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > `optional` **customCrypto?**: [`CustomCrypto`](CustomCrypto.md)
 
-Defined in: [types.ts:150](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/types.ts#L150)
+Defined in: [types.ts:194](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/types.ts#L194)
 
 This option can be used to replace the most common crypto primitives
 (keccak256 hashing e.g.) within the EthereumJS ecosystem libraries
@@ -49,7 +51,7 @@ and be made with eventual security implications considered.
 
 > `optional` **eips?**: `number`[]
 
-Defined in: [types.ts:121](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/types.ts#L121)
+Defined in: [types.ts:165](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/types.ts#L165)
 
 Selected EIPs which can be activated, please use an array for instantiation
 (e.g. `eips: [ 2537, ]`)
@@ -68,7 +70,9 @@ Currently supported:
 
 > `optional` **genesisHash?**: `Uint8Array`\<`ArrayBufferLike`\>
 
-Defined in: [types.ts:167](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/types.ts#L167)
+Defined in: [types.ts:214](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/types.ts#L214)
+
+Genesis block hash; when set, [Common.setForkHashes](../classes/Common.md#setforkhashes) stores EIP-2124 fork hashes.
 
 ***
 
@@ -76,11 +80,12 @@ Defined in: [types.ts:167](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > `optional` **hardfork?**: `string`
 
-Defined in: [types.ts:112](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/types.ts#L112)
+Defined in: [types.ts:156](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/types.ts#L156)
 
-String identifier ('byzantium') for hardfork or [Hardfork](../variables/Hardfork.md) enum.
+Active hardfork name or [Hardfork](../variables/Hardfork.md) enum member.
 
-Default: Hardfork.London
+Default: the chain's [ChainConfig.defaultHardfork](ChainConfig.md#defaulthardfork), or [Hardfork.Prague](../variables/Hardfork.md#prague)
+when that field is unset (see [Common.DEFAULT\_HARDFORK](../classes/Common.md#default_hardfork)).
 
 #### Inherited from
 
@@ -92,7 +97,7 @@ Default: Hardfork.London
 
 > `optional` **params?**: [`ParamsDict`](../type-aliases/ParamsDict.md)
 
-Defined in: [types.ts:139](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/types.ts#L139)
+Defined in: [types.ts:183](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/types.ts#L183)
 
 Optionally pass in an EIP params dictionary, see one of the
 EthereumJS library `params.ts` files for an example (e.g. tx, evm).

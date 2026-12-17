@@ -8,7 +8,7 @@
 
 > **HardforksDict** = `object`
 
-Defined in: [types.ts:211](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/types.ts#L211)
+Defined in: [types.ts:268](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/types.ts#L268)
 
 Dictionary of hardfork configs keyed by name.
 

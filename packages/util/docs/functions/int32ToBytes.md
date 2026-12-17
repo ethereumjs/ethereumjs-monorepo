@@ -8,7 +8,7 @@
 
 > **int32ToBytes**(`value`, `littleEndian?`): `Uint8Array`
 
-Defined in: [packages/util/src/bytes.ts:465](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/bytes.ts#L465)
+Defined in: [packages/util/src/bytes.ts:596](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/bytes.ts#L596)
 
 Convert a 32-bit integer to an 8-byte Uint8Array.
 

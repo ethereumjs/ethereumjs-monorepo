@@ -6,7 +6,7 @@
 
 # Interface: EVMRunCodeOpts
 
-Defined in: [types.ts:110](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L110)
+Defined in: [types.ts:113](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L113)
 
 Options for [EVM.runCode](../classes/EVM.md#runcode).
 
@@ -20,7 +20,7 @@ Options for [EVM.runCode](../classes/EVM.md#runcode).
 
 > `optional` **blobVersionedHashes?**: `` `0x${string}` ``[]
 
-Defined in: [types.ts:104](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L104)
+Defined in: [types.ts:107](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L107)
 
 Versioned hashes for each blob in a blob transaction
 
@@ -34,7 +34,7 @@ Versioned hashes for each blob in a blob transaction
 
 > `optional` **block?**: `Block`
 
-Defined in: [types.ts:56](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L56)
+Defined in: [types.ts:59](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L59)
 
 The `block` the `tx` belongs to. If omitted a default blank block will be used.
 
@@ -48,7 +48,7 @@ The `block` the `tx` belongs to. If omitted a default blank block will be used.
 
 > `optional` **caller?**: [`Address`](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/docs/classes/Address.md)
 
-Defined in: [types.ts:68](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L68)
+Defined in: [types.ts:71](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L71)
 
 The address that ran this code (`msg.sender`). Defaults to the zero address.
 
@@ -62,7 +62,7 @@ The address that ran this code (`msg.sender`). Defaults to the zero address.
 
 > `optional` **code?**: `Uint8Array`\<`ArrayBufferLike`\>
 
-Defined in: [types.ts:72](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L72)
+Defined in: [types.ts:75](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L75)
 
 The EVM code to run.
 
@@ -76,7 +76,7 @@ The EVM code to run.
 
 > `optional` **data?**: `Uint8Array`\<`ArrayBufferLike`\>
 
-Defined in: [types.ts:76](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L76)
+Defined in: [types.ts:79](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L79)
 
 The input data.
 
@@ -90,7 +90,7 @@ The input data.
 
 > `optional` **depth?**: `number`
 
-Defined in: [types.ts:88](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L88)
+Defined in: [types.ts:91](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L91)
 
 The call depth. Defaults to `0`
 
@@ -104,7 +104,7 @@ The call depth. Defaults to `0`
 
 > `optional` **gasLimit?**: `bigint`
 
-Defined in: [types.ts:80](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L80)
+Defined in: [types.ts:83](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L83)
 
 The gas limit for the call. Defaults to `16777215` (`0xffffff`)
 
@@ -118,7 +118,7 @@ The gas limit for the call. Defaults to `16777215` (`0xffffff`)
 
 > `optional` **gasPrice?**: `bigint`
 
-Defined in: [types.ts:60](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L60)
+Defined in: [types.ts:63](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L63)
 
 The gas price for the call. Defaults to `0`
 
@@ -132,7 +132,7 @@ The gas price for the call. Defaults to `0`
 
 > `optional` **isStatic?**: `boolean`
 
-Defined in: [types.ts:92](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L92)
+Defined in: [types.ts:95](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L95)
 
 If the call should be executed statically. Defaults to false.
 
@@ -146,7 +146,7 @@ If the call should be executed statically. Defaults to false.
 
 > `optional` **origin?**: [`Address`](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/docs/classes/Address.md)
 
-Defined in: [types.ts:64](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L64)
+Defined in: [types.ts:67](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L67)
 
 The address where the call originated from. Defaults to the zero address.
 
@@ -160,7 +160,7 @@ The address where the call originated from. Defaults to the zero address.
 
 > `optional` **pc?**: `number`
 
-Defined in: [types.ts:114](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L114)
+Defined in: [types.ts:117](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L117)
 
 Initial program counter. Defaults to `0`.
 
@@ -170,7 +170,7 @@ Initial program counter. Defaults to `0`.
 
 > `optional` **selfdestruct?**: [`SelfdestructMap`](../type-aliases/SelfdestructMap.md)
 
-Defined in: [types.ts:96](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L96)
+Defined in: [types.ts:99](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L99)
 
 Selfdestructed addresses mapped to their beneficiary. Defaults to the empty map.
 
@@ -184,7 +184,7 @@ Selfdestructed addresses mapped to their beneficiary. Defaults to the empty map.
 
 > `optional` **to?**: [`Address`](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/docs/classes/Address.md)
 
-Defined in: [types.ts:100](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L100)
+Defined in: [types.ts:103](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L103)
 
 The address of the account that is executing this code (`address(this)`). Defaults to the zero address.
 
@@ -198,7 +198,7 @@ The address of the account that is executing this code (`address(this)`). Defaul
 
 > `optional` **value?**: `bigint`
 
-Defined in: [types.ts:84](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L84)
+Defined in: [types.ts:87](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L87)
 
 The value in ether that is being sent to `opts.address`. Defaults to `0`
 

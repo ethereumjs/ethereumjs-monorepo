@@ -8,7 +8,7 @@
 
 > **blobsToCells**(`kzg`, `blobs`): \[`` `0x${string}` ``[], `number`[]\]
 
-Defined in: [packages/util/src/blobs.ts:162](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/blobs.ts#L162)
+Defined in: [packages/util/src/blobs.ts:164](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/blobs.ts#L164)
 
 EIP-7594: Expands blobs into their extended cells using the provided KZG implementation.
 

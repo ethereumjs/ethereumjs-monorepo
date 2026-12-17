@@ -6,7 +6,7 @@
 
 # Interface: HardforkTransitionConfig
 
-Defined in: [types.ts:68](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/types.ts#L68)
+Defined in: [types.ts:108](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/types.ts#L108)
 
 Block or timestamp at which a hardfork activates.
 
@@ -16,7 +16,7 @@ Block or timestamp at which a hardfork activates.
 
 > **block**: `number` \| `null`
 
-Defined in: [types.ts:70](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/types.ts#L70)
+Defined in: [types.ts:110](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/types.ts#L110)
 
 ***
 
@@ -24,7 +24,7 @@ Defined in: [types.ts:70](https://github.com/ethereumjs/ethereumjs-monorepo/blob
 
 > `optional` **forkHash?**: `` `0x${string}` `` \| `null`
 
-Defined in: [types.ts:72](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/types.ts#L72)
+Defined in: [types.ts:112](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/types.ts#L112)
 
 ***
 
@@ -32,7 +32,7 @@ Defined in: [types.ts:72](https://github.com/ethereumjs/ethereumjs-monorepo/blob
 
 > **name**: `string`
 
-Defined in: [types.ts:69](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/types.ts#L69)
+Defined in: [types.ts:109](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/types.ts#L109)
 
 ***
 
@@ -40,4 +40,4 @@ Defined in: [types.ts:69](https://github.com/ethereumjs/ethereumjs-monorepo/blob
 
 > `optional` **timestamp?**: `string` \| `number`
 
-Defined in: [types.ts:71](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/types.ts#L71)
+Defined in: [types.ts:111](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/types.ts#L111)

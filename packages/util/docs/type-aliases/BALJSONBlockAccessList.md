@@ -8,8 +8,6 @@
 
 > **BALJSONBlockAccessList** = [`BALJSONAccountChanges`](../interfaces/BALJSONAccountChanges.md)[]
 
-Defined in: [packages/util/src/bal/index.ts:101](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/bal/index.ts#L101)
+Defined in: [packages/util/src/bal/index.ts:100](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/bal/index.ts#L100)
 
-## Remarks
-
-Experimental (Amsterdam): may change on patch releases.
+Top-level JSON representation of a block access list (Engine API / fixture form).

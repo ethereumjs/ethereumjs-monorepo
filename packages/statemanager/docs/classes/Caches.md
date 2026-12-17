@@ -6,7 +6,7 @@
 
 # Class: Caches
 
-Defined in: [cache/caches.ts:9](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/cache/caches.ts#L9)
+Defined in: [packages/statemanager/src/cache/caches.ts:9](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/cache/caches.ts#L9)
 
 Bundled account, code, and storage caches with shared checkpointing.
 
@@ -16,7 +16,7 @@ Bundled account, code, and storage caches with shared checkpointing.
 
 > **new Caches**(`opts?`): `Caches`
 
-Defined in: [cache/caches.ts:16](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/cache/caches.ts#L16)
+Defined in: [packages/statemanager/src/cache/caches.ts:16](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/cache/caches.ts#L16)
 
 #### Parameters
 
@@ -34,7 +34,7 @@ Defined in: [cache/caches.ts:16](https://github.com/ethereumjs/ethereumjs-monore
 
 > `optional` **account?**: [`AccountCache`](AccountCache.md)
 
-Defined in: [cache/caches.ts:10](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/cache/caches.ts#L10)
+Defined in: [packages/statemanager/src/cache/caches.ts:10](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/cache/caches.ts#L10)
 
 ***
 
@@ -42,7 +42,7 @@ Defined in: [cache/caches.ts:10](https://github.com/ethereumjs/ethereumjs-monore
 
 > `optional` **code?**: [`CodeCache`](CodeCache.md)
 
-Defined in: [cache/caches.ts:11](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/cache/caches.ts#L11)
+Defined in: [packages/statemanager/src/cache/caches.ts:11](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/cache/caches.ts#L11)
 
 ***
 
@@ -50,7 +50,7 @@ Defined in: [cache/caches.ts:11](https://github.com/ethereumjs/ethereumjs-monore
 
 > **settings**: `Record`\<`"account"` \| `"code"` \| `"storage"`, [`CacheOpts`](../interfaces/CacheOpts.md)\>
 
-Defined in: [cache/caches.ts:14](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/cache/caches.ts#L14)
+Defined in: [packages/statemanager/src/cache/caches.ts:14](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/cache/caches.ts#L14)
 
 ***
 
@@ -58,7 +58,7 @@ Defined in: [cache/caches.ts:14](https://github.com/ethereumjs/ethereumjs-monore
 
 > `optional` **storage?**: [`StorageCache`](StorageCache.md)
 
-Defined in: [cache/caches.ts:12](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/cache/caches.ts#L12)
+Defined in: [packages/statemanager/src/cache/caches.ts:12](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/cache/caches.ts#L12)
 
 ## Methods
 
@@ -66,7 +66,7 @@ Defined in: [cache/caches.ts:12](https://github.com/ethereumjs/ethereumjs-monore
 
 > **checkpoint**(): `void`
 
-Defined in: [cache/caches.ts:60](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/cache/caches.ts#L60)
+Defined in: [packages/statemanager/src/cache/caches.ts:60](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/cache/caches.ts#L60)
 
 #### Returns
 
@@ -78,7 +78,7 @@ Defined in: [cache/caches.ts:60](https://github.com/ethereumjs/ethereumjs-monore
 
 > **clear**(): `void`
 
-Defined in: [cache/caches.ts:66](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/cache/caches.ts#L66)
+Defined in: [packages/statemanager/src/cache/caches.ts:66](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/cache/caches.ts#L66)
 
 #### Returns
 
@@ -90,7 +90,7 @@ Defined in: [cache/caches.ts:66](https://github.com/ethereumjs/ethereumjs-monore
 
 > **commit**(): `void`
 
-Defined in: [cache/caches.ts:72](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/cache/caches.ts#L72)
+Defined in: [packages/statemanager/src/cache/caches.ts:72](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/cache/caches.ts#L72)
 
 #### Returns
 
@@ -102,7 +102,7 @@ Defined in: [cache/caches.ts:72](https://github.com/ethereumjs/ethereumjs-monore
 
 > **deleteAccount**(`address`): `void`
 
-Defined in: [cache/caches.ts:78](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/cache/caches.ts#L78)
+Defined in: [packages/statemanager/src/cache/caches.ts:78](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/cache/caches.ts#L78)
 
 #### Parameters
 
@@ -120,7 +120,7 @@ Defined in: [cache/caches.ts:78](https://github.com/ethereumjs/ethereumjs-monore
 
 > **revert**(): `void`
 
-Defined in: [cache/caches.ts:121](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/cache/caches.ts#L121)
+Defined in: [packages/statemanager/src/cache/caches.ts:121](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/cache/caches.ts#L121)
 
 #### Returns
 
@@ -132,7 +132,7 @@ Defined in: [cache/caches.ts:121](https://github.com/ethereumjs/ethereumjs-monor
 
 > **shallowCopy**(`downlevelCaches`): `Caches` \| `undefined`
 
-Defined in: [cache/caches.ts:84](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/cache/caches.ts#L84)
+Defined in: [packages/statemanager/src/cache/caches.ts:84](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/cache/caches.ts#L84)
 
 #### Parameters
 

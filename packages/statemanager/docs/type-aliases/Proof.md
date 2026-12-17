@@ -8,7 +8,7 @@
 
 > **Proof** = `object`
 
-Defined in: [types.ts:104](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/types.ts#L104)
+Defined in: [packages/statemanager/src/types.ts:189](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/types.ts#L189)
 
 EIP-1186 account proof returned by `eth_getProof` and related helpers.
 
@@ -18,7 +18,7 @@ EIP-1186 account proof returned by `eth_getProof` and related helpers.
 
 > **accountProof**: `PrefixedHexString`[]
 
-Defined in: [types.ts:110](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/types.ts#L110)
+Defined in: [packages/statemanager/src/types.ts:195](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/types.ts#L195)
 
 ***
 
@@ -26,7 +26,7 @@ Defined in: [types.ts:110](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > **address**: `PrefixedHexString`
 
-Defined in: [types.ts:105](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/types.ts#L105)
+Defined in: [packages/statemanager/src/types.ts:190](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/types.ts#L190)
 
 ***
 
@@ -34,7 +34,7 @@ Defined in: [types.ts:105](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > **balance**: `PrefixedHexString`
 
-Defined in: [types.ts:106](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/types.ts#L106)
+Defined in: [packages/statemanager/src/types.ts:191](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/types.ts#L191)
 
 ***
 
@@ -42,7 +42,7 @@ Defined in: [types.ts:106](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > **codeHash**: `PrefixedHexString`
 
-Defined in: [types.ts:107](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/types.ts#L107)
+Defined in: [packages/statemanager/src/types.ts:192](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/types.ts#L192)
 
 ***
 
@@ -50,7 +50,7 @@ Defined in: [types.ts:107](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > **nonce**: `PrefixedHexString`
 
-Defined in: [types.ts:108](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/types.ts#L108)
+Defined in: [packages/statemanager/src/types.ts:193](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/types.ts#L193)
 
 ***
 
@@ -58,7 +58,7 @@ Defined in: [types.ts:108](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > **storageHash**: `PrefixedHexString`
 
-Defined in: [types.ts:109](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/types.ts#L109)
+Defined in: [packages/statemanager/src/types.ts:194](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/types.ts#L194)
 
 ***
 
@@ -66,4 +66,4 @@ Defined in: [types.ts:109](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > **storageProof**: [`StorageProof`](StorageProof.md)[]
 
-Defined in: [types.ts:111](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/types.ts#L111)
+Defined in: [packages/statemanager/src/types.ts:196](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/types.ts#L196)

@@ -8,17 +8,15 @@
 
 > **bigIntMax**(...`args`): `bigint`
 
-Defined in: [packages/util/src/bytes.ts:341](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/bytes.ts#L341)
+Defined in: [packages/util/src/bytes.ts:443](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/bytes.ts#L443)
 
-Calculates max bigint from an array of bigints
+Return the largest of the given bigints.
 
 ## Parameters
 
 ### args
 
 ...`bigint`[]
-
-array of bigints
 
 ## Returns
 

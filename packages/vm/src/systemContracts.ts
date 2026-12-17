@@ -65,6 +65,9 @@ async function installAmsterdamBuilderRequestStubs(
   stateManager: StateManagerInterface,
   common: Common,
 ): Promise<void> {
+  if (!common.isActivatedEIP(8282)) {
+    return
+  }
   const stop = hexToBytes('0x00')
   for (const param of ['builderDepositContractAddress', 'builderExitContractAddress'] as const) {
     const address = createAddressFromString(

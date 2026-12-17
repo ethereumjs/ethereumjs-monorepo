@@ -8,7 +8,7 @@
 
 > **addMerkleStateProofData**(`sm`, `proof`, `safe?`): `Promise`\<`void`\>
 
-Defined in: [proof/merkle.ts:162](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/proof/merkle.ts#L162)
+Defined in: [packages/statemanager/src/proof/merkle.ts:162](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/proof/merkle.ts#L162)
 
 Add proof(s) into an already existing trie.
 

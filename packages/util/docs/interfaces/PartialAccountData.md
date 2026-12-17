@@ -6,7 +6,7 @@
 
 # Interface: PartialAccountData
 
-Defined in: [packages/util/src/account.ts:37](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/account.ts#L37)
+Defined in: [packages/util/src/account.ts:38](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/account.ts#L38)
 
 Partial account fields for stateless / witness-based access (null marks unloaded fields).
 
@@ -16,7 +16,7 @@ Partial account fields for stateless / witness-based access (null marks unloaded
 
 > `optional` **balance?**: [`BigIntLike`](../type-aliases/BigIntLike.md) \| `null`
 
-Defined in: [packages/util/src/account.ts:39](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/account.ts#L39)
+Defined in: [packages/util/src/account.ts:40](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/account.ts#L40)
 
 ***
 
@@ -24,7 +24,7 @@ Defined in: [packages/util/src/account.ts:39](https://github.com/ethereumjs/ethe
 
 > `optional` **codeHash?**: [`BytesLike`](../type-aliases/BytesLike.md) \| `null`
 
-Defined in: [packages/util/src/account.ts:41](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/account.ts#L41)
+Defined in: [packages/util/src/account.ts:42](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/account.ts#L42)
 
 ***
 
@@ -32,7 +32,7 @@ Defined in: [packages/util/src/account.ts:41](https://github.com/ethereumjs/ethe
 
 > `optional` **codeSize?**: [`BigIntLike`](../type-aliases/BigIntLike.md) \| `null`
 
-Defined in: [packages/util/src/account.ts:42](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/account.ts#L42)
+Defined in: [packages/util/src/account.ts:43](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/account.ts#L43)
 
 ***
 
@@ -40,7 +40,7 @@ Defined in: [packages/util/src/account.ts:42](https://github.com/ethereumjs/ethe
 
 > `optional` **nonce?**: [`BigIntLike`](../type-aliases/BigIntLike.md) \| `null`
 
-Defined in: [packages/util/src/account.ts:38](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/account.ts#L38)
+Defined in: [packages/util/src/account.ts:39](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/account.ts#L39)
 
 ***
 
@@ -48,7 +48,7 @@ Defined in: [packages/util/src/account.ts:38](https://github.com/ethereumjs/ethe
 
 > `optional` **storageRoot?**: [`BytesLike`](../type-aliases/BytesLike.md) \| `null`
 
-Defined in: [packages/util/src/account.ts:40](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/account.ts#L40)
+Defined in: [packages/util/src/account.ts:41](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/account.ts#L41)
 
 ***
 
@@ -56,4 +56,4 @@ Defined in: [packages/util/src/account.ts:40](https://github.com/ethereumjs/ethe
 
 > `optional` **version?**: [`BigIntLike`](../type-aliases/BigIntLike.md) \| `null`
 
-Defined in: [packages/util/src/account.ts:43](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/account.ts#L43)
+Defined in: [packages/util/src/account.ts:44](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/account.ts#L44)

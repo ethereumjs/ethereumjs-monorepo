@@ -8,7 +8,7 @@
 
 > **AccessListItem** = `object`
 
-Defined in: [types.ts:692](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L692)
+Defined in: [types.ts:707](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L707)
 
 Single access-list entry with hex address and storage keys.
 
@@ -18,7 +18,7 @@ Single access-list entry with hex address and storage keys.
 
 > **address**: `PrefixedHexString`
 
-Defined in: [types.ts:693](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L693)
+Defined in: [types.ts:708](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L708)
 
 ***
 
@@ -26,4 +26,4 @@ Defined in: [types.ts:693](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > **storageKeys**: `PrefixedHexString`[]
 
-Defined in: [types.ts:694](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L694)
+Defined in: [types.ts:709](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L709)

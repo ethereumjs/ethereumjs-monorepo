@@ -8,7 +8,7 @@
 
 > **privateToPublic**(`privateKey`): `Uint8Array`
 
-Defined in: [packages/util/src/account.ts:578](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/account.ts#L578)
+Defined in: [packages/util/src/account.ts:569](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/account.ts#L569)
 
 Returns the ethereum public key of a given private key.
 

@@ -6,7 +6,7 @@
 
 # Interface: EVMOpts
 
-Defined in: [types.ts:256](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L256)
+Defined in: [types.ts:282](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L282)
 
 Options for instantiating a [EVM](../classes/EVM.md).
 
@@ -16,7 +16,7 @@ Options for instantiating a [EVM](../classes/EVM.md).
 
 > `optional` **allowUnlimitedContractSize?**: `boolean`
 
-Defined in: [types.ts:333](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L333)
+Defined in: [types.ts:358](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L358)
 
 Allows unlimited contract sizes while debugging. By setting this to `true`, the check for
 contract size limit of 24KB (see [EIP-170](https://git.io/vxZkK)) is bypassed.
@@ -29,10 +29,30 @@ Default: `false` [ONLY set to `true` during debugging]
 
 > `optional` **allowUnlimitedInitCodeSize?**: `boolean`
 
-Defined in: [types.ts:339](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L339)
+Defined in: [types.ts:364](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L364)
 
 Allows unlimited contract code-size init while debugging. This (partially) disables EIP-3860.
 Gas cost for initcode size analysis will still be charged. Use with caution.
+
+***
+
+### binary?
+
+> `optional` **binary?**: `boolean`
+
+Defined in: [types.ts:495](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L495)
+
+Opt-in synchronous interpreter (`BinaryInterpreter`).
+
+Default `false` keeps the classic interpreter. `true` runs Frontier through
+Hegota bytecode on the binary loop. Frames that need step tracing, debug,
+the profiler, custom opcodes, a gas limit above `Number.MAX_SAFE_INTEGER`,
+or Verkle / binary-tree code charging use the classic interpreter automatically.
+
+#### Remarks
+
+Experimental: API and functionality are not yet stable and may change across releases.
+Production usage should be evaluated with care depending on the use case.
 
 ***
 
@@ -40,7 +60,7 @@ Gas cost for initcode size analysis will still be charged. Use with caution.
 
 > `optional` **blockchain?**: [`EVMMockBlockchainInterface`](EVMMockBlockchainInterface.md)
 
-Defined in: [types.ts:452](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L452)
+Defined in: [types.ts:477](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L477)
 
 The EVM comes with a basic mock blockchain interface and implementation for
 non-block containing use cases.
@@ -54,14 +74,10 @@ For block-containing setups use the full blockchain implementation from the
 
 > `optional` **blockLevelAccessList?**: `BlockLevelAccessList`
 
-Defined in: [types.ts:465](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L465)
+Defined in: [types.ts:501](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L501)
 
 Optional pre-built block access list when EIP-7928 is active.
 If omitted, [EVM](../classes/EVM.md) creates one automatically when the EIP is activated.
-
-#### Remarks
-
-Experimental (Amsterdam): may change on patch releases.
 
 ***
 
@@ -69,7 +85,7 @@ Experimental (Amsterdam): may change on patch releases.
 
 > `optional` **bls?**: [`EVMBLSInterface`](../type-aliases/EVMBLSInterface.md)
 
-Defined in: [types.ts:409](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L409)
+Defined in: [types.ts:434](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L434)
 
 For the EIP-2537 BLS Precompiles, the native JS `ethereum-cryptography` (`@noble/curves`)
 https://github.com/ethereum/js-ethereum-cryptography BLS12-381 curve implementation
@@ -96,7 +112,7 @@ const evm = await createEVM({ bls: new MCLBLS(mcl) })
 
 > `optional` **bn254?**: [`EVMBN254Interface`](../type-aliases/EVMBN254Interface.md)
 
-Defined in: [types.ts:432](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L432)
+Defined in: [types.ts:457](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L457)
 
 For the EIP-196/EIP-197 BN254 (alt_BN128) EC precompiles, the native JS `ethereum-cryptography`
 (`@noble/curves`) https://github.com/ethereum/js-ethereum-cryptography BN254 curve implementation
@@ -124,7 +140,7 @@ const evm = await createEVM({ bn254: new RustBN254(bn254) })
 
 > `optional` **cliqueSigner?**: (`header`) => [`Address`](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/docs/classes/Address.md)
 
-Defined in: [types.ts:472](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L472)
+Defined in: [types.ts:508](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L508)
 
 When running the EVM with PoA consensus, the `cliqueSigner` function from the `@ethereumjs/block` class
 must be provided along with a `BlockHeader` so that the coinbase can be correctly retrieved when the
@@ -178,7 +194,7 @@ must be provided along with a `BlockHeader` so that the coinbase can be correctl
 
 > `optional` **common?**: [`Common`](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/docs/classes/Common.md)
 
-Defined in: [types.ts:325](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L325)
+Defined in: [types.ts:350](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L350)
 
 Use a [@ethereumjs/common!Common](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/docs/classes/Common.md) instance for EVM instantiation.
 
@@ -191,7 +207,7 @@ Sorted by EIP number:
 - [EIP-2537](https://eips.ethereum.org/EIPS/eip-2537) - Precompile for BLS12-381 curve operations (Prague)
 - [EIP-2565](https://eips.ethereum.org/EIPS/eip-2565) - ModExp gas cost
 - [EIP-2718](https://eips.ethereum.org/EIPS/eip-2718) - Transaction Types
-- [EIP-2780](https://eips.ethereum.org/EIPS/eip-2780) - Reduce intrinsic transaction gas (Amsterdam, experimental)
+- [EIP-2780](https://eips.ethereum.org/EIPS/eip-2780) - Reduce intrinsic transaction gas (Amsterdam)
 - [EIP-2929](https://eips.ethereum.org/EIPS/eip-2929) - Gas cost increases for state access opcodes
 - [EIP-2930](https://eips.ethereum.org/EIPS/eip-2930) - Optional access list tx type
 - [EIP-2935](https://eips.ethereum.org/EIPS/eip-2935) - Serve historical block hashes in state (Prague)
@@ -221,31 +237,30 @@ Sorted by EIP number:
 - [EIP-7685](https://eips.ethereum.org/EIPS/eip-7685) - General purpose execution layer requests (Prague)
 - [EIP-7691](https://eips.ethereum.org/EIPS/eip-7691) - Blob throughput increase (Prague)
 - [EIP-7702](https://eips.ethereum.org/EIPS/eip-7702) - Set EOA account code (Prague)
-- [EIP-7708](https://eips.ethereum.org/EIPS/eip-7708) - ETH transfers emit a log (Amsterdam, experimental)
+- [EIP-7708](https://eips.ethereum.org/EIPS/eip-7708) - ETH transfers emit a log (Amsterdam)
 - [EIP-7709](https://eips.ethereum.org/EIPS/eip-7709) - Read BLOCKHASH from storage and update cost (Verkle, experimental)
-- [EIP-7778](https://eips.ethereum.org/EIPS/eip-7778) - Block-level gas accounting without refunds (Amsterdam, experimental)
+- [EIP-7778](https://eips.ethereum.org/EIPS/eip-7778) - Block-level gas accounting without refunds (Amsterdam)
 - [EIP-7823](https://eips.ethereum.org/EIPS/eip-7823) - Set upper bounds for MODEXP (Osaka)
 - [EIP-7825](https://eips.ethereum.org/EIPS/eip-7825) - Transaction gas limit cap (Osaka)
-- [EIP-7843](https://eips.ethereum.org/EIPS/eip-7843) - SLOTNUM opcode (Amsterdam, experimental)
+- [EIP-7843](https://eips.ethereum.org/EIPS/eip-7843) - SLOTNUM opcode (Amsterdam)
 - [EIP-7864](https://eips.ethereum.org/EIPS/eip-7864) - Ethereum state using a unified binary tree (experimental)
 - [EIP-7883](https://eips.ethereum.org/EIPS/eip-7883) - ModExp gas cost increase (Osaka)
 - [EIP-7918](https://eips.ethereum.org/EIPS/eip-7918) - Blob base fee bounded by execution cost (Osaka)
-- [EIP-7928](https://eips.ethereum.org/EIPS/eip-7928) - Block Level Access Lists (Amsterdam, experimental)
+- [EIP-7928](https://eips.ethereum.org/EIPS/eip-7928) - Block Level Access Lists (Amsterdam)
 - [EIP-7934](https://eips.ethereum.org/EIPS/eip-7934) - RLP Execution Block Size Limit (Osaka)
 - [EIP-7939](https://eips.ethereum.org/EIPS/eip-7939) - Count leading zeros (CLZ) opcode (Osaka)
 - [EIP-7951](https://eips.ethereum.org/EIPS/eip-7951) - Precompile for secp256r1 curve support (Osaka)
-- [EIP-7954](https://eips.ethereum.org/EIPS/eip-7954) - Increase max contract and initcode size (Amsterdam, experimental)
-- [EIP-7976](https://eips.ethereum.org/EIPS/eip-7976) - Increase calldata floor cost (Amsterdam, experimental)
-- [EIP-7981](https://eips.ethereum.org/EIPS/eip-7981) - Access list data pricing (Amsterdam, experimental)
-- [EIP-8024](https://eips.ethereum.org/EIPS/eip-8024) - DUPN, SWAPN and EXCHANGE instructions (Amsterdam, experimental)
-- [EIP-8037](https://eips.ethereum.org/EIPS/eip-8037) - State creation gas cost increase (Amsterdam, experimental)
+- [EIP-7954](https://eips.ethereum.org/EIPS/eip-7954) - Increase max contract and initcode size (Amsterdam)
+- [EIP-7976](https://eips.ethereum.org/EIPS/eip-7976) - Increase calldata floor cost (Amsterdam)
+- [EIP-7981](https://eips.ethereum.org/EIPS/eip-7981) - Access list data pricing (Amsterdam)
+- [EIP-8024](https://eips.ethereum.org/EIPS/eip-8024) - DUPN, SWAPN and EXCHANGE instructions (Amsterdam)
+- [EIP-8037](https://eips.ethereum.org/EIPS/eip-8037) - State creation gas cost increase (Amsterdam)
 
 *Annotations:*
 
 - Hardfork labels (e.g. `(Prague)`) indicate default activation on that fork
-- `(Amsterdam, experimental)` and `(experimental)` mark unstable specs; behaviour can change on patch releases
-- Release ↔ spec tracking: canonical Amsterdam overview in `@ethereumjs/vm` README (`#amsterdam-hardfork-experimental`)
-- Amsterdam-related fields and helpers may change on patch releases without a major bump
+- `(experimental)` marks unstable specs; behaviour can change on patch releases
+- Release ↔ spec tracking: canonical Amsterdam overview in `@ethereumjs/vm` README (`#amsterdam-hardfork`)
 
 ***
 
@@ -253,7 +268,7 @@ Sorted by EIP number:
 
 > `optional` **customOpcodes?**: [`CustomOpcode`](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/docs/type-aliases/CustomOpcode.md)[]
 
-Defined in: [types.ts:379](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L379)
+Defined in: [types.ts:404](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L404)
 
 Override or add custom opcodes to the EVM instruction set
 These custom opcodes are EIP-agnostic and are always statically added
@@ -280,7 +295,7 @@ Note: gasFunction and logicFunction can both be async or synchronous functions
 
 > `optional` **customPrecompiles?**: [`CustomPrecompile`](../type-aliases/CustomPrecompile.md)[]
 
-Defined in: [types.ts:387](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L387)
+Defined in: [types.ts:412](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L412)
 
 ***
 
@@ -288,7 +303,7 @@ Defined in: [types.ts:387](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > `optional` **params?**: `ParamsDict`
 
-Defined in: [types.ts:357](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L357)
+Defined in: [types.ts:382](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L382)
 
 EVM parameters sorted by EIP can be found in the exported `paramsEVM` dictionary,
 which is internally passed to the associated `@ethereumjs/common` instance which
@@ -311,7 +326,7 @@ params['1679']['bn254AddGas'] = 100 // 150
 
 > `optional` **profiler?**: `EVMProfilerOpts`
 
-Defined in: [types.ts:457](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L457)
+Defined in: [types.ts:482](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L482)
 
 Optional performance profiler settings for opcode and precompile timing.
 
@@ -321,4 +336,4 @@ Optional performance profiler settings for opcode and precompile timing.
 
 > `optional` **stateManager?**: [`StateManagerInterface`](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/docs/interfaces/StateManagerInterface.md)
 
-Defined in: [types.ts:443](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L443)
+Defined in: [types.ts:468](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L468)

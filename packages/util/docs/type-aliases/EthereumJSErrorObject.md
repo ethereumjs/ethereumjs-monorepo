@@ -8,9 +8,9 @@
 
 > **EthereumJSErrorObject** = `object`
 
-Defined in: [packages/rlp/src/errors.ts:10](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/rlp/src/errors.ts#L10)
+Defined in: [packages/rlp/src/errors.ts:4](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/rlp/src/errors.ts#L4)
 
-Serialized shape of an [EthereumJSError](../classes/EthereumJSError.md).
+JSON-friendly error snapshot from [EthereumJSError.toObject](../classes/EthereumJSError.md#toobject).
 
 ## Properties
 
@@ -18,7 +18,7 @@ Serialized shape of an [EthereumJSError](../classes/EthereumJSError.md).
 
 > **className**: `string`
 
-Defined in: [packages/rlp/src/errors.ts:13](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/rlp/src/errors.ts#L13)
+Defined in: [packages/rlp/src/errors.ts:7](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/rlp/src/errors.ts#L7)
 
 ***
 
@@ -26,7 +26,7 @@ Defined in: [packages/rlp/src/errors.ts:13](https://github.com/ethereumjs/ethere
 
 > **message**: `string`
 
-Defined in: [packages/rlp/src/errors.ts:11](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/rlp/src/errors.ts#L11)
+Defined in: [packages/rlp/src/errors.ts:5](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/rlp/src/errors.ts#L5)
 
 ***
 
@@ -34,7 +34,7 @@ Defined in: [packages/rlp/src/errors.ts:11](https://github.com/ethereumjs/ethere
 
 > **stack**: `string`
 
-Defined in: [packages/rlp/src/errors.ts:12](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/rlp/src/errors.ts#L12)
+Defined in: [packages/rlp/src/errors.ts:6](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/rlp/src/errors.ts#L6)
 
 ***
 
@@ -42,4 +42,4 @@ Defined in: [packages/rlp/src/errors.ts:12](https://github.com/ethereumjs/ethere
 
 > **type**: [`EthereumJSErrorMetaData`](EthereumJSErrorMetaData.md)
 
-Defined in: [packages/rlp/src/errors.ts:14](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/rlp/src/errors.ts#L14)
+Defined in: [packages/rlp/src/errors.ts:8](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/rlp/src/errors.ts#L8)

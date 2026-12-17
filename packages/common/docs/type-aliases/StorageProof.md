@@ -8,7 +8,7 @@
 
 > **StorageProof** = `object`
 
-Defined in: [interfaces.ts:47](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L47)
+Defined in: [interfaces.ts:55](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L55)
 
 Merkle proof for one storage slot.
 
@@ -18,7 +18,7 @@ Merkle proof for one storage slot.
 
 > **key**: `PrefixedHexString`
 
-Defined in: [interfaces.ts:48](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L48)
+Defined in: [interfaces.ts:56](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L56)
 
 ***
 
@@ -26,7 +26,7 @@ Defined in: [interfaces.ts:48](https://github.com/ethereumjs/ethereumjs-monorepo
 
 > **proof**: `PrefixedHexString`[]
 
-Defined in: [interfaces.ts:49](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L49)
+Defined in: [interfaces.ts:57](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L57)
 
 ***
 
@@ -34,4 +34,4 @@ Defined in: [interfaces.ts:49](https://github.com/ethereumjs/ethereumjs-monorepo
 
 > **value**: `PrefixedHexString`
 
-Defined in: [interfaces.ts:50](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L50)
+Defined in: [interfaces.ts:58](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L58)

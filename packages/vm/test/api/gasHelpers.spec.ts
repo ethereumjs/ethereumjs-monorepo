@@ -114,4 +114,22 @@ describe('[VM/gasHelpers]: transaction probes', () => {
     assert.isUndefined(withSender.error)
     assert.equal(withSender.gasUsed, 21_000n)
   })
+
+  it('estimateGas() handles unsigned EIP-2780 self-transfers on Amsterdam', async () => {
+    const common = new Common({ chain: Mainnet, hardfork: Hardfork.Amsterdam })
+    const vm = await createVM({ common })
+    const sender = createAddressFromPrivateKey(privateKey)
+    await vm.stateManager.putAccount(sender, createAccount({ balance: 10n ** 18n }))
+
+    const unsignedSelfSend = createLegacyTx(
+      { gasLimit: 12_000n, gasPrice: 10n, to: sender, value: 1n },
+      { common },
+    )
+    const estimate = await estimateGas(vm, {
+      tx: unsignedSelfSend,
+      sender,
+      gasCap: 12_000n,
+    })
+    assert.equal(estimate, 12_000n)
+  })
 })

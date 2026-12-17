@@ -8,7 +8,7 @@
 
 > **isAccessList2930Tx**(`tx`): `tx is AccessList2930Tx`
 
-Defined in: [types.ts:196](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L196)
+Defined in: [types.ts:201](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L201)
 
 Type guard to check if transaction is an AccessList EIP-2930 transaction
 

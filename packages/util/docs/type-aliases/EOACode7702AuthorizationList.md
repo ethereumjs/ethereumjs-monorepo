@@ -8,6 +8,6 @@
 
 > **EOACode7702AuthorizationList** = [`EOACode7702AuthorizationListItem`](EOACode7702AuthorizationListItem.md)[]
 
-Defined in: [packages/util/src/types.ts:161](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/types.ts#L161)
+Defined in: [packages/util/src/types.ts:152](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/types.ts#L152)
 
 Array of JSON-form EIP-7702 authorization entries.

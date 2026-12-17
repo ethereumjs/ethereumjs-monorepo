@@ -6,15 +6,10 @@
 
 # Class: BlockLevelAccessList
 
-Defined in: [packages/util/src/bal/index.ts:120](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/bal/index.ts#L120)
+Defined in: [packages/util/src/bal/index.ts:116](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/bal/index.ts#L116)
 
 In-memory [EIP-7928](https://eips.ethereum.org/EIPS/eip-7928) block access list with
 canonical RLP/JSON encoding, checkpointing, and mutation helpers used by the VM during execution.
-
-## Remarks
-
-Experimental (Amsterdam): public API and behaviour may change on patch releases.
-See `@ethereumjs/vm` README section `Amsterdam hardfork (experimental)` for release ↔ spec tracking.
 
 ## Constructors
 
@@ -22,7 +17,7 @@ See `@ethereumjs/vm` README section `Amsterdam hardfork (experimental)` for rele
 
 > **new BlockLevelAccessList**(`accesses?`): `BlockLevelAccessList`
 
-Defined in: [packages/util/src/bal/index.ts:131](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/bal/index.ts#L131)
+Defined in: [packages/util/src/bal/index.ts:130](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/bal/index.ts#L130)
 
 #### Parameters
 
@@ -40,7 +35,7 @@ Defined in: [packages/util/src/bal/index.ts:131](https://github.com/ethereumjs/e
 
 > **accesses**: [`Accesses`](../type-aliases/Accesses.md)
 
-Defined in: [packages/util/src/bal/index.ts:122](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/bal/index.ts#L122)
+Defined in: [packages/util/src/bal/index.ts:118](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/bal/index.ts#L118)
 
 Account-level access entries keyed by address.
 
@@ -50,7 +45,7 @@ Account-level access entries keyed by address.
 
 > **blockAccessIndex**: `number`
 
-Defined in: [packages/util/src/bal/index.ts:124](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/bal/index.ts#L124)
+Defined in: [packages/util/src/bal/index.ts:120](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/bal/index.ts#L120)
 
 Current block access index (transaction or system phase) for new change records.
 
@@ -60,7 +55,7 @@ Current block access index (transaction or system phase) for new change records.
 
 > **addAddress**(`address`): `void`
 
-Defined in: [packages/util/src/bal/index.ts:303](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/bal/index.ts#L303)
+Defined in: [packages/util/src/bal/index.ts:308](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/bal/index.ts#L308)
 
 #### Parameters
 
@@ -78,7 +73,7 @@ Defined in: [packages/util/src/bal/index.ts:303](https://github.com/ethereumjs/e
 
 > **addBalanceChange**(`address`, `balance`, `blockAccessIndex`, `originalBalance?`): `void`
 
-Defined in: [packages/util/src/bal/index.ts:394](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/bal/index.ts#L394)
+Defined in: [packages/util/src/bal/index.ts:402](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/bal/index.ts#L402)
 
 #### Parameters
 
@@ -108,7 +103,7 @@ Defined in: [packages/util/src/bal/index.ts:394](https://github.com/ethereumjs/e
 
 > **addCodeChange**(`address`, `code`, `blockAccessIndex`, `originalCode?`): `void`
 
-Defined in: [packages/util/src/bal/index.ts:451](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/bal/index.ts#L451)
+Defined in: [packages/util/src/bal/index.ts:476](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/bal/index.ts#L476)
 
 #### Parameters
 
@@ -138,7 +133,7 @@ Defined in: [packages/util/src/bal/index.ts:451](https://github.com/ethereumjs/e
 
 > **addNonceChange**(`address`, `nonce`, `blockAccessIndex`): `void`
 
-Defined in: [packages/util/src/bal/index.ts:440](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/bal/index.ts#L440)
+Defined in: [packages/util/src/bal/index.ts:464](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/bal/index.ts#L464)
 
 #### Parameters
 
@@ -164,7 +159,7 @@ Defined in: [packages/util/src/bal/index.ts:440](https://github.com/ethereumjs/e
 
 > **addStorageRead**(`address`, `storageKey`): `void`
 
-Defined in: [packages/util/src/bal/index.ts:382](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/bal/index.ts#L382)
+Defined in: [packages/util/src/bal/index.ts:389](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/bal/index.ts#L389)
 
 #### Parameters
 
@@ -186,7 +181,7 @@ Defined in: [packages/util/src/bal/index.ts:382](https://github.com/ethereumjs/e
 
 > **addStorageWrite**(`address`, `storageKey`, `value`, `blockAccessIndex`, `originalValue?`): `void`
 
-Defined in: [packages/util/src/bal/index.ts:316](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/bal/index.ts#L316)
+Defined in: [packages/util/src/bal/index.ts:322](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/bal/index.ts#L322)
 
 #### Parameters
 
@@ -220,7 +215,7 @@ Defined in: [packages/util/src/bal/index.ts:316](https://github.com/ethereumjs/e
 
 > **checkpoint**(): `void`
 
-Defined in: [packages/util/src/bal/index.ts:154](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/bal/index.ts#L154)
+Defined in: [packages/util/src/bal/index.ts:159](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/bal/index.ts#L159)
 
 #### Returns
 
@@ -232,7 +227,7 @@ Defined in: [packages/util/src/bal/index.ts:154](https://github.com/ethereumjs/e
 
 > **cleanupNetZeroBalanceChanges**(): `void`
 
-Defined in: [packages/util/src/bal/index.ts:418](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/bal/index.ts#L418)
+Defined in: [packages/util/src/bal/index.ts:430](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/bal/index.ts#L430)
 
 EIP-7928: Remove balance changes for addresses where final balance equals first balance.
 Call this at the end of each transaction to clean up net-zero balance changes.
@@ -247,7 +242,7 @@ Call this at the end of each transaction to clean up net-zero balance changes.
 
 > **cleanupSelfdestructed**(`addresses`, `finalBalances?`): `void`
 
-Defined in: [packages/util/src/bal/index.ts:567](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/bal/index.ts#L567)
+Defined in: [packages/util/src/bal/index.ts:589](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/bal/index.ts#L589)
 
 For selfdestructed accounts, drop state changes while preserving read footprints.
 Any `storageChanges` are converted to `storageReads`. Per EIP-7928, a positive
@@ -267,17 +262,13 @@ pre-transaction balance reduced to zero via `SELFDESTRUCT` keeps the balance cha
 
 `void`
 
-#### Remarks
-
-Experimental (Amsterdam): may change on patch releases.
-
 ***
 
 ### commit()
 
 > **commit**(): `void`
 
-Defined in: [packages/util/src/bal/index.ts:161](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/bal/index.ts#L161)
+Defined in: [packages/util/src/bal/index.ts:166](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/bal/index.ts#L166)
 
 #### Returns
 
@@ -289,7 +280,7 @@ Defined in: [packages/util/src/bal/index.ts:161](https://github.com/ethereumjs/e
 
 > **get**(`address`): [`BALAccountAccess`](../type-aliases/BALAccountAccess.md) \| `undefined`
 
-Defined in: [packages/util/src/bal/index.ts:296](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/bal/index.ts#L296)
+Defined in: [packages/util/src/bal/index.ts:301](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/bal/index.ts#L301)
 
 Lookup the per-account access entry without walking [toJSON](#tojson).
 Address keys are lower-case `0x`-prefixed hex (same as `Address.toString()`).
@@ -304,27 +295,25 @@ Address keys are lower-case `0x`-prefixed hex (same as `Address.toString()`).
 
 [`BALAccountAccess`](../type-aliases/BALAccountAccess.md) \| `undefined`
 
-#### Remarks
-
-Experimental (Amsterdam): may change on patch releases.
-
 ***
 
 ### hash()
 
-> **hash**(): `Uint8Array`
+> **hash**(`keccak256Fn?`): `Uint8Array`
 
-Defined in: [packages/util/src/bal/index.ts:150](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/bal/index.ts#L150)
+Defined in: [packages/util/src/bal/index.ts:148](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/bal/index.ts#L148)
 
 Header commitment `keccak256(serialize())` used as `blockAccessListHash`.
+
+#### Parameters
+
+##### keccak256Fn?
+
+(`data`) => `Uint8Array`
 
 #### Returns
 
 `Uint8Array`
-
-#### Remarks
-
-Experimental (Amsterdam): may change on patch releases.
 
 ***
 
@@ -332,7 +321,7 @@ Experimental (Amsterdam): may change on patch releases.
 
 > **raw**(): `BALRawBlockAccessList`
 
-Defined in: [packages/util/src/bal/index.ts:237](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/bal/index.ts#L237)
+Defined in: [packages/util/src/bal/index.ts:244](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/bal/index.ts#L244)
 
 Canonical sorted tuple view used for RLP and validation.
 
@@ -340,17 +329,13 @@ Canonical sorted tuple view used for RLP and validation.
 
 `BALRawBlockAccessList`
 
-#### Remarks
-
-Experimental (Amsterdam): may change on patch releases.
-
 ***
 
 ### revert()
 
 > **revert**(): `void`
 
-Defined in: [packages/util/src/bal/index.ts:167](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/bal/index.ts#L167)
+Defined in: [packages/util/src/bal/index.ts:172](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/bal/index.ts#L172)
 
 #### Returns
 
@@ -362,7 +347,7 @@ Defined in: [packages/util/src/bal/index.ts:167](https://github.com/ethereumjs/e
 
 > **serialize**(): `Uint8Array`
 
-Defined in: [packages/util/src/bal/index.ts:141](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/bal/index.ts#L141)
+Defined in: [packages/util/src/bal/index.ts:138](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/bal/index.ts#L138)
 
 Canonical RLP encoding of the access list (`RLP.encode(raw())`).
 
@@ -370,17 +355,13 @@ Canonical RLP encoding of the access list (`RLP.encode(raw())`).
 
 `Uint8Array`
 
-#### Remarks
-
-Experimental (Amsterdam): may change on patch releases.
-
 ***
 
 ### toJSON()
 
 > **toJSON**(): [`BALJSONBlockAccessList`](../type-aliases/BALJSONBlockAccessList.md)
 
-Defined in: [packages/util/src/bal/index.ts:501](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/bal/index.ts#L501)
+Defined in: [packages/util/src/bal/index.ts:525](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/bal/index.ts#L525)
 
 Converts the internal representation to JSON fixture / Engine API form.
 Inverse of [createBlockLevelAccessListFromJSON](../functions/createBlockLevelAccessListFromJSON.md).
@@ -388,7 +369,3 @@ Inverse of [createBlockLevelAccessListFromJSON](../functions/createBlockLevelAcc
 #### Returns
 
 [`BALJSONBlockAccessList`](../type-aliases/BALJSONBlockAccessList.md)
-
-#### Remarks
-
-Experimental (Amsterdam): may change on patch releases.

@@ -8,7 +8,7 @@
 
 > **setLengthLeft**(`msg`, `length`, `opts?`): `Uint8Array`
 
-Defined in: [packages/util/src/bytes.ts:157](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/bytes.ts#L157)
+Defined in: [packages/util/src/bytes.ts:267](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/bytes.ts#L267)
 
 Left-pad bytes with leading zeros to the target length.
 

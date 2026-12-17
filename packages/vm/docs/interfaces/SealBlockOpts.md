@@ -6,7 +6,7 @@
 
 # Interface: SealBlockOpts
 
-Defined in: [vm/src/types.ts:243](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/vm/src/types.ts#L243)
+Defined in: [vm/src/types.ts:262](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/vm/src/types.ts#L262)
 
 Options for sealing a block.
 
@@ -16,7 +16,7 @@ Options for sealing a block.
 
 > `optional` **mixHash?**: `Uint8Array`\<`ArrayBufferLike`\>
 
-Defined in: [vm/src/types.ts:254](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/vm/src/types.ts#L254)
+Defined in: [vm/src/types.ts:273](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/vm/src/types.ts#L273)
 
 For PoW, the mixHash.
 Overrides the value passed in the constructor.
@@ -27,7 +27,7 @@ Overrides the value passed in the constructor.
 
 > `optional` **nonce?**: `Uint8Array`\<`ArrayBufferLike`\>
 
-Defined in: [vm/src/types.ts:248](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/vm/src/types.ts#L248)
+Defined in: [vm/src/types.ts:267](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/vm/src/types.ts#L267)
 
 For PoW, the nonce.
 Overrides the value passed in the constructor.

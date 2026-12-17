@@ -23,13 +23,7 @@ Typed transaction with a new gas fee market mechanism
 
 > **new FeeMarket1559Tx**(`txData`, `opts?`): `FeeMarket1559Tx`
 
-Defined in: [1559/tx.ts:89](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/1559/tx.ts#L89)
-
-This constructor takes the values, validates them, assigns them and freezes the object.
-
-It is not recommended to use this constructor directly. Instead use
-the module-level factory functions such as [createFeeMarket1559Tx](../functions/createFeeMarket1559Tx.md),
-[createFeeMarket1559TxFromRLP](../functions/createFeeMarket1559TxFromRLP.md), and [create1559FeeMarketTxFromBytesArray](../functions/create1559FeeMarketTxFromBytesArray.md).
+Defined in: [1559/tx.ts:86](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/1559/tx.ts#L86)
 
 #### Parameters
 
@@ -44,6 +38,11 @@ the module-level factory functions such as [createFeeMarket1559Tx](../functions/
 #### Returns
 
 `FeeMarket1559Tx`
+
+#### Deprecated
+
+Use the module-level factory functions such as [createFeeMarket1559Tx](../functions/createFeeMarket1559Tx.md),
+[createFeeMarket1559TxFromRLP](../functions/createFeeMarket1559TxFromRLP.md), and [create1559FeeMarketTxFromBytesArray](../functions/create1559FeeMarketTxFromBytesArray.md) instead.
 
 ## Properties
 
@@ -227,7 +226,7 @@ Defined in: [1559/tx.ts:54](https://github.com/ethereumjs/ethereumjs-monorepo/bl
 
 > **addSignature**(`v`, `r`, `s`): `FeeMarket1559Tx`
 
-Defined in: [1559/tx.ts:319](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/1559/tx.ts#L319)
+Defined in: [1559/tx.ts:316](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/1559/tx.ts#L316)
 
 Adds signature values and returns a new EIP-1559 transaction instance.
 
@@ -267,7 +266,7 @@ Newly created transaction that includes the signature
 
 > **errorStr**(): `string`
 
-Defined in: [1559/tx.ts:418](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/1559/tx.ts#L418)
+Defined in: [1559/tx.ts:415](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/1559/tx.ts#L415)
 
 Return a compact error string representation of the object
 
@@ -287,7 +286,7 @@ Human-readable error summary
 
 > **getDataGas**(): `bigint`
 
-Defined in: [1559/tx.ts:167](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/1559/tx.ts#L167)
+Defined in: [1559/tx.ts:164](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/1559/tx.ts#L164)
 
 The amount of gas paid for the data in this tx
 
@@ -305,7 +304,7 @@ The amount of gas paid for the data in this tx
 
 > **getEffectivePriorityFee**(`baseFee`): `bigint`
 
-Defined in: [1559/tx.ts:175](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/1559/tx.ts#L175)
+Defined in: [1559/tx.ts:172](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/1559/tx.ts#L172)
 
 Returns the minimum of calculated priority fee (from maxFeePerGas and baseFee) and maxPriorityFeePerGas
 
@@ -327,7 +326,7 @@ Base fee retrieved from block
 
 > **getHashedMessageToSign**(): `Uint8Array`
 
-Defined in: [1559/tx.ts:281](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/1559/tx.ts#L281)
+Defined in: [1559/tx.ts:278](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/1559/tx.ts#L278)
 
 Returns the hashed serialized unsigned tx, which can be used
 to sign the transaction (e.g. for sending to a hardware wallet).
@@ -351,7 +350,7 @@ Keccak hash of the unsigned transaction payload
 
 > **getIntrinsicGas**(): `bigint`
 
-Defined in: [1559/tx.ts:193](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/1559/tx.ts#L193)
+Defined in: [1559/tx.ts:190](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/1559/tx.ts#L190)
 
 The minimum gas limit which the tx to have to be valid.
 This covers costs as the standard fee (21000 gas), the data fee (paid for each calldata byte),
@@ -372,7 +371,7 @@ to be paid for access lists (EIP-2930) and authority lists (EIP-7702).
 
 > **getMessageToSign**(): `Uint8Array`
 
-Defined in: [1559/tx.ts:269](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/1559/tx.ts#L269)
+Defined in: [1559/tx.ts:266](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/1559/tx.ts#L266)
 
 Returns the raw serialized unsigned tx, which can be used
 to sign the transaction (e.g. for sending to a hardware wallet).
@@ -400,7 +399,7 @@ Serialized unsigned transaction payload
 
 > **getMessageToVerifySignature**(): `Uint8Array`
 
-Defined in: [1559/tx.ts:300](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/1559/tx.ts#L300)
+Defined in: [1559/tx.ts:297](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/1559/tx.ts#L297)
 
 Computes a sha3-256 hash which can be used to verify the signature
 
@@ -420,7 +419,7 @@ Hash used when verifying the signature
 
 > **getMinimumGasLimit**(): `bigint`
 
-Defined in: [1559/tx.ts:201](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/1559/tx.ts#L201)
+Defined in: [1559/tx.ts:198](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/1559/tx.ts#L198)
 
 `max(getIntrinsicGas(), calldata floor)` when EIP-7623 is active, otherwise intrinsic.
 Does not include EIP-8037 first-touch state gas.
@@ -439,7 +438,7 @@ Does not include EIP-8037 first-touch state gas.
 
 > **getSenderAddress**(): [`Address`](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/docs/classes/Address.md)
 
-Defined in: [1559/tx.ts:387](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/1559/tx.ts#L387)
+Defined in: [1559/tx.ts:384](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/1559/tx.ts#L384)
 
 Recovers the sender address from the signature.
 
@@ -459,7 +458,7 @@ Sender [Address](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/p
 
 > **getSenderPublicKey**(): `Uint8Array`
 
-Defined in: [1559/tx.ts:308](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/1559/tx.ts#L308)
+Defined in: [1559/tx.ts:305](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/1559/tx.ts#L305)
 
 Returns the public key of the sender
 
@@ -479,7 +478,7 @@ Sender public key
 
 > **getUpfrontCost**(`baseFee?`): `bigint`
 
-Defined in: [1559/tx.ts:183](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/1559/tx.ts#L183)
+Defined in: [1559/tx.ts:180](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/1559/tx.ts#L180)
 
 The up front amount that an account must have for this transaction to be valid
 
@@ -505,7 +504,7 @@ The base fee of the block (will be set to 0 if not provided)
 
 > **getValidationErrors**(): `string`[]
 
-Defined in: [1559/tx.ts:364](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/1559/tx.ts#L364)
+Defined in: [1559/tx.ts:361](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/1559/tx.ts#L361)
 
 Runs validation logic and returns encountered errors, if any.
 
@@ -525,7 +524,7 @@ Array of validation error messages.
 
 > **hash**(): `Uint8Array`
 
-Defined in: [1559/tx.ts:292](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/1559/tx.ts#L292)
+Defined in: [1559/tx.ts:289](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/1559/tx.ts#L289)
 
 Computes a sha3-256 hash of the serialized tx.
 
@@ -548,7 +547,7 @@ Hash of the serialized signed transaction
 
 > **isSigned**(): `boolean`
 
-Defined in: [1559/tx.ts:405](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/1559/tx.ts#L405)
+Defined in: [1559/tx.ts:402](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/1559/tx.ts#L402)
 
 Reports whether the transaction already contains `v`, `r`, and `s`.
 
@@ -568,7 +567,7 @@ true if signature parts are present
 
 > **isValid**(): `boolean`
 
-Defined in: [1559/tx.ts:371](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/1559/tx.ts#L371)
+Defined in: [1559/tx.ts:368](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/1559/tx.ts#L368)
 
 #### Returns
 
@@ -586,7 +585,7 @@ true if the transaction passes validation
 
 > **raw**(): `FeeMarketEIP1559TxValuesArray`
 
-Defined in: [1559/tx.ts:226](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/1559/tx.ts#L226)
+Defined in: [1559/tx.ts:223](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/1559/tx.ts#L223)
 
 Returns a Uint8Array Array of the raw Bytes of the EIP-1559 transaction, in order.
 
@@ -614,7 +613,7 @@ representation for external signing use [FeeMarket1559Tx.getMessageToSign](#getm
 
 > **serialize**(): `Uint8Array`
 
-Defined in: [1559/tx.ts:253](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/1559/tx.ts#L253)
+Defined in: [1559/tx.ts:250](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/1559/tx.ts#L250)
 
 Returns the serialized encoding of the EIP-1559 transaction.
 
@@ -639,7 +638,7 @@ the RLP encoding of the values.
 
 > **sign**(`privateKey`, `extraEntropy?`): `FeeMarket1559Tx`
 
-Defined in: [1559/tx.ts:397](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/1559/tx.ts#L397)
+Defined in: [1559/tx.ts:394](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/1559/tx.ts#L394)
 
 Signs the transaction with the provided private key and returns the signed instance.
 
@@ -673,7 +672,7 @@ Newly signed transaction
 
 > **supports**(`capability`): `boolean`
 
-Defined in: [1559/tx.ts:160](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/1559/tx.ts#L160)
+Defined in: [1559/tx.ts:157](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/1559/tx.ts#L157)
 
 Checks if a tx type defining capability is active
 on a tx, for example the EIP-1559 fee market mechanism
@@ -710,7 +709,7 @@ on all supported capabilities.
 
 > **toCreationAddress**(): `boolean`
 
-Defined in: [1559/tx.ts:209](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/1559/tx.ts#L209)
+Defined in: [1559/tx.ts:206](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/1559/tx.ts#L206)
 
 If the tx's `to` is to the creation address
 
@@ -728,7 +727,7 @@ If the tx's `to` is to the creation address
 
 > **toJSON**(): [`JSONTx`](../interfaces/JSONTx.md)
 
-Defined in: [1559/tx.ts:347](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/1559/tx.ts#L347)
+Defined in: [1559/tx.ts:344](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/1559/tx.ts#L344)
 
 Returns an object with the JSON representation of the transaction
 
@@ -748,7 +747,7 @@ JSON encoding of the transaction
 
 > **verifySignature**(): `boolean`
 
-Defined in: [1559/tx.ts:379](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/1559/tx.ts#L379)
+Defined in: [1559/tx.ts:376](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/1559/tx.ts#L376)
 
 Verifies the embedded signature.
 

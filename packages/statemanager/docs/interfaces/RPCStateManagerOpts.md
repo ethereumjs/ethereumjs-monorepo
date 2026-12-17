@@ -6,7 +6,7 @@
 
 # Interface: RPCStateManagerOpts
 
-Defined in: [types.ts:25](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/types.ts#L25)
+Defined in: [packages/statemanager/src/types.ts:105](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/types.ts#L105)
 
 Options for constructing a [RPCStateManager](../classes/RPCStateManager.md).
 
@@ -20,9 +20,11 @@ Options for constructing a [RPCStateManager](../classes/RPCStateManager.md).
 
 > **blockTag**: `bigint` \| `"earliest"`
 
-Defined in: [types.ts:29](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/types.ts#L29)
+Defined in: [packages/statemanager/src/types.ts:113](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/types.ts#L113)
 
-Block number (hex) or `'earliest'` to pin state reads
+Block number or `'earliest'` pinned on every `eth_getProof` / storage read.
+
+Required at construction; change later via [RPCStateManager.setBlockTag](../classes/RPCStateManager.md#setblocktag) (clears caches).
 
 ***
 
@@ -30,7 +32,7 @@ Block number (hex) or `'earliest'` to pin state reads
 
 > `optional` **common?**: [`Common`](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/docs/classes/Common.md)
 
-Defined in: [types.ts:14](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/types.ts#L14)
+Defined in: [packages/statemanager/src/types.ts:14](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/types.ts#L14)
 
 The common to use
 
@@ -44,6 +46,6 @@ The common to use
 
 > **provider**: `string`
 
-Defined in: [types.ts:27](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/types.ts#L27)
+Defined in: [packages/statemanager/src/types.ts:107](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/types.ts#L107)
 
 HTTP(S) JSON-RPC endpoint URL

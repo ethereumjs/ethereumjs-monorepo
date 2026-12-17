@@ -6,7 +6,7 @@
 
 # Interface: JSONBlock
 
-Defined in: [types.ts:180](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L180)
+Defined in: [types.ts:179](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L179)
 
 An object with the block's data represented as strings.
 
@@ -16,7 +16,7 @@ An object with the block's data represented as strings.
 
 > `optional` **header?**: [`JSONHeader`](JSONHeader.md)
 
-Defined in: [types.ts:184](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L184)
+Defined in: [types.ts:183](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L183)
 
 Header data for the block
 
@@ -26,7 +26,7 @@ Header data for the block
 
 > `optional` **transactions?**: `JSONTx`[]
 
-Defined in: [types.ts:185](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L185)
+Defined in: [types.ts:184](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L184)
 
 ***
 
@@ -34,7 +34,7 @@ Defined in: [types.ts:185](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > `optional` **uncleHeaders?**: [`JSONHeader`](JSONHeader.md)[]
 
-Defined in: [types.ts:186](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L186)
+Defined in: [types.ts:185](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L185)
 
 ***
 
@@ -42,4 +42,4 @@ Defined in: [types.ts:186](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > `optional` **withdrawals?**: `JSONRPCWithdrawal`[]
 
-Defined in: [types.ts:187](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L187)
+Defined in: [types.ts:186](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L186)

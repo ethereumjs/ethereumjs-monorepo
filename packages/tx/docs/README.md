@@ -46,6 +46,8 @@
 - [LegacyTxData](type-aliases/LegacyTxData.md)
 - [NetworkWrapperType](type-aliases/NetworkWrapperType.md)
 - [TransactionType](type-aliases/TransactionType.md)
+- [TxAdmissionCtx](type-aliases/TxAdmissionCtx.md)
+- [TxAdmissionResult](type-aliases/TxAdmissionResult.md)
 - [TypedTransaction](type-aliases/TypedTransaction.md)
 - [TypedTxData](type-aliases/TypedTxData.md)
 
@@ -85,6 +87,7 @@
 - [createTxFromRLP](functions/createTxFromRLP.md)
 - [createTxFromRPC](functions/createTxFromRPC.md)
 - [getCalldataFloorGas](functions/getCalldataFloorGas.md)
+- [getEffectiveChainId](functions/getEffectiveChainId.md)
 - [getEip2780FloorBaseGas](functions/getEip2780FloorBaseGas.md)
 - [getEip2780RecipientRegularGas](functions/getEip2780RecipientRegularGas.md)
 - [getEip7702IntrinsicAuthGas](functions/getEip7702IntrinsicAuthGas.md)
@@ -102,3 +105,4 @@
 - [isLegacyTx](functions/isLegacyTx.md)
 - [isLegacyTxData](functions/isLegacyTxData.md)
 - [normalizeTxParams](functions/normalizeTxParams.md)
+- [validateTxAdmission](functions/validateTxAdmission.md)

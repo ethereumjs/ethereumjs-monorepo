@@ -13,7 +13,7 @@ function resolveSender(tx: LegacyTxInterface, sender?: Address): Address | undef
   if (sender !== undefined) {
     return sender
   }
-  if (tx.isSigned()) {
+  if (tx.isSigned() || Object.prototype.hasOwnProperty.call(tx, 'getSenderAddress')) {
     try {
       return tx.getSenderAddress()
     } catch {
@@ -140,7 +140,11 @@ export function getCalldataFloorGas(tx: LegacyTxInterface, sender?: Address): bi
  * see `estimateTxGasDimensions()` on `@ethereumjs/vm`).
  */
 export function getMinimumGasLimit(tx: LegacyTxInterface, sender?: Address): bigint {
-  const intrinsic = tx.getIntrinsicGas()
+  let intrinsic = tx.getIntrinsicGas()
+  if (sender !== undefined && tx.common.isActivatedEIP(2780)) {
+    intrinsic =
+      intrinsic - getEip2780RecipientRegularGas(tx) + getEip2780RecipientRegularGas(tx, sender)
+  }
   if (!tx.common.isActivatedEIP(7623)) {
     return intrinsic
   }

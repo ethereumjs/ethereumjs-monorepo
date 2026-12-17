@@ -8,7 +8,7 @@
 
 > **createZeroAddress**(): [`Address`](../classes/Address.md)
 
-Defined in: [packages/util/src/address.ts:77](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/address.ts#L77)
+Defined in: [packages/util/src/address.ts:75](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/address.ts#L75)
 
 Returns the zero address.
 

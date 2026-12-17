@@ -8,7 +8,7 @@
 
 > **countBlockAccessListItems**(`bal`): `number`
 
-Defined in: [packages/util/src/bal/validation.ts:29](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/bal/validation.ts#L29)
+Defined in: [packages/util/src/bal/validation.ts:27](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/bal/validation.ts#L27)
 
 Counts BAL items per EIP-7928: `addresses + storage_keys`.
 Uses the canonical [()](../classes/BlockLevelAccessList.md#raw) view.
@@ -22,7 +22,3 @@ Uses the canonical [()](../classes/BlockLevelAccessList.md#raw) view.
 ## Returns
 
 `number`
-
-## Remarks
-
-Experimental (Amsterdam): may change on patch releases.

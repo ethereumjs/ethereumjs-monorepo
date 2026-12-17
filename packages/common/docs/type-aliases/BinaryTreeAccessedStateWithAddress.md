@@ -8,7 +8,7 @@
 
 > **BinaryTreeAccessedStateWithAddress** = [`BinaryTreeAccessedState`](BinaryTreeAccessedState.md) & `object`
 
-Defined in: [interfaces.ts:109](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L109)
+Defined in: [interfaces.ts:117](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L117)
 
 Binary-tree access event including address and chunk key.
 

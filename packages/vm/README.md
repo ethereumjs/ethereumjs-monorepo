@@ -138,7 +138,7 @@ This section is the **canonical overview** for Amsterdam (Glamsterdam) support a
 | [2780](https://eips.ethereum.org/EIPS/eip-2780) | Intrinsic includes recipient/value extras; floor anchored on that base | [`@ethereumjs/tx`](../tx/README.md#amsterdam-validation) |
 | [7708](https://eips.ethereum.org/EIPS/eip-7708) | ETH transfers and burns emit system logs | [below ↓](#eip-7708-eth-transfer-and-burn-logs-amsterdam) |
 | [7778](https://eips.ethereum.org/EIPS/eip-7778) | Block gas accounting without refund subtraction | [below ↓](#eip-7778-block-gas-accounting-amsterdam) |
-| [7843](https://eips.ethereum.org/EIPS/eip-7843) | `SLOTNUM` opcode + `slotNumber` header field | [`@ethereumjs/block`](../block/README.md#eip-7843-slot-number) |
+| [7843](https://eips.ethereum.org/EIPS/eip-7843) | `SLOTNUM` opcode + `slotNumber` header field | [`@ethereumjs/block`](../block/README.md#amsterdam-header-fields-eip-7843--eip-7928) |
 | [7928](https://eips.ethereum.org/EIPS/eip-7928) | Block Level Access Lists (`blockAccessListHash`) | [below ↓](#eip-7928-block-level-access-lists-amsterdam) |
 | [7954](https://eips.ethereum.org/EIPS/eip-7954) | Max contract / initcode size raised to 64 / 128 KiB | [`@ethereumjs/evm`](../evm/README.md#eip-7954-contract-and-initcode-size-limits-amsterdam) |
 | [7976](https://eips.ethereum.org/EIPS/eip-7976) / [7981](https://eips.ethereum.org/EIPS/eip-7981) | Uniform calldata floor & access-list byte floor pricing | [`@ethereumjs/tx`](../tx/README.md#amsterdam-validation) |
@@ -177,7 +177,7 @@ When EIP-7928 is active, `runBlock()`, `runTx()`, and `buildBlock()` accumulate 
 
 - **Build (`generate: true` or `buildBlock()`):** read `result.blockLevelAccessList`; the header gets `blockAccessListHash = bal.hash()` (and `buildBlock()` defaults `slotNumber` from parent when omitted). Walkthrough: [`examples/runBlockBALGenerate.ts`](./examples/runBlockBALGenerate.ts), [`examples/buildBlockBAL.ts`](./examples/buildBlockBAL.ts).
 - **Validate:** pass the execution payload's BAL via `RunBlockOpts.blockAccessList` (JSON, RLP bytes, or `BlockLevelAccessList`). Walkthrough: [`examples/runBlockBALValidate.ts`](./examples/runBlockBALValidate.ts).
-- **Apply without execution:** `stateManager.consumeBAL(bal)` in [`@ethereumjs/statemanager`](../statemanager/README.md); offline parsing/validation in [`@ethereumjs/util`](../util/README.md#module-bal).
+- **Apply without execution:** `stateManager.consumeBAL(bal)` in [`@ethereumjs/statemanager`](../statemanager/README.md); offline parsing/validation in [`@ethereumjs/util`](../util/README.md#protocol-helpers-at-a-glance).
 
 ### EIP-7778 Block gas accounting (Amsterdam)
 

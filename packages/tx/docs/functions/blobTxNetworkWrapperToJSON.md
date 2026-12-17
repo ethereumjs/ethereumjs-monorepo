@@ -8,7 +8,7 @@
 
 > **blobTxNetworkWrapperToJSON**(`serialized`, `opts?`): [`JSONBlobTxNetworkWrapper`](../type-aliases/JSONBlobTxNetworkWrapper.md)
 
-Defined in: [4844/constructors.ts:383](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/4844/constructors.ts#L383)
+Defined in: [4844/constructors.ts:394](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/4844/constructors.ts#L394)
 
 Decode a blob network wrapper and return its JSON representation including blobs and proofs.
 

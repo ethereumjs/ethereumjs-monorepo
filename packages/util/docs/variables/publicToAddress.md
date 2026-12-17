@@ -8,7 +8,7 @@
 
 > `const` **publicToAddress**: (`pubKey`, `sanitize`) => `Uint8Array` = `pubToAddress`
 
-Defined in: [packages/util/src/account.ts:572](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/account.ts#L572)
+Defined in: [packages/util/src/account.ts:563](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/account.ts#L563)
 
 Alias for [pubToAddress](../functions/pubToAddress.md).
 

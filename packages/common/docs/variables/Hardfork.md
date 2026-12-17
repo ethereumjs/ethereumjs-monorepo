@@ -8,7 +8,7 @@
 
 > **Hardfork**: `object`
 
-Defined in: [enums.ts:67](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/enums.ts#L67)
+Defined in: [enums.ts:64](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/enums.ts#L64)
 
 Named Ethereum hardfork identifiers used by [Common](../classes/Common.md).
 
@@ -71,6 +71,12 @@ Hardfork order and activation conditions are defined per chain in [ChainConfig](
 ### GrayGlacier
 
 > `readonly` **GrayGlacier**: `"grayGlacier"` = `'grayGlacier'`
+
+### Hegota
+
+> `readonly` **Hegota**: `"hegota"` = `'hegota'`
+
+Draft execution-layer fork after Amsterdam (Hegota); EIP list filled on experimental branch.
 
 ### Homestead
 

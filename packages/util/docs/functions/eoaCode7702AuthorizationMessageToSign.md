@@ -8,17 +8,15 @@
 
 > **eoaCode7702AuthorizationMessageToSign**(`input`): `Uint8Array`\<`ArrayBuffer`\>
 
-Defined in: [packages/util/src/authorization.ts:90](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/authorization.ts#L90)
+Defined in: [packages/util/src/authorization.ts:85](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/authorization.ts#L85)
 
-Returns the bytes (RLP-encoded) to sign
+Build the `0x05 ‖ RLP([chainId, address, nonce])` payload that EIP-7702 authorities sign.
 
 ## Parameters
 
 ### input
 
 [`EOACode7702AuthorizationListItemUnsigned`](../type-aliases/EOACode7702AuthorizationListItemUnsigned.md) \| [`EOACode7702AuthorizationListBytesItemUnsigned`](../type-aliases/EOACode7702AuthorizationListBytesItemUnsigned.md)
-
-Either the bytes or the object format of the authorization list item
 
 ## Returns
 

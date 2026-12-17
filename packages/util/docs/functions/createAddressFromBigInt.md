@@ -8,7 +8,7 @@
 
 > **createAddressFromBigInt**(`value`): [`Address`](../classes/Address.md)
 
-Defined in: [packages/util/src/address.ts:85](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/address.ts#L85)
+Defined in: [packages/util/src/address.ts:83](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/address.ts#L83)
 
 Returns an Address object from a bigint address (they are stored as bigints on the stack)
 

@@ -6,7 +6,7 @@
 
 # Interface: JSONRPCBlock
 
-Defined in: [types.ts:224](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L224)
+Defined in: [types.ts:223](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L223)
 
 ## Properties
 
@@ -14,7 +14,7 @@ Defined in: [types.ts:224](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > `optional` **baseFeePerGas?**: `` `0x${string}` ``
 
-Defined in: [types.ts:245](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L245)
+Defined in: [types.ts:244](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L244)
 
 ***
 
@@ -22,7 +22,7 @@ Defined in: [types.ts:245](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > `optional` **blobGasUsed?**: `` `0x${string}` ``
 
-Defined in: [types.ts:248](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L248)
+Defined in: [types.ts:247](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L247)
 
 ***
 
@@ -30,7 +30,7 @@ Defined in: [types.ts:248](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > `optional` **blockAccessListHash?**: `` `0x${string}` ``
 
-Defined in: [types.ts:252](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L252)
+Defined in: [types.ts:251](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L251)
 
 ***
 
@@ -38,7 +38,7 @@ Defined in: [types.ts:252](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > **difficulty**: `` `${number}` `` \| `` `0x${string}` ``
 
-Defined in: [types.ts:236](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L236)
+Defined in: [types.ts:235](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L235)
 
 ***
 
@@ -46,7 +46,7 @@ Defined in: [types.ts:236](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > `optional` **excessBlobGas?**: `` `0x${string}` ``
 
-Defined in: [types.ts:249](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L249)
+Defined in: [types.ts:248](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L248)
 
 ***
 
@@ -54,7 +54,7 @@ Defined in: [types.ts:249](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > **extraData**: `` `0x${string}` ``
 
-Defined in: [types.ts:238](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L238)
+Defined in: [types.ts:237](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L237)
 
 ***
 
@@ -62,7 +62,7 @@ Defined in: [types.ts:238](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > **gasLimit**: `` `0x${string}` ``
 
-Defined in: [types.ts:240](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L240)
+Defined in: [types.ts:239](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L239)
 
 ***
 
@@ -70,7 +70,7 @@ Defined in: [types.ts:240](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > **gasUsed**: `` `0x${string}` ``
 
-Defined in: [types.ts:241](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L241)
+Defined in: [types.ts:240](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L240)
 
 ***
 
@@ -78,7 +78,7 @@ Defined in: [types.ts:241](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > **hash**: `` `0x${string}` ``
 
-Defined in: [types.ts:226](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L226)
+Defined in: [types.ts:225](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L225)
 
 ***
 
@@ -86,7 +86,7 @@ Defined in: [types.ts:226](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > **logsBloom**: `` `0x${string}` ``
 
-Defined in: [types.ts:231](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L231)
+Defined in: [types.ts:230](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L230)
 
 ***
 
@@ -94,7 +94,7 @@ Defined in: [types.ts:231](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > **miner**: `` `0x${string}` ``
 
-Defined in: [types.ts:235](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L235)
+Defined in: [types.ts:234](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L234)
 
 ***
 
@@ -102,7 +102,7 @@ Defined in: [types.ts:235](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > `optional` **mixHash?**: `` `0x${string}` ``
 
-Defined in: [types.ts:228](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L228)
+Defined in: [types.ts:227](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L227)
 
 ***
 
@@ -110,7 +110,7 @@ Defined in: [types.ts:228](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > **nonce**: `` `0x${string}` ``
 
-Defined in: [types.ts:229](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L229)
+Defined in: [types.ts:228](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L228)
 
 ***
 
@@ -118,7 +118,7 @@ Defined in: [types.ts:229](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > **number**: `` `0x${string}` ``
 
-Defined in: [types.ts:225](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L225)
+Defined in: [types.ts:224](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L224)
 
 ***
 
@@ -126,7 +126,7 @@ Defined in: [types.ts:225](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > `optional` **parentBeaconBlockRoot?**: `` `0x${string}` ``
 
-Defined in: [types.ts:250](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L250)
+Defined in: [types.ts:249](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L249)
 
 ***
 
@@ -134,7 +134,7 @@ Defined in: [types.ts:250](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > **parentHash**: `` `0x${string}` ``
 
-Defined in: [types.ts:227](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L227)
+Defined in: [types.ts:226](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L226)
 
 ***
 
@@ -142,7 +142,7 @@ Defined in: [types.ts:227](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > **receiptsRoot**: `` `0x${string}` ``
 
-Defined in: [types.ts:234](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L234)
+Defined in: [types.ts:233](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L233)
 
 ***
 
@@ -150,7 +150,7 @@ Defined in: [types.ts:234](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > `optional` **requestsHash?**: `` `0x${string}` ``
 
-Defined in: [types.ts:251](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L251)
+Defined in: [types.ts:250](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L250)
 
 ***
 
@@ -158,7 +158,7 @@ Defined in: [types.ts:251](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > **sha3Uncles**: `` `0x${string}` ``
 
-Defined in: [types.ts:230](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L230)
+Defined in: [types.ts:229](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L229)
 
 ***
 
@@ -166,7 +166,7 @@ Defined in: [types.ts:230](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > **size**: `` `0x${string}` ``
 
-Defined in: [types.ts:239](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L239)
+Defined in: [types.ts:238](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L238)
 
 ***
 
@@ -174,7 +174,7 @@ Defined in: [types.ts:239](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > `optional` **slotNumber?**: `` `0x${string}` ``
 
-Defined in: [types.ts:253](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L253)
+Defined in: [types.ts:252](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L252)
 
 ***
 
@@ -182,7 +182,7 @@ Defined in: [types.ts:253](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > **stateRoot**: `` `0x${string}` ``
 
-Defined in: [types.ts:233](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L233)
+Defined in: [types.ts:232](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L232)
 
 ***
 
@@ -190,7 +190,7 @@ Defined in: [types.ts:233](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > **timestamp**: `` `0x${string}` ``
 
-Defined in: [types.ts:242](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L242)
+Defined in: [types.ts:241](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L241)
 
 ***
 
@@ -198,7 +198,7 @@ Defined in: [types.ts:242](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > `optional` **totalDifficulty?**: `` `0x${string}` ``
 
-Defined in: [types.ts:237](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L237)
+Defined in: [types.ts:236](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L236)
 
 ***
 
@@ -206,7 +206,7 @@ Defined in: [types.ts:237](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > **transactions**: (`` `0x${string}` `` \| `JSONRPCTx`)[]
 
-Defined in: [types.ts:243](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L243)
+Defined in: [types.ts:242](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L242)
 
 ***
 
@@ -214,7 +214,7 @@ Defined in: [types.ts:243](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > **transactionsRoot**: `` `0x${string}` ``
 
-Defined in: [types.ts:232](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L232)
+Defined in: [types.ts:231](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L231)
 
 ***
 
@@ -222,7 +222,7 @@ Defined in: [types.ts:232](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > **uncles**: `` `0x${string}` ``[]
 
-Defined in: [types.ts:244](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L244)
+Defined in: [types.ts:243](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L243)
 
 ***
 
@@ -230,7 +230,7 @@ Defined in: [types.ts:244](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > `optional` **withdrawals?**: `JSONRPCWithdrawal`[]
 
-Defined in: [types.ts:246](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L246)
+Defined in: [types.ts:245](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L245)
 
 ***
 
@@ -238,4 +238,4 @@ Defined in: [types.ts:246](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > `optional` **withdrawalsRoot?**: `` `0x${string}` ``
 
-Defined in: [types.ts:247](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L247)
+Defined in: [types.ts:246](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L246)

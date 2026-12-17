@@ -8,7 +8,7 @@
 
 > **createBlockLevelAccessListFromRLP**(`rlp`): [`BlockLevelAccessList`](../classes/BlockLevelAccessList.md)
 
-Defined in: [packages/util/src/bal/index.ts:697](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/bal/index.ts#L697)
+Defined in: [packages/util/src/bal/index.ts:710](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/bal/index.ts#L710)
 
 Parses an RLP-encoded block access list.
 
@@ -21,7 +21,3 @@ Parses an RLP-encoded block access list.
 ## Returns
 
 [`BlockLevelAccessList`](../classes/BlockLevelAccessList.md)
-
-## Remarks
-
-Experimental (Amsterdam): may change on patch releases.

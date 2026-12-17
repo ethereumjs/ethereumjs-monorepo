@@ -8,7 +8,7 @@
 
 > **runBlock**(`vm`, `opts`): `Promise`\<[`RunBlockResult`](../interfaces/RunBlockResult.md)\>
 
-Defined in: [vm/src/runBlock.ts:91](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/vm/src/runBlock.ts#L91)
+Defined in: [vm/src/runBlock.ts:105](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/vm/src/runBlock.ts#L105)
 
 Executes a block's transactions, updates miner rewards, and optionally validates header fields.
 

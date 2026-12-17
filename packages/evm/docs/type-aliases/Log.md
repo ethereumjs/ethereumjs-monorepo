@@ -8,7 +8,7 @@
 
 > **Log** = \[`Uint8Array`, `Uint8Array`[], `Uint8Array`\]
 
-Defined in: [types.ts:576](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L576)
+Defined in: [types.ts:610](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L610)
 
 Log emitted during EVM execution.
 

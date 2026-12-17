@@ -8,7 +8,7 @@
 
 > **AccessEventFlags** = `object`
 
-Defined in: [interfaces.ts:69](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L69)
+Defined in: [interfaces.ts:77](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L77)
 
 Binary tree related
 
@@ -20,7 +20,7 @@ Experimental (do not implement)
 
 > **chunkFill**: `boolean`
 
-Defined in: [interfaces.ts:74](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L74)
+Defined in: [interfaces.ts:82](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L82)
 
 ***
 
@@ -28,7 +28,7 @@ Defined in: [interfaces.ts:74](https://github.com/ethereumjs/ethereumjs-monorepo
 
 > **chunkRead**: `boolean`
 
-Defined in: [interfaces.ts:72](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L72)
+Defined in: [interfaces.ts:80](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L80)
 
 ***
 
@@ -36,7 +36,7 @@ Defined in: [interfaces.ts:72](https://github.com/ethereumjs/ethereumjs-monorepo
 
 > **chunkWrite**: `boolean`
 
-Defined in: [interfaces.ts:73](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L73)
+Defined in: [interfaces.ts:81](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L81)
 
 ***
 
@@ -44,7 +44,7 @@ Defined in: [interfaces.ts:73](https://github.com/ethereumjs/ethereumjs-monorepo
 
 > **stemRead**: `boolean`
 
-Defined in: [interfaces.ts:70](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L70)
+Defined in: [interfaces.ts:78](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L78)
 
 ***
 
@@ -52,4 +52,4 @@ Defined in: [interfaces.ts:70](https://github.com/ethereumjs/ethereumjs-monorepo
 
 > **stemWrite**: `boolean`
 
-Defined in: [interfaces.ts:71](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L71)
+Defined in: [interfaces.ts:79](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L79)

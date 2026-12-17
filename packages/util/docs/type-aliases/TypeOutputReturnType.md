@@ -8,7 +8,7 @@
 
 > **TypeOutputReturnType** = `object`
 
-Defined in: [packages/util/src/types.ts:68](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/types.ts#L68)
+Defined in: [packages/util/src/types.ts:66](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/types.ts#L66)
 
 Return type map keyed by [TypeOutput](../variables/TypeOutput.md).
 
@@ -18,7 +18,7 @@ Return type map keyed by [TypeOutput](../variables/TypeOutput.md).
 
 > **0**: `number`
 
-Defined in: [packages/util/src/types.ts:69](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/types.ts#L69)
+Defined in: [packages/util/src/types.ts:67](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/types.ts#L67)
 
 ***
 
@@ -26,7 +26,7 @@ Defined in: [packages/util/src/types.ts:69](https://github.com/ethereumjs/ethere
 
 > **1**: `bigint`
 
-Defined in: [packages/util/src/types.ts:70](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/types.ts#L70)
+Defined in: [packages/util/src/types.ts:68](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/types.ts#L68)
 
 ***
 
@@ -34,7 +34,7 @@ Defined in: [packages/util/src/types.ts:70](https://github.com/ethereumjs/ethere
 
 > **2**: `Uint8Array`
 
-Defined in: [packages/util/src/types.ts:71](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/types.ts#L71)
+Defined in: [packages/util/src/types.ts:69](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/types.ts#L69)
 
 ***
 
@@ -42,4 +42,4 @@ Defined in: [packages/util/src/types.ts:71](https://github.com/ethereumjs/ethere
 
 > **3**: [`PrefixedHexString`](PrefixedHexString.md)
 
-Defined in: [packages/util/src/types.ts:72](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/types.ts#L72)
+Defined in: [packages/util/src/types.ts:70](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/types.ts#L70)

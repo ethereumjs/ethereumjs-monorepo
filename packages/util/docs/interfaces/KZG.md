@@ -6,9 +6,11 @@
 
 # Interface: KZG
 
-Defined in: [packages/util/src/kzg.ts:4](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/kzg.ts#L4)
+Defined in: [packages/util/src/kzg.ts:6](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/kzg.ts#L6)
 
-Interface for an externally provided kzg library used when creating blob transactions
+Caller-injected KZG backend for EIP-4844 blobs and EIP-7594 peerdas cells.
+
+EthereumJS does not ship a trusted setup; wire an implementation through tx `customCrypto.kzg`.
 
 ## Methods
 
@@ -16,7 +18,7 @@ Interface for an externally provided kzg library used when creating blob transac
 
 > **blobToKzgCommitment**(`blob`): `string`
 
-Defined in: [packages/util/src/kzg.ts:6](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/kzg.ts#L6)
+Defined in: [packages/util/src/kzg.ts:8](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/kzg.ts#L8)
 
 #### Parameters
 
@@ -34,7 +36,7 @@ Defined in: [packages/util/src/kzg.ts:6](https://github.com/ethereumjs/ethereumj
 
 > **computeBlobProof**(`blob`, `commitment`): `string`
 
-Defined in: [packages/util/src/kzg.ts:7](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/kzg.ts#L7)
+Defined in: [packages/util/src/kzg.ts:9](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/kzg.ts#L9)
 
 #### Parameters
 
@@ -56,7 +58,7 @@ Defined in: [packages/util/src/kzg.ts:7](https://github.com/ethereumjs/ethereumj
 
 > **computeCells**(`blob`): `string`[]
 
-Defined in: [packages/util/src/kzg.ts:15](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/kzg.ts#L15)
+Defined in: [packages/util/src/kzg.ts:17](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/kzg.ts#L17)
 
 #### Parameters
 
@@ -74,7 +76,7 @@ Defined in: [packages/util/src/kzg.ts:15](https://github.com/ethereumjs/ethereum
 
 > **computeCellsAndProofs**(`blob`): \[`string`[], `string`[]\]
 
-Defined in: [packages/util/src/kzg.ts:16](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/kzg.ts#L16)
+Defined in: [packages/util/src/kzg.ts:18](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/kzg.ts#L18)
 
 #### Parameters
 
@@ -92,7 +94,7 @@ Defined in: [packages/util/src/kzg.ts:16](https://github.com/ethereumjs/ethereum
 
 > **recoverCellsAndProofs**(`indices`, `cells`): \[`string`[], `string`[]\]
 
-Defined in: [packages/util/src/kzg.ts:17](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/kzg.ts#L17)
+Defined in: [packages/util/src/kzg.ts:19](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/kzg.ts#L19)
 
 #### Parameters
 
@@ -114,7 +116,7 @@ Defined in: [packages/util/src/kzg.ts:17](https://github.com/ethereumjs/ethereum
 
 > **verifyBlobProofBatch**(`blobs`, `expectedKZGCommitments`, `KZGProofs`): `boolean`
 
-Defined in: [packages/util/src/kzg.ts:9](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/kzg.ts#L9)
+Defined in: [packages/util/src/kzg.ts:11](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/kzg.ts#L11)
 
 #### Parameters
 
@@ -140,7 +142,7 @@ Defined in: [packages/util/src/kzg.ts:9](https://github.com/ethereumjs/ethereumj
 
 > **verifyCellKzgProofBatch**(`commitments`, `indices`, `cells`, `proofs`): `boolean`
 
-Defined in: [packages/util/src/kzg.ts:18](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/kzg.ts#L18)
+Defined in: [packages/util/src/kzg.ts:20](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/kzg.ts#L20)
 
 #### Parameters
 
@@ -170,7 +172,7 @@ Defined in: [packages/util/src/kzg.ts:18](https://github.com/ethereumjs/ethereum
 
 > **verifyProof**(`polynomialKZG`, `z`, `y`, `KZGProof`): `boolean`
 
-Defined in: [packages/util/src/kzg.ts:8](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/kzg.ts#L8)
+Defined in: [packages/util/src/kzg.ts:10](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/kzg.ts#L10)
 
 #### Parameters
 

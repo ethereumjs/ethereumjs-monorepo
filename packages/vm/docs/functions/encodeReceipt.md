@@ -8,7 +8,7 @@
 
 > **encodeReceipt**(`receipt`, `txType`): `Uint8Array`\<`ArrayBufferLike`\>
 
-Defined in: [vm/src/runBlock.ts:949](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/vm/src/runBlock.ts#L949)
+Defined in: [vm/src/runBlock.ts:1014](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/vm/src/runBlock.ts#L1014)
 
 Returns the encoded tx receipt.
 

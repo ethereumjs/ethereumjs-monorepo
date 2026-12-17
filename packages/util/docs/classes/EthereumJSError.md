@@ -6,9 +6,11 @@
 
 # Class: EthereumJSError\<T\>
 
-Defined in: [packages/rlp/src/errors.ts:26](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/rlp/src/errors.ts#L26)
+Defined in: [packages/rlp/src/errors.ts:22](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/rlp/src/errors.ts#L22)
 
-Generic EthereumJS error with attached metadata
+`Error` subclass with structured `type` metadata (at least a `code` string).
+
+Message defaults to `type.code` when omitted.
 
 ## Extends
 
@@ -26,7 +28,7 @@ Generic EthereumJS error with attached metadata
 
 > **new EthereumJSError**\<`T`\>(`type`, `message?`, `stack?`): `EthereumJSError`\<`T`\>
 
-Defined in: [packages/rlp/src/errors.ts:28](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/rlp/src/errors.ts#L28)
+Defined in: [packages/rlp/src/errors.ts:24](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/rlp/src/errors.ts#L24)
 
 #### Parameters
 
@@ -56,7 +58,7 @@ Defined in: [packages/rlp/src/errors.ts:28](https://github.com/ethereumjs/ethere
 
 > **message**: `string`
 
-Defined in: node\_modules/typescript-6/lib/lib.es5.d.ts:1075
+Defined in: node\_modules/@typescript/old/lib/lib.es5.d.ts:1075
 
 #### Inherited from
 
@@ -68,7 +70,7 @@ Defined in: node\_modules/typescript-6/lib/lib.es5.d.ts:1075
 
 > **name**: `string`
 
-Defined in: node\_modules/typescript-6/lib/lib.es5.d.ts:1074
+Defined in: node\_modules/@typescript/old/lib/lib.es5.d.ts:1074
 
 #### Inherited from
 
@@ -80,7 +82,7 @@ Defined in: node\_modules/typescript-6/lib/lib.es5.d.ts:1074
 
 > `optional` **stack?**: `string`
 
-Defined in: node\_modules/typescript-6/lib/lib.es5.d.ts:1076
+Defined in: node\_modules/@typescript/old/lib/lib.es5.d.ts:1076
 
 #### Inherited from
 
@@ -92,7 +94,7 @@ Defined in: node\_modules/typescript-6/lib/lib.es5.d.ts:1076
 
 > **type**: `T`
 
-Defined in: [packages/rlp/src/errors.ts:27](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/rlp/src/errors.ts#L27)
+Defined in: [packages/rlp/src/errors.ts:23](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/rlp/src/errors.ts#L23)
 
 ***
 
@@ -144,7 +146,9 @@ Defined in: node\_modules/@types/node/globals.d.ts:145
 
 > **getMetadata**(): [`EthereumJSErrorMetaData`](../type-aliases/EthereumJSErrorMetaData.md)
 
-Defined in: [packages/rlp/src/errors.ts:34](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/rlp/src/errors.ts#L34)
+Defined in: [packages/rlp/src/errors.ts:31](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/rlp/src/errors.ts#L31)
+
+Shallow copy of `type` for handlers that should not mutate the error.
 
 #### Returns
 
@@ -156,9 +160,9 @@ Defined in: [packages/rlp/src/errors.ts:34](https://github.com/ethereumjs/ethere
 
 > **toObject**(): [`EthereumJSErrorObject`](../type-aliases/EthereumJSErrorObject.md)
 
-Defined in: [packages/rlp/src/errors.ts:41](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/rlp/src/errors.ts#L41)
+Defined in: [packages/rlp/src/errors.ts:36](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/rlp/src/errors.ts#L36)
 
-Get the metadata and the stacktrace for the error.
+Flatten message, stack, constructor name, and metadata for logs or IPC.
 
 #### Returns
 

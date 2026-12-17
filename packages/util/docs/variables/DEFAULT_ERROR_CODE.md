@@ -8,6 +8,6 @@
 
 > `const` **DEFAULT\_ERROR\_CODE**: `"ETHEREUMJS_DEFAULT_ERROR_CODE"` = `'ETHEREUMJS_DEFAULT_ERROR_CODE'`
 
-Defined in: [packages/rlp/src/errors.ts:21](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/rlp/src/errors.ts#L21)
+Defined in: [packages/rlp/src/errors.ts:15](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/rlp/src/errors.ts#L15)
 
-Fallback error code when none is provided.
+`code` used by [EthereumJSErrorWithoutCode](../functions/EthereumJSErrorWithoutCode.md) until callers pass an explicit code.

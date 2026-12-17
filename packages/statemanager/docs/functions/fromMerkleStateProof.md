@@ -8,7 +8,7 @@
 
 > **fromMerkleStateProof**(`proof`, `safe?`, `opts?`): `Promise`\<[`MerkleStateManager`](../classes/MerkleStateManager.md)\>
 
-Defined in: [proof/merkle.ts:119](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/proof/merkle.ts#L119)
+Defined in: [packages/statemanager/src/proof/merkle.ts:119](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/proof/merkle.ts#L119)
 
 Create a [MerkleStateManager](../classes/MerkleStateManager.md) preloaded with EIP-1186 proof data.
 

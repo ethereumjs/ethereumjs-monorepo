@@ -8,7 +8,7 @@
 
 > **createBlockHeader**(`headerData?`, `opts?`): [`BlockHeader`](../classes/BlockHeader.md)
 
-Defined in: [header/constructors.ts:15](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/header/constructors.ts#L15)
+Defined in: [header/constructors.ts:80](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/header/constructors.ts#L80)
 
 Instantiate a block header from [HeaderData](../interfaces/HeaderData.md).
 

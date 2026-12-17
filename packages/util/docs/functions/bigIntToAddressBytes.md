@@ -8,9 +8,9 @@
 
 > **bigIntToAddressBytes**(`value`, `strict?`): `Uint8Array`
 
-Defined in: [packages/util/src/bytes.ts:365](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/bytes.ts#L365)
+Defined in: [packages/util/src/bytes.ts:463](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/bytes.ts#L463)
 
-Encode a bigint as a 20-byte address.
+Encode a bigint as a 20-byte address (left-padded with zeros).
 
 ## Parameters
 

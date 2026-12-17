@@ -37,7 +37,7 @@ export function chargeSstoreAccessEIP8038(
 }
 
 /**
- * SSTORE write-cost / refunds per the Amsterdam gas schedule (EIP-8038, experimental):
+ * SSTORE write-cost / refunds per the Amsterdam gas schedule (EIP-8038):
  * - a flat `storageWriteGas` is charged on the first change to the slot in
  *   the transaction, refunded if the slot is restored to its original value
  * - clearing an originally non-zero slot refunds `refundStorageClearGas`

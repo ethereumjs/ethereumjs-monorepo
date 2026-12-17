@@ -8,6 +8,6 @@
 
 > **EOACode7702AuthorizationListBytesItemUnsigned** = \[`Uint8Array`, `Uint8Array`, `Uint8Array`\]
 
-Defined in: [packages/util/src/types.ts:164](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/types.ts#L164)
+Defined in: [packages/util/src/types.ts:155](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/types.ts#L155)
 
 Unsigned EIP-7702 authorization tuple in bytes form.

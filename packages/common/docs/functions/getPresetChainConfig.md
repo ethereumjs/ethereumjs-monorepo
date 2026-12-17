@@ -8,9 +8,11 @@
 
 > **getPresetChainConfig**(`chain`): [`ChainConfig`](../interfaces/ChainConfig.md)
 
-Defined in: [utils.ts:308](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/utils.ts#L308)
+Defined in: [utils.ts:352](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/utils.ts#L352)
 
-Return the preset chain config for one of the predefined chain configurations
+Resolve a bundled preset [ChainConfig](../interfaces/ChainConfig.md) by network name or chain ID, defaulting to [Mainnet](../variables/Mainnet.md).
+
+Prefer [findPresetChainConfig](findPresetChainConfig.md) when an unknown id should not silently map to mainnet.
 
 ## Parameters
 
@@ -18,10 +20,6 @@ Return the preset chain config for one of the predefined chain configurations
 
 `string` \| `number`
 
-the representing a network name (e.g. 'mainnet') or number representing the chain ID
-
 ## Returns
 
 [`ChainConfig`](../interfaces/ChainConfig.md)
-
-a [ChainConfig](../interfaces/ChainConfig.md)

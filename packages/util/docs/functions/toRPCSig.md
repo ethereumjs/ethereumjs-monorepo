@@ -8,10 +8,9 @@
 
 > **toRPCSig**(`v`, `r`, `s`, `chainId?`): `string`
 
-Defined in: [packages/util/src/signature.ts:69](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/signature.ts#L69)
+Defined in: [packages/util/src/signature.ts:76](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/signature.ts#L76)
 
-Convert signature parameters into the format of `eth_sign` RPC method.
-NOTE: Accepts `v === 0 | v === 1` for EIP1559 transactions
+Pack `(r, s, v)` into the 65-byte `eth_sign` / Bitcoin-style hex signature string.
 
 ## Parameters
 
@@ -35,4 +34,6 @@ NOTE: Accepts `v === 0 | v === 1` for EIP1559 transactions
 
 `string`
 
-Signature
+## Throws
+
+If `v` does not yield recovery id `0` or `1` after [calculateSigRecovery](calculateSigRecovery.md)

@@ -8,7 +8,7 @@
 
 > **createTxFromRPC**\<`T`\>(`txData`, `txOptions?`): `Promise`\<[`Transaction`](../interfaces/Transaction.md)\[`T`\]\>
 
-Defined in: [transactionFactory.ts:114](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/transactionFactory.ts#L114)
+Defined in: [transactionFactory.ts:86](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/transactionFactory.ts#L86)
 
 Instantiate a transaction from JSON-RPC fields (`eth_getTransactionByHash` shape).
 

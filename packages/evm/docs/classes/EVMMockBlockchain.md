@@ -6,7 +6,7 @@
 
 # Class: EVMMockBlockchain
 
-Defined in: [types.ts:617](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L617)
+Defined in: [types.ts:651](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L651)
 
 In-memory mock blockchain for tests and stand-alone [createEVM](../functions/createEVM.md) defaults.
 
@@ -30,7 +30,7 @@ In-memory mock blockchain for tests and stand-alone [createEVM](../functions/cre
 
 > **getBlock**(): `Promise`\<\{ `hash`: `Uint8Array`\<`ArrayBuffer`\>; \}\>
 
-Defined in: [types.ts:618](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L618)
+Defined in: [types.ts:652](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L652)
 
 #### Returns
 
@@ -46,7 +46,7 @@ Defined in: [types.ts:618](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > **putBlock**(): `Promise`\<`void`\>
 
-Defined in: [types.ts:625](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L625)
+Defined in: [types.ts:659](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L659)
 
 #### Returns
 
@@ -62,7 +62,7 @@ Defined in: [types.ts:625](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > **shallowCopy**(): `EVMMockBlockchain`
 
-Defined in: [types.ts:626](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L626)
+Defined in: [types.ts:660](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L660)
 
 #### Returns
 

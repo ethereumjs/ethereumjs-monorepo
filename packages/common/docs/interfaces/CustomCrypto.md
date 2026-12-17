@@ -6,9 +6,9 @@
 
 # Interface: CustomCrypto
 
-Defined in: [types.ts:87](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/types.ts#L87)
+Defined in: [types.ts:127](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/types.ts#L127)
 
-CustomCrypto type.
+Optional replacements for default Noble crypto used across EthereumJS when injected via [BaseOpts.customCrypto](BaseOpts.md#customcrypto).
 
 ## Properties
 
@@ -16,7 +16,9 @@ CustomCrypto type.
 
 > `optional` **ecdsaRecover?**: (`sig`, `recId`, `hash`) => `Uint8Array`
 
-Defined in: [types.ts:101](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/types.ts#L101)
+Defined in: [types.ts:143](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/types.ts#L143)
+
+Compact-signature ECDSA public-key recovery helper.
 
 #### Parameters
 
@@ -42,7 +44,9 @@ Defined in: [types.ts:101](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > `optional` **ecrecover?**: (`msgHash`, `v`, `r`, `s`, `chainId?`) => `Uint8Array`
 
-Defined in: [types.ts:92](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/types.ts#L92)
+Defined in: [types.ts:131](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/types.ts#L131)
+
+Recover signer public key bytes from an ECDSA signature and message hash.
 
 #### Parameters
 
@@ -74,27 +78,29 @@ Defined in: [types.ts:92](https://github.com/ethereumjs/ethereumjs-monorepo/blob
 
 ### ecsign?
 
-> `optional` **ecsign?**: (`message`, `secretKey`, `opts?`) => `Uint8Array`\<`ArrayBufferLike`\> & `Uint8Array`\<`ArrayBuffer`\>
+> `optional` **ecsign?**: (`message`, `secretKey`, `opts?`) => `Uint8Array`\<`ArrayBuffer`\>
 
-Defined in: [types.ts:100](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/types.ts#L100)
+Defined in: [types.ts:141](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/types.ts#L141)
+
+secp256k1 sign hook compatible with `@noble/curves` (transaction signing).
 
 #### Parameters
 
 ##### message
 
-`TArg`\<`Uint8Array`\<`ArrayBufferLike`\>\>
+`Uint8Array`
 
 ##### secretKey
 
-`TArg`\<`Uint8Array`\<`ArrayBufferLike`\>\>
+`Uint8Array`
 
 ##### opts?
 
-`TArg`\<`ECDSASignOpts`\>
+`ECDSASignOpts`
 
 #### Returns
 
-`Uint8Array`\<`ArrayBufferLike`\> & `Uint8Array`\<`ArrayBuffer`\>
+`Uint8Array`\<`ArrayBuffer`\>
 
 ***
 
@@ -102,9 +108,9 @@ Defined in: [types.ts:100](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > `optional` **keccak256?**: (`msg`) => `Uint8Array`
 
-Defined in: [types.ts:91](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/types.ts#L91)
+Defined in: [types.ts:129](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/types.ts#L129)
 
-Interface for providing custom cryptographic primitives in place of `ethereum-cryptography` variants
+Keccak-256 digest; used for addresses, trie nodes, and many hashes.
 
 #### Parameters
 
@@ -122,7 +128,9 @@ Interface for providing custom cryptographic primitives in place of `ethereum-cr
 
 > `optional` **kzg?**: `KZG`
 
-Defined in: [types.ts:102](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/types.ts#L102)
+Defined in: [types.ts:145](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/types.ts#L145)
+
+KZG backend for blob transactions and 4844 precompile paths when wired by the caller.
 
 ***
 
@@ -130,7 +138,9 @@ Defined in: [types.ts:102](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > `optional` **sha256?**: (`msg`) => `Uint8Array`
 
-Defined in: [types.ts:99](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/types.ts#L99)
+Defined in: [types.ts:139](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/types.ts#L139)
+
+SHA-256 digest where the stack requires it (not the primary Ethereum hash).
 
 #### Parameters
 

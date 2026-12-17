@@ -8,9 +8,9 @@
 
 > **createWithdrawal**(`withdrawalData`): [`Withdrawal`](../classes/Withdrawal.md)
 
-Defined in: [packages/util/src/withdrawal.ts:108](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/withdrawal.ts#L108)
+Defined in: [packages/util/src/withdrawal.ts:97](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/withdrawal.ts#L97)
 
-Creates a validator withdrawal request to be submitted to the consensus layer
+Build a [Withdrawal](../classes/Withdrawal.md) from plain fields (`amount` in gwei).
 
 ## Parameters
 
@@ -18,11 +18,6 @@ Creates a validator withdrawal request to be submitted to the consensus layer
 
 [`WithdrawalData`](../type-aliases/WithdrawalData.md)
 
-the consensus layer index and validator index values for the
-validator requesting the withdrawal and the address and withdrawal amount of the request
-
 ## Returns
 
 [`Withdrawal`](../classes/Withdrawal.md)
-
-a [Withdrawal](../classes/Withdrawal.md) object

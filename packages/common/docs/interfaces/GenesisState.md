@@ -6,28 +6,15 @@
 
 # Interface: GenesisState
 
-Defined in: [gethGenesis.ts:144](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/gethGenesis.ts#L144)
+Defined in: [gethGenesis.ts:133](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/gethGenesis.ts#L133)
 
-If you are using a custom chain [Common](../classes/Common.md), pass the genesis state.
-
-Pattern 1 (with genesis state see GenesisState for format):
-
-```javascript
-{
-  '0x0...01': '0x100', // For EoA
-}
-```
-
-Pattern 2 (with complex genesis state, containing contract accounts and storage).
-Note that in [AccountState](../type-aliases/AccountState.md) there are two
-accepted types. This allows to easily insert accounts in the genesis state:
-
-A complex genesis state with Contract and EoA states would have the following format:
+Initial world state for custom chains: hex balance per address, or an [AccountState](../type-aliases/AccountState.md) tuple
+with nonce, bytecode, and storage pairs for contracts.
 
 ```javascript
 {
-  '0x0...01': '0x100', // For EoA
-  '0x0...02': ['0x1', '0xRUNTIME_BYTECODE', [[storageKey1, storageValue1], [storageKey2, storageValue2]]] // For contracts
+  '0x0…01': '0x100',
+  '0x0…02': ['0x1', '0xRUNTIME_BYTECODE', [['0xkey', '0xval']]],
 }
 ```
 

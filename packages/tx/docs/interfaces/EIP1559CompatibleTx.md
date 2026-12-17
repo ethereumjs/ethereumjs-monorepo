@@ -6,7 +6,7 @@
 
 # Interface: EIP1559CompatibleTx\<T\>
 
-Defined in: [types.ts:293](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L293)
+Defined in: [types.ts:304](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L304)
 
 EIP-1559 fee-market transaction.
 
@@ -31,7 +31,7 @@ EIP-1559 fee-market transaction.
 
 > `readonly` **accessList**: [`AccessListBytes`](../type-aliases/AccessListBytes.md)
 
-Defined in: [types.ts:289](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L289)
+Defined in: [types.ts:300](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L300)
 
 #### Inherited from
 
@@ -43,7 +43,7 @@ Defined in: [types.ts:289](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > `readonly` **cache**: [`TransactionCache`](TransactionCache.md)
 
-Defined in: [types.ts:238](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L238)
+Defined in: [types.ts:243](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L243)
 
 #### Inherited from
 
@@ -55,7 +55,7 @@ Defined in: [types.ts:238](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > `readonly` **chainId**: `bigint`
 
-Defined in: [types.ts:282](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L282)
+Defined in: [types.ts:293](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L293)
 
 #### Inherited from
 
@@ -67,7 +67,7 @@ Defined in: [types.ts:282](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > `readonly` **common**: [`Common`](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/docs/classes/Common.md)
 
-Defined in: [types.ts:229](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L229)
+Defined in: [types.ts:234](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L234)
 
 #### Inherited from
 
@@ -79,7 +79,7 @@ Defined in: [types.ts:229](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > `readonly` **data**: `Uint8Array`
 
-Defined in: [types.ts:234](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L234)
+Defined in: [types.ts:239](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L239)
 
 #### Inherited from
 
@@ -91,7 +91,7 @@ Defined in: [types.ts:234](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > `readonly` **gasLimit**: `bigint`
 
-Defined in: [types.ts:231](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L231)
+Defined in: [types.ts:236](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L236)
 
 #### Inherited from
 
@@ -103,7 +103,7 @@ Defined in: [types.ts:231](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > `readonly` **maxFeePerGas**: `bigint`
 
-Defined in: [types.ts:296](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L296)
+Defined in: [types.ts:307](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L307)
 
 ***
 
@@ -111,7 +111,7 @@ Defined in: [types.ts:296](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > `readonly` **maxPriorityFeePerGas**: `bigint`
 
-Defined in: [types.ts:295](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L295)
+Defined in: [types.ts:306](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L306)
 
 ***
 
@@ -119,7 +119,7 @@ Defined in: [types.ts:295](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > `readonly` **nonce**: `bigint`
 
-Defined in: [types.ts:230](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L230)
+Defined in: [types.ts:235](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L235)
 
 #### Inherited from
 
@@ -131,7 +131,7 @@ Defined in: [types.ts:230](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > `readonly` `optional` **r?**: `bigint`
 
-Defined in: [types.ts:236](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L236)
+Defined in: [types.ts:241](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L241)
 
 #### Inherited from
 
@@ -143,7 +143,7 @@ Defined in: [types.ts:236](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > `readonly` `optional` **s?**: `bigint`
 
-Defined in: [types.ts:237](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L237)
+Defined in: [types.ts:242](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L242)
 
 #### Inherited from
 
@@ -155,7 +155,7 @@ Defined in: [types.ts:237](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > `readonly` `optional` **to?**: [`Address`](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/docs/classes/Address.md)
 
-Defined in: [types.ts:232](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L232)
+Defined in: [types.ts:237](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L237)
 
 #### Inherited from
 
@@ -167,7 +167,7 @@ Defined in: [types.ts:232](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > **txOptions**: [`TxOptions`](TxOptions.md)
 
-Defined in: [types.ts:241](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L241)
+Defined in: [types.ts:246](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L246)
 
 #### Inherited from
 
@@ -179,7 +179,7 @@ Defined in: [types.ts:241](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > **type**: [`TransactionType`](../type-aliases/TransactionType.md)
 
-Defined in: [types.ts:240](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L240)
+Defined in: [types.ts:245](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L245)
 
 #### Inherited from
 
@@ -191,7 +191,7 @@ Defined in: [types.ts:240](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > `readonly` `optional` **v?**: `bigint`
 
-Defined in: [types.ts:235](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L235)
+Defined in: [types.ts:240](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L240)
 
 #### Inherited from
 
@@ -203,7 +203,7 @@ Defined in: [types.ts:235](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > `readonly` **value**: `bigint`
 
-Defined in: [types.ts:233](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L233)
+Defined in: [types.ts:238](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L238)
 
 #### Inherited from
 
@@ -215,7 +215,7 @@ Defined in: [types.ts:233](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > **addSignature**(`v`, `r`, `s`, `convertV?`): [`Transaction`](Transaction.md)\[`T`\]
 
-Defined in: [types.ts:267](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L267)
+Defined in: [types.ts:278](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L278)
 
 #### Parameters
 
@@ -249,7 +249,7 @@ Defined in: [types.ts:267](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > **errorStr**(): `string`
 
-Defined in: [types.ts:265](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L265)
+Defined in: [types.ts:276](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L276)
 
 #### Returns
 
@@ -265,7 +265,7 @@ Defined in: [types.ts:265](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > **getDataGas**(): `bigint`
 
-Defined in: [types.ts:248](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L248)
+Defined in: [types.ts:253](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L253)
 
 #### Returns
 
@@ -281,7 +281,9 @@ Defined in: [types.ts:248](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > **getHashedMessageToSign**(): `Uint8Array`
 
-Defined in: [types.ts:254](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L254)
+Defined in: [types.ts:265](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L265)
+
+Keccak-256 hash of [TransactionInterface.getMessageToSign](TransactionInterface.md#getmessagetosign).
 
 #### Returns
 
@@ -297,7 +299,7 @@ Defined in: [types.ts:254](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > **getIntrinsicGas**(): `bigint`
 
-Defined in: [types.ts:242](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L242)
+Defined in: [types.ts:247](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L247)
 
 #### Returns
 
@@ -313,7 +315,10 @@ Defined in: [types.ts:242](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > **getMessageToSign**(): `Uint8Array`
 
-Defined in: [types.ts:283](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L283)
+Defined in: [types.ts:294](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L294)
+
+Unsigned signing payload: legacy txs return an RLP field array; typed txs return
+serialized EIP-2718 bytes (`type || RLP(unsignedFields)`, omitting signature fields `yParity`/`r`/`s`).
 
 #### Returns
 
@@ -329,7 +334,7 @@ Defined in: [types.ts:283](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > **getMessageToVerifySignature**(): `Uint8Array`
 
-Defined in: [types.ts:256](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L256)
+Defined in: [types.ts:267](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L267)
 
 #### Returns
 
@@ -345,7 +350,7 @@ Defined in: [types.ts:256](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > **getMinimumGasLimit**(): `bigint`
 
-Defined in: [types.ts:247](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L247)
+Defined in: [types.ts:252](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L252)
 
 `max(intrinsic, calldata floor)` when EIP-7623 is active, otherwise intrinsic.
 Does not include EIP-8037 first-touch state gas.
@@ -364,7 +369,7 @@ Does not include EIP-8037 first-touch state gas.
 
 > **getSenderAddress**(): [`Address`](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/docs/classes/Address.md)
 
-Defined in: [types.ts:261](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L261)
+Defined in: [types.ts:272](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L272)
 
 #### Returns
 
@@ -380,7 +385,7 @@ Defined in: [types.ts:261](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > **getSenderPublicKey**(): `Uint8Array`
 
-Defined in: [types.ts:262](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L262)
+Defined in: [types.ts:273](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L273)
 
 #### Returns
 
@@ -396,7 +401,7 @@ Defined in: [types.ts:262](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > **getUpfrontCost**(): `bigint`
 
-Defined in: [types.ts:249](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L249)
+Defined in: [types.ts:254](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L254)
 
 #### Returns
 
@@ -412,7 +417,7 @@ Defined in: [types.ts:249](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > **getValidationErrors**(): `string`[]
 
-Defined in: [types.ts:257](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L257)
+Defined in: [types.ts:268](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L268)
 
 #### Returns
 
@@ -428,7 +433,7 @@ Defined in: [types.ts:257](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > **hash**(): `Uint8Array`
 
-Defined in: [types.ts:255](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L255)
+Defined in: [types.ts:266](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L266)
 
 #### Returns
 
@@ -444,7 +449,7 @@ Defined in: [types.ts:255](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > **isSigned**(): `boolean`
 
-Defined in: [types.ts:258](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L258)
+Defined in: [types.ts:269](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L269)
 
 #### Returns
 
@@ -460,7 +465,7 @@ Defined in: [types.ts:258](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > **isValid**(): `boolean`
 
-Defined in: [types.ts:259](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L259)
+Defined in: [types.ts:270](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L270)
 
 #### Returns
 
@@ -476,7 +481,7 @@ Defined in: [types.ts:259](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > **raw**(): [`TxValuesArray`](TxValuesArray.md)\[`T`\]
 
-Defined in: [types.ts:251](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L251)
+Defined in: [types.ts:256](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L256)
 
 #### Returns
 
@@ -492,7 +497,9 @@ Defined in: [types.ts:251](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > **serialize**(): `Uint8Array`
 
-Defined in: [types.ts:252](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L252)
+Defined in: [types.ts:258](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L258)
+
+Canonical on-chain or mempool encoding (EIP-2718 type byte + RLP for typed txs; RLP list for legacy).
 
 #### Returns
 
@@ -508,7 +515,7 @@ Defined in: [types.ts:252](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > **sign**(`privateKey`, `extraEntropy?`): [`Transaction`](Transaction.md)\[`T`\]
 
-Defined in: [types.ts:263](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L263)
+Defined in: [types.ts:274](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L274)
 
 #### Parameters
 
@@ -534,7 +541,7 @@ Defined in: [types.ts:263](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > **supports**(`capability`): `boolean`
 
-Defined in: [types.ts:239](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L239)
+Defined in: [types.ts:244](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L244)
 
 #### Parameters
 
@@ -556,7 +563,7 @@ Defined in: [types.ts:239](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > **toCreationAddress**(): `boolean`
 
-Defined in: [types.ts:250](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L250)
+Defined in: [types.ts:255](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L255)
 
 #### Returns
 
@@ -572,7 +579,7 @@ Defined in: [types.ts:250](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > **toJSON**(): [`JSONTx`](JSONTx.md)
 
-Defined in: [types.ts:264](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L264)
+Defined in: [types.ts:275](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L275)
 
 #### Returns
 
@@ -588,7 +595,7 @@ Defined in: [types.ts:264](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > **verifySignature**(): `boolean`
 
-Defined in: [types.ts:260](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L260)
+Defined in: [types.ts:271](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L271)
 
 #### Returns
 

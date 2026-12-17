@@ -8,7 +8,7 @@
 
 > **EVMBLSInterface** = `object`
 
-Defined in: [types.ts:546](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L546)
+Defined in: [types.ts:580](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L580)
 
 High level wrapper for BLS libraries used
 for the BLS precompiles
@@ -19,7 +19,7 @@ for the BLS precompiles
 
 > **addG1**(`input`): `Uint8Array`
 
-Defined in: [types.ts:548](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L548)
+Defined in: [types.ts:582](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L582)
 
 #### Parameters
 
@@ -37,7 +37,7 @@ Defined in: [types.ts:548](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > **addG2**(`input`): `Uint8Array`
 
-Defined in: [types.ts:549](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L549)
+Defined in: [types.ts:583](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L583)
 
 #### Parameters
 
@@ -55,7 +55,7 @@ Defined in: [types.ts:549](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > `optional` **init**(): `void`
 
-Defined in: [types.ts:547](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L547)
+Defined in: [types.ts:581](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L581)
 
 #### Returns
 
@@ -67,7 +67,7 @@ Defined in: [types.ts:547](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > **mapFP2toG2**(`input`): `Uint8Array`
 
-Defined in: [types.ts:551](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L551)
+Defined in: [types.ts:585](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L585)
 
 #### Parameters
 
@@ -85,7 +85,7 @@ Defined in: [types.ts:551](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > **mapFPtoG1**(`input`): `Uint8Array`
 
-Defined in: [types.ts:550](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L550)
+Defined in: [types.ts:584](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L584)
 
 #### Parameters
 
@@ -103,7 +103,7 @@ Defined in: [types.ts:550](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > **msmG1**(`input`): `Uint8Array`
 
-Defined in: [types.ts:552](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L552)
+Defined in: [types.ts:586](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L586)
 
 #### Parameters
 
@@ -121,7 +121,7 @@ Defined in: [types.ts:552](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > **msmG2**(`input`): `Uint8Array`
 
-Defined in: [types.ts:553](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L553)
+Defined in: [types.ts:587](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L587)
 
 #### Parameters
 
@@ -139,7 +139,7 @@ Defined in: [types.ts:553](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > **pairingCheck**(`input`): `Uint8Array`
 
-Defined in: [types.ts:554](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L554)
+Defined in: [types.ts:588](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L588)
 
 #### Parameters
 

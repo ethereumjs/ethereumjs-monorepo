@@ -8,9 +8,9 @@
 
 > **parseGethGenesis**(`gethGenesis`, `name?`): `object`
 
-Defined in: [utils.ts:281](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/utils.ts#L281)
+Defined in: [utils.ts:291](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/utils.ts#L291)
 
-Parses a genesis object exported from Geth into parameters for Common instance
+Validate and convert Geth genesis JSON into a partial [ChainConfig](../interfaces/ChainConfig.md)-compatible object.
 
 ## Parameters
 
@@ -18,19 +18,15 @@ Parses a genesis object exported from Geth into parameters for Common instance
 
 [`GethGenesis`](../interfaces/GethGenesis.md)
 
-GethGenesis object
-
 ### name?
 
 `string`
 
-optional chain name
+When set, overrides [GethGenesis.name](../interfaces/GethGenesis.md#name) on the parsed config.
 
 ## Returns
 
 `object`
-
-parsed params
 
 ### bootstrapNodes
 
@@ -60,6 +56,14 @@ parsed params
 
 > **baseFeePerGas**: `number` \| `` `0x${string}` `` \| `null` \| `undefined`
 
+#### genesis.blobGasUsed?
+
+> `optional` **blobGasUsed?**: `` `0x${string}` ``
+
+#### genesis.blockAccessListHash?
+
+> `optional` **blockAccessListHash?**: `` `0x${string}` ``
+
 #### genesis.coinbase
 
 > **coinbase**: `` `0x${string}` `` \| `undefined`
@@ -88,9 +92,17 @@ parsed params
 
 > **nonce**: `` `0x${string}` ``
 
+#### genesis.parentBeaconBlockRoot?
+
+> `optional` **parentBeaconBlockRoot?**: `` `0x${string}` ``
+
 #### genesis.requestsHash
 
 > **requestsHash**: `string` \| `undefined`
+
+#### genesis.slotNumber?
+
+> `optional` **slotNumber?**: `` `0x${string}` ``
 
 #### genesis.timestamp
 
@@ -107,3 +119,7 @@ parsed params
 ### name
 
 > **name**: `string` \| `undefined`
+
+## Throws
+
+When required fields are missing or fork/blob schedule data is inconsistent.

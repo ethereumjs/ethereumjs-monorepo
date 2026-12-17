@@ -59,4 +59,21 @@ describe('[VM/estimateTxGasDimensions]: first-touch state gas', () => {
     assert.strictEqual(estimate.estimatedStateGas, 0n)
     assert.strictEqual(estimate.recommendedGasLimit, estimate.minimumGasLimit)
   })
+
+  it('prices an unsigned EIP-2780 self-transfer using the provided sender override', async () => {
+    const vm = await createVM({ common })
+    await vm.stateManager.putAccount(sender, new Account(0n, BigInt(1e18)))
+
+    const unsignedSelfSend = createLegacyTx(
+      { gasLimit: 12_000n, gasPrice: 10n, value: 1n, to: sender },
+      { common },
+    )
+
+    const estimate = await estimateTxGasDimensions(vm, unsignedSelfSend, { sender })
+    assert.strictEqual(estimate.intrinsicRegular, 12_000n)
+    assert.strictEqual(estimate.floor, 12_000n)
+    assert.strictEqual(estimate.minimumGasLimit, 12_000n)
+    assert.strictEqual(estimate.estimatedStateGas, 0n)
+    assert.strictEqual(estimate.recommendedGasLimit, 12_000n)
+  })
 })

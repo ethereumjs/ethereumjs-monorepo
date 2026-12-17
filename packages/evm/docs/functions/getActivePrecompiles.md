@@ -8,7 +8,7 @@
 
 > **getActivePrecompiles**(`common`, `customPrecompiles?`): `Map`\<`string`, [`PrecompileFunc`](../interfaces/PrecompileFunc.md)\>
 
-Defined in: [precompiles/index.ts:298](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/precompiles/index.ts#L298)
+Defined in: [precompiles/index.ts:301](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/precompiles/index.ts#L301)
 
 Returns the precompile map active for `common`, merged with optional custom entries.
 

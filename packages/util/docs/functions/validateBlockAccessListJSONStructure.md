@@ -8,7 +8,7 @@
 
 > **validateBlockAccessListJSONStructure**(`json`): `void`
 
-Defined in: [packages/util/src/bal/validation.ts:78](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/bal/validation.ts#L78)
+Defined in: [packages/util/src/bal/validation.ts:71](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/bal/validation.ts#L71)
 
 Validates lexicographic ordering, uniqueness, and field constraints of a
 block access list in JSON fixture / Engine API form.
@@ -25,7 +25,3 @@ duplicate accounts are not silently merged.
 ## Returns
 
 `void`
-
-## Remarks
-
-Experimental (Amsterdam): may change on patch releases.

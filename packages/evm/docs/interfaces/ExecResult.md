@@ -6,7 +6,7 @@
 
 # Interface: ExecResult
 
-Defined in: [types.ts:492](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L492)
+Defined in: [types.ts:528](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L528)
 
 Result of executing a call via the [EVM](../classes/EVM.md).
 
@@ -16,7 +16,7 @@ Result of executing a call via the [EVM](../classes/EVM.md).
 
 > `optional` **blobGasUsed?**: `bigint`
 
-Defined in: [types.ts:531](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L531)
+Defined in: [types.ts:567](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L567)
 
 Amount of blob gas consumed by the transaction
 
@@ -26,7 +26,7 @@ Amount of blob gas consumed by the transaction
 
 > `optional` **createdAddresses?**: `Set`\<`` `0x${string}` ``\>
 
-Defined in: [types.ts:523](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L523)
+Defined in: [types.ts:559](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L559)
 
 Map of addresses which were created (used in EIP 6780)
 
@@ -36,7 +36,7 @@ Map of addresses which were created (used in EIP 6780)
 
 > `optional` **exceptionError?**: [`EVMError`](../classes/EVMError.md)
 
-Defined in: [types.ts:497](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L497)
+Defined in: [types.ts:533](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L533)
 
 Description of the exception, if any occurred
 
@@ -46,7 +46,7 @@ Description of the exception, if any occurred
 
 > **executionGasUsed**: `bigint`
 
-Defined in: [types.ts:505](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L505)
+Defined in: [types.ts:541](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L541)
 
 Amount of gas the code used to run
 
@@ -56,7 +56,7 @@ Amount of gas the code used to run
 
 > `optional` **gas?**: `bigint`
 
-Defined in: [types.ts:501](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L501)
+Defined in: [types.ts:537](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L537)
 
 Amount of gas left
 
@@ -66,7 +66,7 @@ Amount of gas left
 
 > `optional` **gasRefund?**: `bigint`
 
-Defined in: [types.ts:527](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L527)
+Defined in: [types.ts:563](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L563)
 
 The gas refund counter
 
@@ -76,7 +76,7 @@ The gas refund counter
 
 > `optional` **logs?**: [`Log`](../type-aliases/Log.md)[]
 
-Defined in: [types.ts:515](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L515)
+Defined in: [types.ts:551](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L551)
 
 Logs emitted during execution (`LOG0`–`LOG4`, and fork-specific synthetic logs such as
 [EIP-7708](https://eips.ethereum.org/EIPS/eip-7708) on `runCall`). Cleared when execution
@@ -88,7 +88,7 @@ reverts. See the package README section on event logs.
 
 > **returnValue**: `Uint8Array`
 
-Defined in: [types.ts:509](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L509)
+Defined in: [types.ts:545](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L545)
 
 Return value from the contract
 
@@ -98,7 +98,7 @@ Return value from the contract
 
 > `optional` **runState?**: `RunState`
 
-Defined in: [types.ts:493](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L493)
+Defined in: [types.ts:529](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L529)
 
 ***
 
@@ -106,7 +106,7 @@ Defined in: [types.ts:493](https://github.com/ethereumjs/ethereumjs-monorepo/blo
 
 > `optional` **selfdestruct?**: [`SelfdestructMap`](../type-aliases/SelfdestructMap.md)
 
-Defined in: [types.ts:519](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L519)
+Defined in: [types.ts:555](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L555)
 
 Selfdestructed accounts mapped to their beneficiary
 
@@ -116,12 +116,8 @@ Selfdestructed accounts mapped to their beneficiary
 
 > `optional` **stateGasSpilled?**: `bigint`
 
-Defined in: [types.ts:539](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L539)
+Defined in: [types.ts:573](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/evm/src/types.ts#L573)
 
 EIP-8037: state gas paid from the frame's regular gas (spilled),
 including spill merged from successful child frames. Propagated to the
 parent frame's spill tracker on success; zeroed on frame failure.
-
-#### Remarks
-
-Experimental (Amsterdam): may change on patch releases.

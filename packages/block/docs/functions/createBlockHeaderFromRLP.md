@@ -8,7 +8,7 @@
 
 > **createBlockHeaderFromRLP**(`serializedHeaderData`, `opts?`): [`BlockHeader`](../classes/BlockHeader.md)
 
-Defined in: [header/constructors.ts:69](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/header/constructors.ts#L69)
+Defined in: [header/constructors.ts:203](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/header/constructors.ts#L203)
 
 Instantiate a block header from RLP-serialized bytes.
 

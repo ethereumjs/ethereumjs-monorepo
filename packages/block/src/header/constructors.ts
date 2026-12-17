@@ -185,6 +185,9 @@ export function createBlockHeaderFromBytesArray(values: BlockHeaderBytes, opts: 
   if (header.common.isActivatedEIP(7685) && requestsHash === undefined) {
     throw EthereumJSErrorWithoutCode('invalid header. requestsHash should be provided')
   }
+  if (header.common.isActivatedEIP(7928) && headerData.blockAccessListHash === undefined) {
+    throw EthereumJSErrorWithoutCode('invalid header. blockAccessListHash should be provided')
+  }
   if (header.common.isActivatedEIP(7843) && headerData.slotNumber === undefined) {
     throw EthereumJSErrorWithoutCode('invalid header. slotNumber should be provided')
   }

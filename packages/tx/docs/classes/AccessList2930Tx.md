@@ -23,13 +23,7 @@ Typed transaction with optional access lists
 
 > **new AccessList2930Tx**(`txData`, `opts?`): `AccessList2930Tx`
 
-Defined in: [2930/tx.ts:85](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/2930/tx.ts#L85)
-
-This constructor takes the values, validates them, assigns them and freezes the object.
-
-It is not recommended to use this constructor directly. Instead use
-the module-level factory functions such as [createAccessList2930Tx](../functions/createAccessList2930Tx.md),
-[createAccessList2930TxFromRLP](../functions/createAccessList2930TxFromRLP.md), and [createAccessList2930TxFromBytesArray](../functions/createAccessList2930TxFromBytesArray.md).
+Defined in: [2930/tx.ts:82](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/2930/tx.ts#L82)
 
 #### Parameters
 
@@ -44,6 +38,11 @@ the module-level factory functions such as [createAccessList2930Tx](../functions
 #### Returns
 
 `AccessList2930Tx`
+
+#### Deprecated
+
+Use the module-level factory functions such as [createAccessList2930Tx](../functions/createAccessList2930Tx.md),
+[createAccessList2930TxFromRLP](../functions/createAccessList2930TxFromRLP.md), and [createAccessList2930TxFromBytesArray](../functions/createAccessList2930TxFromBytesArray.md) instead.
 
 ## Properties
 
@@ -219,7 +218,7 @@ Defined in: [2930/tx.ts:52](https://github.com/ethereumjs/ethereumjs-monorepo/bl
 
 > **addSignature**(`v`, `r`, `s`): `AccessList2930Tx`
 
-Defined in: [2930/tx.ts:295](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/2930/tx.ts#L295)
+Defined in: [2930/tx.ts:292](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/2930/tx.ts#L292)
 
 Adds the provided signature values and returns a new transaction instance.
 
@@ -259,7 +258,7 @@ New `AccessList2930Tx` with the supplied signature
 
 > **errorStr**(): `string`
 
-Defined in: [2930/tx.ts:386](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/2930/tx.ts#L386)
+Defined in: [2930/tx.ts:383](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/2930/tx.ts#L383)
 
 Return a compact error string representation of the object
 
@@ -277,7 +276,7 @@ Return a compact error string representation of the object
 
 > **getDataGas**(): `bigint`
 
-Defined in: [2930/tx.ts:153](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/2930/tx.ts#L153)
+Defined in: [2930/tx.ts:150](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/2930/tx.ts#L150)
 
 The amount of gas paid for the data in this tx
 
@@ -295,7 +294,7 @@ The amount of gas paid for the data in this tx
 
 > **getEffectivePriorityFee**(`baseFee?`): `bigint`
 
-Defined in: [2930/tx.ts:146](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/2930/tx.ts#L146)
+Defined in: [2930/tx.ts:143](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/2930/tx.ts#L143)
 
 #### Parameters
 
@@ -313,7 +312,7 @@ Defined in: [2930/tx.ts:146](https://github.com/ethereumjs/ethereumjs-monorepo/b
 
 > **getHashedMessageToSign**(): `Uint8Array`
 
-Defined in: [2930/tx.ts:257](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/2930/tx.ts#L257)
+Defined in: [2930/tx.ts:254](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/2930/tx.ts#L254)
 
 Returns the hashed serialized unsigned tx, which can be used
 to sign the transaction (e.g. for sending to a hardware wallet).
@@ -337,7 +336,7 @@ Keccak hash of the unsigned transaction payload
 
 > **getIntrinsicGas**(): `bigint`
 
-Defined in: [2930/tx.ts:170](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/2930/tx.ts#L170)
+Defined in: [2930/tx.ts:167](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/2930/tx.ts#L167)
 
 The minimum gas limit which the tx to have to be valid.
 This covers costs as the standard fee (21000 gas), the data fee (paid for each calldata byte),
@@ -358,7 +357,7 @@ to be paid for access lists (EIP-2930) and authority lists (EIP-7702).
 
 > **getMessageToSign**(): `Uint8Array`
 
-Defined in: [2930/tx.ts:245](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/2930/tx.ts#L245)
+Defined in: [2930/tx.ts:242](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/2930/tx.ts#L242)
 
 Returns the raw serialized unsigned tx, which can be used
 to sign the transaction (e.g. for sending to a hardware wallet).
@@ -386,7 +385,7 @@ Serialized unsigned transaction payload
 
 > **getMessageToVerifySignature**(): `Uint8Array`
 
-Defined in: [2930/tx.ts:276](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/2930/tx.ts#L276)
+Defined in: [2930/tx.ts:273](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/2930/tx.ts#L273)
 
 Computes a sha3-256 hash which can be used to verify the signature
 
@@ -406,7 +405,7 @@ Hash used when verifying the signature
 
 > **getMinimumGasLimit**(): `bigint`
 
-Defined in: [2930/tx.ts:178](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/2930/tx.ts#L178)
+Defined in: [2930/tx.ts:175](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/2930/tx.ts#L175)
 
 `max(getIntrinsicGas(), calldata floor)` when EIP-7623 is active, otherwise intrinsic.
 Does not include EIP-8037 first-touch state gas.
@@ -425,7 +424,7 @@ Does not include EIP-8037 first-touch state gas.
 
 > **getSenderAddress**(): [`Address`](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/docs/classes/Address.md)
 
-Defined in: [2930/tx.ts:361](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/2930/tx.ts#L361)
+Defined in: [2930/tx.ts:358](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/2930/tx.ts#L358)
 
 Returns the signer's address recovered from the signature.
 
@@ -445,7 +444,7 @@ Sender [Address](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/p
 
 > **getSenderPublicKey**(): `Uint8Array`
 
-Defined in: [2930/tx.ts:284](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/2930/tx.ts#L284)
+Defined in: [2930/tx.ts:281](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/2930/tx.ts#L281)
 
 Returns the public key of the sender
 
@@ -465,7 +464,7 @@ Sender public key
 
 > **getUpfrontCost**(): `bigint`
 
-Defined in: [2930/tx.ts:160](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/2930/tx.ts#L160)
+Defined in: [2930/tx.ts:157](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/2930/tx.ts#L157)
 
 The up front amount that an account must have for this transaction to be valid
 
@@ -483,7 +482,7 @@ The up front amount that an account must have for this transaction to be valid
 
 > **getValidationErrors**(): `string`[]
 
-Defined in: [2930/tx.ts:338](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/2930/tx.ts#L338)
+Defined in: [2930/tx.ts:335](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/2930/tx.ts#L335)
 
 Runs transaction validation and returns any discovered errors.
 
@@ -503,7 +502,7 @@ Array of validation error messages
 
 > **hash**(): `Uint8Array`
 
-Defined in: [2930/tx.ts:268](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/2930/tx.ts#L268)
+Defined in: [2930/tx.ts:265](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/2930/tx.ts#L265)
 
 Computes a sha3-256 hash of the serialized tx.
 
@@ -526,7 +525,7 @@ Hash of the serialized signed transaction
 
 > **isSigned**(): `boolean`
 
-Defined in: [2930/tx.ts:379](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/2930/tx.ts#L379)
+Defined in: [2930/tx.ts:376](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/2930/tx.ts#L376)
 
 Reports whether the transaction already contains signature values.
 
@@ -546,7 +545,7 @@ true if signature parts are present
 
 > **isValid**(): `boolean`
 
-Defined in: [2930/tx.ts:345](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/2930/tx.ts#L345)
+Defined in: [2930/tx.ts:342](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/2930/tx.ts#L342)
 
 #### Returns
 
@@ -564,7 +563,7 @@ true if the transaction has no validation errors
 
 > **raw**(): `AccessList2930TxValuesArray`
 
-Defined in: [2930/tx.ts:203](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/2930/tx.ts#L203)
+Defined in: [2930/tx.ts:200](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/2930/tx.ts#L200)
 
 Returns a Uint8Array Array of the raw Bytes of the EIP-2930 transaction, in order.
 
@@ -592,7 +591,7 @@ representation for external signing use [AccessList2930Tx.getMessageToSign](#get
 
 > **serialize**(): `Uint8Array`
 
-Defined in: [2930/tx.ts:229](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/2930/tx.ts#L229)
+Defined in: [2930/tx.ts:226](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/2930/tx.ts#L226)
 
 Returns the serialized encoding of the EIP-2930 transaction.
 
@@ -617,7 +616,7 @@ the RLP encoding of the values.
 
 > **sign**(`privateKey`, `extraEntropy?`): `AccessList2930Tx`
 
-Defined in: [2930/tx.ts:371](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/2930/tx.ts#L371)
+Defined in: [2930/tx.ts:368](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/2930/tx.ts#L368)
 
 Signs the transaction with the provided private key and returns a new instance.
 
@@ -651,7 +650,7 @@ Newly signed transaction
 
 > **supports**(`capability`): `boolean`
 
-Defined in: [2930/tx.ts:142](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/2930/tx.ts#L142)
+Defined in: [2930/tx.ts:139](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/2930/tx.ts#L139)
 
 Checks if a tx type defining capability is active
 on a tx, for example the EIP-1559 fee market mechanism
@@ -688,7 +687,7 @@ on all supported capabilities.
 
 > **toCreationAddress**(): `boolean`
 
-Defined in: [2930/tx.ts:186](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/2930/tx.ts#L186)
+Defined in: [2930/tx.ts:183](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/2930/tx.ts#L183)
 
 If the tx's `to` is to the creation address
 
@@ -706,7 +705,7 @@ If the tx's `to` is to the creation address
 
 > **toJSON**(): [`JSONTx`](../interfaces/JSONTx.md)
 
-Defined in: [2930/tx.ts:322](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/2930/tx.ts#L322)
+Defined in: [2930/tx.ts:319](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/2930/tx.ts#L319)
 
 Returns an object with the JSON representation of the transaction
 
@@ -726,7 +725,7 @@ JSON encoding of the transaction
 
 > **verifySignature**(): `boolean`
 
-Defined in: [2930/tx.ts:353](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/2930/tx.ts#L353)
+Defined in: [2930/tx.ts:350](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/2930/tx.ts#L350)
 
 Checks whether the signature currently attached to the transaction is valid.
 

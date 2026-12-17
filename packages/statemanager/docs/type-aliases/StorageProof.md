@@ -8,7 +8,7 @@
 
 > **StorageProof** = `object`
 
-Defined in: [types.ts:97](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/types.ts#L97)
+Defined in: [packages/statemanager/src/types.ts:182](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/types.ts#L182)
 
 Single storage slot entry within an EIP-1186 proof.
 
@@ -18,7 +18,7 @@ Single storage slot entry within an EIP-1186 proof.
 
 > **key**: `PrefixedHexString`
 
-Defined in: [types.ts:98](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/types.ts#L98)
+Defined in: [packages/statemanager/src/types.ts:183](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/types.ts#L183)
 
 ***
 
@@ -26,7 +26,7 @@ Defined in: [types.ts:98](https://github.com/ethereumjs/ethereumjs-monorepo/blob
 
 > **proof**: `PrefixedHexString`[]
 
-Defined in: [types.ts:99](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/types.ts#L99)
+Defined in: [packages/statemanager/src/types.ts:184](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/types.ts#L184)
 
 ***
 
@@ -34,4 +34,4 @@ Defined in: [types.ts:99](https://github.com/ethereumjs/ethereumjs-monorepo/blob
 
 > **value**: `PrefixedHexString`
 
-Defined in: [types.ts:100](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/types.ts#L100)
+Defined in: [packages/statemanager/src/types.ts:185](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/types.ts#L185)

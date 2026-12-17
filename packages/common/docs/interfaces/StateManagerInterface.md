@@ -6,7 +6,7 @@
 
 # Interface: StateManagerInterface
 
-Defined in: [interfaces.ts:177](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L177)
+Defined in: [interfaces.ts:185](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L185)
 
 Core state access surface implemented by EthereumJS state managers.
 
@@ -18,7 +18,9 @@ Matches the `@ethereumjs/statemanager` package API.
 
 > **originalStorageCache**: `object`
 
-Defined in: [interfaces.ts:231](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L231)
+Defined in: [interfaces.ts:253](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L253)
+
+EIP-2929/EIP-2200 original storage values for the active transaction.
 
 #### clear()
 
@@ -52,7 +54,7 @@ Defined in: [interfaces.ts:231](https://github.com/ethereumjs/ethereumjs-monorep
 
 > `optional` **checkChunkWitnessPresent**(`contract`, `programCounter`): `Promise`\<`boolean`\>
 
-Defined in: [interfaces.ts:241](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L241)
+Defined in: [interfaces.ts:307](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L307)
 
 #### Parameters
 
@@ -74,7 +76,9 @@ Defined in: [interfaces.ts:241](https://github.com/ethereumjs/ethereumjs-monorep
 
 > **checkpoint**(): `Promise`\<`void`\>
 
-Defined in: [interfaces.ts:200](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L200)
+Defined in: [interfaces.ts:210](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L210)
+
+Open a reversible journal checkpoint (nested checkpoints supported).
 
 #### Returns
 
@@ -86,7 +90,9 @@ Defined in: [interfaces.ts:200](https://github.com/ethereumjs/ethereumjs-monorep
 
 > **clearCaches**(): `void`
 
-Defined in: [interfaces.ts:247](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L247)
+Defined in: [interfaces.ts:311](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L311)
+
+Drop in-memory caches without changing committed trie state.
 
 #### Returns
 
@@ -98,7 +104,9 @@ Defined in: [interfaces.ts:247](https://github.com/ethereumjs/ethereumjs-monorep
 
 > **clearStorage**(`address`): `Promise`\<`void`\>
 
-Defined in: [interfaces.ts:195](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L195)
+Defined in: [interfaces.ts:207](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L207)
+
+Drop all slots for `address` (e.g. before `SELFDESTRUCT` cleanup).
 
 #### Parameters
 
@@ -116,7 +124,9 @@ Defined in: [interfaces.ts:195](https://github.com/ethereumjs/ethereumjs-monorep
 
 > **commit**(): `Promise`\<`void`\>
 
-Defined in: [interfaces.ts:201](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L201)
+Defined in: [interfaces.ts:212](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L212)
+
+Persist the top checkpoint to the parent journal level.
 
 #### Returns
 
@@ -126,9 +136,9 @@ Defined in: [interfaces.ts:201](https://github.com/ethereumjs/ethereumjs-monorep
 
 ### consumeBAL()?
 
-> `optional` **consumeBAL**(`bal`, `expectedStateRoot?`): `Promise`\<`void`\>
+> `optional` **consumeBAL**(`bal`, `optsOrExpectedStateRoot?`): `Promise`\<`void`\>
 
-Defined in: [interfaces.ts:226](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L226)
+Defined in: [interfaces.ts:236](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L236)
 
 Apply an EIP-7928 block-level access list onto this state (no EVM execution).
 Implementations in `@ethereumjs/statemanager` forward to the shared `consumeBAL()` helper.
@@ -137,19 +147,39 @@ Implementations in `@ethereumjs/statemanager` forward to the shared `consumeBAL(
 
 ##### bal
 
-`BALJSONBlockAccessList`
+`BALInput`
 
-##### expectedStateRoot?
+##### optsOrExpectedStateRoot?
 
-`Uint8Array`\<`ArrayBufferLike`\>
+`Uint8Array`\<`ArrayBufferLike`\> \| [`ConsumeBALOptions`](../type-aliases/ConsumeBALOptions.md)
 
 #### Returns
 
 `Promise`\<`void`\>
 
-#### Remarks
+***
 
-Experimental (Amsterdam): may change on patch releases.
+### consumeBALBatch()?
+
+> `optional` **consumeBALBatch**(`accessLists`, `optsOrExpectedStateRoot?`): `Promise`\<`void`\>
+
+Defined in: [interfaces.ts:244](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L244)
+
+Apply multiple consecutive block access lists in one pass (compacted when possible).
+
+#### Parameters
+
+##### accessLists
+
+`BALInput`[]
+
+##### optsOrExpectedStateRoot?
+
+`Uint8Array`\<`ArrayBufferLike`\> \| [`ConsumeBALOptions`](../type-aliases/ConsumeBALOptions.md)
+
+#### Returns
+
+`Promise`\<`void`\>
 
 ***
 
@@ -157,7 +187,9 @@ Experimental (Amsterdam): may change on patch releases.
 
 > **deleteAccount**(`address`): `Promise`\<`void`\>
 
-Defined in: [interfaces.ts:184](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L184)
+Defined in: [interfaces.ts:191](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L191)
+
+Remove the account and its storage from the trie overlay.
 
 #### Parameters
 
@@ -175,7 +207,7 @@ Defined in: [interfaces.ts:184](https://github.com/ethereumjs/ethereumjs-monorep
 
 > `optional` **dumpStorage**(`address`): `Promise`\<[`StorageDump`](StorageDump.md)\>
 
-Defined in: [interfaces.ts:218](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L218)
+Defined in: [interfaces.ts:230](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L230)
 
 #### Parameters
 
@@ -193,7 +225,7 @@ Defined in: [interfaces.ts:218](https://github.com/ethereumjs/ethereumjs-monorep
 
 > `optional` **dumpStorageRange**(`address`, `startKey`, `limit`): `Promise`\<[`StorageRange`](StorageRange.md)\>
 
-Defined in: [interfaces.ts:219](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L219)
+Defined in: [interfaces.ts:231](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L231)
 
 #### Parameters
 
@@ -219,7 +251,7 @@ Defined in: [interfaces.ts:219](https://github.com/ethereumjs/ethereumjs-monorep
 
 > `optional` **generateCanonicalGenesis**(`initState`): `Promise`\<`void`\>
 
-Defined in: [interfaces.ts:235](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L235)
+Defined in: [interfaces.ts:301](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L301)
 
 #### Parameters
 
@@ -237,7 +269,9 @@ Defined in: [interfaces.ts:235](https://github.com/ethereumjs/ethereumjs-monorep
 
 > **getAccount**(`address`): `Promise`\<`Account` \| `undefined`\>
 
-Defined in: [interfaces.ts:182](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L182)
+Defined in: [interfaces.ts:187](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L187)
+
+Read account header fields, or `undefined` if absent.
 
 #### Parameters
 
@@ -255,7 +289,7 @@ Defined in: [interfaces.ts:182](https://github.com/ethereumjs/ethereumjs-monorep
 
 > `optional` **getAppliedKey**(`address`): `Uint8Array`
 
-Defined in: [interfaces.ts:242](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L242)
+Defined in: [interfaces.ts:308](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L308)
 
 #### Parameters
 
@@ -269,11 +303,45 @@ Defined in: [interfaces.ts:242](https://github.com/ethereumjs/ethereumjs-monorep
 
 ***
 
+### getBinaryAccountSync()?
+
+> `optional` **getBinaryAccountSync**(`addressBytes`, `target?`, `offset?`): `BinaryAccount` \| `null` \| `undefined`
+
+Defined in: [interfaces.ts:265](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L265)
+
+Resident 104-byte account, written at `target[offset]` when `target` is passed.
+
+`BinaryAccount` view on a hit (aliases `target` when passed).
+`null` when the account is known absent (tombstone, proven empty, closed bucket, or missing in a closed world).
+`undefined` when the caller must await `getAccount` (cold lookup or open-world resolver).
+
+#### Parameters
+
+##### addressBytes
+
+`Uint8Array`
+
+##### target?
+
+`Uint8Array`\<`ArrayBufferLike`\>
+
+##### offset?
+
+`number`
+
+#### Returns
+
+`BinaryAccount` \| `null` \| `undefined`
+
+***
+
 ### getCode()
 
 > **getCode**(`address`): `Promise`\<`Uint8Array`\<`ArrayBufferLike`\>\>
 
-Defined in: [interfaces.ts:189](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L189)
+Defined in: [interfaces.ts:198](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L198)
+
+Return deployed bytecode (empty when none).
 
 #### Parameters
 
@@ -291,7 +359,9 @@ Defined in: [interfaces.ts:189](https://github.com/ethereumjs/ethereumjs-monorep
 
 > **getCodeSize**(`address`): `Promise`\<`number`\>
 
-Defined in: [interfaces.ts:190](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L190)
+Defined in: [interfaces.ts:200](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L200)
+
+Byte length of code at `address` (may avoid loading full bytecode).
 
 #### Parameters
 
@@ -305,11 +375,58 @@ Defined in: [interfaces.ts:190](https://github.com/ethereumjs/ethereumjs-monorep
 
 ***
 
+### getCodeSync()?
+
+> `optional` **getCodeSync**(`addressBytes`): `Uint8Array`\<`ArrayBufferLike`\> \| `undefined`
+
+Defined in: [interfaces.ts:293](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L293)
+
+Resident bytecode. Empty `Uint8Array` means known empty code.
+`undefined` means await `getCode`. The returned buffer aliases manager memory; callers must not write to it.
+
+#### Parameters
+
+##### addressBytes
+
+`Uint8Array`
+
+#### Returns
+
+`Uint8Array`\<`ArrayBufferLike`\> \| `undefined`
+
+***
+
+### getOriginalStorageSync()?
+
+> `optional` **getOriginalStorageSync**(`addressBytes`, `slotBytes32`): `Uint8Array`\<`ArrayBufferLike`\> \| `undefined`
+
+Defined in: [interfaces.ts:287](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L287)
+
+Cached pre-transaction storage value. `undefined` on a cache miss (do not read the trie or the network).
+
+#### Parameters
+
+##### addressBytes
+
+`Uint8Array`
+
+##### slotBytes32
+
+`Uint8Array`
+
+#### Returns
+
+`Uint8Array`\<`ArrayBufferLike`\> \| `undefined`
+
+***
+
 ### getStateRoot()
 
 > **getStateRoot**(): `Promise`\<`Uint8Array`\<`ArrayBufferLike`\>\>
 
-Defined in: [interfaces.ts:207](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L207)
+Defined in: [interfaces.ts:217](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L217)
+
+Current world-state root hash.
 
 #### Returns
 
@@ -321,7 +438,9 @@ Defined in: [interfaces.ts:207](https://github.com/ethereumjs/ethereumjs-monorep
 
 > **getStorage**(`address`, `key`): `Promise`\<`Uint8Array`\<`ArrayBufferLike`\>\>
 
-Defined in: [interfaces.ts:193](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L193)
+Defined in: [interfaces.ts:203](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L203)
+
+Read one 32-byte storage slot.
 
 #### Parameters
 
@@ -339,11 +458,38 @@ Defined in: [interfaces.ts:193](https://github.com/ethereumjs/ethereumjs-monorep
 
 ***
 
+### getStorageSync()?
+
+> `optional` **getStorageSync**(`addressBytes`, `slotBytes32`): `Uint8Array`\<`ArrayBufferLike`\> \| `undefined`
+
+Defined in: [interfaces.ts:275](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L275)
+
+Resident storage value. Empty `Uint8Array` means a known zero.
+`undefined` means await `getStorage`. The returned buffer aliases manager memory; callers must not write to it.
+
+#### Parameters
+
+##### addressBytes
+
+`Uint8Array`
+
+##### slotBytes32
+
+`Uint8Array`
+
+#### Returns
+
+`Uint8Array`\<`ArrayBufferLike`\> \| `undefined`
+
+***
+
 ### hasStateRoot()
 
 > **hasStateRoot**(`root`): `Promise`\<`boolean`\>
 
-Defined in: [interfaces.ts:209](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L209)
+Defined in: [interfaces.ts:221](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L221)
+
+Whether `root` is available locally (client sync helper).
 
 #### Parameters
 
@@ -361,7 +507,7 @@ Defined in: [interfaces.ts:209](https://github.com/ethereumjs/ethereumjs-monorep
 
 > `optional` **initBinaryTreeExecutionWitness**(`blockNum`, `executionWitness?`): `void`
 
-Defined in: [interfaces.ts:236](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L236)
+Defined in: [interfaces.ts:302](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L302)
 
 #### Parameters
 
@@ -383,7 +529,9 @@ Defined in: [interfaces.ts:236](https://github.com/ethereumjs/ethereumjs-monorep
 
 > **modifyAccountFields**(`address`, `accountFields`): `Promise`\<`void`\>
 
-Defined in: [interfaces.ts:185](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L185)
+Defined in: [interfaces.ts:193](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L193)
+
+Patch selected account fields without a full read-modify-write.
 
 #### Parameters
 
@@ -405,7 +553,9 @@ Defined in: [interfaces.ts:185](https://github.com/ethereumjs/ethereumjs-monorep
 
 > **putAccount**(`address`, `account?`): `Promise`\<`void`\>
 
-Defined in: [interfaces.ts:183](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L183)
+Defined in: [interfaces.ts:189](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L189)
+
+Create or replace the account at `address`; omit `account` to clear it.
 
 #### Parameters
 
@@ -423,11 +573,38 @@ Defined in: [interfaces.ts:183](https://github.com/ethereumjs/ethereumjs-monorep
 
 ***
 
+### putBinaryAccount()?
+
+> `optional` **putBinaryAccount**(`addressBytes`, `binary?`): `Promise`\<`void`\>
+
+Defined in: [interfaces.ts:299](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L299)
+
+Write a 104-byte account, or delete when `binary` is omitted.
+Materialize an `Account` only inside this method. Not used by the binary `SLOAD` / `SSTORE` loop.
+
+#### Parameters
+
+##### addressBytes
+
+`Uint8Array`
+
+##### binary?
+
+`BinaryAccount`
+
+#### Returns
+
+`Promise`\<`void`\>
+
+***
+
 ### putCode()
 
 > **putCode**(`address`, `value`): `Promise`\<`void`\>
 
-Defined in: [interfaces.ts:188](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L188)
+Defined in: [interfaces.ts:196](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L196)
+
+Store runtime bytecode and update `codeHash` / `codeSize` for `address`.
 
 #### Parameters
 
@@ -449,7 +626,9 @@ Defined in: [interfaces.ts:188](https://github.com/ethereumjs/ethereumjs-monorep
 
 > **putStorage**(`address`, `key`, `value`): `Promise`\<`void`\>
 
-Defined in: [interfaces.ts:194](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L194)
+Defined in: [interfaces.ts:205](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L205)
+
+Write one 32-byte storage slot.
 
 #### Parameters
 
@@ -471,11 +650,43 @@ Defined in: [interfaces.ts:194](https://github.com/ethereumjs/ethereumjs-monorep
 
 ***
 
+### putStorageSync()?
+
+> `optional` **putStorageSync**(`addressBytes`, `slotBytes32`, `value`): `boolean`
+
+Defined in: [interfaces.ts:282](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L282)
+
+In-memory storage write. `true` when the write completed. `false` means await `putStorage`
+(missing method, cold account, or an account that is known absent — the async path still throws).
+Throws the same key/value length errors as `putStorage`.
+
+#### Parameters
+
+##### addressBytes
+
+`Uint8Array`
+
+##### slotBytes32
+
+`Uint8Array`
+
+##### value
+
+`Uint8Array`
+
+#### Returns
+
+`boolean`
+
+***
+
 ### revert()
 
 > **revert**(): `Promise`\<`void`\>
 
-Defined in: [interfaces.ts:202](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L202)
+Defined in: [interfaces.ts:214](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L214)
+
+Discard changes back to the last [checkpoint](#checkpoint).
 
 #### Returns
 
@@ -487,7 +698,9 @@ Defined in: [interfaces.ts:202](https://github.com/ethereumjs/ethereumjs-monorep
 
 > **setStateRoot**(`stateRoot`, `clearCache?`): `Promise`\<`void`\>
 
-Defined in: [interfaces.ts:208](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L208)
+Defined in: [interfaces.ts:219](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L219)
+
+Switch the manager to `stateRoot`, optionally clearing warm caches.
 
 #### Parameters
 
@@ -509,7 +722,9 @@ Defined in: [interfaces.ts:208](https://github.com/ethereumjs/ethereumjs-monorep
 
 > **shallowCopy**(`downlevelCaches?`): `StateManagerInterface`
 
-Defined in: [interfaces.ts:248](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L248)
+Defined in: [interfaces.ts:313](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L313)
+
+Lightweight duplicate sharing underlying storage; optional colder caches when `downlevelCaches` is true.
 
 #### Parameters
 
@@ -527,7 +742,7 @@ Defined in: [interfaces.ts:248](https://github.com/ethereumjs/ethereumjs-monorep
 
 > `optional` **verifyBinaryTreePostState**(`accessWitness`): `Promise`\<`boolean`\>
 
-Defined in: [interfaces.ts:240](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L240)
+Defined in: [interfaces.ts:306](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L306)
 
 #### Parameters
 

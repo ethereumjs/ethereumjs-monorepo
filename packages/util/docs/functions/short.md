@@ -8,7 +8,7 @@
 
 > **short**(`bytes`, `maxLength?`): `string`
 
-Defined in: [packages/util/src/bytes.ts:297](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/bytes.ts#L297)
+Defined in: [packages/util/src/bytes.ts:402](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/bytes.ts#L402)
 
 Truncate a hex string or bytes display for logging.
 

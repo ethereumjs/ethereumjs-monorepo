@@ -8,7 +8,7 @@
 
 > **blobsToCommitments**(`kzg`, `blobs`): `` `0x${string}` ``[]
 
-Defined in: [packages/util/src/blobs.ts:97](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/blobs.ts#L97)
+Defined in: [packages/util/src/blobs.ts:99](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/blobs.ts#L99)
 
 EIP-4844: Computes KZG commitments for a set of blobs.
 

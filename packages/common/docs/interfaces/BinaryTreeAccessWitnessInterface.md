@@ -6,9 +6,9 @@
 
 # Interface: BinaryTreeAccessWitnessInterface
 
-Defined in: [interfaces.ts:114](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L114)
+Defined in: [interfaces.ts:122](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L122)
 
-Witness interface tracking binary-tree access gas costs.
+Binary-tree access witness used for Verkle-style gas accounting during execution.
 
 ## Methods
 
@@ -16,7 +16,7 @@ Witness interface tracking binary-tree access gas costs.
 
 > **accesses**(): `Generator`\<[`BinaryTreeAccessedStateWithAddress`](../type-aliases/BinaryTreeAccessedStateWithAddress.md)\>
 
-Defined in: [interfaces.ts:115](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L115)
+Defined in: [interfaces.ts:123](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L123)
 
 #### Returns
 
@@ -28,7 +28,7 @@ Defined in: [interfaces.ts:115](https://github.com/ethereumjs/ethereumjs-monorep
 
 > **commit**(): `void`
 
-Defined in: [interfaces.ts:129](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L129)
+Defined in: [interfaces.ts:137](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L137)
 
 #### Returns
 
@@ -40,7 +40,7 @@ Defined in: [interfaces.ts:129](https://github.com/ethereumjs/ethereumjs-monorep
 
 > **debugWitnessCost**(): `void`
 
-Defined in: [interfaces.ts:117](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L117)
+Defined in: [interfaces.ts:125](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L125)
 
 #### Returns
 
@@ -52,7 +52,7 @@ Defined in: [interfaces.ts:117](https://github.com/ethereumjs/ethereumjs-monorep
 
 > **merge**(`accessWitness`): `void`
 
-Defined in: [interfaces.ts:128](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L128)
+Defined in: [interfaces.ts:136](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L136)
 
 #### Parameters
 
@@ -70,7 +70,7 @@ Defined in: [interfaces.ts:128](https://github.com/ethereumjs/ethereumjs-monorep
 
 > **rawAccesses**(): `Generator`\<[`RawBinaryTreeAccessedState`](../type-aliases/RawBinaryTreeAccessedState.md)\>
 
-Defined in: [interfaces.ts:116](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L116)
+Defined in: [interfaces.ts:124](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L124)
 
 #### Returns
 
@@ -82,7 +82,7 @@ Defined in: [interfaces.ts:116](https://github.com/ethereumjs/ethereumjs-monorep
 
 > **readAccountBasicData**(`address`): `bigint`
 
-Defined in: [interfaces.ts:118](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L118)
+Defined in: [interfaces.ts:126](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L126)
 
 #### Parameters
 
@@ -100,7 +100,7 @@ Defined in: [interfaces.ts:118](https://github.com/ethereumjs/ethereumjs-monorep
 
 > **readAccountCodeChunks**(`contract`, `startPc`, `endPc`): `bigint`
 
-Defined in: [interfaces.ts:124](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L124)
+Defined in: [interfaces.ts:132](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L132)
 
 #### Parameters
 
@@ -126,7 +126,7 @@ Defined in: [interfaces.ts:124](https://github.com/ethereumjs/ethereumjs-monorep
 
 > **readAccountCodeHash**(`address`): `bigint`
 
-Defined in: [interfaces.ts:120](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L120)
+Defined in: [interfaces.ts:128](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L128)
 
 #### Parameters
 
@@ -144,7 +144,7 @@ Defined in: [interfaces.ts:120](https://github.com/ethereumjs/ethereumjs-monorep
 
 > **readAccountHeader**(`address`): `bigint`
 
-Defined in: [interfaces.ts:122](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L122)
+Defined in: [interfaces.ts:130](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L130)
 
 #### Parameters
 
@@ -162,7 +162,7 @@ Defined in: [interfaces.ts:122](https://github.com/ethereumjs/ethereumjs-monorep
 
 > **readAccountStorage**(`contract`, `storageSlot`): `bigint`
 
-Defined in: [interfaces.ts:126](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L126)
+Defined in: [interfaces.ts:134](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L134)
 
 #### Parameters
 
@@ -184,7 +184,7 @@ Defined in: [interfaces.ts:126](https://github.com/ethereumjs/ethereumjs-monorep
 
 > **revert**(): `void`
 
-Defined in: [interfaces.ts:130](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L130)
+Defined in: [interfaces.ts:138](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L138)
 
 #### Returns
 
@@ -196,7 +196,7 @@ Defined in: [interfaces.ts:130](https://github.com/ethereumjs/ethereumjs-monorep
 
 > **writeAccountBasicData**(`address`): `bigint`
 
-Defined in: [interfaces.ts:119](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L119)
+Defined in: [interfaces.ts:127](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L127)
 
 #### Parameters
 
@@ -214,7 +214,7 @@ Defined in: [interfaces.ts:119](https://github.com/ethereumjs/ethereumjs-monorep
 
 > **writeAccountCodeChunks**(`contract`, `startPc`, `endPc`): `bigint`
 
-Defined in: [interfaces.ts:125](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L125)
+Defined in: [interfaces.ts:133](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L133)
 
 #### Parameters
 
@@ -240,7 +240,7 @@ Defined in: [interfaces.ts:125](https://github.com/ethereumjs/ethereumjs-monorep
 
 > **writeAccountCodeHash**(`address`): `bigint`
 
-Defined in: [interfaces.ts:121](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L121)
+Defined in: [interfaces.ts:129](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L129)
 
 #### Parameters
 
@@ -258,7 +258,7 @@ Defined in: [interfaces.ts:121](https://github.com/ethereumjs/ethereumjs-monorep
 
 > **writeAccountHeader**(`address`): `bigint`
 
-Defined in: [interfaces.ts:123](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L123)
+Defined in: [interfaces.ts:131](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L131)
 
 #### Parameters
 
@@ -276,7 +276,7 @@ Defined in: [interfaces.ts:123](https://github.com/ethereumjs/ethereumjs-monorep
 
 > **writeAccountStorage**(`contract`, `storageSlot`): `bigint`
 
-Defined in: [interfaces.ts:127](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L127)
+Defined in: [interfaces.ts:135](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/interfaces.ts#L135)
 
 #### Parameters
 

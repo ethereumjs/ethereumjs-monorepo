@@ -8,7 +8,7 @@
 
 > **createFeeMarket1559TxFromRLP**(`serialized`, `opts?`): [`FeeMarket1559Tx`](../classes/FeeMarket1559Tx.md)
 
-Defined in: [1559/constructors.ts:96](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/1559/constructors.ts#L96)
+Defined in: [1559/constructors.ts:106](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/1559/constructors.ts#L106)
 
 Instantiate an EIP-1559 transaction from RLP-serialized bytes.
 

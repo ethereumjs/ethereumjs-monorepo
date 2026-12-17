@@ -8,7 +8,7 @@
 
 > **ParamsConfig** = `object`
 
-Defined in: [types.ts:189](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/types.ts#L189)
+Defined in: [types.ts:246](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/types.ts#L246)
 
 Hardfork parameter key/value map.
 

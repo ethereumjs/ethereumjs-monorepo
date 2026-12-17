@@ -26,15 +26,13 @@ Simple async mutex for serializing concurrent operations.
 
 > **acquire**(): `Promise`\<`boolean`\>
 
-Defined in: [packages/util/src/lock.ts:11](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/lock.ts#L11)
+Defined in: [packages/util/src/lock.ts:8](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/lock.ts#L8)
 
-Returns a promise used to wait for a permit to become available. This method should be awaited on.
+Wait until this lock is free, then reserve it until [Lock.release](#release).
 
 #### Returns
 
 `Promise`\<`boolean`\>
-
-A promise that gets resolved when execution is allowed to proceed.
 
 ***
 
@@ -42,7 +40,7 @@ A promise that gets resolved when execution is allowed to proceed.
 
 > **release**(): `void`
 
-Defined in: [packages/util/src/lock.ts:26](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/lock.ts#L26)
+Defined in: [packages/util/src/lock.ts:23](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/lock.ts#L23)
 
 Increases the number of permits by one. If there are other functions waiting, one of them will
 continue to execute in a future iteration of the event loop.

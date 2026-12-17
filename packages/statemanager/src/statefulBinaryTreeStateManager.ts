@@ -745,8 +745,6 @@ export class StatefulBinaryTreeStateManager
 
   /**
    * Apply an EIP-7928 BAL onto this state. See {@link consumeBAL}.
-   *
-   * @remarks Experimental (Amsterdam): may change on patch releases.
    */
   async consumeBAL(
     bal: BALInput,

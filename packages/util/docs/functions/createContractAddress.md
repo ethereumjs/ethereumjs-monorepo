@@ -8,7 +8,7 @@
 
 > **createContractAddress**(`from`, `nonce`): [`Address`](../classes/Address.md)
 
-Defined in: [packages/util/src/address.ts:133](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/address.ts#L133)
+Defined in: [packages/util/src/address.ts:131](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/address.ts#L131)
 
 Generates an address for a newly created contract.
 

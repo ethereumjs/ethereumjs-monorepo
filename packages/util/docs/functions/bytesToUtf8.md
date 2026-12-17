@@ -8,7 +8,7 @@
 
 > **bytesToUtf8**(`bytes`): `string`
 
-Defined in: [packages/util/src/bytes.ts:493](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/bytes.ts#L493)
+Defined in: [packages/util/src/bytes.ts:625](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/bytes.ts#L625)
 
 Convert a Uint8Array to a UTF-8 string.
 

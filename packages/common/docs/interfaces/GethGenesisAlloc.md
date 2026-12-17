@@ -6,9 +6,9 @@
 
 # Interface: GethGenesisAlloc
 
-Defined in: [gethGenesis.ts:58](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/gethGenesis.ts#L58)
+Defined in: [gethGenesis.ts:62](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/src/gethGenesis.ts#L62)
 
-Interface for account allocation in Geth Genesis
+Geth genesis `alloc`: balance plus optional code, storage map, and nonce per address.
 
 ## Indexable
 

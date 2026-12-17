@@ -258,6 +258,7 @@ export const accumulateRequests = async (
       'builderDepositContractAddress',
       blockGasLimit,
       generate,
+      block,
     )
     requests.push(builderDepositsRequest)
     const builderExitsRequest = await accumulateBuilderRequest(
@@ -266,6 +267,7 @@ export const accumulateRequests = async (
       'builderExitContractAddress',
       blockGasLimit,
       generate,
+      block,
     )
     requests.push(builderExitsRequest)
   }
@@ -283,8 +285,6 @@ export const accumulateRequests = async (
  * failing call makes the block invalid. When building a block (`generate`),
  * a missing or failing contract yields an empty request instead (matching
  * the withdrawal/consolidation accumulators).
- *
- * @remarks Experimental (Amsterdam): may change on patch releases.
  */
 const accumulateBuilderRequest = async (
   vm: VM,
@@ -292,6 +292,7 @@ const accumulateBuilderRequest = async (
   contractAddressParam: 'builderDepositContractAddress' | 'builderExitContractAddress',
   blockGasLimit?: bigint,
   generate = false,
+  block?: EvmBlockContext,
 ): Promise<CLRequest<CLRequestType>> => {
   const addressBytes = setLengthLeft(bigIntToBytes(vm.common.param(contractAddressParam)), 20)
   const builderAddress = createAddressFromString(bytesToHex(addressBytes))
@@ -318,6 +319,7 @@ const accumulateBuilderRequest = async (
     caller: systemAddress,
     gasLimit: regular,
     to: builderAddress,
+    ...(block !== undefined ? { block } : {}),
   })
   teardownSystemCallReservoir(vm, reservoirPrior)
   restoreSystemAccessEntry(vm, systemAddressHex, balSnapshot)

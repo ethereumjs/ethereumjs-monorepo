@@ -8,7 +8,7 @@
 
 > **createTxFromRLP**\<`T`\>(`data`, `txOptions?`): [`Transaction`](../interfaces/Transaction.md)\[`T`\]
 
-Defined in: [transactionFactory.ts:64](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/transactionFactory.ts#L64)
+Defined in: [transactionFactory.ts:44](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/transactionFactory.ts#L44)
 
 Decode an RLP-serialized transaction (legacy or EIP-2718 typed).
 

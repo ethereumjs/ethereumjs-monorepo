@@ -7,8 +7,6 @@ import type { Common } from '@ethereumjs/common'
  *
  * Under v7 fixtures this is the flat `costPerStateByte` parameter; the
  * optional block gas limit is reserved for a future derived formula.
- *
- * @remarks Experimental (Amsterdam): may change on patch releases.
  */
 export function activeCostPerStateByte(common: Common, _blockGasLimit?: bigint): bigint {
   return common.param('costPerStateByte')
@@ -48,7 +46,6 @@ interface IntrinsicDimensionsTx {
  *   reservoir     = execution_gas - gas_left
  *
  * @param blockGasLimit Reserved for a future derived `costPerStateByte`; unused under v7.
- * @remarks Experimental (Amsterdam): may change on patch releases.
  */
 export function computeIntrinsicGasDimensions8037(
   common: Common,
@@ -77,7 +74,6 @@ export function computeIntrinsicGasDimensions8037(
  * `TX_MAX` caps only the regular bound; the state check uses uncapped `tx.gas`.
  *
  * @returns `true` when either dimension would exceed the block's remaining gas.
- * @remarks Experimental (Amsterdam): may change on patch releases.
  */
 export function txExceedsAvailableBlockGas8037(
   txGasLimit: bigint,

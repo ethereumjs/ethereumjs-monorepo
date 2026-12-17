@@ -8,9 +8,9 @@
 
 > **withdrawalToBytesArray**(`withdrawal`): [`WithdrawalBytes`](../type-aliases/WithdrawalBytes.md)
 
-Defined in: [packages/util/src/withdrawal.ts:37](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/withdrawal.ts#L37)
+Defined in: [packages/util/src/withdrawal.ts:33](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/withdrawal.ts#L33)
 
-Convert a withdrawal to a byte array
+Encode a withdrawal as the four-field byte tuple used in block bodies.
 
 ## Parameters
 
@@ -18,10 +18,6 @@ Convert a withdrawal to a byte array
 
 [`WithdrawalData`](../type-aliases/WithdrawalData.md) \| [`Withdrawal`](../classes/Withdrawal.md)
 
-the withdrawal to convert
-
 ## Returns
 
 [`WithdrawalBytes`](../type-aliases/WithdrawalBytes.md)
-
-byte array of the withdrawal

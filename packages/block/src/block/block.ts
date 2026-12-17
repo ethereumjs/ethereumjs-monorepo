@@ -495,6 +495,10 @@ export class Block {
       ...withdrawalsArr,
       parentBeaconBlockRoot: header.parentBeaconBlockRoot,
       requestsHash: header.requestsHash,
+      ...(header.blockAccessListHash !== undefined
+        ? { blockAccessListHash: header.blockAccessListHash }
+        : {}),
+      ...(header.slotNumber !== undefined ? { slotNumber: header.slotNumber } : {}),
     }
 
     return executionPayload

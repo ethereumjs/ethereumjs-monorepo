@@ -18,13 +18,13 @@ Discriminator for consensus-layer request types.
 
 > `readonly` **BuilderDeposit**: `3` = `3`
 
-EIP-8282 builder deposit request (Amsterdam, experimental)
+EIP-8282 builder deposit request (Amsterdam)
 
 ### BuilderExit
 
 > `readonly` **BuilderExit**: `4` = `4`
 
-EIP-8282 builder exit request (Amsterdam, experimental)
+EIP-8282 builder exit request (Amsterdam)
 
 ### Consolidation
 

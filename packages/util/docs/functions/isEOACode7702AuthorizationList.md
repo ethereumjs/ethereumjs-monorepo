@@ -8,7 +8,7 @@
 
 > **isEOACode7702AuthorizationList**(`input`): `input is EOACode7702AuthorizationList`
 
-Defined in: [packages/util/src/types.ts:181](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/types.ts#L181)
+Defined in: [packages/util/src/types.ts:172](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/types.ts#L172)
 
 Type guard for JSON-form EIP-7702 authorization lists.
 

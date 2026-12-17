@@ -8,7 +8,7 @@
 
 > **isLegacyTx**(`tx`): `tx is LegacyTx`
 
-Defined in: [types.ts:187](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L187)
+Defined in: [types.ts:192](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L192)
 
 Type guard to check if transaction is a Legacy transaction
 

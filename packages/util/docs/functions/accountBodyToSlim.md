@@ -8,7 +8,7 @@
 
 > **accountBodyToSlim**(`body`): `Uint8Array`\<`ArrayBufferLike`\>[]
 
-Defined in: [packages/util/src/account.ts:637](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/account.ts#L637)
+Defined in: [packages/util/src/account.ts:628](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/account.ts#L628)
 
 Compress an account body to the slim RLP layout when possible.
 

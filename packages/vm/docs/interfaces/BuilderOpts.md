@@ -6,7 +6,7 @@
 
 # Interface: BuilderOpts
 
-Defined in: [vm/src/types.ts:200](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/vm/src/types.ts#L200)
+Defined in: [vm/src/types.ts:219](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/vm/src/types.ts#L219)
 
 Options for the block builder.
 
@@ -39,7 +39,7 @@ Note that this option has no effect on networks other than PoW/Ethash networks
 
 > `optional` **cliqueSigner?**: `Uint8Array`\<`ArrayBufferLike`\>
 
-Defined in: [vm/src/types.ts:215](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/vm/src/types.ts#L215)
+Defined in: [vm/src/types.ts:234](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/vm/src/types.ts#L234)
 
 Provide a clique signer's privateKey to seal this block.
 Will throw if provided on a non-PoA chain.
@@ -54,7 +54,7 @@ Defined in: [block/src/types.ts:32](https://github.com/ethereumjs/ethereumjs-mon
 
 A [@ethereumjs/common!Common](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/docs/classes/Common.md) object defining the chain and the hardfork a block/block header belongs to.
 
-Object will be internally copied so that tx behavior don't incidentally
+Object will be internally copied so that block behavior does not incidentally
 change on future HF changes.
 
 Default: [@ethereumjs/common!Common](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/docs/classes/Common.md) object set to `mainnet` and the HF currently defined as the default
@@ -121,7 +121,7 @@ params['1']['minGasLimit'] = 3000 // 5000
 
 > `optional` **putBlockIntoBlockchain?**: `boolean`
 
-Defined in: [vm/src/types.ts:210](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/vm/src/types.ts#L210)
+Defined in: [vm/src/types.ts:229](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/vm/src/types.ts#L229)
 
 Whether to put the block into the vm's blockchain after building it.
 This is useful for completing a full cycle when building a block so
@@ -154,9 +154,12 @@ Default: `false` (HF is set to whatever default HF is set by the [@ethereumjs/co
 
 > `optional` **skipConsensusFormatValidation?**: `boolean`
 
-Defined in: [block/src/types.ts:81](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L81)
+Defined in: [block/src/types.ts:84](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/src/types.ts#L84)
 
-Skip consensus format validation checks on header if set. Defaults to false.
+Skip extra-formal header consensus checks in [BlockHeader](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/docs/classes/BlockHeader.md) (Clique vanity/seal layout, extra-data size).
+
+Does not skip Block.validateData trie/signature checks on full blocks.
+Default: `false`.
 
 #### Inherited from
 

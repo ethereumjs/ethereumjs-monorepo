@@ -8,10 +8,12 @@
 
 > **isValidSignature**(`v`, `r`, `s`, `homesteadOrLater?`, `chainId?`): `boolean`
 
-Defined in: [packages/util/src/signature.ts:159](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/signature.ts#L159)
+Defined in: [packages/util/src/signature.ts:166](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/signature.ts#L166)
 
-Validate a ECDSA signature.
-NOTE: Accepts `v === 0 | v === 1` for EIP1559 transactions
+Return whether `(v, r, s)` satisfies Ethereum ECDSA constraints.
+
+When `homesteadOrLater` is true, rejects high-`s` malleable signatures per Homestead rules.
+Pass `chainId` when `v` is EIP-155-encoded.
 
 ## Parameters
 
@@ -30,8 +32,6 @@ NOTE: Accepts `v === 0 | v === 1` for EIP1559 transactions
 ### homesteadOrLater?
 
 `boolean` = `true`
-
-Indicates whether this is being used on either the homestead hardfork or a later one
 
 ### chainId?
 

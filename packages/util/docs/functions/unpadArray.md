@@ -8,7 +8,7 @@
 
 > **unpadArray**(`a`): `number`[]
 
-Defined in: [packages/util/src/bytes.ts:203](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/bytes.ts#L203)
+Defined in: [packages/util/src/bytes.ts:313](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/bytes.ts#L313)
 
 Trims leading zeros from an `Array` (of numbers).
 

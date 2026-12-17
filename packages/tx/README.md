@@ -136,7 +136,7 @@ Intrinsic gas and the calldata floor are **two meters** — wallets take `max` o
 - **Intrinsic ([EIP-2780](https://eips.ethereum.org/EIPS/eip-2780)):** splits the old flat `21_000` into `TX_BASE` (`12_000`) + recipient access (`3_000`) + value/transfer log (`6_000`). Value transfers to another account stay `21_000`; self-transfers skip the extras (`12_000`). `getIntrinsicGas()` adds calldata execution, create, access-list, and 7702 auth costs on top.
 - **Calldata floor ([EIP-7623](https://eips.ethereum.org/EIPS/eip-7623) + [EIP-7976](https://eips.ethereum.org/EIPS/eip-7976) + [EIP-7981](https://eips.ethereum.org/EIPS/eip-7981)):** `floor_base + totalCostFloorPerToken × tokens`. Amsterdam raises the floor to **4 tokens per calldata byte** (zero and non-zero alike) at `16` gas/token (`64` gas/byte), and counts access-list bytes in the same token pool.
 
-First-touch state gas ([EIP-8037](https://eips.ethereum.org/EIPS/eip-8037)) is **not** included in `getMinimumGasLimit()` — use `estimateTxGasDimensions()` in [`@ethereumjs/vm`](../vm/README.md#amsterdam-gas-dimensions). Runnable breakdown: [`examples/calldataFloorGas.ts`](./examples/calldataFloorGas.ts).
+First-touch state gas ([EIP-8037](https://eips.ethereum.org/EIPS/eip-8037)) is **not** included in `getMinimumGasLimit()` — use `estimateTxGasDimensions()` in [`@ethereumjs/vm`](../vm/README.md#eip-8037-state-creation-gas-cost-increase-amsterdam). Runnable breakdown: [`examples/calldataFloorGas.ts`](./examples/calldataFloorGas.ts).
 
 ## Hardware Wallets
 

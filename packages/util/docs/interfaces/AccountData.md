@@ -6,7 +6,7 @@
 
 # Interface: AccountData
 
-Defined in: [packages/util/src/account.ts:25](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/account.ts#L25)
+Defined in: [packages/util/src/account.ts:26](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/account.ts#L26)
 
 Plain-object fields for constructing an [Account](../classes/Account.md).
 
@@ -16,7 +16,7 @@ Plain-object fields for constructing an [Account](../classes/Account.md).
 
 > `optional` **balance?**: [`BigIntLike`](../type-aliases/BigIntLike.md)
 
-Defined in: [packages/util/src/account.ts:29](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/account.ts#L29)
+Defined in: [packages/util/src/account.ts:30](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/account.ts#L30)
 
 Account balance in wei
 
@@ -26,7 +26,7 @@ Account balance in wei
 
 > `optional` **codeHash?**: [`BytesLike`](../type-aliases/BytesLike.md)
 
-Defined in: [packages/util/src/account.ts:33](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/account.ts#L33)
+Defined in: [packages/util/src/account.ts:34](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/account.ts#L34)
 
 Keccak-256 hash of the contract bytecode (or empty-account sentinel)
 
@@ -36,7 +36,7 @@ Keccak-256 hash of the contract bytecode (or empty-account sentinel)
 
 > `optional` **nonce?**: [`BigIntLike`](../type-aliases/BigIntLike.md)
 
-Defined in: [packages/util/src/account.ts:27](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/account.ts#L27)
+Defined in: [packages/util/src/account.ts:28](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/account.ts#L28)
 
 Account nonce
 
@@ -46,6 +46,6 @@ Account nonce
 
 > `optional` **storageRoot?**: [`BytesLike`](../type-aliases/BytesLike.md)
 
-Defined in: [packages/util/src/account.ts:31](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/account.ts#L31)
+Defined in: [packages/util/src/account.ts:32](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/account.ts#L32)
 
 Storage trie root hash

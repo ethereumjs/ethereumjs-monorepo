@@ -8,7 +8,7 @@
 
 > **validateBlockAccessListStructure**(`bal`): `void`
 
-Defined in: [packages/util/src/bal/validation.ts:134](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/bal/validation.ts#L134)
+Defined in: [packages/util/src/bal/validation.ts:140](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/bal/validation.ts#L140)
 
 Validates the canonical RLP-oriented structure of a [BlockLevelAccessList](../classes/BlockLevelAccessList.md).
 
@@ -21,7 +21,3 @@ Validates the canonical RLP-oriented structure of a [BlockLevelAccessList](../cl
 ## Returns
 
 `void`
-
-## Remarks
-
-Experimental (Amsterdam): may change on patch releases.

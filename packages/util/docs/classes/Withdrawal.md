@@ -6,9 +6,9 @@
 
 # Class: Withdrawal
 
-Defined in: [packages/util/src/withdrawal.ts:60](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/withdrawal.ts#L60)
+Defined in: [packages/util/src/withdrawal.ts:54](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/withdrawal.ts#L54)
 
-Representation of EIP-4895 withdrawal data
+Immutable EIP-4895 withdrawal; [Withdrawal.amount](#amount) is in gwei to match consensus layer encoding.
 
 ## Constructors
 
@@ -16,7 +16,7 @@ Representation of EIP-4895 withdrawal data
 
 > **new Withdrawal**(`index`, `validatorIndex`, `address`, `amount`): `Withdrawal`
 
-Defined in: [packages/util/src/withdrawal.ts:72](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/withdrawal.ts#L72)
+Defined in: [packages/util/src/withdrawal.ts:66](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/withdrawal.ts#L66)
 
 This constructor assigns and validates the values.
 Use the module-level factory functions such as [createWithdrawal](../functions/createWithdrawal.md)
@@ -51,7 +51,7 @@ Its amount is in Gwei to match CL representation and for eventual ssz withdrawal
 
 > `readonly` **address**: [`Address`](Address.md)
 
-Defined in: [packages/util/src/withdrawal.ts:63](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/withdrawal.ts#L63)
+Defined in: [packages/util/src/withdrawal.ts:57](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/withdrawal.ts#L57)
 
 ***
 
@@ -59,7 +59,7 @@ Defined in: [packages/util/src/withdrawal.ts:63](https://github.com/ethereumjs/e
 
 > `readonly` **amount**: `bigint`
 
-Defined in: [packages/util/src/withdrawal.ts:64](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/withdrawal.ts#L64)
+Defined in: [packages/util/src/withdrawal.ts:58](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/withdrawal.ts#L58)
 
 ***
 
@@ -67,7 +67,7 @@ Defined in: [packages/util/src/withdrawal.ts:64](https://github.com/ethereumjs/e
 
 > `readonly` **index**: `bigint`
 
-Defined in: [packages/util/src/withdrawal.ts:61](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/withdrawal.ts#L61)
+Defined in: [packages/util/src/withdrawal.ts:55](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/withdrawal.ts#L55)
 
 ***
 
@@ -75,7 +75,7 @@ Defined in: [packages/util/src/withdrawal.ts:61](https://github.com/ethereumjs/e
 
 > `readonly` **validatorIndex**: `bigint`
 
-Defined in: [packages/util/src/withdrawal.ts:62](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/withdrawal.ts#L62)
+Defined in: [packages/util/src/withdrawal.ts:56](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/withdrawal.ts#L56)
 
 ## Methods
 
@@ -83,7 +83,7 @@ Defined in: [packages/util/src/withdrawal.ts:62](https://github.com/ethereumjs/e
 
 > **raw**(): [`WithdrawalBytes`](../type-aliases/WithdrawalBytes.md)
 
-Defined in: [packages/util/src/withdrawal.ts:79](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/withdrawal.ts#L79)
+Defined in: [packages/util/src/withdrawal.ts:73](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/withdrawal.ts#L73)
 
 #### Returns
 
@@ -95,7 +95,7 @@ Defined in: [packages/util/src/withdrawal.ts:79](https://github.com/ethereumjs/e
 
 > **toJSON**(): `object`
 
-Defined in: [packages/util/src/withdrawal.ts:92](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/withdrawal.ts#L92)
+Defined in: [packages/util/src/withdrawal.ts:86](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/withdrawal.ts#L86)
 
 #### Returns
 
@@ -123,7 +123,7 @@ Defined in: [packages/util/src/withdrawal.ts:92](https://github.com/ethereumjs/e
 
 > **toValue**(): `object`
 
-Defined in: [packages/util/src/withdrawal.ts:83](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/withdrawal.ts#L83)
+Defined in: [packages/util/src/withdrawal.ts:77](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/withdrawal.ts#L77)
 
 #### Returns
 

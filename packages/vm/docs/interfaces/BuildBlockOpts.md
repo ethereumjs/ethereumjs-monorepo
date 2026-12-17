@@ -6,7 +6,7 @@
 
 # Interface: BuildBlockOpts
 
-Defined in: [vm/src/types.ts:221](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/vm/src/types.ts#L221)
+Defined in: [vm/src/types.ts:240](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/vm/src/types.ts#L240)
 
 Options for building a block.
 
@@ -16,7 +16,7 @@ Options for building a block.
 
 > `optional` **blockOpts?**: [`BuilderOpts`](BuilderOpts.md)
 
-Defined in: [vm/src/types.ts:237](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/vm/src/types.ts#L237)
+Defined in: [vm/src/types.ts:256](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/vm/src/types.ts#L256)
 
 The block and builder options to use.
 
@@ -26,7 +26,7 @@ The block and builder options to use.
 
 > `optional` **headerData?**: `HeaderData`
 
-Defined in: [vm/src/types.ts:231](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/vm/src/types.ts#L231)
+Defined in: [vm/src/types.ts:250](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/vm/src/types.ts#L250)
 
 The block header data to use.
 Defaults used for any values not provided.
@@ -37,7 +37,7 @@ Defaults used for any values not provided.
 
 > **parentBlock**: [`Block`](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/block/docs/classes/Block.md)
 
-Defined in: [vm/src/types.ts:225](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/vm/src/types.ts#L225)
+Defined in: [vm/src/types.ts:244](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/vm/src/types.ts#L244)
 
 The parent block
 
@@ -47,4 +47,4 @@ The parent block
 
 > `optional` **withdrawals?**: `WithdrawalData`[]
 
-Defined in: [vm/src/types.ts:233](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/vm/src/types.ts#L233)
+Defined in: [vm/src/types.ts:252](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/vm/src/types.ts#L252)

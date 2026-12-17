@@ -8,7 +8,7 @@
 
 > **createTxFromJSONRPCProvider**(`provider`, `txHash`, `txOptions?`): `Promise`\<[`LegacyTx`](../classes/LegacyTx.md) \| [`AccessList2930Tx`](../classes/AccessList2930Tx.md) \| [`FeeMarket1559Tx`](../classes/FeeMarket1559Tx.md) \| [`EOACode7702Tx`](../classes/EOACode7702Tx.md) \| [`Blob4844Tx`](../classes/Blob4844Tx.md)\>
 
-Defined in: [transactionFactory.ts:127](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/transactionFactory.ts#L127)
+Defined in: [transactionFactory.ts:99](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/transactionFactory.ts#L99)
 
 Fetch a transaction by hash from a JSON-RPC provider and instantiate it.
 

@@ -8,7 +8,7 @@
 
 > **createAddressFromPrivateKey**(`privateKey`): [`Address`](../classes/Address.md)
 
-Defined in: [packages/util/src/address.ts:120](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/address.ts#L120)
+Defined in: [packages/util/src/address.ts:118](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/util/src/address.ts#L118)
 
 Returns an address for a given private key.
 

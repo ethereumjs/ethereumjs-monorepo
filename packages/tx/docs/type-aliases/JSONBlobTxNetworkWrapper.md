@@ -8,7 +8,7 @@
 
 > **JSONBlobTxNetworkWrapper** = [`JSONTx`](../interfaces/JSONTx.md) & `object`
 
-Defined in: [types.ts:650](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L650)
+Defined in: [types.ts:665](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/tx/src/types.ts#L665)
 
 ## Type Declaration
 

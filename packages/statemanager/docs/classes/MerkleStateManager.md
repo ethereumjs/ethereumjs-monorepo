@@ -6,7 +6,7 @@
 
 # Class: MerkleStateManager
 
-Defined in: [merkleStateManager.ts:64](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/merkleStateManager.ts#L64)
+Defined in: [packages/statemanager/src/merkleStateManager.ts:70](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/merkleStateManager.ts#L70)
 
 Default [@ethereumjs/common!StateManagerInterface](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/docs/interfaces/StateManagerInterface.md) implementation for the VM.
 
@@ -17,10 +17,10 @@ and storage slots.
 The default state manager implementation uses a
 `@ethereumjs/mpt` trie as a data backend.
 
-Note that there is a `SimpleStateManager` dependency-free state
-manager implementation available shipped with the `@ethereumjs/statemanager`
-package which might be an alternative to this implementation
-for many basic use cases.
+For dependency-free in-memory state use [SimpleStateManager](SimpleStateManager.md); for snap-scale binary
+ingestion use experimental [FlatStateManager](FlatStateManager.md); for JSON-RPC pinned reads use
+[RPCStateManager](RPCStateManager.md); for EIP-7864 binary trees use experimental
+[StatefulBinaryTreeStateManager](StatefulBinaryTreeStateManager.md).
 
 ## Implements
 
@@ -32,7 +32,7 @@ for many basic use cases.
 
 > **new MerkleStateManager**(`opts?`): `MerkleStateManager`
 
-Defined in: [merkleStateManager.ts:95](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/merkleStateManager.ts#L95)
+Defined in: [packages/statemanager/src/merkleStateManager.ts:101](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/merkleStateManager.ts#L101)
 
 Instantiate a Merkle-backed state manager.
 
@@ -52,7 +52,7 @@ Instantiate a Merkle-backed state manager.
 
 > `readonly` **common**: [`Common`](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/docs/classes/Common.md)
 
-Defined in: [merkleStateManager.ts:76](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/merkleStateManager.ts#L76)
+Defined in: [packages/statemanager/src/merkleStateManager.ts:82](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/merkleStateManager.ts#L82)
 
 ***
 
@@ -60,7 +60,9 @@ Defined in: [merkleStateManager.ts:76](https://github.com/ethereumjs/ethereumjs-
 
 > **originalStorageCache**: [`OriginalStorageCache`](OriginalStorageCache.md)
 
-Defined in: [merkleStateManager.ts:68](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/merkleStateManager.ts#L68)
+Defined in: [packages/statemanager/src/merkleStateManager.ts:74](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/merkleStateManager.ts#L74)
+
+EIP-2929/EIP-2200 original storage values for the active transaction.
 
 #### Implementation of
 
@@ -72,7 +74,7 @@ Defined in: [merkleStateManager.ts:68](https://github.com/ethereumjs/ethereumjs-
 
 > **checkpoint**(): `Promise`\<`void`\>
 
-Defined in: [merkleStateManager.ts:444](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/merkleStateManager.ts#L444)
+Defined in: [packages/statemanager/src/merkleStateManager.ts:450](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/merkleStateManager.ts#L450)
 
 Checkpoints the current state of this [@ethereumjs/common!StateManagerInterface](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/docs/interfaces/StateManagerInterface.md) instance.
 State changes that follow can then be committed by calling
@@ -92,7 +94,7 @@ State changes that follow can then be committed by calling
 
 > **clearCaches**(): `void`
 
-Defined in: [merkleStateManager.ts:722](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/merkleStateManager.ts#L722)
+Defined in: [packages/statemanager/src/merkleStateManager.ts:776](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/merkleStateManager.ts#L776)
 
 Clears all underlying caches
 
@@ -110,7 +112,7 @@ Clears all underlying caches
 
 > **clearStorage**(`address`): `Promise`\<`void`\>
 
-Defined in: [merkleStateManager.ts:427](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/merkleStateManager.ts#L427)
+Defined in: [packages/statemanager/src/merkleStateManager.ts:433](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/merkleStateManager.ts#L433)
 
 Clears all storage entries for the account corresponding to `address`.
 
@@ -136,7 +138,7 @@ Address to clear the storage of
 
 > **commit**(): `Promise`\<`void`\>
 
-Defined in: [merkleStateManager.ts:454](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/merkleStateManager.ts#L454)
+Defined in: [packages/statemanager/src/merkleStateManager.ts:460](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/merkleStateManager.ts#L460)
 
 Commits the current change-set to the instance since the
 last call to checkpoint.
@@ -153,9 +155,9 @@ last call to checkpoint.
 
 ### consumeBAL()
 
-> **consumeBAL**(`bal`, `expectedStateRoot?`): `Promise`\<`void`\>
+> **consumeBAL**(`bal`, `optsOrExpectedStateRoot?`): `Promise`\<`void`\>
 
-Defined in: [merkleStateManager.ts:741](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/merkleStateManager.ts#L741)
+Defined in: [packages/statemanager/src/merkleStateManager.ts:793](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/merkleStateManager.ts#L793)
 
 Apply an EIP-7928 BAL onto this state. See [consumeBAL](#consumebal).
 
@@ -163,19 +165,15 @@ Apply an EIP-7928 BAL onto this state. See [consumeBAL](#consumebal).
 
 ##### bal
 
-`BALJSONBlockAccessList`
+`BALInput`
 
-##### expectedStateRoot?
+##### optsOrExpectedStateRoot?
 
-`Uint8Array`\<`ArrayBufferLike`\>
+`Uint8Array`\<`ArrayBufferLike`\> \| [`ConsumeBALOptions`](../type-aliases/ConsumeBALOptions.md)
 
 #### Returns
 
 `Promise`\<`void`\>
-
-#### Remarks
-
-Experimental (Amsterdam): may change on patch releases.
 
 #### Implementation of
 
@@ -183,11 +181,39 @@ Experimental (Amsterdam): may change on patch releases.
 
 ***
 
+### consumeBALBatch()
+
+> **consumeBALBatch**(`accessLists`, `optsOrExpectedStateRoot?`): `Promise`\<`void`\>
+
+Defined in: [packages/statemanager/src/merkleStateManager.ts:800](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/merkleStateManager.ts#L800)
+
+Apply multiple consecutive block access lists in one pass (compacted when possible).
+
+#### Parameters
+
+##### accessLists
+
+`BALInput`[]
+
+##### optsOrExpectedStateRoot?
+
+`Uint8Array`\<`ArrayBufferLike`\> \| [`ConsumeBALOptions`](../type-aliases/ConsumeBALOptions.md)
+
+#### Returns
+
+`Promise`\<`void`\>
+
+#### Implementation of
+
+`StateManagerInterface.consumeBALBatch`
+
+***
+
 ### deleteAccount()
 
 > **deleteAccount**(`address`): `Promise`\<`void`\>
 
-Defined in: [merkleStateManager.ts:183](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/merkleStateManager.ts#L183)
+Defined in: [packages/statemanager/src/merkleStateManager.ts:189](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/merkleStateManager.ts#L189)
 
 Deletes an account from state under the provided `address`.
 
@@ -213,7 +239,7 @@ Address of the account which should be deleted
 
 > **dumpStorage**(`address`): `Promise`\<`StorageDump`\>
 
-Defined in: [merkleStateManager.ts:582](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/merkleStateManager.ts#L582)
+Defined in: [packages/statemanager/src/merkleStateManager.ts:591](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/merkleStateManager.ts#L591)
 
 Dumps the RLP-encoded storage values for an `account` specified by `address`.
 
@@ -241,7 +267,7 @@ Hex-keyed map of storage slots (values as unprefixed hex strings)
 
 > **dumpStorageRange**(`address`, `startKey`, `limit`): `Promise`\<[`StorageRange`](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/common/docs/interfaces/StorageRange.md)\>
 
-Defined in: [merkleStateManager.ts:603](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/merkleStateManager.ts#L603)
+Defined in: [packages/statemanager/src/merkleStateManager.ts:612](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/merkleStateManager.ts#L612)
 
 Dumps a limited number of RLP-encoded storage values for an account specified by `address`,
 starting from `startKey` or greater.
@@ -284,9 +310,12 @@ Maximum number of storage entries to return
 
 > **flush**(): `Promise`\<`void`\>
 
-Defined in: [merkleStateManager.ts:492](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/merkleStateManager.ts#L492)
+Defined in: [packages/statemanager/src/merkleStateManager.ts:501](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/merkleStateManager.ts#L501)
 
-Writes all cache items to the trie
+Persist warmed account/code cache entries into the MPT and storage tries.
+
+Called automatically when the outermost [MerkleStateManager.commit](#commit) or
+[MerkleStateManager.revert](#revert) drops the checkpoint count to zero.
 
 #### Returns
 
@@ -298,7 +327,7 @@ Writes all cache items to the trie
 
 > **generateCanonicalGenesis**(`initState`): `Promise`\<`void`\>
 
-Defined in: [merkleStateManager.ts:639](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/merkleStateManager.ts#L639)
+Defined in: [packages/statemanager/src/merkleStateManager.ts:648](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/merkleStateManager.ts#L648)
 
 Initializes the provided genesis state into the state trie.
 Will error if there are uncommitted checkpoints on the instance.
@@ -325,7 +354,7 @@ address -> balance | [balance, code, storage]
 
 > **getAccount**(`address`): `Promise`\<`Account` \| `undefined`\>
 
-Defined in: [merkleStateManager.ts:122](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/merkleStateManager.ts#L122)
+Defined in: [packages/statemanager/src/merkleStateManager.ts:128](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/merkleStateManager.ts#L128)
 
 Gets the account associated with `address` or `undefined` if account does not exist
 
@@ -351,7 +380,7 @@ Address of the `account` to get
 
 > **getAppliedKey**(`address`): `Uint8Array`
 
-Defined in: [merkleStateManager.ts:732](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/merkleStateManager.ts#L732)
+Defined in: [packages/statemanager/src/merkleStateManager.ts:786](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/merkleStateManager.ts#L786)
 
 Returns the applied key for a given address
 Used for saving preimages
@@ -376,11 +405,47 @@ Key after trie key hashing (e.g. keccak of the address)
 
 ***
 
+### getBinaryAccountSync()
+
+> **getBinaryAccountSync**(`addressBytes`, `target?`, `offset?`): `BinaryAccount` \| `null` \| `undefined`
+
+Defined in: [packages/statemanager/src/merkleStateManager.ts:728](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/merkleStateManager.ts#L728)
+
+Resident 104-byte account, written at `target[offset]` when `target` is passed.
+
+`BinaryAccount` view on a hit (aliases `target` when passed).
+`null` when the account is known absent (tombstone, proven empty, closed bucket, or missing in a closed world).
+`undefined` when the caller must await `getAccount` (cold lookup or open-world resolver).
+
+#### Parameters
+
+##### addressBytes
+
+`Uint8Array`
+
+##### target?
+
+`Uint8Array`\<`ArrayBufferLike`\>
+
+##### offset?
+
+`number` = `0`
+
+#### Returns
+
+`BinaryAccount` \| `null` \| `undefined`
+
+#### Implementation of
+
+`StateManagerInterface.getBinaryAccountSync`
+
+***
+
 ### getCode()
 
 > **getCode**(`address`): `Promise`\<`Uint8Array`\<`ArrayBufferLike`\>\>
 
-Defined in: [merkleStateManager.ts:226](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/merkleStateManager.ts#L226)
+Defined in: [packages/statemanager/src/merkleStateManager.ts:232](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/merkleStateManager.ts#L232)
 
 Gets the code corresponding to the provided `address`.
 
@@ -408,7 +473,9 @@ Contract bytecode, or an empty array when no code is stored
 
 > **getCodeSize**(`address`): `Promise`\<`number`\>
 
-Defined in: [merkleStateManager.ts:247](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/merkleStateManager.ts#L247)
+Defined in: [packages/statemanager/src/merkleStateManager.ts:253](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/merkleStateManager.ts#L253)
+
+Byte length of code at `address` (may avoid loading full bytecode).
 
 #### Parameters
 
@@ -426,11 +493,64 @@ Defined in: [merkleStateManager.ts:247](https://github.com/ethereumjs/ethereumjs
 
 ***
 
+### getCodeSync()
+
+> **getCodeSync**(`addressBytes`): `Uint8Array`\<`ArrayBufferLike`\> \| `undefined`
+
+Defined in: [packages/statemanager/src/merkleStateManager.ts:757](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/merkleStateManager.ts#L757)
+
+Resident bytecode. Empty `Uint8Array` means known empty code.
+`undefined` means await `getCode`. The returned buffer aliases manager memory; callers must not write to it.
+
+#### Parameters
+
+##### addressBytes
+
+`Uint8Array`
+
+#### Returns
+
+`Uint8Array`\<`ArrayBufferLike`\> \| `undefined`
+
+#### Implementation of
+
+`StateManagerInterface.getCodeSync`
+
+***
+
+### getOriginalStorageSync()
+
+> **getOriginalStorageSync**(`addressBytes`, `slotBytes32`): `Uint8Array`\<`ArrayBufferLike`\> \| `undefined`
+
+Defined in: [packages/statemanager/src/merkleStateManager.ts:766](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/merkleStateManager.ts#L766)
+
+Cached pre-transaction storage value. `undefined` on a cache miss (do not read the trie or the network).
+
+#### Parameters
+
+##### addressBytes
+
+`Uint8Array`
+
+##### slotBytes32
+
+`Uint8Array`
+
+#### Returns
+
+`Uint8Array`\<`ArrayBufferLike`\> \| `undefined`
+
+#### Implementation of
+
+`StateManagerInterface.getOriginalStorageSync`
+
+***
+
 ### getStateRoot()
 
 > **getStateRoot**(): `Promise`\<`Uint8Array`\<`ArrayBufferLike`\>\>
 
-Defined in: [merkleStateManager.ts:548](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/merkleStateManager.ts#L548)
+Defined in: [packages/statemanager/src/merkleStateManager.ts:557](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/merkleStateManager.ts#L557)
 
 Gets the state-root of the Merkle-Patricia trie representation
 of the state of this manager. Will error if there are uncommitted
@@ -452,7 +572,7 @@ Account trie root hash
 
 > **getStorage**(`address`, `key`): `Promise`\<`Uint8Array`\<`ArrayBufferLike`\>\>
 
-Defined in: [merkleStateManager.ts:320](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/merkleStateManager.ts#L320)
+Defined in: [packages/statemanager/src/merkleStateManager.ts:326](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/merkleStateManager.ts#L326)
 
 Gets the storage value associated with the provided `address` and `key`. This method returns
 the shortest representation of the stored value.
@@ -485,11 +605,40 @@ If this does not exist an empty `Uint8Array` is returned.
 
 ***
 
+### getStorageSync()
+
+> **getStorageSync**(`addressBytes`, `slotBytes32`): `Uint8Array`\<`ArrayBufferLike`\> \| `undefined`
+
+Defined in: [packages/statemanager/src/merkleStateManager.ts:743](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/merkleStateManager.ts#L743)
+
+Resident storage value. Empty `Uint8Array` means a known zero.
+`undefined` means await `getStorage`. The returned buffer aliases manager memory; callers must not write to it.
+
+#### Parameters
+
+##### addressBytes
+
+`Uint8Array`
+
+##### slotBytes32
+
+`Uint8Array`
+
+#### Returns
+
+`Uint8Array`\<`ArrayBufferLike`\> \| `undefined`
+
+#### Implementation of
+
+`StateManagerInterface.getStorageSync`
+
+***
+
 ### hasStateRoot()
 
 > **hasStateRoot**(`root`): `Promise`\<`boolean`\>
 
-Defined in: [merkleStateManager.ts:675](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/merkleStateManager.ts#L675)
+Defined in: [packages/statemanager/src/merkleStateManager.ts:684](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/merkleStateManager.ts#L684)
 
 Checks whether there is a state corresponding to a stateRoot
 
@@ -513,7 +662,7 @@ Checks whether there is a state corresponding to a stateRoot
 
 > **modifyAccountFields**(`address`, `accountFields`): `Promise`\<`void`\>
 
-Defined in: [merkleStateManager.ts:175](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/merkleStateManager.ts#L175)
+Defined in: [packages/statemanager/src/merkleStateManager.ts:181](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/merkleStateManager.ts#L181)
 
 Gets the account associated with `address`, modifies the given account
 fields, then saves the account into state. Account fields can include
@@ -547,7 +696,7 @@ Object containing account fields and values to modify
 
 > **putAccount**(`address`, `account`): `Promise`\<`void`\>
 
-Defined in: [merkleStateManager.ts:142](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/merkleStateManager.ts#L142)
+Defined in: [packages/statemanager/src/merkleStateManager.ts:148](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/merkleStateManager.ts#L148)
 
 Saves an account into state under the provided `address`.
 
@@ -579,7 +728,7 @@ The account to store or undefined if to be deleted
 
 > **putCode**(`address`, `value`): `Promise`\<`void`\>
 
-Defined in: [merkleStateManager.ts:201](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/merkleStateManager.ts#L201)
+Defined in: [packages/statemanager/src/merkleStateManager.ts:207](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/merkleStateManager.ts#L207)
 
 Adds `value` to the state trie as code, and sets `codeHash` on the account
 corresponding to `address` to reference this.
@@ -612,7 +761,7 @@ The value of the `code`
 
 > **putStorage**(`address`, `key`, `value`): `Promise`\<`void`\>
 
-Defined in: [merkleStateManager.ts:404](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/merkleStateManager.ts#L404)
+Defined in: [packages/statemanager/src/merkleStateManager.ts:410](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/merkleStateManager.ts#L410)
 
 Adds value to the state trie for the `account`
 corresponding to `address` at the provided `key`.
@@ -653,7 +802,7 @@ If it is a empty or filled with zeros, deletes the value.
 
 > **revert**(): `Promise`\<`void`\>
 
-Defined in: [merkleStateManager.ts:474](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/merkleStateManager.ts#L474)
+Defined in: [packages/statemanager/src/merkleStateManager.ts:480](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/merkleStateManager.ts#L480)
 
 Reverts the current change-set to the instance since the
 last call to checkpoint.
@@ -672,7 +821,7 @@ last call to checkpoint.
 
 > **setStateRoot**(`stateRoot`, `clearCache?`): `Promise`\<`void`\>
 
-Defined in: [merkleStateManager.ts:560](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/merkleStateManager.ts#L560)
+Defined in: [packages/statemanager/src/merkleStateManager.ts:569](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/merkleStateManager.ts#L569)
 
 Sets the state of the instance to that represented
 by the provided `stateRoot`. Will error if there are uncommitted
@@ -705,7 +854,7 @@ The state-root to reset the instance to
 
 > **shallowCopy**(`downlevelCaches?`): `MerkleStateManager`
 
-Defined in: [merkleStateManager.ts:701](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/merkleStateManager.ts#L701)
+Defined in: [packages/statemanager/src/merkleStateManager.ts:710](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/src/merkleStateManager.ts#L710)
 
 Copies the current MerkleStateManager at the last fully committed point.
 at the last fully committed point, i.e. as if all current
