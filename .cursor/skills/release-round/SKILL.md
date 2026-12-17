@@ -1,176 +1,107 @@
 ---
 name: release-round
-description: Runs a coordinated EthereumJS npm release round in six human-gated phases — intent and readiness, CHANGELOG, version bump, publish (human executes), post-publish verification, and announcements. Use when the user asks to prepare or ship a release, bump all @ethereumjs packages, write release notes, or publish to npm and GitHub.
+description: Runs a coordinated EthereumJS npm release round in four human-gated checkpoints — scope and readiness, release PR prep (CHANGELOG + bump + pre-verify), publish and post-verify, and optional announcements. Use when the user asks to prepare or ship a release, bump all @ethereumjs packages, write release notes, or publish to npm and GitHub.
 ---
 
 # Release round
 
-Human versioning policy: [DEVELOPER.md](../../../DEVELOPER.md) § Releases. Invariants (do-nots, same version, include/omit): [releases.mdc](../../rules/releases.mdc).
+Versioning policy: [DEVELOPER.md](../../../DEVELOPER.md) § Releases. Invariants: [releases.mdc](../../rules/releases.mdc). Package manifest: [`scripts/release-packages.ts`](../../../scripts/release-packages.ts).
 
-**Out of scope:** major (breaking) rounds, nightlies, fork `--scope` publishes (see `release-npm.ts` header).
+**Out of scope:** major (breaking) rounds, nightlies, fork `--scope` publishes (see `node scripts/release-npm.ts --help`).
 
 ## Workflow gates (mandatory)
 
-This is a **multi-phase workflow with hard stops**. After each phase, **stop completely** — do not start the next phase in the same turn, even if the user said “let’s go” at the outset. “Let’s go” means begin the current phase; it does **not** waive later gates.
+Stop completely after each checkpoint — do not start the next phase in the same turn, even if the user said “let’s go” at the outset. Never commit, push, merge, or publish unless explicitly asked ([git.mdc](../../rules/git.mdc)).
 
 | Phase | Agent does | Then **STOP** until human |
 | --- | --- | --- |
-| **1** — Intent and readiness | Assess goal fit, tree, tooling, security | Explicit **GO** for phase 2 |
-| **2** — CHANGELOG | Draft all active package notes | Explicit **GO** for phase 3 |
-| **3** — Bump and pre-publish | `--bump-version` only, light checks | Human **commits to `master`**, then **GO** for phase 4 |
-| **4** — Publish | Give npm + GitHub commands; human runs them | Human confirms success, then **GO** for phase 5 |
-| **5** — Post-publish verify | npm + GitHub + smoke checks | Explicit **GO** for phase 6 |
-| **6** — Announce | Paste-ready Twitter / Discord kit | Done (human posts) |
+| **1 — Scope & readiness** | Inspect commits since last tag, open PRs, `## Unreleased`, CI/audit, S0/S1 security & semver compatibility | Explicit **GO** for phase 2 |
+| **2 — Prepare release PR** | Draft all active `CHANGELOG.md` files (promoting/clearing `## Unreleased`), `--bump-version`, update README hardfork status if needed, run `release-verify.ts --pre` | Human reviews, merges release PR to **`master`**, then **GO** for phase 3 |
+| **3 — Publish & verify** | Hand off npm + GitHub publish commands (human runs from `master`); after human confirms, run `release-verify.ts --post` | Explicit **GO** for phase 4 (or stop here) |
+| **4 — Announce (optional)** | Draft paste-ready Twitter/X + Discord kit | Done (human posts) |
 
-**Commits and publish:** by default **the human** commits CHANGELOG + version bump and runs publish scripts. The agent must **not** commit, push, or publish unless explicitly asked. Never force-push.
-
-Phase 4 requires CHANGELOG + bump on **`master`**. Phase 4 publish is **npm first**, then GitHub.
+*(If the human prefers reviewing CHANGELOG prose before bumping versions, pause after CHANGELOG edits and run `--bump-version` + `--pre` on the next turn.)*
 
 ---
 
-## Phase 1 — Intent and readiness
+## Phase 1 — Scope and readiness
 
-**Human must provide first** (do not assess without this):
+Require from the human before assessing (ask if missing):
 
-- Target version (e.g. `10.1.3`) and bump type: **patch** or **minor**
-- Emphasis in a few sentences (e.g. security fixes, bugfix round, try Amsterdam preview)
-- Optional: PRs that must land, blockers, “do not wait for X”
+- **Target version & bump type** (e.g. `10.2.0`, minor or patch)
+- **Emphasis / headline story** in a few sentences
+- **Round-specific exceptions** (held packages, blockers, compatibility notes)
 
-**Agent checks** (concise):
+Inspect concisely:
 
-1. Last release tag (e.g. `@ethereumjs/vm@10.1.2`) and commits/PRs on `master` since then ([tags](https://github.com/ethereumjs/ethereumjs-monorepo/tags))
-2. Open GitHub PRs that look intended for this emphasis
-3. Tooling: latest `master` CI green, `npm audit --omit=dev` if relevant, version drift
-4. Security glance ([security.mdc](../../rules/security.mdc)): flag S0/S1 changes (tx/util signing, evm/vm) — do not invent a disclosure process
-5. Goal fit: can the current tree deliver the stated emphasis?
-6. At most **three** “good occasion to also…” suggestions — do not expand scope unless the human picks one
+1. Commits/PRs on `master` (or the release branch) since the last release tag (e.g. `@ethereumjs/vm@10.1.3`), plus existing `## Unreleased` sections in `packages/*/CHANGELOG.md`.
+2. Open PRs that look relevant to the stated emphasis.
+3. Latest CI health, `npm audit --omit=dev`, and any version drift across `ACTIVE_PACKAGES`.
+4. **Security & semver glance** ([security.mdc](../../rules/security.mdc)): flag S0/S1 changes (`tx`, `wallet`, `util`, `evm`, `vm`) and any accidental breaking changes or first-time/re-activated package publishes.
+5. At most **three** “occasion to also…” suggestions — do not expand scope unless picked.
 
-**Output template** — then **STOP**:
-
-```markdown
-## Phase 1 summary — Intent and readiness
-
-**Readiness:** green | yellow | red
-**Goal fit:** …
-**In tree:** …
-**Missing:** …
-**Tooling:** …
-**Security:** …
-**Occasion to also:** … (max 3)
-**Verdict:** GO for phase 2 | wait for X
-```
+Report readiness (`green | yellow | red`), goal fit, in-tree highlights, gaps/risks, security/semver flags, and verdict — then **STOP**.
 
 ---
 
-## Phase 2 — CHANGELOG / release notes
+## Phase 2 — Prepare release PR
 
-Read [changelog.md](./changelog.md) before editing.
+Read [changelog.md](./changelog.md) before editing CHANGELOGs.
 
-```
-- [ ] Confirm version and date (default: today unless human said otherwise)
-- [ ] List squash commits / PRs since last release tag
-- [ ] Update every active package CHANGELOG.md (use ACTIVE_PACKAGES in scripts/release-npm.ts)
-- [ ] Scale prose to phase-1 emphasis (quiet patch vs fork preview)
-- [ ] Summarize: packages touched, headline themes, anything omitted (internal PRs)
-- [ ] **STOP** — wait for human GO for phase 3
-```
-
-Include/omit rules live in [releases.mdc](../../rules/releases.mdc).
-
----
-
-## Phase 3 — Version bump and pre-publish checks
-
-Bump only — **do not** pass `--publish`:
+1. Confirm target `<version>` and release date (default: today).
+2. Update every `ACTIVE_PACKAGES` `CHANGELOG.md` (promote & clear `## Unreleased`, cross-check against git log since last tag; apply include/omit rules from [releases.mdc](../../rules/releases.mdc)).
+3. Refresh `README.md` § Hardfork status (and `packages/vm/README.md` if fork snapshot changed).
+4. Bump versions + internal refs + `package-lock.json` (**bump only** — never combine with `--publish`):
 
 ```sh
 node scripts/release-npm.ts --bump-version=<version>
 ```
 
-Then:
+5. Run deterministic pre-publish verification (metadata, internal refs, lockfile, CHANGELOG parsing, cleared `## Unreleased`, `tsc`, `build`, `dist-smoke`, public API snapshots, `examples:check`, `vm` classic + binary API tests):
 
-```
-- [ ] Every active package.json version = <version>
-- [ ] Internal @ethereumjs/* refs match (including deps-only packages)
-- [ ] npm run tsc --workspaces
-- [ ] npm run build --workspaces
-- [ ] cd packages/vm && npm run test:API   # vm "npm test" is a stub; use test:API
+```sh
+node scripts/release-verify.ts --pre=<version>
 ```
 
-**Do not** combine bump + publish in one command.
-
-**Output:** list of changed files, check results — then **STOP**. Human reviews and **commits to `master`**, then GO for phase 4.
+Summarize changed files, headline themes per owning package, omitted internal PRs, and verification results — then **STOP**. The human reviews and lands the release PR on **`master`**, then gives GO for phase 3.
 
 ---
 
-## Phase 4 — Publish (human executes)
+## Phase 3 — Publish and verify
 
-Ask first: `gh auth status` or `GITHUB_TOKEN` ready? Do **not** ask the human to run `npm login` beforehand — `scripts/release-npm.ts` runs all `prepublishOnly` checks **unauthenticated**, prompts interactive `npm login` only after checks pass, publishes with `--ignore-scripts`, and runs `npm logout` automatically when done (and refuses to run checks if an npm session is already active).
+Phase 3 runs from **`master`** after the release PR is merged, **npm first**, then GitHub.
 
-**Do not suggest `--otp=` by default** — EthereumJS maintainers publish via interactive `npm login` inside the script, not per-command OTP. See auth below.
+Check with the human: `gh auth status` (or `GITHUB_TOKEN`) ready?
 
-Give these commands; **do not run them** unless the human explicitly asks the agent to:
+Give these commands (do **not** run them unless explicitly asked):
 
 ```sh
 node scripts/release-npm.ts --publish=latest
 node scripts/release-github.ts --version=<version>
 ```
 
-### npm auth (maintainer default)
+**Two auth rules (do not get these wrong):**
+- **Do not tell the human to run `npm login` beforehand.** `release-npm.ts` refuses to run `prepublishOnly` while logged in — it runs checks token-free, prompts interactive `npm login`, publishes with `--ignore-scripts`, and runs `npm logout` automatically.
+- **Do not suggest `--otp=` by default.** Maintainers use interactive browser 2FA via `npm login` (accepting “skip follow-up checks” if offered). For resume flags or CI/token edge cases, point to `node scripts/release-npm.ts --help` and `node scripts/release-github.ts --help`.
 
-1. Make sure you are **logged out** of npm (`npm whoami` fails; run `npm logout` if an old session is active).
-2. Run **`node scripts/release-npm.ts --publish=latest`** with **no `--otp` flag** (runs natively on Node 22.18+ / Node 26 — no `tsx` or third-party devDependencies loaded).
-3. Wait for token-free `prepublishOnly` (`clean`, `build`, `test`) to finish across all active packages.
-4. When the script starts **`npm login`**, complete **2FA in the browser** and accept **skip follow-up checks** if offered (so all 15 publishes succeed without per-package `--otp`).
-5. The script publishes all packages with `--ignore-scripts` and automatically runs **`npm logout`** in a `finally` block (including on failure or Ctrl+C).
+**STOP** until the human confirms both npm and GitHub publishes succeeded.
 
-The release script forwards `--otp=` only when explicitly passed. With a normal interactive `npm login` session, **omit it** — do not ask the human for a fresh authenticator code per package or per script run.
+Once confirmed, run post-publish verification (checks every active package on npm, every GitHub release body, and a fresh temp-dir `npm install @ethereumjs/vm@<version> --prefer-online` ESM + CJS smoke):
 
-Resume interrupted npm publish (skips checks if `dist/` is already built, prompts fresh `npm login`, publishes remaining packages with `--ignore-scripts`, and logs out again): `node scripts/release-npm.ts --publish=latest --start-with=<package> --skip-checks` (still no `--otp` unless the human uses a different auth setup).
+```sh
+node scripts/release-verify.ts --post=<version>
+```
 
-**When `--otp=` applies (not our default):** headless/CI, granular **Publish** tokens with per-operation 2FA, or when interactive `npm login` cannot run. **Automation** tokens skip `--otp` entirely but are a separate workflow — do not substitute unless the human asks.
-
-Notes for the human:
-
-- `prepublishOnly` runs `clean`, `build`, and `npm test` per package **before** `npm login` — checks can take a while, then the actual authenticated publish window is brief.
-- npm **before** GitHub.
-- Resume interrupted GitHub releases: `node scripts/release-github.ts --version=<version> --start-with=<package>`
-
-**STOP** until the human confirms both npm and GitHub succeeded.
+Report any mismatches without attempting to mutate the registry, then **STOP** until GO for phase 4.
 
 ---
 
-## Phase 5 — Post-publish verification
-
-Automate where possible:
-
-```
-- [ ] npm view @ethereumjs/<pkg> version for each ACTIVE_PACKAGES entry
-- [ ] gh release list / tags for @ethereumjs/<pkg>@<version>
-- [ ] Temp-dir smoke (fresh dir + online metadata): `npm i @ethereumjs/vm@<version> --prefer-online` then `import { createVM } from '@ethereumjs/vm'` — avoids stale local cache right after publish
-- [ ] Spot-check one GitHub release body vs CHANGELOG extract
-```
-
-Right after publish, a local npm cache can still hold old registry metadata and fail installs for `@ethereumjs/tx@^<version>` even when the version is live — run the smoke check in a **new empty directory** with `--prefer-online`. Root [`.npmrc`](../../../.npmrc) sets `min-release-age=7` for third-party deps; `@ethereumjs/*` is on `min-release-age-exclude` so registry smokes work the same day. For a one-off install of a young **external** package from this tree, use `npm install … --min-release-age=0`.
-
-Report mismatches; do not “fix” the registry. Summarize — then **STOP** until GO for phase 6.
-
----
-
-## Phase 6 — Announce
+## Phase 4 — Announce (optional)
 
 Read [announce.md](./announce.md) before drafting.
 
-Analyze phase-1 emphasis + what actually shipped. Ask back if Twitter handle or Discord channel is unclear.
-
-Deliver a **paste-ready kit** (human posts — no Twitter/Discord MCP):
-
-1. Twitter/X — tweet or thread
-2. Discord — slightly longer post
-3. Optional third channel only if emphasis warrants it
-
-**Visuals:** scannable layout (see announce.md § Visual grammar). Optional snippet PNGs via `npm run snippet:png`. Attach manually; do not auto-post.
+Confirm Twitter/X handle and Discord channel if unclear, then deliver a paste-ready kit (Twitter/X, Discord, optional snippet PNGs via `npm run snippet:png`). Human posts manually.
 
 ---
 
-If this procedure diverges from practice, update [DEVELOPER.md](../../../DEVELOPER.md) § Releases first, then this skill.
+If this procedure diverges from practice, update [DEVELOPER.md](../../../DEVELOPER.md) § Releases and the scripts first, then this skill.

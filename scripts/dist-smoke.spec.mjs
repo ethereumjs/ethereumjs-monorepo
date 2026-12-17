@@ -1,33 +1,44 @@
 import assert from 'node:assert/strict'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 import { describe, it } from 'node:test'
 import { fileURLToPath } from 'node:url'
 
+import {
+  DEPS_ONLY_PACKAGES,
+  INDEPENDENT_PACKAGES,
+  PUBLISH_ORDER as ACTIVE_PACKAGES,
+} from './release-packages.ts'
+
 const require = createRequire(import.meta.url)
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 
-// Active v10 packages published by scripts/release-npm.ts (dependency order).
-const ACTIVE_PACKAGES = [
-  'rlp',
-  'util',
-  'wallet',
-  'common',
-  'beacon-light',
-  'binarytree',
-  'genesis',
-  'tx',
-  'mpt',
-  'block',
-  'e2store',
-  'statemanager',
-  'evm',
-  'blockchain',
-  'vm',
-]
-
 const GENESIS_SUBPATHS = ['holesky', 'hoodi', 'mainnet', 'sepolia']
+
+describe('release manifest completeness', () => {
+  it('classifies every workspace package under packages/', () => {
+    const known = new Set([...ACTIVE_PACKAGES, ...DEPS_ONLY_PACKAGES, ...INDEPENDENT_PACKAGES])
+    const actual = readdirSync(join(REPO_ROOT, 'packages'), { withFileTypes: true })
+      .filter((d) => d.isDirectory() && existsSync(join(REPO_ROOT, 'packages', d.name, 'package.json')))
+      .map((d) => d.name)
+      .sort()
+
+    const unclassified = actual.filter((name) => !known.has(name))
+    const missingOnDisk = [...known].filter((name) => !actual.includes(name))
+
+    assert.deepEqual(
+      unclassified,
+      [],
+      `Workspace package(s) missing from scripts/release-packages.ts: ${unclassified.join(', ')}`,
+    )
+    assert.deepEqual(
+      missingOnDisk,
+      [],
+      `Package(s) listed in scripts/release-packages.ts do not exist under packages/: ${missingOnDisk.join(', ')}`,
+    )
+  })
+})
 
 describe('built dist packages (ESM, CJS, packaging hygiene)', () => {
   for (const dir of ACTIVE_PACKAGES) {

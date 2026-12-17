@@ -291,7 +291,7 @@ Active library packages ([README § Package map](./README.md#package-map)) ship 
 
 Open PRs against the working branch unless backporting. Past releases: [tags](https://github.com/ethereumjs/ethereumjs-monorepo/tags).
 
-**Procedure** — [release-round skill](.cursor/skills/release-round/SKILL.md) (six gated phases: intent, CHANGELOG, bump, publish, verify, announce). Invariants: [releases.mdc](.cursor/rules/releases.mdc). Commands live in the script headers ([release-npm.ts](./scripts/release-npm.ts), [release-github.ts](./scripts/release-github.ts)); both run natively on Node (`node scripts/release-npm.ts`, no `tsx`), and `release-npm.ts` enforces token-free `prepublishOnly` checks before prompting `npm login`, publishing with `--ignore-scripts`, and running `npm logout` automatically. Do not publish without an explicit maintainer request.
+**Procedure** — [release-round skill](.cursor/skills/release-round/SKILL.md) (four gated checkpoints: scope, release PR prep, publish & verify, optional announce). Invariants: [releases.mdc](.cursor/rules/releases.mdc). Package classification lives in [`scripts/release-packages.ts`](./scripts/release-packages.ts); commands live in the script headers ([release-npm.ts](./scripts/release-npm.ts), [release-github.ts](./scripts/release-github.ts), [release-verify.ts](./scripts/release-verify.ts)). All release scripts run natively on Node (`node scripts/release-*.ts`, no `tsx`), and `release-npm.ts` enforces token-free `prepublishOnly` checks before prompting `npm login`, publishing with `--ignore-scripts`, and running `npm logout` automatically. Do not publish without an explicit maintainer request.
 
 ---
 
