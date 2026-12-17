@@ -74,7 +74,15 @@
     "rules": {
       "preset": "none",
       "style": {
-        "noDefaultExport": "error"
+        "noDefaultExport": "error",
+        "useImportsFirst": "error"
+      },
+      "nursery": {
+        "noMutableExports": "error",
+        "noSelfImport": "error"
+      },
+      "correctness": {
+        "noUndeclaredDependencies": "off"
       },
       "suspicious": {
         "noDebugger": "error",
@@ -111,6 +119,21 @@
     }
   },
   "overrides": [
+    {
+      "includes": ["packages/*/src/**", "packages/*/bin/**", "!packages/testdata/**"],
+      "linter": {
+        "rules": {
+          "correctness": {
+            "noUndeclaredDependencies": {
+              "level": "error",
+              "options": {
+                "devDependencies": false
+              }
+            }
+          }
+        }
+      }
+    },
     {
       "includes": ["**/index.ts"],
       "assist": {

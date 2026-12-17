@@ -55,7 +55,6 @@
     "@vitest/coverage-v8": "^4.1.12",
     "cspell": "^8.17.5",
     "eslint": "^9.22.0",
-    "eslint-plugin-import": "^2.31.0",
     "kzg-wasm": "1.0.0",
     "micro-eth-signer": "^0.20.1",
     "playwright": "1.60.0",

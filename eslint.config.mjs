@@ -6,7 +6,6 @@
 // file only builds that package's program (see `packageParserConfigs`).
 
 import pluginJs from '@eslint/js'
-import importPlugin from 'eslint-plugin-import'
 import { existsSync, readdirSync } from 'fs'
 import { dirname, join } from 'path'
 import tseslint from 'typescript-eslint'
@@ -65,10 +64,19 @@ export default [
   ...packageParserConfigs,
   pluginJs.configs.recommended,
   ...tseslint.configs.recommended,
-  importPlugin.flatConfigs.recommended,
   {
     rules: {
-      'no-restricted-imports': ['error'],
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              regex: '^/',
+              message: 'Absolute import paths are not allowed.',
+            },
+          ],
+        },
+      ],
       'no-restricted-syntax': [
         'error',
         {
@@ -117,10 +125,13 @@ export default [
           allowObjectTypes: 'always',
         },
       ],
-      // Checked by the Biome linter instead (biome.json): eqeqeq → noDoubleEquals,
-      // no-debugger → noDebugger, no-var → noVar, import/no-cycle → noImportCycles,
-      // import/no-default-export → noDefaultExport. Keep them off here; the
-      // recommended presets above would otherwise turn some back on.
+      // Checked by Biome (biome.json): eqeqeq → noDoubleEquals, no-debugger → noDebugger,
+      // no-var → noVar, import/no-cycle → noImportCycles, import/no-default-export →
+      // noDefaultExport, import/first → useImportsFirst, import/no-self-import →
+      // noSelfImport, import/no-mutable-exports → noMutableExports,
+      // i/no-extraneous-dependencies → noUndeclaredDependencies (package src/bin only).
+      // import/no-duplicates → no-duplicate-imports; import/no-absolute-path →
+      // no-restricted-imports (^/). Keep overlapping core rules off here where Biome owns them.
       'no-console': 'warn',
       'no-debugger': 'off',
       'no-dupe-class-members': 'off',
@@ -129,26 +140,7 @@ export default [
       'no-var': 'off',
       'object-shorthand': 'error',
       'prefer-const': 'error',
-      'import/default': 'off',
-      'import/export': 'error',
-      'import/exports-last': 'off',
-      'import/first': 'error',
-      'import/group-exports': 'off',
-      'import/named': 'off',
-      'import/namespace': 'off',
-      'import/no-absolute-path': 'error',
-      'import/no-anonymous-default-export': 'error',
-      'import/no-cycle': 'off',
-      'import/no-deprecated': 'off',
-      'import/no-duplicates': 'error',
-      'import/no-dynamic-require': 'off',
-      'import/no-mutable-exports': 'error',
-      'import/no-self-import': 'error',
-      'import/no-unused-modules': 'error',
-      'import/no-unresolved': 'off',
-      'import/no-useless-path-segments': 'error',
-      'import/no-webpack-loader-syntax': 'error',
-      'import/order': 'off',
+      'no-duplicate-imports': ['error', { allowSeparateTypeImports: true }],
     },
   },
   {
@@ -160,21 +152,16 @@ export default [
         {
           patterns: [
             {
+              regex: '^/',
+              message: 'Absolute import paths are not allowed.',
+            },
+            {
               group: ['../**/*.js', './**/*.js'],
               message: 'use .ts extensions in relative imports',
             },
           ],
         },
       ],
-    },
-  },
-  {
-    plugins: {
-      i: importPlugin,
-    },
-    files: ['**/src/**/*.ts', '**/bin/**/*.ts'],
-    rules: {
-      'i/no-extraneous-dependencies': 'error',
     },
   },
   {

@@ -10,6 +10,7 @@ import { keccak_256 } from '@noble/hashes/sha3.js'
 
 import { MerklePatriciaTrie } from '../mpt.ts'
 
+// biome-ignore lint/correctness/noUndeclaredDependencies: type-only import; avoids adding @ethereumjs/common as a runtime dependency
 import type { AccountState, GenesisState } from '@ethereumjs/common'
 
 /**
