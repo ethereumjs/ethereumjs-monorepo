@@ -5,9 +5,7 @@ import { bytesToHex, hexToBytes, utf8ToBytes } from './bytes.ts'
 import type { KZG } from './kzg.ts'
 import type { PrefixedHexString } from './types.ts'
 
-/**
- * These utilities for constructing blobs are borrowed from https://github.com/Inphi/eip4844-interop.git
- */
+/** EIP-4844 blob packing and KZG helpers (layout adapted from [eip4844-interop](https://github.com/Inphi/eip4844-interop)). */
 const BYTES_PER_FIELD_ELEMENT = 32 // EIP-4844
 const FIELD_ELEMENTS_PER_BLOB = 4096 // EIP-4844
 const BLOB_SIZE = BYTES_PER_FIELD_ELEMENT * FIELD_ELEMENTS_PER_BLOB

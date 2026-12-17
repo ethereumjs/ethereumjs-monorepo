@@ -41,6 +41,11 @@ export interface ThreadedNetworkInitOptions {
   discoveryLowWaterMark?: number
   maxInFlightPings?: number
   telemetryIntervalMs?: number
+  /**
+   * When true (default), answer common inbound GET_* inside the worker instead of forwarding
+   * every frame to the main thread. Set false to observe or serve all ETH/SNAP/ETHY traffic on
+   * the {@link Devp2pWorkerClient}.
+   */
   goodCitizen?: boolean
   /**
    * When false, inbound SNAP requests are left unanswered.

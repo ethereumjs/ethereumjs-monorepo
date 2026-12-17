@@ -76,11 +76,8 @@ export class AccessList2930Tx
   protected activeCapabilities: number[] = []
 
   /**
-   * This constructor takes the values, validates them, assigns them and freezes the object.
-   *
-   * It is not recommended to use this constructor directly. Instead use
-   * the module-level factory functions such as {@link createAccessList2930Tx},
-   * {@link createAccessList2930TxFromRLP}, and {@link createAccessList2930TxFromBytesArray}.
+   * @deprecated Use the module-level factory functions such as {@link createAccessList2930Tx},
+   * {@link createAccessList2930TxFromRLP}, and {@link createAccessList2930TxFromBytesArray} instead.
    */
   public constructor(txData: TxData, opts: TxOptions = {}) {
     sharedConstructor(this, { ...txData, type: TransactionType.AccessListEIP2930 }, opts)

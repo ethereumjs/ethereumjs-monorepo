@@ -37,8 +37,14 @@ import type {
 const SUPERMAJORITY = Math.ceil((512 * 2) / 3)
 
 export type BeaconLightClientOpts = {
+  /** Chain with `common.beaconLightClient()` metadata (fork epochs, default REST endpoints). */
   common: Common
+  /** SSZ / Merkle hash override; defaults to `common.customCrypto.sha256` or Noble SHA-256. */
   sha256?: Sha256Fn
+  /**
+   * Optional BLS12-381 sync-committee aggregate verifier override.
+   * Defaults to pure-JS `@noble/curves/bls12-381` (works in both Node.js and browsers).
+   */
   verifyAggregate?: (
     signature: Uint8Array,
     message: Uint8Array,
@@ -225,7 +231,12 @@ function verifiedExecutionFromHeader(
 }
 
 /**
- * Ethereum consensus light-client store and verifier (offline; no REST transport).
+ * Layer 1 — consensus light-client state machine without networking.
+ *
+ * Call {@link bootstrap} once with a trusted checkpoint, then {@link applyOptimisticUpdate},
+ * {@link applyFinalityUpdate}, and {@link applyLightClientUpdate} as sync-committee objects arrive.
+ * {@link getVerifiedExecutionHead} yields the latest proved execution payload (Capella+).
+ * Pair with {@link LightClientRunner} when updates come from beacon REST APIs.
  *
  * @remarks Experimental: API and functionality are not yet stable and may change across releases.
  * Production usage should be evaluated with care depending on the use case.

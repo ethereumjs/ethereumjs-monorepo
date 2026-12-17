@@ -25,12 +25,17 @@ export type BootstrapProvenance = 'restored' | 'checkpoint' | 'quorum' | 'single
 
 export type LightClientRunnerOpts = {
   common: Common
+  /** Layer 1 verifier updated by each poll. */
   client: BeaconLightClient
+  /** Layer 2 REST transport for light-client routes. */
   transport: BeaconLightTransport
+  /** Optional on-disk snapshot ({@link BeaconLightStore.load} / `persist`). */
   store?: BeaconLightStore
+  /** Overrides {@link DEFAULT_WEAK_SUBJECTIVITY_PERIOD_EPOCHS} when checking restored state. */
   weakSubjectivityPeriodEpochs?: number
   /** Library default: `strict`. Ethy passes `quorum_bootstrap` when >= 2 endpoints. */
   weakSubjectivityRecovery?: 'strict' | 'quorum_bootstrap'
+  /** Wall-clock slot; defaults to chain genesis time + 12 s slots. */
   nowSlot?: () => number
 }
 

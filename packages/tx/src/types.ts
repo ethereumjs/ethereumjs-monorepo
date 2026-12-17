@@ -61,7 +61,7 @@ export interface TxOptions {
   /**
    * A {@link @ethereumjs/common!Common} object defining the chain and hardfork for the transaction.
    *
-   * Object will be internally copied so that tx behavior don't incidentally
+   * Object will be internally copied so that tx behavior does not incidentally
    * change on future HF changes.
    *
    * Default: {@link @ethereumjs/common!Common} object set to `mainnet` and the default hardfork as defined in the {@link @ethereumjs/common!Common} class.
@@ -254,8 +254,14 @@ export interface TransactionInterface<T extends TransactionType = TransactionTyp
   getUpfrontCost(): bigint
   toCreationAddress(): boolean
   raw(): TxValuesArray[T]
+  /** Canonical on-chain or mempool encoding (EIP-2718 type byte + RLP for typed txs; RLP list for legacy). */
   serialize(): Uint8Array
+  /**
+   * Unsigned signing payload: legacy txs return an RLP field array; typed txs return
+   * serialized EIP-2718 bytes (`type || RLP(unsignedFields)`, omitting signature fields `yParity`/`r`/`s`).
+   */
   getMessageToSign(): Uint8Array | Uint8Array[]
+  /** Keccak-256 hash of {@link TransactionInterface.getMessageToSign}. */
   getHashedMessageToSign(): Uint8Array
   hash(): Uint8Array
   getMessageToVerifySignature(): Uint8Array
@@ -309,6 +315,10 @@ export interface EIP4844CompatibleTx<T extends TransactionType = TransactionType
   blobs?: Uint8Array[]
   kzgCommitments?: Uint8Array[]
   kzgProofs?: Uint8Array[]
+  /**
+   * DevP2P / JSON-RPC gossip wrapper with blobs and KZG commitments/proofs.
+   * Block bodies use {@link EIP4844CompatibleTx.serialize} (versioned hashes only).
+   */
   serializeNetworkWrapper(): Uint8Array
   numBlobs(): number
 }

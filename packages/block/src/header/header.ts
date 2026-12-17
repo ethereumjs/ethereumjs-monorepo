@@ -64,10 +64,15 @@ export class BlockHeader {
   public readonly mixHash: Uint8Array
   public readonly nonce: Uint8Array
   public readonly baseFeePerGas?: bigint
+  /** Withdrawals trie root (EIP-4895). */
   public readonly withdrawalsRoot?: Uint8Array
+  /** Total blob gas consumed in this block (EIP-4844). */
   public readonly blobGasUsed?: bigint
+  /** Running excess blob gas after this block (EIP-4844). */
   public readonly excessBlobGas?: bigint
+  /** Parent beacon block root (EIP-4788). */
   public readonly parentBeaconBlockRoot?: Uint8Array
+  /** Requests trie root (EIP-7685). */
   public readonly requestsHash?: Uint8Array
   /** EIP-7928 block access list hash. Experimental (Amsterdam); may change on patch releases. */
   public readonly blockAccessListHash?: Uint8Array

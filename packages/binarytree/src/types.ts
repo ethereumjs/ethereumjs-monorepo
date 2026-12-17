@@ -2,7 +2,13 @@ import { utf8ToBytes } from '@ethereumjs/util'
 
 import type { DB, ValueEncoding } from '@ethereumjs/util'
 
-/** Options for {@link createBinaryTree} and {@link BinaryTree}. */
+/**
+ * Options for {@link createBinaryTree} and {@link BinaryTree}.
+ *
+ * @remarks Experimental (EIP-7864): public API and behaviour may change on patch releases.
+ *
+ * Fields omitted on {@link createBinaryTree} default to `MapDB`, `useRootPersistence: false`, `cacheSize: 0`, and Blake3 hashing.
+ */
 export interface BinaryTreeOpts {
   /**
    * A database instance.
@@ -32,6 +38,7 @@ export interface BinaryTreeOpts {
   hashFunction: (msg: Uint8Array) => Uint8Array
 }
 
+/** Options for constructing {@link CheckpointDB}. */
 export interface CheckpointDBOpts {
   /**
    * A database instance.

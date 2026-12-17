@@ -25,7 +25,11 @@ const DEBUG = isDebugEnabled('ethjs')
 const debug = debugDefault('blockchain:#')
 
 /**
- * Initialize a blockchain, seeding genesis when the DB is empty.
+ * Initialize a blockchain backed by a {@link @ethereumjs/util!DB}, seeding genesis when empty.
+ *
+ * Async finalization runs {@link Consensus.setup}, aligns genesis with `opts` / `Common`,
+ * persists genesis to the DB when missing, and restores head hashes plus iterator tags from disk.
+ * Prefer this over `new Blockchain()` so consensus and heads are ready before use.
  *
  * @throws If the DB genesis hash does not match the provided genesis block
  */

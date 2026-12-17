@@ -1,5 +1,7 @@
 /**
- * Interface for an externally provided kzg library used when creating blob transactions
+ * Caller-injected KZG backend for EIP-4844 blobs and EIP-7594 peerdas cells.
+ *
+ * EthereumJS does not ship a trusted setup; wire an implementation through tx `customCrypto.kzg`.
  */
 export interface KZG {
   // eip-4844

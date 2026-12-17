@@ -10,6 +10,7 @@ import type { ProtocolEvent, SendMethod } from '../types.ts'
 
 type MessageCodes = { [key: number | string]: number | string }
 
+/** Shared base for RLPx sub-protocols (ETH, SNAP, ETHY): STATUS timeout, send shim, debug loggers. */
 export abstract class Protocol {
   public events: EventEmitter<ProtocolEvent>
   protected _version: number
@@ -102,9 +103,9 @@ export abstract class Protocol {
     }
   }
   /**
-   * Abstract method to handle incoming messages
-   * @param code
-   * @param data
+   * Dispatch an inbound sub-protocol frame after HELLO/STATUS negotiation.
+   *
+   * @hidden Implemented by ETH / SNAP / ETHY.
    */
   abstract _handleMessage(code: number, data: Uint8Array): void
 }

@@ -18,9 +18,7 @@ import { EthereumJSErrorWithoutCode } from './errors.ts'
 
 import type { PrefixedHexString } from './types.ts'
 
-/**
- * Handling and generating Ethereum addresses
- */
+/** Immutable 20-byte execution-layer address. */
 export class Address {
   public readonly bytes: Uint8Array
 

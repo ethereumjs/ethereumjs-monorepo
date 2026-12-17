@@ -48,13 +48,10 @@ export interface PartialAccountData {
 export type AccountBodyBytes = [Uint8Array, Uint8Array, Uint8Array, Uint8Array]
 
 /**
- * Handles the null indicator for RLP encoded accounts
- * @returns is the null indicator is 0
- * @returns The unchanged value is the null indicator is 1
- * @throws if the null indicator is > 1
- * @throws if the length of values is < 2
- * @param value The value to convert
- * @returns The converted value
+ * Decode one partial-account RLP field wrapped as `[isNull, value?]`.
+ *
+ * @returns `null` when the leading indicator byte is `0` (field not loaded)
+ * @throws If the indicator is greater than `1` or the tuple is too short when a value is required
  */
 function handleNullIndicator(values: NestedUint8Array | Uint8Array): Uint8Array | null {
   // Needed if some values are not provided to the array (e.g. partial account RLP)
@@ -77,14 +74,11 @@ function handleNullIndicator(values: NestedUint8Array | Uint8Array): Uint8Array 
 }
 
 /**
- * Account class to load and maintain the  basic account objects.
- * Supports partial loading and access required for stateless with null
- * as the placeholder.
+ * Ethereum account state with optional partial loading for witness-based execution.
  *
- * Note: passing undefined in constructor is different from null
- * While undefined leads to default assignment, null is retained
- * to track the information not available/loaded because of partial
- * witness access
+ * `undefined` constructor arguments pick defaults; `null` retains an explicitly unloaded field.
+ *
+ * @throws When reading a getter for a field that was left `null`
  */
 export class Account {
   _nonce: bigint | null = null
@@ -227,6 +221,7 @@ export class Account {
     return RLP.encode(this.raw())
   }
 
+  /** RLP-encode loaded fields only, using `[1, value]` / `[0]` tuples per EIP partial accounts. */
   serializeWithPartialInfo(): Uint8Array {
     const partialData = []
     const zeroEncoded = intToUnpaddedBytes(0)
@@ -641,9 +636,9 @@ export function accountBodyToSlim(body: AccountBodyBytes) {
 }
 
 /**
- * Converts a slim account (per snap protocol spec) to the RLP encoded version of the account
- * @param body Array of 4 Uint8Array-like items to represent the account
- * @returns RLP encoded version of the account
+ * RLP-encode a four-field account body, optionally expanding snap slim sentinels first.
+ *
+ * @param couldBeSlim When true, treat empty `storageRoot` / `codeHash` as default trie sentinels
  */
 export function accountBodyToRLP(body: AccountBodyBytes, couldBeSlim = true) {
   const accountBody = couldBeSlim ? accountBodyFromSlim(body) : body

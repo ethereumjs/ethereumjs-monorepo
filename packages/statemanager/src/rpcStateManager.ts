@@ -339,6 +339,9 @@ export class RPCStateManager implements StateManagerInterface {
     this._caches.revert()
   }
 
+  /**
+   * Drop flushed account cache entries only; RPC-backed state is not written locally.
+   */
   async flush(): Promise<void> {
     this._caches.account?.flush()
   }
@@ -362,6 +365,11 @@ export class RPCStateManager implements StateManagerInterface {
     return consumeBALUtil(this, bal, optsOrExpectedStateRoot)
   }
 
+  /**
+   * Merge and apply multiple BAL payloads. See {@link consumeBALBatch}.
+   *
+   * @remarks Experimental (Amsterdam): may change on patch releases.
+   */
   async consumeBALBatch(
     accessLists: BALInput[],
     optsOrExpectedStateRoot?: Uint8Array | import('@ethereumjs/common').ConsumeBALOptions,
@@ -382,6 +390,7 @@ export class RPCStateManager implements StateManagerInterface {
   }
 }
 
+/** Minimal block-hash helper for RPC workflows (not a full {@link @ethereumjs/blockchain!Blockchain}). */
 export class RPCBlockChain {
   readonly provider: string
   constructor(provider: string) {

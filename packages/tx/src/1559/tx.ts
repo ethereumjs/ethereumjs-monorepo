@@ -80,11 +80,8 @@ export class FeeMarket1559Tx
   protected activeCapabilities: number[] = []
 
   /**
-   * This constructor takes the values, validates them, assigns them and freezes the object.
-   *
-   * It is not recommended to use this constructor directly. Instead use
-   * the module-level factory functions such as {@link createFeeMarket1559Tx},
-   * {@link createFeeMarket1559TxFromRLP}, and {@link create1559FeeMarketTxFromBytesArray}.
+   * @deprecated Use the module-level factory functions such as {@link createFeeMarket1559Tx},
+   * {@link createFeeMarket1559TxFromRLP}, and {@link create1559FeeMarketTxFromBytesArray} instead.
    */
   public constructor(txData: TxData, opts: TxOptions = {}) {
     sharedConstructor(this, { ...txData, type: TransactionType.FeeMarketEIP1559 }, opts)

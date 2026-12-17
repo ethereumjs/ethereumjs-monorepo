@@ -340,6 +340,7 @@ export class SimpleStateManager implements StateManagerInterface {
     this.revertUndoFrame()
   }
 
+  /** No-op: {@link SimpleStateManager} keeps state in memory maps only. */
   async flush(): Promise<void> {}
   clearCaches(): void {}
 

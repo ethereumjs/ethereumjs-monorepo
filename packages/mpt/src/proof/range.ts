@@ -387,7 +387,7 @@ async function hasRightElement(trie: MerklePatriciaTrie, key: Nibbles): Promise<
 }
 
 /**
- * Checks whether the given leaf nodes and edge proof can prove the given trie leaves range is matched with the specific root.
+ * Verify an EIP-1186-style Merkle range proof against a state trie root (snap sync).
  *
  * A range proof is a proof that includes the encoded trie nodes from the root node to leaf node for one or more branches of a trie,
  * allowing an entire range of leaf nodes to be validated. This is useful in applications such as snap sync where contiguous ranges
@@ -415,8 +415,11 @@ async function hasRightElement(trie: MerklePatriciaTrie, key: Nibbles): Promise<
  * @param keysRaw - key list of leaf data being proven.
  * @param values - value list of leaf data being proven, one-to-one correspondence with keys.
  * @param proof - proof node list, or `null` for an all-elements proof (both keys must be `null` too)
- * @param useKeyHashingFunction - trie node RLP hashing and secure key hashing when enabled (default: keccak256)
- * @returns a flag to indicate whether there exists more trie node in the trie
+ * @param useKeyHashingFunction Same keccak used for Ethereum secure tries when `useKeyHashing` is on (default: keccak256).
+ *
+ * @returns `true` when the proof is valid; indicates whether more leaves exist past `lastKey`.
+ *
+ * @throws If key/value lengths mismatch or keys are not sorted
  */
 export async function verifyMerkleRangeProof(
   rootHash: Uint8Array,

@@ -283,10 +283,10 @@ function parseGethParams(gethGenesis: GethGenesis) {
 }
 
 /**
- * Parses a genesis object exported from Geth into parameters for Common instance
- * @param gethGenesis GethGenesis object
- * @param name optional chain name
- * @returns parsed params
+ * Validate and convert Geth genesis JSON into a partial {@link ChainConfig}-compatible object.
+ *
+ * @param name When set, overrides {@link GethGenesis.name} on the parsed config.
+ * @throws When required fields are missing or fork/blob schedule data is inconsistent.
  */
 export function parseGethGenesis(gethGenesis: GethGenesis, name?: string) {
   try {
@@ -324,9 +324,9 @@ for (const cfg of Object.values(PRESET_CHAIN_CONFIGS)) {
 }
 
 /**
- * Strict case-insensitive preset lookup by network name or chain id.
- * @param chain network name (e.g. `hoodi`) or numeric chain id
- * @returns preset {@link ChainConfig} or `undefined` when unknown
+ * Strict case-insensitive lookup of a bundled preset ({@link PRESET_CHAIN_CONFIGS}) by name or chain ID.
+ *
+ * Returns `undefined` for unknown names, empty strings, or unlisted chain IDs (no Mainnet fallback).
  */
 export function findPresetChainConfig(chain: string | number): ChainConfig | undefined {
   if (typeof chain === 'number') {
@@ -339,15 +339,15 @@ export function findPresetChainConfig(chain: string | number): ChainConfig | und
   return PRESET_CHAIN_CONFIGS[trimmed.toLowerCase()]
 }
 
-/** Preset network names in canonical display order. */
+/** Bundled preset network names in display order: mainnet, sepolia, holesky, hoodi. */
 export function listPresetChainNames(): string[] {
   return ['mainnet', 'sepolia', 'holesky', 'hoodi']
 }
 
 /**
- * Return the preset chain config for one of the predefined chain configurations
- * @param chain the representing a network name (e.g. 'mainnet') or number representing the chain ID
- * @returns a {@link ChainConfig}
+ * Resolve a bundled preset {@link ChainConfig} by network name or chain ID, defaulting to {@link Mainnet}.
+ *
+ * Prefer {@link findPresetChainConfig} when an unknown id should not silently map to mainnet.
  */
 export const getPresetChainConfig = (chain: string | number) => {
   if (typeof chain === 'string') {

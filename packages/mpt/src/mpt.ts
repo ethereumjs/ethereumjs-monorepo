@@ -1304,8 +1304,10 @@ export class MerklePatriciaTrie {
   }
 
   /**
-   * Creates a checkpoint that can later be reverted to or committed.
-   * After this is called, all changes can be reverted until `commit` is called.
+   * Open a nested checkpoint on the underlying {@link CheckpointDB} at the current root.
+   *
+   * Writes stay in memory until {@link MerklePatriciaTrie.commit}; {@link MerklePatriciaTrie.revert} rolls back
+   * to the root captured here. Works with {@link MPTOpts.useKeyHashing} (keys are still hashed on `put`).
    */
   checkpoint() {
     this.DEBUG && this.debug(`${bytesToHex(this.root())}`, ['checkpoint'])
@@ -1313,9 +1315,9 @@ export class MerklePatriciaTrie {
   }
 
   /**
-   * Commits a checkpoint to disk, if current checkpoint is not nested.
-   * If nested, only sets the parent checkpoint as current checkpoint.
-   * @throws If not during a checkpoint phase
+   * Commit the innermost checkpoint to its parent (or to {@link MPTOpts.db} when unwound).
+   *
+   * @throws If no checkpoint is active
    */
   async commit(): Promise<void> {
     if (!this.hasCheckpoints()) {
@@ -1329,9 +1331,9 @@ export class MerklePatriciaTrie {
   }
 
   /**
-   * Reverts the trie to the state it was at when `checkpoint` was first called.
-   * If during a nested checkpoint, sets root to most recent checkpoint, and sets
-   * parent checkpoint as current.
+   * Revert the innermost checkpoint and restore the root saved when it was opened.
+   *
+   * @throws If no checkpoint is active
    */
   async revert(): Promise<void> {
     if (!this.hasCheckpoints()) {

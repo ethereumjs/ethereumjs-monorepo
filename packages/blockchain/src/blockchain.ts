@@ -232,9 +232,9 @@ export class Blockchain implements BlockchainInterface {
   }
 
   /**
-   * This method differs from `getIteratorHead`. If the head is not found, it returns `undefined`.
-   * @param name - Optional name of the iterator head (default: 'vm')
-   * @returns
+   * Like {@link Blockchain.getIteratorHead} but returns `undefined` when the tag was never set.
+   *
+   * @param name Iterator tag (default: `vm`).
    */
   async getIteratorHeadSafe(name = 'vm'): Promise<Block | undefined> {
     return this.runWithLock<Block | undefined>(async () => {
@@ -295,7 +295,9 @@ export class Blockchain implements BlockchainInterface {
    *
    * If the block is valid and has a higher total difficulty than the current
    * max total difficulty, the canonical chain is rebuilt and any stale
-   * heads/hashes are overwritten.
+   * heads/hashes are overwritten. Dropped former-canonical blocks emit
+   * {@link BlockchainEvent.deletedCanonicalBlocks} when listeners are registered.
+   *
    * @param block - The block to be added to the blockchain
    */
   async putBlock(block: Block) {
@@ -587,9 +589,12 @@ export class Blockchain implements BlockchainInterface {
   }
 
   /**
-   * Validates a block, by validating the header against the current chain, any uncle headers, and then
-   * whether the block is internally consistent
-   * @param block block to be validated
+   * Validate a block against this chain: header linkage, uncles, {@link Block.validateData}, and EIP-4844 blobs.
+   *
+   * No-op paths are skipped when {@link BlockchainOptions.validateBlocks} is `false`.
+   * When {@link BlockchainOptions.validateConsensus} is `true`, {@link Consensus.validateConsensus} runs after format checks.
+   *
+   * @throws If header, uncle, transaction, trie, or blob validation fails
    */
   public async validateBlock(block: Block) {
     await this.validateHeader(block.header)
@@ -922,11 +927,12 @@ export class Blockchain implements BlockchainInterface {
    * the onBlock function on each block. The current location of an iterator
    * head can be retrieved using {@link Blockchain.getIteratorHead}.
    *
-   * @param name - Name of the state root head
-   * @param onBlock - Function called on each block with params (block, reorg)
-   * @param maxBlocks - How many blocks to run. By default, run all unprocessed blocks in the canonical chain.
-   * @param releaseLockOnCallback - Do not lock the blockchain for running the callback (default: `false`)
-   * @returns number of blocks actually iterated
+   * @param name Iterator tag (e.g. `vm`).
+   * @param onBlock Called per block; second argument `reorg` is `true` after a parent-hash discontinuity.
+   * @param maxBlocks Cap blocks processed; default runs until the canonical tip.
+   * @param releaseLockOnCallback Release the blockchain lock before each callback (default: `false`).
+   *
+   * @returns Number of blocks whose callback completed successfully.
    */
   async iterator(
     name: string,

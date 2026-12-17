@@ -1,3 +1,21 @@
+/**
+ * Beacon light client public API in three layers:
+ *
+ * 1. **Pure verifier** — {@link BeaconLightClient} / {@link createBeaconLightClient}: offline
+ *    bootstrap, sync-committee signature checks, and Merkle proof validation (no HTTP).
+ * 2. **Live runner** — {@link LightClientRunner} with {@link BeaconLightTransport} (REST) and
+ *    optional {@link BeaconLightStore} persistence plus {@link checkWeakSubjectivity}.
+ * 3. **Wire and config** — JSON parsers (`parseLightClient*Json`), {@link @ethereumjs/common!Common}
+ *    `beaconLightClient()` chain metadata, and proof-layout helpers.
+ *
+ * Security: sync-committee updates only chain back to a **trusted checkpoint** you supply at
+ * bootstrap (weak subjectivity). Stale checkpoints throw {@link WeakSubjectivityExpiredError}.
+ *
+ * Runtime: {@link BeaconLightClient}, wire parsers, and {@link BeaconLightTransport} are
+ * browser-safe (no static `node:*` imports). {@link BeaconLightStore} and
+ * {@link defaultLightClientPath} resolve `node:fs` via `process.getBuiltinModule` and require
+ * Node.js **≥ 22.3**.
+ */
 export {
   BeaconLightClient,
   createBeaconLightClient,

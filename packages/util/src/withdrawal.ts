@@ -29,11 +29,7 @@ export interface JSONRPCWithdrawal {
 
 /** Withdrawal payload as a four-tuple of byte arrays. */
 export type WithdrawalBytes = [Uint8Array, Uint8Array, Uint8Array, Uint8Array]
-/**
- * Convert a withdrawal to a byte array
- * @param withdrawal the withdrawal to convert
- * @returns byte array of the withdrawal
- */
+/** Encode a withdrawal as the four-field byte tuple used in block bodies. */
 export function withdrawalToBytesArray(withdrawal: Withdrawal | WithdrawalData): WithdrawalBytes {
   const { index, validatorIndex, address, amount } = withdrawal
   const indexBytes =
@@ -54,9 +50,7 @@ export function withdrawalToBytesArray(withdrawal: Withdrawal | WithdrawalData):
 
   return [indexBytes, validatorIndexBytes, addressBytes, amountBytes]
 }
-/**
- * Representation of EIP-4895 withdrawal data
- */
+/** Immutable EIP-4895 withdrawal; {@link Withdrawal.amount} is in gwei to match consensus layer encoding. */
 export class Withdrawal {
   public readonly index: bigint
   public readonly validatorIndex: bigint
@@ -99,12 +93,7 @@ export class Withdrawal {
   }
 }
 
-/**
- * Creates a validator withdrawal request to be submitted to the consensus layer
- * @param withdrawalData the consensus layer index and validator index values for the
- * validator requesting the withdrawal and the address and withdrawal amount of the request
- * @returns a {@link Withdrawal} object
- */
+/** Build a {@link Withdrawal} from plain fields (`amount` in gwei). */
 export function createWithdrawal(withdrawalData: WithdrawalData) {
   const {
     index: indexData,
@@ -120,12 +109,7 @@ export function createWithdrawal(withdrawalData: WithdrawalData) {
   return new Withdrawal(index, validatorIndex, address, amount)
 }
 
-/**
- * Creates a validator withdrawal request to be submitted to the consensus layer from
- * an RLP list
- * @param withdrawalArray decoded RLP list of withdrawal data elements
- * @returns a {@link Withdrawal} object
- */
+/** Build a {@link Withdrawal} from a decoded four-tuple of unpadded byte fields. */
 export function createWithdrawalFromBytesArray(withdrawalArray: WithdrawalBytes) {
   if (withdrawalArray.length !== 4) {
     throw Error(`Invalid withdrawalArray length expected=4 actual=${withdrawalArray.length}`)

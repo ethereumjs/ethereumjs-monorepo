@@ -5,7 +5,11 @@ import { BinaryNodeType, NODE_WIDTH } from './types.ts'
 
 import type { BinaryNodeOptions } from './types.ts'
 
-/** Binary tree stem node holding up to 256 suffix values (EIP-7864). */
+/**
+ * Binary tree stem node holding up to 256 suffix values (EIP-7864).
+ *
+ * @remarks Experimental (EIP-7864): public API and behaviour may change on patch releases.
+ */
 export class StemBinaryNode {
   public stem: Uint8Array
   public values: (Uint8Array | null)[] // Array of 256 possible values represented as 32 byte Uint8Arrays
@@ -35,20 +39,17 @@ export class StemBinaryNode {
     return new StemBinaryNode({ stem, values })
   }
 
-  /**
-   * Generates a new Stem node
-   * @param stem the 31 byte stem corresponding to the where the stem node is located in the tree
-   * @returns a new Stem node
-   */
+  /** Create a stem node with an empty 256-slot value table. */
   static create(stem: Uint8Array): StemBinaryNode {
     return new StemBinaryNode({ stem })
   }
 
-  // Retrieve the value at the provided index from the values array
+  /** Return the value at suffix index `index`, or `null` when the slot is empty. */
   getValue(index: number): Uint8Array | null {
     return this.values[index]
   }
 
+  /** Set or clear the value at suffix index `index` (`null` clears the slot). */
   setValue(index: number, value: Uint8Array | null): void {
     this.values[index] = value
   }

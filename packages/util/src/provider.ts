@@ -111,11 +111,7 @@ export const fetchFromProvider = async (
   }
 }
 
-/**
- *
- * @param provider a URL string or {@link EthersProvider}
- * @returns the extracted URL string for the JSON-RPC Provider
- */
+/** Resolve a JSON-RPC endpoint URL from a string or ethers-style provider object. */
 export const getProvider = (provider: string | EthersProvider) => {
   if (typeof provider === 'string') {
     return provider

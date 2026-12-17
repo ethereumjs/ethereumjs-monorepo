@@ -4,20 +4,15 @@ import type { GethGenesis } from './gethGenesis.ts'
 import type { BaseOpts, ChainConfig, GethConfigOpts } from './index.ts'
 
 /**
- * Creates a {@link Common} object for a custom chain, based on a standard one.
- *
- * It uses all the {@link Chain} parameters from the {@link baseChain} option except the ones overridden
- * in a provided `partialConfig` object. Some usage example:
+ * Build a {@link Common} for a custom chain by overriding fields on a preset {@link ChainConfig}.
  *
  * ```javascript
  * import { createCustomCommon, Mainnet } from '@ethereumjs/common'
  *
- * createCustomCommon({chainId: 123}, Mainnet)
+ * createCustomCommon({ chainId: 123 }, Mainnet)
  * ```
  *
- * @param partialConfig Custom parameter dict
- * @param baseChain `ChainConfig` chain configuration taken as a base chain, e.g. `Mainnet` (exported at root level)
- * @param opts Custom chain options to set various {@link BaseOpts}
+ * Hardfork, EIPs, params, and {@link BaseOpts.customCrypto} come from `opts` when provided.
  */
 export function createCustomCommon(
   partialConfig: Partial<ChainConfig>,
@@ -34,9 +29,10 @@ export function createCustomCommon(
 }
 
 /**
- * Static method to load and set common from a geth genesis object
- * @param genesisJSON GethGenesis object
- * @returns a new {@link Common} object
+ * Build a {@link Common} from a Geth `genesis.json` export.
+ *
+ * Parses fork schedule, consensus, and genesis header fields via {@link parseGethGenesis}.
+ * See {@link GethConfigOpts} for `chain`, `hardfork`, `genesisHash`, and other overrides.
  */
 export function createCommonFromGethGenesis(
   genesisJSON: GethGenesis,

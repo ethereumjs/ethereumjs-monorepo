@@ -56,41 +56,22 @@ export interface DB<
   TKey extends Uint8Array | string | number = Uint8Array,
   TValue extends Uint8Array | string | DBObject = Uint8Array,
 > {
-  /**
-   * Retrieves a raw value from db.
-
-   * @returns A Promise that resolves to `Uint8Array` if a value is found or `undefined` if no value is found.
-   */
+  /** Load a value by key, or `undefined` when missing. */
   get(key: TKey, opts?: EncodingOpts): Promise<TValue | undefined>
 
-  /**
-   * Writes a value directly to db.
-   * @param key The key as a `TValue`
-   * @param val The value to be stored
-   */
+  /** Store a value under `key`. */
   put(key: TKey, val: TValue, opts?: EncodingOpts): Promise<void>
 
-  /**
-   * Removes a raw value in the underlying db.
-
-   */
+  /** Delete `key` if present. */
   del(key: TKey, opts?: EncodingOpts): Promise<void>
 
-  /**
-   * Performs a batch operation on db.
-   * @param opStack A stack of levelup operations
-   */
+  /** Apply put/delete operations atomically when the backend supports it. */
   batch(opStack: BatchDBOp<TKey, TValue>[]): Promise<void>
 
-  /**
-   * Returns a copy of the DB instance, with a reference
-   * to the **same** underlying db instance.
-   */
+  /** Shallow clone sharing the same underlying storage. */
   shallowCopy(): DB<TKey, TValue>
 
-  /**
-   * Opens the database -- if applicable
-   */
+  /** Open the backend when required (no-op for in-memory implementations). */
   open(): Promise<void>
   // TODO - decide if we actually need open/close - it's not required for maps and Level automatically opens the DB when you instantiate it
 }

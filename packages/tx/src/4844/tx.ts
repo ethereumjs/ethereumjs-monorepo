@@ -148,11 +148,10 @@ export class Blob4844Tx implements TransactionInterface<typeof TransactionType.B
   protected activeCapabilities: number[] = []
 
   /**
-   * This constructor takes the values, validates them, assigns them and freezes the object.
+   * @deprecated Use the module-level factory functions such as {@link createBlob4844Tx},
+   * {@link createBlob4844TxFromRLP}, and {@link createBlob4844TxFromBytesArray} instead.
    *
-   * It is not recommended to use this constructor directly. Instead use
-   * the module-level factory functions such as {@link createBlob4844Tx},
-   * {@link createBlob4844TxFromRLP}, and {@link createBlob4844TxFromBytesArray}.
+   * Network-wrapper gossip payloads decode via {@link createBlob4844TxFromSerializedNetworkWrapper}.
    */
   constructor(txData: TxData, opts: TxOptions = {}) {
     // Check networkWrapperVersion early, before sharedConstructor, to ensure proper error ordering
@@ -455,9 +454,12 @@ export class Blob4844Tx implements TransactionInterface<typeof TransactionType.B
   }
 
   /**
-   * @returns the serialized form of a blob transaction in the network wrapper format
-   * This format is used for gossipping mempool transactions over devp2p or when
-   * submitting a transaction via RPC.
+   * Serialize the mempool / RPC gossip wrapper (blobs + KZG data), not the canonical block-body tx.
+   *
+   * Used for devp2p gossip and `eth_sendRawTransaction` when blobs are present.
+   * On-chain inclusion still uses {@link Blob4844Tx.serialize} (`blobVersionedHashes` only).
+   *
+   * @throws If `networkWrapperVersion`, `blobs`, `kzgCommitments`, or `kzgProofs` are missing
    */
   serializeNetworkWrapper(): Uint8Array {
     if (

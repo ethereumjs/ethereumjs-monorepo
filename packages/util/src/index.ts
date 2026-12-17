@@ -1,25 +1,25 @@
 /**
- * Constants
+ * Protocol-wide constants (hashes, gas limits, sentinel addresses).
  */
 export * from './constants.ts'
 
 /**
- * Errors
+ * Shared {@link EthereumJSError} types re-exported from `@ethereumjs/rlp`.
  */
 export * from './errors.ts'
 
 /**
- * Units helpers
+ * Ether, gwei, and wei denomination conversion helpers.
  */
 export * from './units.ts'
 
 /**
- * Account class and helper functions
+ * High-level {@link Account} state object and address or key derivation helpers.
  */
 export * from './account.ts'
 
 /**
- * Fixed-size binary account layout for high-volume state ingestion
+ * Fixed 104-byte {@link BinaryAccount} layout for high-volume state ingestion.
  */
 export * from './binaryAccount.ts'
 
@@ -37,42 +37,44 @@ export * from './bal/index.ts'
 export * from './bal/validation.ts'
 
 /**
- * Address type
+ * Typed 20-byte {@link Address} and factory helpers.
  */
 export * from './address.ts'
 
 /**
- * DB type
+ * Minimal async {@link DB} interface and batch/key encoding types.
  */
 export * from './db.ts'
 
 /**
- * Withdrawal type
+ * EIP-4895 withdrawal payloads (amount in gwei) and factories.
  */
 export * from './withdrawal.ts'
 
 /**
- * ECDSA signature
+ * ECDSA recovery, `eth_sign` encoding, and signature validation.
  */
 export * from './signature.ts'
 
 /**
- * Utilities for manipulating bytes, Uint8Arrays, etc.
+ * Byte, hex, bigint, and bit-vector encoding utilities.
  */
 export * from './bytes.ts'
 
 /**
- * Helpful TypeScript types
+ * Coercion helpers, EIP-7702 shapes, and shared value types.
  */
 export * from './types.ts'
 
-/**
- * Export ethjs-util methods
- */
+/** EIP-7702 authority list encoding, signing, and recovery. */
 export * from './authorization.ts'
+/** Debug flag helper safe in Node and browsers. */
 export * from './env.ts'
+/** Verkle binary-tree key and witness helpers (experimental layout). */
 export * from './binaryTree.ts'
+/** EIP-4844 / EIP-7594 blob packing and KZG wrapper helpers. */
 export * from './blobs.ts'
+/** Legacy ethjs-util hex and string helpers kept for compatibility. */
 export {
   arrayContainsArray,
   fromAscii,
@@ -84,13 +86,23 @@ export {
   stripHexPrefix,
   toAscii,
 } from './internal.ts'
+/** Caller-supplied KZG backend surface for blob transactions. */
 export * from './kzg.ts'
+/** Async mutex for serializing concurrent work. */
 export * from './lock.ts'
+/** 256-byte logs bloom construction for receipts. */
 export * from './bloom.ts'
+/** Bounded HTTP response body reads for JSON-RPC clients. */
 export * from './httpBody.ts'
+/** In-memory {@link MapDB} implementation of {@link DB}. */
 export * from './mapDB.ts'
+/** Minimal JSON-RPC `fetch` client helpers. */
 export * from './provider.ts'
+/** DevP2P wire receipt decode and canonical trie leaf encoding. */
 export * from './receipt.ts'
+/** Strict Ethereum JSON-RPC `QUANTITY` and `DATA` codecs. */
 export * from './rpc.ts'
+/** Consensus-layer request container (Prague+ `requestsHash`). */
 export * from './request.ts'
+/** Priority-limited async task runner. */
 export * from './tasks.ts'

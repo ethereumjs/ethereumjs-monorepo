@@ -100,8 +100,10 @@ export interface MPTOpts {
   useRootPersistence?: boolean
 
   /**
-   * Flag to prune the trie. When set to `true`, each time a value is overridden,
-   * unreachable nodes will be pruned (deleted) from the trie
+   * Delete unreachable trie nodes when values are overwritten.
+   *
+   * Intended for ephemeral tries; can hide nodes still referenced by proofs or other tries
+   * sharing the same {@link MPTOpts.db}. Default: `false`.
    */
   useNodePruning?: boolean
 

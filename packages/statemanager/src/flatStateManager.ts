@@ -1364,6 +1364,7 @@ export class FlatStateManager implements StateManagerInterface {
     }
   }
 
+  /** No-op: hot state lives in arena/maps until explicitly checkpointed. */
   async flush(): Promise<void> {}
 
   clearCaches(): void {
@@ -1625,7 +1626,12 @@ export class FlatStateManager implements StateManagerInterface {
     }
   }
 
-  /** Batch-ingest snap accounts already encoded as 104-byte binary records. */
+  /**
+   * Batch-ingest snap accounts as 104-byte binary records (Binary EVM / snap sync fast path).
+   *
+   * Prefer this over {@link FlatStateManager.putSnapAccountsBatch} when upstream already ships
+   * {@link @ethereumjs/util!BinaryAccount} slabs.
+   */
   putSnapBinaryAccountsBatch(
     entries: Array<{ accountHash: Uint8Array; binaryAccount: BinaryAccount; address?: Address }>,
   ): void {

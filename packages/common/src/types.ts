@@ -123,12 +123,11 @@ export interface BootstrapNodeConfig {
   comment: string
 }
 
-/** CustomCrypto type. */
+/** Optional replacements for default Noble crypto used across EthereumJS when injected via {@link BaseOpts.customCrypto}. */
 export interface CustomCrypto {
-  /**
-   * Interface for providing custom cryptographic primitives in place of the default `@noble/hashes` and `@noble/curves` implementations
-   */
+  /** Keccak-256 digest; used for addresses, trie nodes, and many hashes. */
   keccak256?: (msg: Uint8Array) => Uint8Array
+  /** Recover signer public key bytes from an ECDSA signature and message hash. */
   ecrecover?: (
     msgHash: Uint8Array,
     v: bigint,
@@ -136,18 +135,23 @@ export interface CustomCrypto {
     s: Uint8Array,
     chainId?: bigint,
   ) => Uint8Array
+  /** SHA-256 digest where the stack requires it (not the primary Ethereum hash). */
   sha256?: (msg: Uint8Array) => Uint8Array
+  /** secp256k1 sign hook compatible with `@noble/curves` (transaction signing). */
   ecsign?: typeof secp256k1.sign
+  /** Compact-signature ECDSA public-key recovery helper. */
   ecdsaRecover?: (sig: Uint8Array, recId: number, hash: Uint8Array) => Uint8Array
+  /** KZG backend for blob transactions and 4844 precompile paths when wired by the caller. */
   kzg?: KZG
 }
 
-/** BaseOpts type. */
+/** Shared {@link Common} constructor options (hardfork, EIPs, params, crypto overrides). */
 export interface BaseOpts {
   /**
-   * String identifier ('byzantium') for hardfork or {@link Hardfork} enum.
+   * Active hardfork name or {@link Hardfork} enum member.
    *
-   * Default: Hardfork.London
+   * Default: the chain's {@link ChainConfig.defaultHardfork}, or {@link Hardfork.Prague}
+   * when that field is unset (see {@link Common.DEFAULT_HARDFORK}).
    */
   hardfork?: string | Hardfork
   /**
@@ -195,15 +199,18 @@ export interface BaseOpts {
  */
 export interface CommonOpts extends BaseOpts {
   /**
-   * The chain configuration to be used. There are available configuration object for mainnet
-   * (`Mainnet`) and the currently active testnets which can be directly used.
+   * Chain metadata: genesis header, hardfork schedule, consensus, and bootstrap nodes.
+   * Use bundled presets from `chains.ts` (e.g. {@link Mainnet}) or a custom object from
+   * {@link createCustomCommon} / {@link parseGethGenesis}.
    */
   chain: ChainConfig
 }
 
-/** Options when constructing {@link Common} from a geth genesis file. */
+/** Options when constructing {@link Common} from a Geth genesis file ({@link createCommonFromGethGenesis}). */
 export interface GethConfigOpts extends BaseOpts {
+  /** Network name passed to {@link parseGethGenesis} when the JSON omits `name`. */
   chain?: string
+  /** Genesis block hash; when set, {@link Common.setForkHashes} stores EIP-2124 fork hashes. */
   genesisHash?: Uint8Array
 }
 

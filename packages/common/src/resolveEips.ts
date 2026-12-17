@@ -9,8 +9,8 @@ import type { Hardfork } from './enums.ts'
  * Expand an EIP list with transitive {@link EIPConfig.requiredEIPs} in
  * dependency order, then validate {@link EIPConfig.conflictsWith} pairs.
  *
- * Does not mutate `Common`. Pass the result to {@link CommonOpts.eips} or
- * {@link Common.setEIPs}.
+ * Does not mutate {@link Common}. Pass the result to {@link CommonOpts.eips} or
+ * {@link Common.setEIPs} (both apply the list in place).
  */
 export function resolveEIPs(eips: number[], common?: Common): number[] {
   const seen = new Set<number>()

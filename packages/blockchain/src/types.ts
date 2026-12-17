@@ -9,6 +9,13 @@ export type OnBlock = (block: Block, reorg: boolean) => Promise<void> | void
 
 /** Event map emitted by {@link Blockchain.events}. */
 export type BlockchainEvent = {
+  /**
+   * Fires after a reorg or head reset removes blocks that were previously canonical.
+   *
+   * Emitted from {@link Blockchain.putBlock}, {@link Blockchain.delBlock}, and
+   * {@link Blockchain.resetCanonicalHead} when `_deleteCanonicalChainReferences` drops blocks.
+   * Listeners receive full {@link @ethereumjs/block!Block} instances in chain order.
+   */
   deletedCanonicalBlocks: (data: Block[], resolve?: (result?: any) => void) => void
 }
 
@@ -35,13 +42,11 @@ export interface BlockchainInterface {
   getBlock(blockId: Uint8Array | number | bigint): Promise<Block>
 
   /**
-   * Iterates through blocks starting at the specified iterator head and calls
-   * the onBlock function on each block.
+   * Walk forward from the named iterator head through the canonical chain.
    *
-   * @param name - Name of the state root head
-   * @param onBlock - Function called on each block with params (block: Block,
-   * @param maxBlocks - optional maximum number of blocks to iterate through
-   * reorg: boolean)
+   * @param name Iterator tag (e.g. `vm`); see {@link Blockchain.setIteratorHead}.
+   * @param onBlock Called per block; `reorg` is `true` when this block's parent is not the prior callback block (chain switch).
+   * @param maxBlocks Cap how many blocks to process; default runs until the chain tip.
    */
   iterator(
     name: string,
@@ -140,9 +145,7 @@ export type ConsensusDict = {
   [consensusAlgorithm: ConsensusAlgorithm | string]: Consensus
 }
 
-/**
- * This are the options that the Blockchain constructor can receive.
- */
+/** Options for {@link createBlockchain} and {@link Blockchain}. */
 export interface BlockchainOptions extends GenesisOptions {
   /**
    * Specify the chain and hardfork by passing a {@link @ethereumjs/common!Common} instance.
@@ -170,10 +173,10 @@ export interface BlockchainOptions extends GenesisOptions {
   db?: DB<Uint8Array | string | number, Uint8Array | string | DBObject>
 
   /**
-   * This flag indicates if protocol-given consistency checks on
-   * block headers and included uncles and transactions should be performed,
-   * see Block#validate for details.
+   * Run {@link Blockchain.validateBlock} on incoming blocks (header rules, uncles, {@link @ethereumjs/block!Block.validateData},
+   * and EIP-4844 blob checks when active).
    *
+   * Default: `true`.
    */
   validateBlocks?: boolean
 

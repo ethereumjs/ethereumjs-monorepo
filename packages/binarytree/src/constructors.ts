@@ -13,14 +13,9 @@ import { ROOT_DB_KEY } from './types.ts'
 import type { BinaryTreeOpts } from './types.ts'
 
 /**
- * Creates a Binary Tree instance (EIP-7864 state tree).
+ * Create an EIP-7864 binary tree with defaults and an empty root when none is persisted.
  *
- * Preferred entry point over constructing {@link BinaryTree} directly.
- * Applies sensible defaults (`MapDB`, Blake3 hashing) and initializes an empty
- * root node when no persisted root is found.
- *
- * @param opts Partial tree configuration (database, root persistence, cache size, hash function)
- * @returns Initialized binary tree ready for reads and writes
+ * @remarks Experimental (EIP-7864): public API and behaviour may change on patch releases.
  */
 export async function createBinaryTree(opts?: Partial<BinaryTreeOpts>) {
   const key = bytesToHex(ROOT_DB_KEY)
