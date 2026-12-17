@@ -84,7 +84,7 @@ Include/omit rules live in [releases.mdc](../../rules/releases.mdc).
 Bump only — **do not** pass `--publish`:
 
 ```sh
-tsx scripts/release-npm.ts --bump-version=<version>
+node scripts/release-npm.ts --bump-version=<version>
 ```
 
 Then:
@@ -105,36 +105,36 @@ Then:
 
 ## Phase 4 — Publish (human executes)
 
-Ask first: `npm whoami` works? `gh auth status` or `GITHUB_TOKEN` ready?
+Ask first: `gh auth status` or `GITHUB_TOKEN` ready? Do **not** ask the human to run `npm login` beforehand — `scripts/release-npm.ts` runs all `prepublishOnly` checks **unauthenticated**, prompts interactive `npm login` only after checks pass, publishes with `--ignore-scripts`, and runs `npm logout` automatically when done (and refuses to run checks if an npm session is already active).
 
-**Do not suggest `--otp=` by default** — EthereumJS maintainers publish after **`npm login`**, not per-command OTP. See auth below.
+**Do not suggest `--otp=` by default** — EthereumJS maintainers publish via interactive `npm login` inside the script, not per-command OTP. See auth below.
 
 Give these commands; **do not run them** unless the human explicitly asks the agent to:
 
 ```sh
-tsx scripts/release-npm.ts --publish=latest
-tsx scripts/release-github.ts --version=<version>
+node scripts/release-npm.ts --publish=latest
+node scripts/release-github.ts --version=<version>
 ```
 
 ### npm auth (maintainer default)
 
-1. **`npm login`** in the terminal (once per session).
-2. Complete **2FA in the browser** when prompted.
-3. If npm offers to **skip follow-up checks** for this login, accept — that is what makes a long multi-package publish workable **without** passing `--otp` on every `npm publish`.
-4. Confirm: **`npm whoami`** prints your username.
-5. Run **`tsx scripts/release-npm.ts --publish=latest`** with **no `--otp` flag**.
+1. Make sure you are **logged out** of npm (`npm whoami` fails; run `npm logout` if an old session is active).
+2. Run **`node scripts/release-npm.ts --publish=latest`** with **no `--otp` flag** (runs natively on Node 22.18+ / Node 26 — no `tsx` or third-party devDependencies loaded).
+3. Wait for token-free `prepublishOnly` (`clean`, `build`, `test`) to finish across all active packages.
+4. When the script starts **`npm login`**, complete **2FA in the browser** and accept **skip follow-up checks** if offered (so all 15 publishes succeed without per-package `--otp`).
+5. The script publishes all packages with `--ignore-scripts` and automatically runs **`npm logout`** in a `finally` block (including on failure or Ctrl+C).
 
-The release script forwards `--otp=` only when explicitly passed. With a normal `npm login` session, **omit it** — do not ask the human for a fresh authenticator code per package or per script run.
+The release script forwards `--otp=` only when explicitly passed. With a normal interactive `npm login` session, **omit it** — do not ask the human for a fresh authenticator code per package or per script run.
 
-Resume interrupted npm publish: `tsx scripts/release-npm.ts --publish=latest --start-with=<package>` (still no `--otp` unless the human uses a different auth setup).
+Resume interrupted npm publish (skips checks if `dist/` is already built, prompts fresh `npm login`, publishes remaining packages with `--ignore-scripts`, and logs out again): `node scripts/release-npm.ts --publish=latest --start-with=<package> --skip-checks` (still no `--otp` unless the human uses a different auth setup).
 
-**When `--otp=` applies (not our default):** headless/CI, granular **Publish** tokens with per-operation 2FA, or when `npm login` did not establish a publish-capable session. **Automation** tokens skip `--otp` entirely but are a separate workflow — do not substitute unless the human asks.
+**When `--otp=` applies (not our default):** headless/CI, granular **Publish** tokens with per-operation 2FA, or when interactive `npm login` cannot run. **Automation** tokens skip `--otp` entirely but are a separate workflow — do not substitute unless the human asks.
 
 Notes for the human:
 
-- `prepublishOnly` runs `clean`, `build`, and `npm test` per package — publish can take a while.
+- `prepublishOnly` runs `clean`, `build`, and `npm test` per package **before** `npm login` — checks can take a while, then the actual authenticated publish window is brief.
 - npm **before** GitHub.
-- Resume interrupted GitHub releases: `tsx scripts/release-github.ts --version=<version> --start-with=<package>`
+- Resume interrupted GitHub releases: `node scripts/release-github.ts --version=<version> --start-with=<package>`
 
 **STOP** until the human confirms both npm and GitHub succeeded.
 

@@ -1,16 +1,16 @@
-#!/usr/bin/env tsx
+#!/usr/bin/env node
 /**
- * GitHub Release script for EthereumJS monorepo packages
+ * GitHub Release script for EthereumJS monorepo packages (runs natively via Node 22.18+ / Node 26, no tsx)
  *
  * Creates GitHub releases for all active packages after npm releases are done.
  * Extracts release notes from CHANGELOG.md files.
  *
  * Usage:
- *   tsx scripts/release-github.ts --version=<version> [--start-with=<package>]
+ *   node scripts/release-github.ts --version=<version> [--start-with=<package>]
  *
  * Examples:
- *   tsx scripts/release-github.ts --version=10.1.1
- *   tsx scripts/release-github.ts --version=10.1.1 --start-with=evm
+ *   node scripts/release-github.ts --version=10.1.1
+ *   node scripts/release-github.ts --version=10.1.1 --start-with=evm
  *
  * Options:
  *   --version=<version>    Version to release (required)
@@ -20,10 +20,10 @@
  *   Set GITHUB_TOKEN environment variable or be authenticated via `gh` CLI.
  */
 
-import { readFileSync, writeFileSync, unlinkSync } from 'fs'
-import { join } from 'path'
-import { execSync } from 'child_process'
-import * as readline from 'readline'
+import { execSync } from 'node:child_process'
+import { readFileSync, unlinkSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import * as readline from 'node:readline'
 
 // Active packages from README.md (same as release-npm.ts; devp2p temporarily held until Jan 2027)
 const ACTIVE_PACKAGES = [
@@ -70,11 +70,13 @@ function parseArgs(): ParsedArgs {
   const startWith = startWithArg?.split('=')[1]
 
   if (!version) {
-    console.error('Usage: tsx scripts/release-github.ts --version=<version> [--start-with=<package>]')
+    console.error(
+      'Usage: node scripts/release-github.ts --version=<version> [--start-with=<package>]',
+    )
     console.error('')
     console.error('Examples:')
-    console.error('  tsx scripts/release-github.ts --version=10.1.1')
-    console.error('  tsx scripts/release-github.ts --version=10.1.1 --start-with=evm')
+    console.error('  node scripts/release-github.ts --version=10.1.1')
+    console.error('  node scripts/release-github.ts --version=10.1.1 --start-with=evm')
     console.error('')
     console.error('Options:')
     console.error('  --version=<version>    Version to release (required)')
@@ -293,7 +295,9 @@ async function main(): Promise<void> {
         console.log('\n  Aborting release process.')
         const nextIndex = packagesToProcess.indexOf(packageName) + 1
         if (nextIndex < packagesToProcess.length) {
-          console.log(`  To resume, run: tsx scripts/release-github.ts --version=${version} --start-with=${packagesToProcess[nextIndex]}`)
+          console.log(
+            `  To resume, run: node scripts/release-github.ts --version=${version} --start-with=${packagesToProcess[nextIndex]}`,
+          )
         }
         break
       }

@@ -1,44 +1,45 @@
-#!/usr/bin/env tsx
+#!/usr/bin/env node
 /**
- * Release script for EthereumJS monorepo packages
+ * Release script for EthereumJS monorepo packages (runs natively via Node 22.18+ / Node 26, no tsx)
  *
  * Supports both regular releases and in-between releases (nightly, alpha, etc.)
  * Optionally publishes under a different npm scope (e.g. for fork releases).
  *
- * Usage:
- *   tsx scripts/release-npm.ts [--bump-version=<version>] [--publish=<tag>] [--scope=<scope>] [--start-with=<package>]
+ * Security model (enforced automatically on publish):
+ *   1. Refuses to run build/test scripts (`prepublishOnly`) if an npm session is already active.
+ *   2. Runs `npm run prepublishOnly` (`clean`, `build`, `test`) across packages with ZERO npm credentials on disk.
+ *   3. Prompts interactive `npm login` only after all checks pass.
+ *   4. Publishes with `npm publish --ignore-scripts` so no third-party devDependencies run while authenticated.
+ *   5. Revokes the session via `npm logout` in a `finally` block (and on SIGINT/SIGTERM).
  *
- * With no flags, publishes current package versions to npm under the `latest` tag.
+ * Usage:
+ *   node scripts/release-npm.ts [--bump-version=<version>] [--publish=<tag>] [--scope=<scope>] [--start-with=<package>] [--skip-checks] [--otp=<code>]
+ *
+ * With no flags, runs checks, logs in, publishes current package versions under `latest`, and logs out.
  *
  * Examples:
- *   # Publish current versions (default tag: latest)
- *   tsx scripts/release-npm.ts
+ *   # Maintainer default (do NOT run `npm login` beforehand):
+ *   node scripts/release-npm.ts --publish=latest
  *
  *   # Bump versions only (no publish)
- *   tsx scripts/release-npm.ts --bump-version=10.1.0
+ *   node scripts/release-npm.ts --bump-version=10.2.0
  *
  *   # Bump versions and publish
- *   tsx scripts/release-npm.ts --bump-version=10.1.1-nightly.1 --publish=nightly
- *
- *   # Publish current versions explicitly
- *   tsx scripts/release-npm.ts --publish=latest
+ *   node scripts/release-npm.ts --bump-version=10.2.1-nightly.1 --publish=nightly
  *
  *   # Resume an interrupted publish (dependency order in PUBLISH_ORDER)
- *   tsx scripts/release-npm.ts --publish=latest --start-with=util
- *
- * Maintainer default: `npm login` (2FA in browser; skip follow-up checks if offered),
- * then `--publish=latest` with no --otp. See release-round skill Phase 4.
+ *   node scripts/release-npm.ts --publish=latest --start-with=util --skip-checks
  *
  *   # Fork release under a different npm scope
- *   tsx scripts/release-npm.ts --scope=feelyourprotocol --bump-version=8141.0.0 --publish=latest
+ *   node scripts/release-npm.ts --scope=feelyourprotocol --bump-version=8141.0.0 --publish=latest
  *
- *   # Optional: per-command OTP (CI / Publish-token 2FA — not the usual maintainer flow)
- *   tsx scripts/release-npm.ts --publish=latest --otp=123456
+ *   # Optional: per-command OTP (CI / granular Publish token — not the usual maintainer flow)
+ *   node scripts/release-npm.ts --publish=latest --skip-checks --otp=123456
  */
 
-import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'fs'
-import { join } from 'path'
-import { execSync } from 'child_process'
+import { spawnSync } from 'node:child_process'
+import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 
 const DEFAULT_SCOPE = 'ethereumjs'
 
@@ -91,9 +92,7 @@ const DEPS_ONLY_PACKAGES = [
 
 // Independent applications (own 0.x versioning & release cadence, AGPL-3.0-only).
 // Never version-bumped, dep-rewritten, or published by the synchronized v10 library release script.
-const INDEPENDENT_PACKAGES = [
-  'ethy',
-]
+const INDEPENDENT_PACKAGES = ['ethy']
 
 for (const pkg of INDEPENDENT_PACKAGES) {
   if (
@@ -128,10 +127,33 @@ interface ParsedArgs {
   scope: string
   otp?: string
   startWith?: string
+  skipChecks: boolean
+}
+
+function printUsage(): void {
+  console.log(`Usage: node scripts/release-npm.ts [options]
+
+Options:
+  --bump-version=<version>   Update package versions and internal @ethereumjs/* refs
+  --publish=<tag>            Run token-free prepublishOnly checks, npm login, publish
+                             with --ignore-scripts, and automatic npm logout
+  --scope=<scope>            Target npm scope (default: ${DEFAULT_SCOPE})
+  --start-with=<package>     Resume publish from a package in PUBLISH_ORDER
+  --skip-checks              Skip prepublishOnly checks (requires existing dist/ per package)
+  --otp=<code>               Forward --otp=<code> to npm publish (CI / granular tokens)
+  -h, --help                 Show this help message
+
+Default (no --bump-version and no --publish): publishes current versions under "latest".
+Do NOT run \`npm login\` beforehand — this script prompts login only after checks pass.`)
 }
 
 function parseArgs(): ParsedArgs {
   const args = process.argv.slice(2)
+
+  if (args.includes('--help') || args.includes('-h')) {
+    printUsage()
+    process.exit(0)
+  }
 
   // Extract named arguments
   const versionArg = args.find((arg) => arg.startsWith('--bump-version='))
@@ -139,6 +161,7 @@ function parseArgs(): ParsedArgs {
   const scopeArg = args.find((arg) => arg.startsWith('--scope='))
   const otpArg = args.find((arg) => arg.startsWith('--otp='))
   const startWithArg = args.find((arg) => arg.startsWith('--start-with='))
+  const skipChecks = args.includes('--skip-checks')
 
   const version = versionArg?.split('=')[1]
   let tag = publishArg?.split('=')[1]
@@ -164,7 +187,7 @@ function parseArgs(): ParsedArgs {
     process.exit(1)
   }
 
-  return { version, tag, scope, otp, startWith }
+  return { version, tag, scope, otp, startWith, skipChecks }
 }
 
 function readPackageJson(packagePath: string): PackageJson {
@@ -181,7 +204,7 @@ function writePackageJson(packagePath: string, packageJson: PackageJson): void {
 function updateDependencies(
   deps: Record<string, string> | undefined,
   newVersion: string,
-  targetScope: string
+  targetScope: string,
 ): Record<string, string> | undefined {
   if (!deps) return undefined
 
@@ -209,7 +232,7 @@ function updatePackages(
   packages: PackageInfo[],
   newVersion: string,
   targetScope: string,
-  updateVersion: boolean = true
+  updateVersion: boolean = true,
 ): void {
   const isFork = targetScope !== DEFAULT_SCOPE
   const mode = updateVersion ? 'version + deps' : 'deps only'
@@ -226,7 +249,7 @@ function updatePackages(
     if (isFork && updateVersion) {
       pkg.packageJson.name = pkg.packageJson.name.replace(
         `@${DEFAULT_SCOPE}/`,
-        `@${targetScope}/`
+        `@${targetScope}/`,
       )
     }
 
@@ -268,8 +291,9 @@ function rewriteImports(packages: PackageInfo[], targetScope: string): void {
 
       let files: string[]
       try {
-        files = readdirSync(targetDir, { recursive: true, encoding: 'utf-8' })
-          .filter((f) => extensions.some((ext) => f.endsWith(ext)))
+        files = readdirSync(targetDir, { recursive: true, encoding: 'utf-8' }).filter((f) =>
+          extensions.some((ext) => f.endsWith(ext)),
+        )
       } catch {
         continue
       }
@@ -314,94 +338,204 @@ function buildPackages(packages: PackageInfo[]): void {
   console.log('\n🔨 Building all packages (pre-rewrite)...\n')
   for (const pkg of packages) {
     console.log(`  Building ${pkg.name}...`)
-    try {
-      execSync('npm run build', { cwd: pkg.path, stdio: 'pipe' })
-    } catch (error: any) {
+    const result = spawnSync('npm', ['run', 'build'], { cwd: pkg.path, encoding: 'utf-8' })
+    if (result.status !== 0) {
       console.error(`  ❌ Build failed for ${pkg.name}`)
-      if (error.stdout) console.error(error.stdout.toString())
-      throw error
+      if (result.stdout) console.error(result.stdout)
+      if (result.stderr) console.error(result.stderr)
+      throw new Error(`Build failed for ${pkg.name}`)
     }
   }
 
   console.log('\n✅ All packages built\n')
 }
 
-function packagesInPublishOrder(packages: PackageInfo[]): PackageInfo[] {
+function packagesInPublishOrder(packages: PackageInfo[], startWith?: string): PackageInfo[] {
   const byName = new Map(packages.map((pkg) => [pkg.name, pkg]))
-  return PUBLISH_ORDER.map((name) => {
+  const ordered = PUBLISH_ORDER.map((name) => {
     const pkg = byName.get(name)
     if (!pkg) {
       throw new Error(`Publish order references unknown package: ${name}`)
     }
     return pkg
   })
+  if (startWith) {
+    return ordered.slice(PUBLISH_ORDER.indexOf(startWith))
+  }
+  return ordered
 }
 
-function verifyNpmAuth(): void {
-  try {
-    const user = execSync('npm whoami', { encoding: 'utf-8' }).trim()
-    console.log(`\n🔐 npm authenticated as ${user}\n`)
-  } catch {
-    console.error('\n❌ Not authenticated with npm.')
-    console.error('   Run `npm login` or configure a token in ~/.npmrc before publishing.')
-    console.error('   See DEVELOPER.md (Releases) for auth options.\n')
+function getNpmWhoami(): string | null {
+  const result = spawnSync('npm', ['whoami'], { encoding: 'utf-8', stdio: 'pipe' })
+  if (result.status === 0 && result.stdout) {
+    const user = result.stdout.trim()
+    return user.length > 0 ? user : null
+  }
+  return null
+}
+
+function ensureNotAuthenticatedBeforeScripts(actionLabel: string): void {
+  const activeUser = getNpmWhoami()
+  if (activeUser) {
+    console.error(`\n❌ Active npm session detected (${activeUser}).`)
+    console.error(
+      `   Refusing to run ${actionLabel} while an npm publish token is active in ~/.npmrc.`,
+    )
+    console.error(
+      '   Run `npm logout` first, then re-run this script — it will run checks token-free,',
+    )
+    console.error(
+      '   prompt `npm login`, publish with `--ignore-scripts`, and automatically `npm logout`.',
+    )
+    console.error('   (If checks already passed and you are resuming, pass `--skip-checks`.)\n')
     process.exit(1)
   }
 }
 
+function runPrepublishChecks(orderedPackages: PackageInfo[]): void {
+  console.log(
+    `\n🧪 Running prepublishOnly (clean, build, test) for ${orderedPackages.length} packages (no npm credentials on disk)...\n`,
+  )
+
+  for (const pkg of orderedPackages) {
+    console.log(`\n${'─'.repeat(50)}`)
+    console.log(`🔍 Checking ${pkg.packageJson.name}...`)
+    console.log('─'.repeat(50))
+
+    const result = spawnSync('npm', ['run', 'prepublishOnly'], {
+      cwd: pkg.path,
+      stdio: 'inherit',
+    })
+
+    if (result.status !== 0) {
+      throw new Error(`prepublishOnly failed for ${pkg.packageJson.name}`)
+    }
+
+    console.log(`  ✅ ${pkg.packageJson.name} checks passed`)
+  }
+
+  console.log('\n✅ All prepublishOnly checks passed\n')
+}
+
+function verifyDistPresent(orderedPackages: PackageInfo[]): void {
+  const missing = orderedPackages
+    .filter((pkg) => !existsSync(join(pkg.path, 'dist')))
+    .map((pkg) => pkg.packageJson.name)
+
+  if (missing.length > 0) {
+    console.error('\n❌ --skip-checks was passed, but dist/ is missing for:')
+    for (const name of missing) {
+      console.error(`   - ${name}`)
+    }
+    console.error('   Re-run without `--skip-checks` so packages are built before publishing.\n')
+    process.exit(1)
+  }
+}
+
+let loggedInByScript = false
+let logoutDone = false
+
+function npmLogoutIfNeeded(): void {
+  if (!loggedInByScript || logoutDone) return
+  logoutDone = true
+  console.log('\n🔒 Revoking npm session (`npm logout`)...')
+  const result = spawnSync('npm', ['logout'], { stdio: 'inherit' })
+  if (result.status === 0) {
+    console.log('  ✅ npm session revoked and removed from ~/.npmrc\n')
+  } else {
+    console.error(
+      '  ⚠️  `npm logout` exited non-zero — run `npm logout` manually to revoke your session token.\n',
+    )
+  }
+}
+
+function installLogoutSignalHandlers(): void {
+  for (const signal of ['SIGINT', 'SIGTERM'] as const) {
+    process.on(signal, () => {
+      npmLogoutIfNeeded()
+      process.exit(signal === 'SIGINT' ? 130 : 143)
+    })
+  }
+}
+
+function authenticateForPublish(): void {
+  const existingUser = getNpmWhoami()
+  if (existingUser) {
+    console.log(`\n🔐 npm authenticated as ${existingUser} (existing session)\n`)
+    return
+  }
+
+  console.log(
+    '\n🔐 Starting interactive `npm login` (complete 2FA in browser; accept "skip follow-up checks" if offered)...\n',
+  )
+  const loginResult = spawnSync('npm', ['login'], { stdio: 'inherit' })
+  const userAfterLogin = getNpmWhoami()
+
+  if (userAfterLogin) {
+    loggedInByScript = true
+  }
+
+  if (loginResult.status !== 0 || !userAfterLogin) {
+    throw new Error('npm login did not establish an authenticated session')
+  }
+
+  console.log(`\n🔐 npm authenticated as ${userAfterLogin} (will auto-logout after publish)\n`)
+}
+
 function publishPackages(
-  packages: PackageInfo[],
+  orderedPackages: PackageInfo[],
   tag: string,
-  isFork: boolean,
   otp?: string,
   startWith?: string,
 ): void {
-  const ignoreScripts = isFork ? ' --ignore-scripts' : ''
-  const otpFlag = otp ? ` --otp=${otp}` : ''
-  let orderedPackages = packagesInPublishOrder(packages)
-
   if (startWith) {
-    const startIndex = PUBLISH_ORDER.indexOf(startWith)
-    orderedPackages = orderedPackages.slice(startIndex)
     console.log(
       `\n📦 Resuming npm publish from "${startWith}" (${orderedPackages.length} packages remaining)...\n`,
     )
   }
 
-  console.log(`\n🚀 Publishing packages with tag "${tag}"${isFork ? ' (--ignore-scripts)' : ''}...\n`)
+  console.log(`\n🚀 Publishing ${orderedPackages.length} packages with tag "${tag}" (--ignore-scripts)...\n`)
 
-  verifyNpmAuth()
+  authenticateForPublish()
 
-  for (const pkg of orderedPackages) {
-    const displayName = pkg.packageJson.name
-    console.log(`  Publishing ${displayName}...`)
+  try {
+    for (const pkg of orderedPackages) {
+      const displayName = pkg.packageJson.name
+      console.log(`  Publishing ${displayName}...`)
 
-    try {
-      execSync(`npm publish --tag=${tag} --access=public${ignoreScripts}${otpFlag}`, {
+      const publishArgs = ['publish', `--tag=${tag}`, '--access=public', '--ignore-scripts']
+      if (otp) {
+        publishArgs.push(`--otp=${otp}`)
+      }
+
+      const result = spawnSync('npm', publishArgs, {
         cwd: pkg.path,
         stdio: 'inherit',
       })
 
-      console.log(`  ✅ ${displayName} published successfully\n`)
-    } catch (error) {
-      console.error(`  ❌ Failed to publish ${displayName}`)
-      const nextIndex = orderedPackages.indexOf(pkg) + 1
-      if (nextIndex < orderedPackages.length) {
+      if (result.status !== 0) {
+        console.error(`  ❌ Failed to publish ${displayName}`)
         const otpSuffix = otp ? ` --otp=${otp}` : ''
         console.error(
-          `  To resume, run: tsx scripts/release-npm.ts --publish=${tag} --start-with=${orderedPackages[nextIndex].name}${otpSuffix}`,
+          `  To resume, run: node scripts/release-npm.ts --publish=${tag} --start-with=${pkg.name} --skip-checks${otpSuffix}`,
         )
+        throw new Error(`npm publish failed for ${displayName}`)
       }
-      throw error
-    }
-  }
 
-  console.log('\n✅ All packages published\n')
+      console.log(`  ✅ ${displayName} published successfully\n`)
+    }
+
+    console.log('\n✅ All packages published\n')
+  } finally {
+    npmLogoutIfNeeded()
+  }
 }
 
 async function main(): Promise<void> {
-  const { version, tag, scope, otp, startWith } = parseArgs()
+  const { version, tag, scope, otp, startWith, skipChecks } = parseArgs()
   const isFork = scope !== DEFAULT_SCOPE
+
+  installLogoutSignalHandlers()
 
   console.log('\n' + '='.repeat(60))
   console.log('EthereumJS Release Script')
@@ -410,6 +544,9 @@ async function main(): Promise<void> {
   console.log(`Publish: ${tag ? `yes (tag: ${tag})` : 'no'}`)
   if (startWith) {
     console.log(`Start with: ${startWith}`)
+  }
+  if (skipChecks) {
+    console.log('Prepublish checks: skipped (--skip-checks)')
   }
   if (isFork) {
     console.log(`Scope: @${scope} (fork release)`)
@@ -470,14 +607,17 @@ async function main(): Promise<void> {
     // modified package.json files that would break the build.
     if (isFork) {
       console.log('\n🔄 Restoring packages/ to committed state...')
-      try {
-        execSync('git checkout -- packages/', { cwd: rootPath, stdio: 'pipe' })
+      const checkoutResult = spawnSync('git', ['checkout', '--', 'packages/'], {
+        cwd: rootPath,
+        stdio: 'pipe',
+      })
+      if (checkoutResult.status === 0) {
         for (const pkg of packages) {
           pkg.packageJson = readPackageJson(pkg.path)
           pkg.oldVersion = pkg.packageJson.version
         }
         console.log('  ✅ Restored\n')
-      } catch {
+      } else {
         console.log('  ⚠️  git checkout failed (not a git repo?), continuing...\n')
       }
     }
@@ -486,6 +626,7 @@ async function main(): Promise<void> {
     // scope so TypeScript can resolve monorepo-internal dependencies.
     // After this, dist/ contains compiled output with @ethereumjs/ imports.
     if (isFork && tag) {
+      ensureNotAuthenticatedBeforeScripts('fork build scripts')
       buildPackages(packages)
     }
 
@@ -504,11 +645,19 @@ async function main(): Promise<void> {
       rewriteImports(packages, scope)
     }
 
-    // Step 4: Publish packages (if --publish is set)
-    // Fork releases use --ignore-scripts to skip prepublishOnly (which would
-    // clean + rebuild and fail since TS can't resolve the rewritten scope).
+    // Step 4: Run token-free prepublishOnly checks, then login, publish with
+    // --ignore-scripts, and automatically log out.
     if (tag) {
-      publishPackages(packages, tag, isFork, otp, startWith)
+      const orderedPackages = packagesInPublishOrder(packages, startWith)
+      if (!isFork) {
+        if (skipChecks) {
+          verifyDistPresent(orderedPackages)
+        } else {
+          ensureNotAuthenticatedBeforeScripts('prepublishOnly (build/test)')
+          runPrepublishChecks(orderedPackages)
+        }
+      }
+      publishPackages(orderedPackages, tag, otp, startWith)
     } else {
       console.log('\n📋 Skipping publish (use --publish=<tag> or run without flags after bumping)\n')
     }
@@ -517,6 +666,7 @@ async function main(): Promise<void> {
     console.log('✅ Release completed successfully!')
     console.log('='.repeat(60) + '\n')
   } catch (error) {
+    npmLogoutIfNeeded()
     console.error('\n' + '='.repeat(60))
     console.error('❌ Release failed!')
     console.error('='.repeat(60))
@@ -526,7 +676,7 @@ async function main(): Promise<void> {
 }
 
 main().catch((error) => {
+  npmLogoutIfNeeded()
   console.error('Fatal error:', error)
   process.exit(1)
 })
-
