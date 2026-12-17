@@ -1,5 +1,4 @@
 import { concatBytes, equalsBytes } from '@ethereumjs/util'
-import * as ssz from 'micro-eth-signer/ssz.js'
 
 import {
   EpochAccumulator,
@@ -11,6 +10,7 @@ import {
   readBlockIndex,
   readEntry,
 } from '../index.ts'
+import { sszUint256 } from '../ssz.ts'
 
 import { blockFromTuple, parseBlockTuple, readBlockTupleAtOffset } from './blockTuple.ts'
 
@@ -49,7 +49,7 @@ export const formatEra1 = async (
     })
     const compressedTotalDifficulty = await formatEntry({
       type: Era1Types.TotalDifficulty,
-      data: ssz.uint256.encode(totalDifficulty),
+      data: sszUint256.encode(totalDifficulty),
     })
     const entry = concatBytes(
       compressedHeader,

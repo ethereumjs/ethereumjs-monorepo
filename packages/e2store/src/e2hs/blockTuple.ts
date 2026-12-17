@@ -1,12 +1,14 @@
 import { RLP } from '@ethereumjs/rlp'
-import { bytelist, container } from 'micro-eth-signer/ssz.js'
 
 import { readEntry } from '../e2store.ts'
 import { decompressData } from '../snappy.ts'
+import { sszHeaderWithProof } from '../ssz.ts'
 
 import type { NestedUint8Array } from '@ethereumjs/util'
-import type { SSZCoder } from 'micro-eth-signer/ssz.js'
+import type { HeaderWithProof } from '../ssz.ts'
 import type { e2StoreEntry } from '../types.ts'
+
+export { sszHeaderWithProof }
 
 export async function decompressE2HSTuple({
   headerWithProofEntry,
@@ -30,22 +32,6 @@ export function readE2HSTupleAtOffset(bytes: Uint8Array, offset: number) {
   const bodyLength = bodyEntry.data.length + 8
   const receiptsEntry = readEntry(bytes.subarray(offset + headerWithProofLength + bodyLength))
   return { headerWithProofEntry, bodyEntry, receiptsEntry }
-}
-
-const MAX_HEADER_LENGTH = 2048
-const MAX_HEADER_PROOF_LENGTH = 1024
-
-const sszHeader = bytelist(MAX_HEADER_LENGTH)
-const sszProof = bytelist(MAX_HEADER_PROOF_LENGTH)
-
-export const sszHeaderWithProof: SSZCoder<HeaderWithProof> = container({
-  header: sszHeader,
-  proof: sszProof,
-})
-
-type HeaderWithProof = {
-  header: Uint8Array
-  proof: Uint8Array
 }
 
 type RawBlockTuple = {

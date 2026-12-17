@@ -6,11 +6,11 @@
 
 # Function: createBlockIndex()
 
-> **createBlockIndex**(`blockTuples`, `startingNumber`): `Promise`\<`Uint8Array`\<`ArrayBuffer`\>\>
+> **createBlockIndex**(`blockTuples`, `startingNumber`, `otherEntriesLength?`): `Promise`\<`Uint8Array`\<`ArrayBuffer`\>\>
 
-Defined in: [packages/e2store/src/blockIndex.ts:37](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/e2store/src/blockIndex.ts#L37)
+Defined in: [blockIndex.ts:48](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/e2store/src/blockIndex.ts#L48)
 
-Build a version entry plus block-index footer for an e2hs file.
+Build the block-index entry for block tuples that follow a version entry.
 
 ## Parameters
 
@@ -21,6 +21,13 @@ Build a version entry plus block-index footer for an e2hs file.
 ### startingNumber
 
 `bigint`
+
+### otherEntriesLength?
+
+`number` = `0`
+
+Byte length of the entries between the last block tuple and the
+block index, such as the accumulator root of an era1 file
 
 ## Returns
 

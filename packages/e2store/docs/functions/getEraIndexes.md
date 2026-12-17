@@ -8,7 +8,7 @@
 
 > **getEraIndexes**(`eraContents`): `object`
 
-Defined in: [packages/e2store/src/era/era.ts:47](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/e2store/src/era/era.ts#L47)
+Defined in: [era/era.ts:46](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/e2store/src/era/era.ts#L46)
 
 Extracts state and optional block [SlotIndex](../type-aliases/SlotIndex.md) records from a serialized era file.
 

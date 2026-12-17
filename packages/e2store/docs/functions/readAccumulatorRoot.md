@@ -8,7 +8,7 @@
 
 > **readAccumulatorRoot**(`bytes`): `Promise`\<`Uint8Array`\<`ArrayBufferLike`\>\>
 
-Defined in: [packages/e2store/src/era1/era1.ts:114](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/e2store/src/era1/era1.ts#L114)
+Defined in: [era1/era1.ts:115](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/e2store/src/era1/era1.ts#L115)
 
 Returns the SSZ epoch accumulator root bytes from an era1 file.
 

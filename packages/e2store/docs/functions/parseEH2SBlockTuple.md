@@ -8,7 +8,7 @@
 
 > **parseEH2SBlockTuple**(`tuple`): `RawBlockTuple`
 
-Defined in: [packages/e2store/src/e2hs/blockTuple.ts:62](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/e2store/src/e2hs/blockTuple.ts#L62)
+Defined in: [e2hs/blockTuple.ts:49](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/e2store/src/e2hs/blockTuple.ts#L49)
 
 ## Parameters
 

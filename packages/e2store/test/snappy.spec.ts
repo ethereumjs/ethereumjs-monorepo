@@ -32,4 +32,34 @@ describe('[E2Store/Snappy]: compress and decompress', () => {
     assert.deepEqual(decompressedTest, hexToBytes(test.decompressed))
     assert.deepEqual(decompressedTest, decompressed)
   })
+
+  it('rejects a compressed frame with a tampered CRC32C checksum', async () => {
+    const tampered = hexToBytes(test.compressed)
+    // Stream identifier is 10 bytes, frame header is 4 bytes (0x00 + 3-byte length), followed by 4-byte checksum
+    tampered[14] ^= 0xff
+    let threw = false
+    try {
+      await decompressData(tampered)
+    } catch (err) {
+      threw = true
+      assert.include((err as Error).message, 'checksum mismatch')
+    }
+    assert.strictEqual(threw, true)
+  })
+
+  it('rejects an uncompressed frame with a tampered CRC32C checksum', async () => {
+    // Stream identifier (10B) + uncompressed chunk type 0x01 + length 8 (4B checksum + 4B payload)
+    const uncompressedFrame = new Uint8Array([
+      0xff, 0x06, 0x00, 0x00, 0x73, 0x4e, 0x61, 0x50, 0x70, 0x59, 0x01, 0x08, 0x00, 0x00, 0xde,
+      0xad, 0xbe, 0xef, 0x01, 0x02, 0x03, 0x04,
+    ])
+    let threw = false
+    try {
+      await decompressData(uncompressedFrame)
+    } catch (err) {
+      threw = true
+      assert.include((err as Error).message, 'checksum mismatch')
+    }
+    assert.strictEqual(threw, true)
+  })
 })

@@ -8,7 +8,7 @@
 
 > `const` **VERSION**: `object`
 
-Defined in: [packages/e2store/src/types.ts:27](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/e2store/src/types.ts#L27)
+Defined in: [types.ts:29](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/e2store/src/types.ts#L29)
 
 Empty version entry written at the start of e2store files.
 

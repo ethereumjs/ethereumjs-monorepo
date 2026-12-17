@@ -1,5 +1,4 @@
 import { EthereumJSErrorWithoutCode, bytesToHex, equalsBytes } from '@ethereumjs/util'
-import * as ssz from 'micro-eth-signer/ssz.js'
 
 import { EraTypes, parseEntry, readEntry } from '../index.ts'
 
@@ -56,72 +55,51 @@ export const getEraIndexes = (
 }
 
 /**
- * Reads and SSZ-decodes the compressed beacon state snapshot from an era file.
+ * Reads and decompresses the raw SSZ-encoded beacon state bytes from an era file.
  *
- * Fork-specific SSZ types are selected from the state slot number.
+ * Returns fork-agnostic SSZ bytes so callers can pass them to any consensus-layer SSZ decoder.
  * @throws If the state entry is missing or not CompressedBeaconState.
  */
-export const readBeaconState = async (eraData: Uint8Array) => {
+export const readBeaconState = async (eraData: Uint8Array): Promise<Uint8Array> => {
   const indices = getEraIndexes(eraData)
   const stateEntry = readEntry(
     eraData.slice(indices.stateSlotIndex.recordStart + indices.stateSlotIndex.slotOffsets[0]),
   )
-  const data = await parseEntry(stateEntry)
   if (equalsBytes(stateEntry.type, EraTypes.CompressedBeaconState) === false) {
     throw EthereumJSErrorWithoutCode(`expected CompressedBeaconState type, got ${stateEntry.type}`)
   }
-  const stateSlot = indices.stateSlotIndex.startSlot
-  // TODO: Add a helper to identify the fork programmatically so the right types can be selected based on fork number rather
-  // than hardcoded as below
-  if (stateSlot < ssz.ForkSlots.Altair) return ssz.Phase0BeaconState.decode(data.data as Uint8Array)
-  else if (stateSlot < ssz.ForkSlots.Bellatrix)
-    return ssz.AltairBeaconState.decode(data.data as Uint8Array)
-  else if (stateSlot < ssz.ForkSlots.Capella)
-    return ssz.BellatrixBeaconState.decode(data.data as Uint8Array)
-  else if (stateSlot < ssz.ForkSlots.Deneb)
-    return ssz.CapellaBeaconState.decode(data.data as Uint8Array)
-  else return ssz.ETH2_TYPES.BeaconState.decode(data.data as Uint8Array)
+  const data = await parseEntry(stateEntry)
+  return data.data as Uint8Array
 }
 
 /**
- * Reads and SSZ-decodes one signed beacon block from an era file by slot offset index.
+ * Reads and decompresses one raw SSZ-encoded signed beacon block from an era file by slot offset index.
  *
  * @param offset Index into the block slot index (not the consensus slot number).
  * @throws If the block entry is missing or not CompressedSignedBeaconBlockType.
  */
-export const readBeaconBlock = async (eraData: Uint8Array, offset: number) => {
+export const readBeaconBlock = async (eraData: Uint8Array, offset: number): Promise<Uint8Array> => {
   const indices = getEraIndexes(eraData)
   const blockEntry = readEntry(
     eraData.slice(
       indices.blockSlotIndex!.recordStart + indices.blockSlotIndex!.slotOffsets[offset],
     ),
   )
-
-  const data = await parseEntry(blockEntry)
   if (equalsBytes(blockEntry.type, EraTypes.CompressedSignedBeaconBlockType) === false) {
     throw EthereumJSErrorWithoutCode(
       `expected CompressedSignedBeaconBlockType type, got ${bytesToHex(blockEntry.type)}`,
     )
   }
-
-  const slot = indices.blockSlotIndex!.startSlot + offset
-  if (slot < ssz.ForkSlots.Altair)
-    return ssz.Phase0SignedBeaconBlock.decode(data.data as Uint8Array)
-  else if (slot < ssz.ForkSlots.Bellatrix)
-    return ssz.AltairSignedBeaconBlock.decode(data.data as Uint8Array)
-  else if (slot < ssz.ForkSlots.Capella)
-    return ssz.BellatrixSignedBeaconBlock.decode(data.data as Uint8Array)
-  else if (slot < ssz.ForkSlots.Deneb)
-    return ssz.CapellaSignedBeaconBlock.decode(data.data as Uint8Array)
-  else return ssz.ETH2_TYPES.SignedBeaconBlock.decode(data.data as Uint8Array)
+  const data = await parseEntry(blockEntry)
+  return data.data as Uint8Array
 }
 
 /**
- * Async generator over non-empty signed beacon blocks in an era file.
+ * Async generator over raw decompressed SSZ signed beacon blocks in an era file.
  *
  * Skips slots whose offset is zero (empty slot placeholders).
  */
-export async function* readBlocksFromEra(eraFile: Uint8Array) {
+export async function* readBlocksFromEra(eraFile: Uint8Array): AsyncGenerator<Uint8Array> {
   const indices = getEraIndexes(eraFile)
   const maxBlocks = indices.blockSlotIndex?.slotOffsets.length
   if (maxBlocks === undefined) {

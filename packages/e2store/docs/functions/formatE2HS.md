@@ -8,7 +8,7 @@
 
 > **formatE2HS**(`data`, `epoch`): `Promise`\<`Uint8Array`\<`ArrayBuffer`\>\>
 
-Defined in: [packages/e2store/src/e2hs/e2hs.ts:18](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/e2store/src/e2hs/e2hs.ts#L18)
+Defined in: [e2hs/e2hs.ts:20](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/e2store/src/e2hs/e2hs.ts#L20)
 
 Format an e2hs file from block tuples and an epoch index.
 

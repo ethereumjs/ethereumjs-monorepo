@@ -1,4 +1,3 @@
-import { bytesToHex } from '@ethereumjs/util'
 import { readFileSync } from 'fs'
 
 import { readBeaconBlock, readBeaconState, readBlocksFromEra, readSlotIndex } from '../src/index.ts'
@@ -15,23 +14,21 @@ console.log('slotIndex', {
   slotOffsets: slotIndex.slotOffsets.length + ' slots',
 })
 
-// Read beacon state from era file
-const state = await readBeaconState(eraFile)
+// Read raw SSZ beacon state bytes from era file
+const stateBytes = await readBeaconState(eraFile)
 console.log('beaconState', {
-  slot: state.slot,
-  validators: state.validators.length,
+  byteLength: stateBytes.length,
 })
 
-// Read a specific beacon block
-const block = await readBeaconBlock(eraFile, 0)
+// Read a specific raw SSZ signed beacon block
+const blockBytes = await readBeaconBlock(eraFile, 0)
 console.log('beaconBlock', {
-  slot: block.message.slot,
-  proposer_index: block.message.proposer_index,
+  byteLength: blockBytes.length,
 })
 
-// Read blocks from era file
+// Stream raw SSZ signed beacon blocks from era file
 const blocks = readBlocksFromEra(eraFile)
-
 const firstBlock = (await blocks.next()).value!
-
-console.log(`Block`, firstBlock)
+console.log('firstBlock', {
+  byteLength: firstBlock.length,
+})

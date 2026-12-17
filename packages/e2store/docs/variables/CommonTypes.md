@@ -8,7 +8,7 @@
 
 > `const` **CommonTypes**: `object`
 
-Defined in: [packages/e2store/src/types.ts:12](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/e2store/src/types.ts#L12)
+Defined in: [types.ts:14](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/e2store/src/types.ts#L14)
 
 Shared e2store type tags (version, block index).
 

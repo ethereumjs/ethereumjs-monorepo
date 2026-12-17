@@ -9,6 +9,47 @@ import {
 } from '../src/era/index.ts'
 import { readBinaryFile } from '../src/index.ts'
 
+describe('[E2Store/Era]: read mainnet fixture', () => {
+  let data: Uint8Array
+  beforeAll(() => {
+    data = readBinaryFile(__dirname + '/mainnet-00001-40cf2f3c.era')
+  })
+
+  it('readSlotIndex() returns start slot from era fixture', () => {
+    const slotIndex = readSlotIndex(data)
+    assert.strictEqual(slotIndex.startSlot, 8192)
+    assert.strictEqual(slotIndex.slotOffsets.length, 1)
+  })
+
+  it('readBeaconState() returns decompressed SSZ bytes', async () => {
+    const state = await readBeaconState(data)
+    assert.instanceOf(state, Uint8Array)
+    assert.isAbove(state.length, 0)
+    // Phase0 BeaconState fixed header: genesis_time (u64) + genesis_validators_root (32B) + slot (u64 at offset 40)
+    const slot = Number(
+      new DataView(state.buffer, state.byteOffset, state.byteLength).getBigUint64(40, true),
+    )
+    assert.strictEqual(slot, 8192)
+  }, 30000)
+
+  it('readBeaconBlock() returns decompressed SSZ bytes', async () => {
+    const block = await readBeaconBlock(data, 0)
+    assert.instanceOf(block, Uint8Array)
+    assert.isAbove(block.length, 0)
+  })
+
+  it('readBlocksFromEra() streams raw SSZ blocks', async () => {
+    let count = 0
+    for await (const block of readBlocksFromEra(data)) {
+      assert.instanceOf(block, Uint8Array)
+      assert.isAbove(block.length, 0)
+      count++
+      if (count >= 5) break
+    }
+    assert.strictEqual(count, 5)
+  })
+})
+
 // To test this, download mainnet-01339-75d1c621.era from https://mainnet.era.nimbus.team/mainnet-01339-75d1c621.era
 // This era file is around 500mb in size so don't commit it to the repo
 describe.skip('[E2Store/Era]: beacon extraction (large download)', () => {
@@ -16,65 +57,31 @@ describe.skip('[E2Store/Era]: beacon extraction (large download)', () => {
   beforeAll(() => {
     data = readBinaryFile(__dirname + '/mainnet-01339-75d1c621.era')
   })
-  it('readSlotIndex() returns start slot from era file', async () => {
+  it('readSlotIndex() returns start slot from era file', () => {
     const slotIndex = readSlotIndex(data)
     assert.strictEqual(slotIndex.startSlot, 10969088)
   })
   it('extracts the beacon state', async () => {
     const state = await readBeaconState(data)
-    assert.strictEqual(Number(state.slot), 10969088)
+    assert.isAbove(state.length, 0)
   }, 30000)
-  it('reads a block from the era file and decompress it', async () => {
+  it('reads a block from the era file and decompresses it', async () => {
     const block = await readBeaconBlock(data, 0)
-    assert.strictEqual(Number(block.message.slot), 10960896)
+    assert.isAbove(block.length, 0)
   })
   it('read blocks from an era file', async () => {
     let count = 0
     for await (const block of readBlocksFromEra(data)) {
-      assert.isDefined(block.message.slot)
+      assert.isAbove(block.length, 0)
       count++
       if (count > 10) break
     }
   }, 30000)
   it('reads no blocks from the genesis era file', async () => {
     // https://mainnet.era.nimbus.team/mainnet-00000-4b363db9.era
-    const data = new Uint8Array(readFileSync(__dirname + '/mainnet-00000-4b363db9.era'))
-    for await (const block of readBlocksFromEra(data)) {
+    const genesisData = new Uint8Array(readFileSync(__dirname + '/mainnet-00000-4b363db9.era'))
+    for await (const block of readBlocksFromEra(genesisData)) {
       assert.strictEqual(block, undefined)
     }
   })
-})
-
-describe.skip('[E2Store/Era]: historical fork states (large download)', () => {
-  it('readBeaconState() returns Phase0 state slot', async () => {
-    // https://mainnet.era.nimbus.team/mainnet-00265-1468e348.era
-    const data = readBinaryFile(__dirname + '/mainnet-00265-1468e348.era')
-    const state = await readBeaconState(data)
-    assert.strictEqual(Number(state.slot), 2170880)
-  }, 30000)
-  it('extracts the beacon state for Altair state', async () => {
-    // https://mainnet.era.nimbus.team/mainnet-00291-5cffd097.era
-    const data = readBinaryFile(__dirname + '/mainnet-00291-5cffd097.era')
-    const state = await readBeaconState(data)
-    assert.strictEqual(Number(state.slot), 2383872)
-  }, 30000)
-  it('extracts the beacon state for Bellatrix state', async () => {
-    // https://mainnet.era.nimbus.team/mainnet-00600-e031a37d.era
-    const data = readBinaryFile(__dirname + '/mainnet-00600-e031a37d.era')
-    const state = await readBeaconState(data)
-    assert.strictEqual(Number(state.slot), 4915200)
-  }, 30000)
-  it('extracts the beacon state and blocks for Capella state', async () => {
-    // https://mainnet.era.nimbus.team/mainnet-00780-bb546fec.era
-    const data = readBinaryFile(__dirname + '/mainnet-00780-bb546fec.era')
-    const state = await readBeaconState(data)
-    assert.strictEqual(Number(state.slot), 6389760)
-
-    let count = 0
-
-    for await (const _block of readBlocksFromEra(data)) {
-      count++
-      if (count > 10) break
-    }
-  }, 30000)
 })
