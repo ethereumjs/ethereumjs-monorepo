@@ -1,10 +1,10 @@
 import { BIGINT_0, BIGINT_1 } from './constants.ts'
 import { EthereumJSErrorWithoutCode } from './errors.ts'
 
-/** Conversion constants to wei */
-export const GWEI_TO_WEI = BigInt(10 ** 9) // Multiplier to convert from Gwei to Wei
-/** Multiplier to convert whole ether units to wei. */
-export const ETHER_TO_WEI = BigInt(10 ** 18) // Multiplier to convert from Ether to Wei
+/** One gwei in wei (`10^9`); JSON-RPC gas prices are often quoted in gwei. */
+export const GWEI_TO_WEI = BigInt(10 ** 9)
+/** One ether in wei (`10^18`); account balances and tx `value` on the execution layer are wei. */
+export const ETHER_TO_WEI = BigInt(10 ** 18)
 
 /**
  * Formats `numerator / denominator` as a fixed-point decimal string.
@@ -36,7 +36,12 @@ export function formatBigDecimal(
   return `${sign}${full}.${'0'.repeat(zerosPostDecimal)}${fraction}`
 }
 
-/** Helpers for converting between ether, gwei, and wei denominations. */
+/**
+ * Parse human-readable ether denominations into wei `bigint` amounts.
+ *
+ * Execution-layer state uses wei everywhere; {@link Units.ether} and {@link Units.gwei} are the
+ * usual entry points when converting user-facing amounts before building transactions or accounts.
+ */
 export class Units {
   static validateInput(amount: number | bigint): void {
     if (typeof amount === 'number' && !Number.isInteger(amount)) {

@@ -1,8 +1,6 @@
 import { type PrefixedHexString, addHexPrefix, bigIntToHex, isHexString } from '@ethereumjs/util'
 
-/**
- * Interface for Geth Genesis Config
- */
+/** Geth `config` section: chain ID, fork block/timestamp fields, and consensus knobs. */
 export interface GethGenesisConfig {
   chainId: number
   depositContractAddress?: string
@@ -60,9 +58,7 @@ export interface GethGenesisConfig {
   proofInBlocks?: boolean
 }
 
-/**
- * Interface for account allocation in Geth Genesis
- */
+/** Geth genesis `alloc`: balance plus optional code, storage map, and nonce per address. */
 export interface GethGenesisAlloc {
   [address: string]: {
     balance: string
@@ -72,9 +68,7 @@ export interface GethGenesisAlloc {
   }
 }
 
-/**
- * Interface for blob schedule in Geth Genesis (EIP-7840)
- */
+/** Per-fork blob target, max, and base-fee update fraction from Geth `blobSchedule` (EIP-7840). */
 export interface GethGenesisBlobSchedule {
   [fork: string]: {
     target?: number
@@ -83,9 +77,7 @@ export interface GethGenesisBlobSchedule {
   }
 }
 
-/**
- * Interface for Geth Genesis object
- */
+/** Top-level Geth genesis JSON (`config`, header fields, and `alloc`). */
 export interface GethGenesis {
   config: GethGenesisConfig
   name?: string
@@ -109,9 +101,7 @@ export interface GethGenesis {
   slotNumber?: PrefixedHexString
 }
 
-/**
- * Type for the options passed to createCommonFromGethGenesis
- */
+/** Superseded by {@link GethConfigOpts}; kept for older import sites. */
 export interface CreateCommonFromGethGenesisOpts {
   chain?: string
   genesisHash?: string
@@ -130,26 +120,13 @@ export type AccountState = [
 ]
 
 /**
- * If you are using a custom chain {@link Common}, pass the genesis state.
- *
- * Pattern 1 (with genesis state see {@link GenesisState} for format):
- *
- * ```javascript
- * {
- *   '0x0...01': '0x100', // For EoA
- * }
- * ```
- *
- * Pattern 2 (with complex genesis state, containing contract accounts and storage).
- * Note that in {@link AccountState} there are two
- * accepted types. This allows to easily insert accounts in the genesis state:
- *
- * A complex genesis state with Contract and EoA states would have the following format:
+ * Initial world state for custom chains: hex balance per address, or an {@link AccountState} tuple
+ * with nonce, bytecode, and storage pairs for contracts.
  *
  * ```javascript
  * {
- *   '0x0...01': '0x100', // For EoA
- *   '0x0...02': ['0x1', '0xRUNTIME_BYTECODE', [[storageKey1, storageValue1], [storageKey2, storageValue2]]] // For contracts
+ *   '0x0…01': '0x100',
+ *   '0x0…02': ['0x1', '0xRUNTIME_BYTECODE', [['0xkey', '0xval']]],
  * }
  * ```
  */
@@ -158,9 +135,7 @@ export interface GenesisState {
 }
 
 /**
- * Parses the geth genesis state into Blockchain {@link GenesisState}
- * @param gethGenesis GethGenesis object
- * @returns Parsed {@link GenesisState}
+ * Convert Geth genesis `alloc` into EthereumJS {@link GenesisState} tuples (lowercased addresses).
  */
 export function parseGethGenesisState(gethGenesis: GethGenesis): GenesisState {
   const state: GenesisState = {}

@@ -162,8 +162,12 @@ export class Common {
   }
 
   /**
-   * Sets the hardfork to get params for
-   * @param hardfork String identifier (e.g. 'byzantium') or {@link Hardfork} enum
+   * Set the active hardfork on this instance (mutates in place).
+   *
+   * Rebuilds the parameter and EIP activation caches and increments {@link configVersion}.
+   * Emits `hardforkChanged` on {@link events} when the hardfork value changes.
+   *
+   * @throws When `hardfork` is not listed in this chain's `hardforks` config
    */
   setHardfork(hardfork: string | Hardfork): void {
     let existing = false
@@ -186,11 +190,10 @@ export class Common {
   }
 
   /**
-   * Returns the hardfork either based on block number (older HFs) or
-   * timestamp (Shanghai upwards).
+   * Resolve the active hardfork at a block height or Unix timestamp.
    *
-   * @param opts Block number or timestamp
-   * @returns The name of the HF
+   * Pre-Shanghai chains use `opts.blockNumber`; Shanghai and later use `opts.timestamp`
+   * when the chain config defines timestamp forks.
    */
   getHardforkBy(opts: HardforkByOpts): string {
     const blockNumber: bigint | undefined = toType(opts.blockNumber, TypeOutput.BigInt)
@@ -269,11 +272,9 @@ export class Common {
   }
 
   /**
-   * Sets a new hardfork either based on block number (older HFs) or
-   * timestamp (Shanghai upwards).
+   * Resolve and apply the hardfork at a block height or timestamp, then return its name.
    *
-   * @param opts Block number or timestamp
-   * @returns The name of the HF set
+   * Uses the same rules as {@link getHardforkBy} and calls {@link setHardfork} (in-place).
    */
   setHardforkBy(opts: HardforkByOpts): string {
     const hardfork = this.getHardforkBy(opts)
@@ -295,8 +296,14 @@ export class Common {
   }
 
   /**
-   * Sets the active EIPs
-
+   * Replace the optional EIP activation list on this instance (mutates in place).
+   *
+   * Validates minimum hardfork, {@link EIPConfig.requiredEIPs}, and
+   * {@link EIPConfig.conflictsWith} against {@link eipsDict}. Pass `[]` to clear
+   * opt-in EIPs. Rebuilds caches and increments {@link configVersion}.
+   *
+   * @throws When an EIP is unknown, below the current hardfork, missing a dependency,
+   * or conflicts with another listed or chain-activated EIP
    */
   setEIPs(eips: number[] = []) {
     for (const eip of eips) {

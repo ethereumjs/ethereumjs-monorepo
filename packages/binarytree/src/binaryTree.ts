@@ -30,11 +30,11 @@ interface Path {
 }
 
 /**
- * The basic binary tree interface, use with `import { BinaryTree } from '@ethereumjs/binarytree'`.
+ * EIP-7864 unified binary state tree (stem/suffix reads and writes, checkpoints, proofs).
  *
- * A BinaryTree object can be created with the constructor method:
+ * @remarks Experimental (EIP-7864): public API and behaviour may change on patch releases.
  *
- * - {@link createBinaryTree}
+ * Prefer {@link createBinaryTree} over `new BinaryTree(...)`.
  */
 export class BinaryTree {
   /** The options for instantiating the binary tree */
@@ -52,10 +52,9 @@ export class BinaryTree {
   protected _debug: Debugger = debug('binarytree:#')
   protected debug: (...args: any) => void
   /**
-   * Creates a new binary tree.
-   * @param opts Options for instantiating the binary tree
+   * Instantiate a binary tree with a fully specified options object.
    *
-   * Note: in most cases, the static {@link createBinaryTree} constructor should be used. It uses the same API but provides sensible defaults
+   * @throws If `opts.db` is already a {@link CheckpointDB} instance
    */
   constructor(opts: BinaryTreeOpts) {
     this._opts = opts
@@ -93,7 +92,9 @@ export class BinaryTree {
   }
 
   /**
-   * Gets and/or Sets the current root of the `tree`
+   * Return the current 32-byte root hash, or set the in-memory root without loading nodes from the DB.
+   *
+   * @throws If a new root is not exactly 32 bytes
    */
   root(value?: Uint8Array | null): Uint8Array {
     if (value !== undefined) {
@@ -143,11 +144,10 @@ export class BinaryTree {
   }
 
   /**
-   * Gets values at a given binary tree `stem` and set of suffixes
-   * @param stem - the stem of the stem node where we're seeking values
-   * @param suffixes - an array of suffixes corresponding to the values desired
-   * @returns A Promise that resolves to an array of `Uint8Array`s or `null` depending on if values were found.
-   * If the stem is not found, will return an empty array.
+   * Read the stored value for each suffix index under a 31-byte stem.
+   *
+   * @throws If `stem` is not 31 bytes
+   * @returns One entry per requested suffix; missing stem or slot yields `null`; unknown stem returns `[]`
    */
   async get(stem: Uint8Array, suffixes: number[]): Promise<(Uint8Array | null)[]> {
     if (stem.length !== 31)
@@ -173,11 +173,9 @@ export class BinaryTree {
   }
 
   /**
-   * Stores a given `value` at the given `key` or performs a deletion if `value` is null.
-   * @param stem - the stem (must be 31 bytes) to store the value at.
-   * @param suffixes - array of suffixes at which to store individual values.
-   * @param values - the value(s) to store (or null for deletion).
-   * @returns A Promise that resolves once the value is stored.
+   * Write or delete suffix values under a stem and refresh the tree root and node DB writes.
+   *
+   * @throws If `stem` is not 31 bytes, or `values` is non-empty and its length differs from `suffixes`
    */
   async put(stem: Uint8Array, suffixes: number[], values: (Uint8Array | null)[]): Promise<void> {
     if (stem.length !== 31)
@@ -548,7 +546,7 @@ export class BinaryTree {
   }
 
   /**
-   * Create empty root node for initializing an empty tree.
+   * Persist the all-zero empty root when the tree has no stored root yet.
    */
   async createRootNode(): Promise<void> {
     const rootNode = null
@@ -653,25 +651,22 @@ export class BinaryTree {
     }
   }
 
-  /**
-   * Is the tree during a checkpoint phase?
-   */
+  /** Whether at least one checkpoint is open on this tree. */
   hasCheckpoints() {
     return this._db.hasCheckpoints()
   }
 
   /**
-   * Creates a checkpoint that can later be reverted to or committed.
-   * After this is called, all changes can be reverted until `commit` is called.
+   * Open a nested checkpoint: remember the current root and buffer subsequent DB writes until commit or revert.
    */
   checkpoint() {
     this._db.checkpoint(this.root())
   }
 
   /**
-   * Commits a checkpoint to disk, if current checkpoint is not nested.
-   * If nested, only sets the parent checkpoint as current checkpoint.
-   * @throws If not during a checkpoint phase
+   * Finalize the innermost checkpoint (merge into parent or flush to the backing DB) and persist the root when configured.
+   *
+   * @throws If no checkpoint is active
    */
   async commit(): Promise<void> {
     if (!this.hasCheckpoints()) {
@@ -685,9 +680,9 @@ export class BinaryTree {
   }
 
   /**
-   * Reverts the tree to the state it was at when `checkpoint` was first called.
-   * If during a nested checkpoint, sets root to most recent checkpoint, and sets
-   * parent checkpoint as current.
+   * Discard the innermost checkpoint diff and restore the root saved when that checkpoint was opened.
+   *
+   * @throws If no checkpoint is active
    */
   async revert(): Promise<void> {
     if (!this.hasCheckpoints()) {
@@ -701,7 +696,7 @@ export class BinaryTree {
   }
 
   /**
-   * Flushes all checkpoints, restoring the initial checkpoint state.
+   * Clear the entire checkpoint stack without writing buffered diffs (leaves the backing DB unchanged).
    */
   flushCheckpoints() {
     this._db.checkpoints = []

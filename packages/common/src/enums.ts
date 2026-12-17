@@ -36,10 +36,7 @@ type GenesisState = {
   stateRoot: Uint8Array
 }
 
-// Having this info as record will force typescript to make sure no chain is missed
-/**
- * GenesisState info about well known ethereum chains
- */
+/** Known-chain regenesis markers (block number and state root) for bundled presets. */
 export const ChainGenesis: Record<Chain, GenesisState> = {
   [Chain.Mainnet]: {
     name: 'mainnet',

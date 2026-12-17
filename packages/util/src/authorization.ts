@@ -28,11 +28,7 @@ import type {
 /** EIP-7702 authority signing prefix byte (`0x05`). */
 export const EOA_CODE_7702_AUTHORITY_SIGNING_MAGIC = hexToBytes('0x05')
 
-/**
- * Converts an authorization list to a JSON format
-
- * @returns authorizationList in JSON format
- */
+/** Convert one signed EIP-7702 authorization tuple from bytes form to JSON-RPC hex fields. */
 export function eoaCode7702AuthorizationListBytesItemToJSON(
   authorizationList: EOACode7702AuthorizationListBytesItem,
 ): EOACode7702AuthorizationListItem {
@@ -48,9 +44,9 @@ export function eoaCode7702AuthorizationListBytesItemToJSON(
 }
 
 /**
- * Converts an authority list in JSON to a bytes format
-
- * @returns bytes format of the authority list
+ * Convert one signed EIP-7702 authorization from JSON-RPC hex fields to bytes form.
+ *
+ * @throws If a required field is missing
  */
 export function eoaCode7702AuthorizationListJSONItemToBytes(
   authorizationList: EOACode7702AuthorizationListItem,
@@ -85,11 +81,7 @@ function unsignedAuthorizationListToBytes(input: EOACode7702AuthorizationListIte
   return [chainId, address, nonce]
 }
 
-/**
- * Returns the bytes (RLP-encoded) to sign
- * @param input Either the bytes or the object format of the authorization list item
- * @returns
- */
+/** Build the `0x05 ‖ RLP([chainId, address, nonce])` payload that EIP-7702 authorities sign. */
 export function eoaCode7702AuthorizationMessageToSign(
   input: EOACode7702AuthorizationListItemUnsigned | EOACode7702AuthorizationListBytesItemUnsigned,
 ) {
@@ -109,11 +101,7 @@ export function eoaCode7702AuthorizationMessageToSign(
   }
 }
 
-/**
- * Hashes the RLP-encoded message to sign
-
- * @returns
- */
+/** Keccak-256 hash of {@link eoaCode7702AuthorizationMessageToSign}. */
 export function eoaCode7702AuthorizationHashedMessageToSign(
   input: EOACode7702AuthorizationListItemUnsigned | EOACode7702AuthorizationListBytesItemUnsigned,
 ) {
@@ -121,12 +109,9 @@ export function eoaCode7702AuthorizationHashedMessageToSign(
 }
 
 /**
- * Signs an authorization list item and returns it in `bytes` format.
- * To get the JSON format, use `authorizationListBytesToJSON([signed])[0] to convert it`
-
-
-
- * @returns
+ * Sign an unsigned EIP-7702 authorization and return the six-field bytes tuple.
+ *
+ * Optional `ecSign` overrides the default `@noble/secp256k1` path (tests or custom crypto).
  */
 export function eoaCode7702SignAuthorization(
   input: EOACode7702AuthorizationListItemUnsigned | EOACode7702AuthorizationListBytesItemUnsigned,

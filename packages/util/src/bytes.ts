@@ -431,11 +431,7 @@ export const validateNoLeadingZeroes = (values: { [key: string]: Uint8Array | un
   }
 }
 
-/**
- * Converts a non-negative `bigint` to a `0x` prefixed hex string
- * @param num the bigint to convert
- * @throws If `num` is negative
- */
+/** Convert a non-negative bigint to a `0x`-prefixed hex string. @throws If `num` is negative */
 export const bigIntToHex = (num: bigint): PrefixedHexString => {
   if (num < BIGINT_0) {
     throw EthereumJSErrorWithoutCode(`Cannot convert negative bigint to hex. Given: ${num}`)
@@ -443,30 +439,23 @@ export const bigIntToHex = (num: bigint): PrefixedHexString => {
   return `0x${num.toString(16)}`
 }
 
-/**
- * Calculates max bigint from an array of bigints
- * @param args array of bigints
- */
+/** Return the largest of the given bigints. */
 export const bigIntMax = (...args: bigint[]) => args.reduce((m, e) => (e > m ? e : m))
 
-/**
- * Calculates min BigInt from an array of BigInts
- * @param args array of bigints
- */
+/** Return the smallest of the given bigints. */
 export const bigIntMin = (...args: bigint[]) => args.reduce((m, e) => (e < m ? e : m))
 
 /**
- * Convert value from bigint to an unpadded Uint8Array
- * (useful for RLP transport)
- * @param value the bigint to convert
+ * Encode a non-negative bigint as minimal big-endian bytes (no leading zero bytes; `0n` → empty).
+ *
+ * Matches RLP integer rules and pairs with {@link unpadBytes}.
  */
 export const bigIntToUnpaddedBytes = (value: bigint): Uint8Array => {
   return unpadBytes(bigIntToBytes(value))
 }
 
-/** Encode a bigint as a 20-byte address, optionally truncating when not strict. */
 /**
- * Encode a bigint as a 20-byte address.
+ * Encode a bigint as a 20-byte address (left-padded with zeros).
  *
  * @param strict When true, reject values longer than 20 bytes instead of truncating
  * @throws If `strict` is true and the encoded value exceeds 20 bytes
@@ -481,28 +470,15 @@ export const bigIntToAddressBytes = (value: bigint, strict: boolean = true): Uin
   return setLengthLeft(addressBytes, 20, { allowTruncate: !strict })
 }
 
-/**
- * Convert value from number to an unpadded Uint8Array
- * (useful for RLP transport)
- * @param value the bigint to convert
- */
+/** Encode a non-negative safe integer as minimal big-endian bytes (RLP-style). */
 export const intToUnpaddedBytes = (value: number): Uint8Array => {
   return unpadBytes(intToBytes(value))
 }
 
 /**
- * Lexicographic (byte-wise) comparison for sorting Uint8Arrays.
+ * Lexicographic byte-wise compare (like `Array.sort` comparators).
  *
- * Compares the common prefix byte by byte, then shorter length first.
- * Equal-length big-endian hashes keep the same order as an integer compare;
- * different-length sequences that share an integer value (e.g. `0x0001` vs
- * `0x01`) no longer collapse to equality.
- *
- * @param value1 - The first Uint8Array to compare.
- * @param value2 - The second Uint8Array to compare.
- * @returns A positive number if value1 is larger than value2,
- *                   A negative number if value1 is smaller than value2,
- *                   or 0 if value1 and value2 are equal.
+ * Shorter arrays sort before longer prefixes when one is a prefix of the other.
  */
 export const compareBytes = (value1: Uint8Array, value2: Uint8Array): number => {
   const minLen = Math.min(value1.length, value2.length)
@@ -515,24 +491,12 @@ export const compareBytes = (value1: Uint8Array, value2: Uint8Array): number => 
   return value1.length - value2.length
 }
 
-/**
- * Generates a Uint8Array of random bytes of specified length.
- *
- * @param length - The length of the Uint8Array.
- * @returns A Uint8Array of random bytes of specified length.
- */
+/** Return `length` cryptographically random bytes. */
 export const randomBytes = (length: number): Uint8Array => {
   return randomBytesNoble(length)
 }
 
-/**
- * This mirrors the functionality of the `ethereum-cryptography` export except
- * it skips the check to validate that every element of `arrays` is indeed a `uint8Array`
- * Can give small performance gains on large arrays
- * @param arrays an array of Uint8Arrays
- * @returns one Uint8Array with all the elements of the original set
- * works like `Buffer.concat`
- */
+/** Concatenate byte arrays in order (like `Buffer.concat`; inputs must be `Uint8Array`). */
 export const concatBytes = (...arrays: Uint8Array[]): Uint8Array<ArrayBuffer> => {
   if (arrays.length === 1) return arrays[0] as Uint8Array<ArrayBuffer>
   const length = arrays.reduce((a, arr) => a + arr.length, 0)
@@ -649,6 +613,7 @@ export function bigInt64ToBytes(value: bigint, littleEndian: boolean = false): U
   return new Uint8Array(buffer)
 }
 
+/** Re-export UTF-8 string → bytes from `@noble/hashes/utils`. */
 export { utf8ToBytes } from '@noble/hashes/utils.js'
 
 /**
@@ -679,7 +644,6 @@ export function equalsBytes(a: Uint8Array, b: Uint8Array): boolean {
   return true
 }
 
-/** Parse a hex string (with or without `0x`) into a bigint. */
 /** Parse a hex string (with or without `0x`) into a bigint. */
 export function hexToBigInt(input: PrefixedHexString): bigint {
   return bytesToBigInt(hexToBytes(isHexString(input) ? input : `0x${input}`))

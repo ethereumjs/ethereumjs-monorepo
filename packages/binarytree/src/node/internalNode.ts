@@ -5,7 +5,11 @@ import { BinaryNodeType } from './types.ts'
 
 import type { BinaryNodeOptions, ChildBinaryNode } from './types.ts'
 
-/** Binary tree internal (branch) node with two child references. */
+/**
+ * Binary tree internal (branch) node with two child references.
+ *
+ * @remarks Experimental (EIP-7864): public API and behaviour may change on patch releases.
+ */
 export class InternalBinaryNode {
   public children: Array<ChildBinaryNode | null>
 
@@ -56,11 +60,7 @@ export class InternalBinaryNode {
     return new InternalBinaryNode({ children })
   }
 
-  /**
-   * Generates a new Internal node
-   * @param children the children nodes
-   * @returns a new Internal node
-   */
+  /** Create an internal node, optionally with left/right child references. */
   static create(children?: (ChildBinaryNode | null)[]): InternalBinaryNode {
     if (children !== undefined && children.length !== 2) {
       throw EthereumJSErrorWithoutCode('Internal node must have 2 children')
@@ -68,10 +68,12 @@ export class InternalBinaryNode {
     return new InternalBinaryNode({ children })
   }
 
+  /** Return child `0` or `1`, or `null` when that branch is unset. */
   getChild(index: number): ChildBinaryNode | null {
     return this.children[index]
   }
 
+  /** Assign or clear the child at bit branch index `0` or `1`. */
   setChild(index: number, child: ChildBinaryNode | null): void {
     this.children[index] = child
   }

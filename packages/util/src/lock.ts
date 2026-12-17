@@ -4,10 +4,7 @@ export class Lock {
   private permits: number = 1
   private promiseResolverQueue: Array<(v: boolean) => void> = []
 
-  /**
-   * Returns a promise used to wait for a permit to become available. This method should be awaited on.
-   * @returns  A promise that gets resolved when execution is allowed to proceed.
-   */
+  /** Wait until this lock is free, then reserve it until {@link Lock.release}. */
   public async acquire(): Promise<boolean> {
     if (this.permits > 0) {
       this.permits -= 1

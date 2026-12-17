@@ -1,5 +1,5 @@
 /**
- * External Interfaces for other EthereumJS libraries
+ * Cross-package contracts for world state and binary-tree execution witnesses.
  */
 
 import type {
@@ -118,7 +118,7 @@ export type BinaryTreeAccessedStateWithAddress = BinaryTreeAccessedState & {
   address: Address
   chunkKey: PrefixedHexString
 }
-/** Witness interface tracking binary-tree access gas costs. */
+/** Binary-tree access witness used for Verkle-style gas accounting during execution. */
 export interface BinaryTreeAccessWitnessInterface {
   accesses(): Generator<BinaryTreeAccessedStateWithAddress>
   rawAccesses(): Generator<RawBinaryTreeAccessedState>
@@ -183,37 +183,41 @@ export interface BinaryTreeStateManagerInterface {
  * Matches the `@ethereumjs/statemanager` package API.
  */
 export interface StateManagerInterface {
-  /*
-   * Core Access Functionality
-   */
-  // Account methods
+  /** Read account header fields, or `undefined` if absent. */
   getAccount(address: Address): Promise<Account | undefined>
+  /** Create or replace the account at `address`; omit `account` to clear it. */
   putAccount(address: Address, account?: Account): Promise<void>
+  /** Remove the account and its storage from the trie overlay. */
   deleteAccount(address: Address): Promise<void>
+  /** Patch selected account fields without a full read-modify-write. */
   modifyAccountFields(address: Address, accountFields: AccountFields): Promise<void>
 
-  // Code methods
+  /** Store runtime bytecode and update `codeHash` / `codeSize` for `address`. */
   putCode(address: Address, value: Uint8Array): Promise<void>
+  /** Return deployed bytecode (empty when none). */
   getCode(address: Address): Promise<Uint8Array>
+  /** Byte length of code at `address` (may avoid loading full bytecode). */
   getCodeSize(address: Address): Promise<number>
 
-  // Storage methods
+  /** Read one 32-byte storage slot. */
   getStorage(address: Address, key: Uint8Array): Promise<Uint8Array>
+  /** Write one 32-byte storage slot. */
   putStorage(address: Address, key: Uint8Array, value: Uint8Array): Promise<void>
+  /** Drop all slots for `address` (e.g. before `SELFDESTRUCT` cleanup). */
   clearStorage(address: Address): Promise<void>
 
-  /*
-   * Checkpointing Functionality
-   */
+  /** Open a reversible journal checkpoint (nested checkpoints supported). */
   checkpoint(): Promise<void>
+  /** Persist the top checkpoint to the parent journal level. */
   commit(): Promise<void>
+  /** Discard changes back to the last {@link checkpoint}. */
   revert(): Promise<void>
 
-  /*
-   * State Root Functionality
-   */
+  /** Current world-state root hash. */
   getStateRoot(): Promise<Uint8Array>
+  /** Switch the manager to `stateRoot`, optionally clearing warm caches. */
   setStateRoot(stateRoot: Uint8Array, clearCache?: boolean): Promise<void>
+  /** Whether `root` is available locally (client sync helper). */
   hasStateRoot(root: Uint8Array): Promise<boolean> // only used in client
 
   /*
@@ -249,6 +253,7 @@ export interface StateManagerInterface {
   /*
    * EVM/VM Specific Functionality
    */
+  /** EIP-2929/EIP-2200 original storage values for the active transaction. */
   originalStorageCache: {
     get(address: Address, key: Uint8Array): Promise<Uint8Array>
     clear(): void
@@ -306,9 +311,8 @@ export interface StateManagerInterface {
   checkChunkWitnessPresent?(contract: Address, programCounter: number): Promise<boolean>
   getAppliedKey?(address: Uint8Array): Uint8Array // only for preimages
 
-  /*
-   * Utility
-   */
+  /** Drop in-memory caches without changing committed trie state. */
   clearCaches(): void
+  /** Lightweight duplicate sharing underlying storage; optional colder caches when `downlevelCaches` is true. */
   shallowCopy(downlevelCaches?: boolean): StateManagerInterface
 }

@@ -11,6 +11,8 @@ import type { Checkpoint, CheckpointDBOpts } from '../types.ts'
 
 /**
  * Checkpoint-aware DB wrapper with optional LRU node cache for binary trees.
+ *
+ * @remarks Experimental (EIP-7864): public API and behaviour may change on patch releases.
  */
 export class CheckpointDB implements DB {
   public checkpoints: Checkpoint[]
@@ -61,11 +63,7 @@ export class CheckpointDB implements DB {
     }
   }
 
-  /**
-   * Replace the checkpoint stack with a copy of the given checkpoints.
-   *
-   * @param checkpoints Checkpoints to adopt (maps are cloned)
-   */
+  /** Replace the checkpoint stack with deep-copied maps from another tree copy. */
   setCheckpoints(checkpoints: Checkpoint[]) {
     this.checkpoints = []
 
@@ -77,25 +75,17 @@ export class CheckpointDB implements DB {
     }
   }
 
-  /**
-   * Is the DB during a checkpoint phase?
-   */
+  /** Whether at least one checkpoint is open on this DB. */
   hasCheckpoints() {
     return this.checkpoints.length > 0
   }
 
-  /**
-   * Push a new checkpoint onto the stack.
-   *
-   * @param root Tree root hash at this checkpoint boundary
-   */
+  /** Push a checkpoint recording `root` and an empty write diff. */
   checkpoint(root: Uint8Array) {
     this.checkpoints.push({ keyValueMap: new Map<string, Uint8Array>(), root })
   }
 
-  /**
-   * Commits the latest checkpoint
-   */
+  /** Merge the top checkpoint diff into the parent checkpoint or flush it to the backing DB. */
   async commit() {
     const { keyValueMap } = this.checkpoints.pop()!
     if (!this.hasCheckpoints()) {
@@ -125,9 +115,7 @@ export class CheckpointDB implements DB {
     }
   }
 
-  /**
-   * Reverts the latest checkpoint
-   */
+  /** Pop the top checkpoint and return the root hash stored when it was opened. */
   async revert() {
     const { root } = this.checkpoints.pop()!
     return root

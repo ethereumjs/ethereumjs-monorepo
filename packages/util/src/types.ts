@@ -23,9 +23,7 @@ export type NumericString = `${number}`
 /** Template-literal type for `0x`-prefixed hex strings. */
 export type PrefixedHexString = `0x${string}`
 
-/**
- * A type that represents an input that can be converted to an Address.
- */
+/** Value acceptable where an {@link Address} or 20-byte / hex encoding is expected. */
 export type AddressLike = Address | Uint8Array | PrefixedHexString
 
 /** Object that can export itself as bytes via `toBytes()`. */
@@ -72,12 +70,7 @@ export type TypeOutputReturnType = {
   [TypeOutput.PrefixedHexString]: PrefixedHexString
 }
 
-/**
- * Convert an input to a specified type.
- * Input of null/undefined returns null/undefined regardless of the output type.
- * @param input value to convert
- * @param outputType type to output
- */
+/** Coerce `null` through {@link toType} (returns `null` for any output type). */
 export function toType<T extends TypeOutput>(input: null, outputType: T): null
 /** Coerce an input value to a selected output representation. */
 export function toType<T extends TypeOutput>(input: undefined, outputType: T): undefined
@@ -129,9 +122,7 @@ export function toType<T extends TypeOutput>(
   }
 }
 
-/**
- * EIP-7702 Authorization list types
- */
+/** Unsigned EIP-7702 authorization fields in JSON-RPC hex form. */
 export type EOACode7702AuthorizationListItemUnsigned = {
   chainId: PrefixedHexString
   address: PrefixedHexString

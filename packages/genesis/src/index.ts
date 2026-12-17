@@ -8,10 +8,15 @@ import { sepoliaGenesis } from './genesisStates/sepolia.ts'
 import type { GenesisState } from '@ethereumjs/common'
 
 /**
- * Returns the genesis state for a well-known Ethereum network.
+ * Built-in genesis allocation for Mainnet, Sepolia, Holesky, or Hoodi.
  *
- * @param chainId Numeric chain identifier (see {@link Chain} in `@ethereumjs/common`)
- * @returns Genesis state map keyed by address, or `undefined` if the chain is not supported
+ * Keys are `0x`-prefixed addresses; values follow {@link @ethereumjs/common!GenesisState} (balance hex or account tuple).
+ * Pass the same numeric IDs as {@link @ethereumjs/common!Chain} (`Chain.Mainnet`, `Chain.Sepolia`, …).
+ *
+ * Returns a shared module singleton; shallow-copy or clone before mutating entries.
+ *
+ * @param chainId EL chain ID (e.g. `1` for mainnet)
+ * @returns Allocation map, or `undefined` when no bundled genesis exists for `chainId`
  */
 export function getGenesis(chainId: number): GenesisState | undefined {
   switch (chainId) {

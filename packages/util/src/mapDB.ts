@@ -43,11 +43,7 @@ export class MapDB<
     }
   }
 
-  /**
-   * Note that the returned shallow copy will share the underlying database with the original
-   *
-   * @returns DB
-   */
+  /** Shallow clone that shares the same underlying `Map` with this instance. */
   shallowCopy(): DB<TKey, TValue> {
     return new MapDB<TKey, TValue>(this._database)
   }

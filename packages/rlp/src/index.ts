@@ -2,17 +2,21 @@ import { EthereumJSErrorWithoutCode } from './errors.ts'
 
 export * from './errors.ts'
 
-/** Input accepted by {@link encode} and {@link decode} (scalars, byte arrays, or nested arrays). */
+/**
+ * Value accepted by {@link encode} and {@link decode}: bytes, unsigned integers, nested lists, or nullish scalars.
+ *
+ * `0x`-prefixed strings are hex; other strings are UTF-8. `null` and `undefined` encode as empty byte strings.
+ */
 export type Input = string | number | bigint | Uint8Array | Array<Input> | null | undefined
 
-/** Nested structure of byte arrays returned when decoding RLP lists. */
+/** Tree of byte strings produced when {@link decode} expands RLP lists (leaves are `Uint8Array`). */
 export type NestedUint8Array = Array<Uint8Array | NestedUint8Array>
 
-/** Result of streaming RLP decode ({@link decode} with `stream: true`). */
+/** One decoded RLP item plus any following bytes ({@link decode} with `stream: true`). */
 export interface Decoded {
-  /** Decoded payload (byte string or nested list) */
+  /** Top-level payload: raw bytes for a string item, or nested arrays for a list. */
   data: Uint8Array | NestedUint8Array
-  /** Unconsumed trailing bytes after the decoded item */
+  /** Bytes after the decoded item; empty when the input ended exactly on an item boundary. */
   remainder: Uint8Array
 }
 
@@ -287,8 +291,11 @@ function toBytes(v: Input): Uint8Array {
 }
 
 /**
- * RLP-encode a scalar value or nested list.
+ * RLP-encode a scalar or nested list per the Ethereum RLP rules.
  *
+ * Unsigned integers use minimal big-endian bytes (no leading zero nibbles). Single bytes below `0x80` are unwrapped.
+ *
+ * @throws If a `number` is negative, non-integer, or outside `Number.isSafeInteger`
  * @see https://ethereum.org/en/developers/docs/data-structures-and-encoding/rlp/
  */
 export function encode(input: Input): Uint8Array {
@@ -309,17 +316,19 @@ export function encode(input: Input): Uint8Array {
   return concatBytes(encodeLength(inputBuf.length, 128), inputBuf)
 }
 
+/** RLP-decode exactly one top-level item; throws if trailing bytes remain (`stream` defaults to false). */
+export function decode(input: Input, stream?: false): Uint8Array | NestedUint8Array
+/** RLP-decode one top-level item and return {@link Decoded} so callers can parse concatenated payloads. */
+export function decode(input: Input, stream?: true): Decoded
 /**
- * RLP-decode a byte payload, optionally returning unconsumed trailing bytes.
+ * RLP-decode a byte payload, optionally allowing trailing bytes after the first item.
  *
- * @param stream When true, return a {@link Decoded} object instead of throwing on trailing data
- * @throws If non-stream decoding leaves a non-empty remainder
+ * Does not accept raw `number` or `bigint` (use encoded bytes or `decode(encode(n))`). Empty/null input yields an empty `Uint8Array`.
+ *
+ * @param stream When `true`, return {@link Decoded}; when `false`, require `remainder` to be empty
+ * @throws On invalid RLP, numeric `input`, or non-stream mode with leftover bytes
  * @see https://ethereum.org/en/developers/docs/data-structures-and-encoding/rlp/
  */
-export function decode(input: Input, stream?: false): Uint8Array | NestedUint8Array
-/** decode helper. */
-export function decode(input: Input, stream?: true): Decoded
-/** decode helper. */
 export function decode(input: Input, stream = false): Uint8Array | NestedUint8Array | Decoded {
   // encode() accepts number/bigint as integer values. decode() must not treat them as
   // raw RLP byte streams via toBytes(); that made decode(128) look like empty string
@@ -350,7 +359,11 @@ export function decode(input: Input, stream = false): Uint8Array | NestedUint8Ar
   return decoded.data
 }
 
-/** Low-level helpers shared by the encode/decode implementation. */
+/**
+ * Hex/UTF-8 helpers used internally by {@link encode} and {@link decode}.
+ *
+ * `hexToBytes` matches the standalone export; other entries are the same routines the codec uses.
+ */
 export const utils = {
   bytesToHex,
   concatBytes,
@@ -358,5 +371,5 @@ export const utils = {
   utf8ToBytes,
 }
 
-/** Namespace object exposing {@link encode} and {@link decode}. */
+/** `{ encode, decode }` alias for default-import ergonomics. */
 export const RLP = { encode, decode }

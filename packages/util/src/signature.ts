@@ -24,7 +24,12 @@ import { assertIsBytes } from './helpers.ts'
 
 import type { PrefixedHexString } from './types.ts'
 
-/** Derive the recovery id from an EIP-155 `v` value. */
+/**
+ * Derive the secp256k1 recovery id (`0` or `1`) from a legacy or typed `v`.
+ *
+ * When `chainId` is set, undo EIP-155 encoding (`v = chainId * 2 + 35 + recovery`).
+ * Pre-EIP-155 values use `v - 27`; EIP-1559 txs may pass `v` as `0` or `1` directly.
+ */
 export function calculateSigRecovery(v: bigint, chainId?: bigint): bigint {
   if (v === BIGINT_0 || v === BIGINT_1) return v
 
@@ -39,9 +44,11 @@ function isValidSigRecovery(recovery: bigint): boolean {
 }
 
 /**
- * ECDSA public key recovery from signature.
- * NOTE: Accepts `v === 0 | v === 1` for EIP1559 transactions
- * @returns Recovered public key
+ * Recover the uncompressed secp256k1 public key (64-byte x‖y) for a signed message hash.
+ *
+ * Pass `chainId` when `v` is EIP-155-encoded.
+ *
+ * @throws If `v` does not yield recovery id `0` or `1` after {@link calculateSigRecovery}
  */
 export const ecrecover = function (
   msgHash: Uint8Array,
@@ -62,9 +69,9 @@ export const ecrecover = function (
 }
 
 /**
- * Convert signature parameters into the format of `eth_sign` RPC method.
- * NOTE: Accepts `v === 0 | v === 1` for EIP1559 transactions
- * @returns Signature
+ * Pack `(r, s, v)` into the 65-byte `eth_sign` / Bitcoin-style hex signature string.
+ *
+ * @throws If `v` does not yield recovery id `0` or `1` after {@link calculateSigRecovery}
  */
 export const toRPCSig = function (
   v: bigint,
@@ -83,9 +90,9 @@ export const toRPCSig = function (
 }
 
 /**
- * Convert signature parameters into the format of Compact Signature Representation (EIP-2098).
- * NOTE: Accepts `v === 0 | v === 1` for EIP1559 transactions
- * @returns Signature
+ * Pack `(r, s, v)` into the 64-byte EIP-2098 compact signature (parity in the high bit of `s`).
+ *
+ * @throws If `v` does not yield recovery id `0` or `1` after {@link calculateSigRecovery}
  */
 export const toCompactSig = function (
   v: bigint,
@@ -107,12 +114,11 @@ export const toCompactSig = function (
 }
 
 /**
- * Convert signature format of the `eth_sign` RPC method to signature parameters
+ * Parse a 65-byte `eth_sign` or 64-byte EIP-2098 compact signature into `(v, r, s)`.
  *
- * NOTE: For an extracted `v` value < 27 (see Geth bug https://github.com/ethereum/go-ethereum/issues/2053)
- * `v + 27` is returned for the `v` value
- * NOTE: After EIP1559, `v` could be `0` or `1` but this function assumes
- * it's a signed message (EIP-191 or EIP-712) adding `27` at the end. Remove if needed.
+ * Normalizes historic `v < 27` values by adding `27` (see [go-ethereum#2053](https://github.com/ethereum/go-ethereum/issues/2053)).
+ *
+ * @throws If the hex body length is not 64 or 65 bytes
  */
 export const fromRPCSig = function (sig: PrefixedHexString): {
   v: bigint
@@ -152,9 +158,10 @@ export const fromRPCSig = function (sig: PrefixedHexString): {
 }
 
 /**
- * Validate a ECDSA signature.
- * NOTE: Accepts `v === 0 | v === 1` for EIP1559 transactions
- * @param homesteadOrLater Indicates whether this is being used on either the homestead hardfork or a later one
+ * Return whether `(v, r, s)` satisfies Ethereum ECDSA constraints.
+ *
+ * When `homesteadOrLater` is true, rejects high-`s` malleable signatures per Homestead rules.
+ * Pass `chainId` when `v` is EIP-155-encoded.
  */
 export const isValidSignature = function (
   v: bigint,

@@ -5,7 +5,7 @@ import { InternalBinaryNode } from './internalNode.ts'
 import { StemBinaryNode } from './stemNode.ts'
 import { type BinaryNode, BinaryNodeType } from './types.ts'
 
-/** Decode a raw RLP node array into a typed binary tree node. */
+/** Decode a raw RLP node tuple into an {@link InternalBinaryNode} or {@link StemBinaryNode}. */
 export function decodeRawBinaryNode(raw: Uint8Array[]): BinaryNode {
   const nodeType = raw[0][0]
   switch (nodeType) {
@@ -18,7 +18,7 @@ export function decodeRawBinaryNode(raw: Uint8Array[]): BinaryNode {
   }
 }
 
-/** Decode an RLP-serialized binary tree node from bytes. */
+/** Decode an RLP-serialized node blob from the database. */
 export function decodeBinaryNode(raw: Uint8Array) {
   const decoded = RLP.decode(Uint8Array.from(raw)) as Uint8Array[]
   if (!Array.isArray(decoded)) {
@@ -27,7 +27,7 @@ export function decodeBinaryNode(raw: Uint8Array) {
   return decodeRawBinaryNode(decoded)
 }
 
-/** Type guard: value is a raw (non-RLP-wrapped) node array. */
+/** Narrow to a decoded RLP tuple before {@link decodeRawBinaryNode}. */
 export function isRawBinaryNode(node: Uint8Array | Uint8Array[]): node is Uint8Array[] {
   return Array.isArray(node) && !(node instanceof Uint8Array)
 }

@@ -1,12 +1,6 @@
-/**
- * Generic EthereumJS error class with metadata attached
- *
- * Kudos to https://github.com/ChainSafe/lodestar monorepo
- * for the inspiration :-)
- * See: https://github.com/ChainSafe/lodestar/blob/unstable/packages/utils/src/errors.ts
- */
+/** String-keyed metadata values on {@link EthereumJSError.type} (includes at least `code`). */
 export type EthereumJSErrorMetaData = Record<string, string | number | null>
-/** Serialized shape of an {@link EthereumJSError}. */
+/** JSON-friendly error snapshot from {@link EthereumJSError.toObject}. */
 export type EthereumJSErrorObject = {
   message: string
   stack: string
@@ -17,11 +11,13 @@ export type EthereumJSErrorObject = {
 // In order to update all our errors to use `EthereumJSError`, temporarily include the
 // unset error code. All errors throwing this code should be updated to use the relevant
 // error code.
-/** Fallback error code when none is provided. */
+/** `code` used by {@link EthereumJSErrorWithoutCode} until callers pass an explicit code. */
 export const DEFAULT_ERROR_CODE = 'ETHEREUMJS_DEFAULT_ERROR_CODE'
 
 /**
- * Generic EthereumJS error with attached metadata
+ * `Error` subclass with structured `type` metadata (at least a `code` string).
+ *
+ * Message defaults to `type.code` when omitted.
  */
 export class EthereumJSError<T extends { code: string }> extends Error {
   type: T
@@ -31,13 +27,12 @@ export class EthereumJSError<T extends { code: string }> extends Error {
     if (stack !== undefined) this.stack = stack
   }
 
+  /** Shallow copy of `type` for handlers that should not mutate the error. */
   getMetadata(): EthereumJSErrorMetaData {
     return this.type
   }
 
-  /**
-   * Get the metadata and the stacktrace for the error.
-   */
+  /** Flatten message, stack, constructor name, and metadata for logs or IPC. */
   toObject(): EthereumJSErrorObject {
     return {
       type: this.getMetadata(),
@@ -49,8 +44,9 @@ export class EthereumJSError<T extends { code: string }> extends Error {
 }
 
 /**
- * @deprecated Use `EthereumJSError` with a set error code instead
- * @throws Always uses {@link DEFAULT_ERROR_CODE}
+ * Build an {@link EthereumJSError} with {@link DEFAULT_ERROR_CODE} (legacy RLP throws).
+ *
+ * @deprecated Use `new EthereumJSError({ code: '…' }, message)` with a stable code.
  */
 export function EthereumJSErrorWithoutCode(message?: string, stack?: string) {
   return new EthereumJSError({ code: DEFAULT_ERROR_CODE }, message, stack)

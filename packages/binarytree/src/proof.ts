@@ -10,7 +10,7 @@ import type { StemBinaryNode } from './node/stemNode.ts'
 /**
  * Load proof nodes into a new binary tree and set its root.
  *
- * @param proof Serialized binary tree nodes along a key path
+ * @remarks Experimental (EIP-7864): public API and behaviour may change on patch releases.
  */
 export async function binaryTreeFromProof(proof: Uint8Array[]): Promise<BinaryTree> {
   const proofTrie = await createBinaryTree()
@@ -27,9 +27,8 @@ export async function binaryTreeFromProof(proof: Uint8Array[]): Promise<BinaryTr
 /**
  * Verify a binary tree proof for `key` against `rootHash`.
  *
- * @param rootHash Expected tree root
- * @param key Full 32-byte key (stem + suffix)
- * @param proof Serialized nodes along the key path
+ * @remarks Experimental (EIP-7864): public API and behaviour may change on patch releases.
+ *
  * @throws If the proof is invalid
  * @returns Proven value, or `null` for a valid non-existence proof
  */
