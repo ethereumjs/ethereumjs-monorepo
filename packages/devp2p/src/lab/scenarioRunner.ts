@@ -49,6 +49,23 @@ export async function loadScenario(path: string): Promise<ScenarioFile> {
   return parseScenario(JSON.parse(raw))
 }
 
+function onRlpxPeer(
+  rlpx: ReturnType<InProcessMesh['getRlpx']>,
+  handler: (peer: Peer) => void,
+  deferIfPresent = false,
+) {
+  const peers = rlpx.getPeers()
+  if (peers.length > 0) {
+    if (deferIfPresent) {
+      queueMicrotask(() => handler(peers[0]))
+    } else {
+      handler(peers[0])
+    }
+  } else {
+    rlpx.events.once('peer:added', handler)
+  }
+}
+
 function waitFor(
   mesh: InProcessMesh,
   nodeId: string,
@@ -70,7 +87,7 @@ function waitFor(
         reject(new Error(`Node ${nodeId} has no RLPx`))
         return
       }
-      rlpx.events.once('peer:added', () => {
+      onRlpxPeer(rlpx, () => {
         cleanup()
         resolve()
       })
@@ -123,7 +140,7 @@ function waitFor(
           }
         })
       }
-      rlpx.events.once('peer:added', handler)
+      onRlpxPeer(rlpx, handler)
       return
     }
     if (event === 'peer.error') {
@@ -131,7 +148,7 @@ function waitFor(
         reject(new Error(`Node ${nodeId} has no RLPx`))
         return
       }
-      rlpx.events.once('peer:added', (peer) => {
+      onRlpxPeer(rlpx, (peer) => {
         peer.events.once('error', () => {
           cleanup()
           resolve()
@@ -613,17 +630,21 @@ async function runAction(
   if (type === 'ethSendStatusOnPeerAdded') {
     const rlpx = mesh.getRlpx(action.node as string)
     const status = (action.status as EthStatusFields | undefined) ?? MAINNET_STATUS_JSON
-    rlpx.events.once('peer:added', (peer) => {
-      const eth = peer.getProtocols()[0] as ETH
-      eth.sendStatus(ethStatusFromFields(status, eth.getVersion()))
-    })
+    onRlpxPeer(
+      rlpx,
+      (peer) => {
+        const eth = peer.getProtocols()[0] as ETH
+        eth.sendStatus(ethStatusFromFields(status, eth.getVersion()))
+      },
+      true,
+    )
     transcript.push(`step ${index}: ethSendStatusOnPeerAdded`)
     return
   }
   if (type === 'ethOnStatusReceive') {
     const rlpx = mesh.getRlpx(action.node as string)
     const status = action.status as EthStatusFields | undefined
-    rlpx.events.once('peer:added', (peer) => {
+    onRlpxPeer(rlpx, (peer) => {
       const protocol = peer.getProtocols()[0] as ETH
       protocol.events.on('message', (code) => {
         if (code === EthMessageCodes.STATUS) {
@@ -694,66 +715,82 @@ async function runAction(
   if (type === 'ethSendStatusOnPeerAddedThen') {
     const rlpx = mesh.getRlpx(action.node as string)
     const status = (action.status as EthStatusFields | undefined) ?? MAINNET_STATUS_JSON
-    rlpx.events.once('peer:added', (peer) => {
-      const protocol = peer.getProtocols()[0] as ETH
-      protocol.sendStatus(ethStatusFromFields(status, protocol.getVersion()))
-      if (action.then === 'assertVersion') {
-        protocol.events.once('message', (code) => {
-          if (code === EthMessageCodes.STATUS) {
-            const v = protocol.getVersion()
-            if (v !== action.version) {
-              throw new Error(`Expected eth version ${action.version}, got ${v}`)
+    onRlpxPeer(
+      rlpx,
+      (peer) => {
+        const protocol = peer.getProtocols()[0] as ETH
+        protocol.sendStatus(ethStatusFromFields(status, protocol.getVersion()))
+        if (action.then === 'assertVersion') {
+          protocol.events.once('message', (code) => {
+            if (code === EthMessageCodes.STATUS) {
+              const v = protocol.getVersion()
+              if (v !== action.version) {
+                throw new Error(`Expected eth version ${action.version}, got ${v}`)
+              }
             }
-          }
-        })
-      }
-    })
+          })
+        }
+      },
+      true,
+    )
     transcript.push(`step ${index}: ethSendStatusOnPeerAddedThen`)
     return
   }
   if (type === 'ethPeerErrorExpected') {
     const rlpx = mesh.getRlpx(action.node as string)
     const status = action.status as EthStatusFields
-    rlpx.events.once('peer:added', (peer) => {
-      peer.events.once('error', (err) => {
-        if (err.message !== action.errorMessage) {
-          throw new Error(`Expected "${action.errorMessage}", got "${err.message}"`)
-        }
-      })
-      const protocol = peer.getProtocols()[0] as ETH
-      protocol.sendStatus(ethStatusFromFields(status, protocol.getVersion()))
-    })
+    onRlpxPeer(
+      rlpx,
+      (peer) => {
+        peer.events.once('error', (err) => {
+          if (err.message !== action.errorMessage) {
+            throw new Error(`Expected "${action.errorMessage}", got "${err.message}"`)
+          }
+        })
+        const protocol = peer.getProtocols()[0] as ETH
+        protocol.sendStatus(ethStatusFromFields(status, protocol.getVersion()))
+      },
+      true,
+    )
     transcript.push(`step ${index}: ethPeerErrorExpected`)
     return
   }
   if (type === 'ethInvalidStatusSendOnPeerAdded') {
     const rlpx = mesh.getRlpx(action.node as string)
-    rlpx.events.once('peer:added', (peer) => {
-      const protocol = peer.getProtocols()[0] as ETH
-      assertThrows(
-        () => protocol.sendMessage(EthMessageCodes.STATUS, []),
-        String(action.messagePattern),
-      )
-    })
+    onRlpxPeer(
+      rlpx,
+      (peer) => {
+        const protocol = peer.getProtocols()[0] as ETH
+        assertThrows(
+          () => protocol.sendMessage(EthMessageCodes.STATUS, []),
+          String(action.messagePattern),
+        )
+      },
+      true,
+    )
     transcript.push(`step ${index}: ethInvalidStatusSendOnPeerAdded`)
     return
   }
   if (type === 'ethAssertThrowOnSendStatus') {
     const rlpx = mesh.getRlpx(action.node as string)
-    rlpx.events.once('peer:added', (peer) => {
-      const protocol = peer.getProtocols()[0] as ETH
-      const status = action.status as EthStatusFields
-      assertThrows(
-        () => protocol.sendStatus(ethStatusFromFields(status, protocol.getVersion())),
-        String(action.messagePattern),
-      )
-    })
+    onRlpxPeer(
+      rlpx,
+      (peer) => {
+        const protocol = peer.getProtocols()[0] as ETH
+        const status = action.status as EthStatusFields
+        assertThrows(
+          () => protocol.sendStatus(ethStatusFromFields(status, protocol.getVersion())),
+          String(action.messagePattern),
+        )
+      },
+      true,
+    )
     transcript.push(`step ${index}: ethAssertThrowOnSendStatus`)
     return
   }
   if (type === 'ethAssertVersion') {
     const rlpx = mesh.getRlpx(action.node as string)
-    rlpx.events.once('peer:added', (peer) => {
+    onRlpxPeer(rlpx, (peer) => {
       const protocol = peer.getProtocols()[0] as ETH
       protocol.events.once('message', (code) => {
         if (code === EthMessageCodes.STATUS) {
@@ -770,18 +807,22 @@ async function runAction(
   if (type === 'ethSnappyV4') {
     const rlpx0 = mesh.getRlpx('a')
     const rlpx1 = mesh.getRlpx('b')
-    rlpx0.events.on('peer:added', (peer) => {
-      const protocol = peer.getProtocols()[0] as ETH
-      protocol['_peer']['_hello'] = {
-        protocolVersion: 4,
-        clientId: 'fakePeer',
-        capabilities: [],
-        port: action.basePort as number,
-        id: new Uint8Array(12),
-      }
-      protocol.sendStatus(ethStatusFromFields(MAINNET_STATUS_JSON, protocol.getVersion()))
-    })
-    rlpx1.events.on('peer:added', (peer) => {
+    onRlpxPeer(
+      rlpx0,
+      (peer) => {
+        const protocol = peer.getProtocols()[0] as ETH
+        protocol['_peer']['_hello'] = {
+          protocolVersion: 4,
+          clientId: 'fakePeer',
+          capabilities: [],
+          port: action.basePort as number,
+          id: new Uint8Array(12),
+        }
+        protocol.sendStatus(ethStatusFromFields(MAINNET_STATUS_JSON, protocol.getVersion()))
+      },
+      true,
+    )
+    onRlpxPeer(rlpx1, (peer) => {
       peer.events.once('error', (err) => {
         if (err.message !== action.errorMessage) {
           throw new Error(`Expected "${action.errorMessage}", got "${err.message}"`)
@@ -799,31 +840,35 @@ async function runAction(
         resolve()
       }
       const sender = mesh.getRlpx(action.sender as string)
-      sender.events.once('peer:added', (peer) => {
-        const snap = peer.getProtocols()[0] as ETH
-        if (action.throwUnknown) {
-          try {
-            ;(snap as unknown as { sendMessage: (c: number, p: unknown) => void }).sendMessage(
-              0x55,
-              [1, []],
-            )
-          } catch (e: unknown) {
-            const err = e as Error
-            if (String(err) !== action.errorString) {
-              reject(new Error(`Expected ${action.errorString}, got ${String(err)}`))
-              return
+      onRlpxPeer(
+        sender,
+        (peer) => {
+          const snap = peer.getProtocols()[0] as ETH
+          if (action.throwUnknown) {
+            try {
+              ;(snap as unknown as { sendMessage: (c: number, p: unknown) => void }).sendMessage(
+                0x55,
+                [1, []],
+              )
+            } catch (e: unknown) {
+              const err = e as Error
+              if (String(err) !== action.errorString) {
+                reject(new Error(`Expected ${action.errorString}, got ${String(err)}`))
+                return
+              }
+              done()
             }
-            done()
+          } else {
+            ;(snap as unknown as { sendMessage: (c: number, p: unknown) => void }).sendMessage(
+              SnapMessageCodes.GET_ACCOUNT_RANGE,
+              [1, [437000, 1, 0, 0]],
+            )
           }
-        } else {
-          ;(snap as unknown as { sendMessage: (c: number, p: unknown) => void }).sendMessage(
-            SnapMessageCodes.GET_ACCOUNT_RANGE,
-            [1, [437000, 1, 0, 0]],
-          )
-        }
-      })
+        },
+        true,
+      )
       const receiver = mesh.getRlpx(action.receiver as string)
-      receiver.events.once('peer:added', (peer) => {
+      onRlpxPeer(receiver, (peer) => {
         const snap = peer.getProtocols()[0] as ETH
         snap.events.once('message', (code) => {
           if (code === SnapMessageCodes.GET_ACCOUNT_RANGE) {
