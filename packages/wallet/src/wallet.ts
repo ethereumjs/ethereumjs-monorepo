@@ -1,4 +1,4 @@
-// cspell:ignore uuidv kdfparams dklen xprv xpub
+// cspell:ignore kdfparams dklen xprv xpub
 import {
   EthereumJSErrorWithoutCode,
   bytesToHex,
@@ -16,17 +16,125 @@ import {
   unprefixedHexToBytes,
   utf8ToBytes,
 } from '@ethereumjs/util'
+import { pbkdf2Async } from '@noble/hashes/pbkdf2.js'
+import { scryptAsync } from '@noble/hashes/scrypt.js'
 import { sha256 } from '@noble/hashes/sha2.js'
 import { keccak_256 } from '@noble/hashes/sha3.js'
-import { base58check } from '@scure/base'
-import * as aes from 'ethereum-cryptography/aes.js'
-import { pbkdf2 } from 'ethereum-cryptography/pbkdf2.js'
-import { scrypt } from 'ethereum-cryptography/scrypt.js'
-import { v4 as uuidv4 } from 'uuid'
+import { HDKey } from '@scure/bip32'
+
+import * as aes from './aes.ts'
 
 import type { PrefixedHexString } from '@ethereumjs/util'
 
-const bs58check = base58check(sha256)
+const MAX_DKLEN = 128
+const MAX_PBKDF2_C = 10_000_000
+const MAX_SCRYPT_N = 1 << 20
+const MAX_SCRYPT_R = 64
+const MAX_SCRYPT_P = 64
+const MAX_SCRYPT_WORK = (1 << 20) * 8 * 4
+const V3_SUPPORTED_CIPHERS = new Set(['aes-128-ctr', 'aes-128-cbc'])
+
+function isRecord(val: unknown): val is Record<string, unknown> {
+  return typeof val === 'object' && val !== null
+}
+
+function decodeStrictHex(
+  paramName: string,
+  val: unknown,
+  opts?: { allowEmpty?: boolean; exactBytes?: number },
+): Uint8Array {
+  if (typeof val !== 'string') {
+    throw EthereumJSErrorWithoutCode(`Invalid ${paramName}, must be a hex string`)
+  }
+  if (val.length === 0) {
+    if (opts?.allowEmpty === true) {
+      return new Uint8Array(0)
+    }
+    throw EthereumJSErrorWithoutCode(`Invalid ${paramName}, hex string must not be empty`)
+  }
+  if (val.length % 2 !== 0 || !/^[0-9a-f]+$/i.test(val)) {
+    throw EthereumJSErrorWithoutCode(`Invalid ${paramName}, must be an even-length hex string`)
+  }
+  if (opts?.exactBytes !== undefined && val.length !== opts.exactBytes * 2) {
+    throw EthereumJSErrorWithoutCode(`Invalid ${paramName}, expected ${opts.exactBytes} bytes`)
+  }
+  return unprefixedHexToBytes(val)
+}
+
+function constantTimeEqual(a: Uint8Array, b: Uint8Array): boolean {
+  if (a.length !== b.length) return false
+  let diff = 0
+  for (let i = 0; i < a.length; i++) {
+    diff |= a[i] ^ b[i]
+  }
+  return diff === 0
+}
+
+function formatUuidV4(bytes: Uint8Array): string {
+  const b = new Uint8Array(bytes)
+  b[6] = (b[6] & 0x0f) | 0x40
+  b[8] = (b[8] & 0x3f) | 0x80
+  const hex = bytesToUnprefixedHex(b)
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`
+}
+
+function validatePositiveInt(name: string, val: unknown, max?: number): number {
+  if (typeof val !== 'number' || !Number.isInteger(val) || val <= 0) {
+    throw EthereumJSErrorWithoutCode(`Invalid ${name}, must be a positive integer`)
+  }
+  if (max !== undefined && val > max) {
+    throw EthereumJSErrorWithoutCode(`Invalid ${name}, exceeds maximum allowed value ${max}`)
+  }
+  return val
+}
+
+function validateDklen(dklen: unknown): number {
+  const len = validatePositiveInt('dklen', dklen, MAX_DKLEN)
+  if (len < 32) {
+    throw EthereumJSErrorWithoutCode('Invalid dklen, must be at least 32')
+  }
+  return len
+}
+
+function validateScryptParams(
+  nName: string,
+  rName: string,
+  pName: string,
+  nVal: unknown,
+  rVal: unknown,
+  pVal: unknown,
+  dkLenVal: unknown,
+): { N: number; r: number; p: number; dkLen: number } {
+  const N = validatePositiveInt(nName, nVal, MAX_SCRYPT_N)
+  if (N <= 1 || (N & (N - 1)) !== 0) {
+    throw EthereumJSErrorWithoutCode(`Invalid ${nName}, must be a power of 2 greater than 1`)
+  }
+  const r = validatePositiveInt(rName, rVal, MAX_SCRYPT_R)
+  const p = validatePositiveInt(pName, pVal, MAX_SCRYPT_P)
+  if (N * r * p > MAX_SCRYPT_WORK) {
+    throw EthereumJSErrorWithoutCode('Scrypt parameters exceed maximum allowed work factor')
+  }
+  const dkLen = validateDklen(dkLenVal)
+  return { N, r, p, dkLen }
+}
+
+function validateV3Cipher(cipher: unknown): string {
+  if (typeof cipher !== 'string' || !V3_SUPPORTED_CIPHERS.has(cipher)) {
+    throw EthereumJSErrorWithoutCode('Unsupported cipher')
+  }
+  return cipher
+}
+
+function verifyMac(derivedKey: Uint8Array, ciphertext: Uint8Array, expectedMacHex: unknown): void {
+  const mac = keccak_256(concatBytes(derivedKey.subarray(16, 32), ciphertext))
+  if (typeof expectedMacHex !== 'string' || !/^[0-9a-f]{64}$/i.test(expectedMacHex)) {
+    throw EthereumJSErrorWithoutCode('Key derivation failed - possibly wrong passphrase')
+  }
+  const expected = unprefixedHexToBytes(expectedMacHex)
+  if (!constantTimeEqual(mac, expected)) {
+    throw EthereumJSErrorWithoutCode('Key derivation failed - possibly wrong passphrase')
+  }
+}
 
 interface KDFParamsV1 {
   N: number
@@ -35,16 +143,28 @@ interface KDFParamsV1 {
   DkLen: number
 }
 function scryptV1(password: Uint8Array, salt: Uint8Array, kdfparams: KDFParamsV1) {
-  const { N, P, R, DkLen } = kdfparams
-  return scrypt(password, salt, N, P, R, DkLen)
+  const { N, r, p, dkLen } = validateScryptParams(
+    'N',
+    'R',
+    'P',
+    kdfparams.N,
+    kdfparams.R,
+    kdfparams.P,
+    kdfparams.DkLen,
+  )
+  return scryptAsync(password, salt, { N, r, p, dkLen })
 }
 function scryptV3(password: string, kdfparams: ScryptKDFParams) {
-  const { salt, n, p, r, dklen } = kdfparams
-  return scrypt(utf8ToBytes(password), salt, n, p, r, dklen)
-}
-function scryptV3Out(password: string, kdfparams: ScryptKDFParamsOut) {
-  const { salt, n, p, r, dklen } = kdfparams
-  return scrypt(utf8ToBytes(password), unprefixedHexToBytes(salt), n, p, r, dklen)
+  const { N, r, p, dkLen } = validateScryptParams(
+    'n',
+    'r',
+    'p',
+    kdfparams.n,
+    kdfparams.r,
+    kdfparams.p,
+    kdfparams.dklen,
+  )
+  return scryptAsync(utf8ToBytes(password), kdfparams.salt, { N, r, p, dkLen })
 }
 
 // parameters for the toV3() method
@@ -132,30 +252,49 @@ function mergeToV3ParamsWithDefaults(params?: Partial<V3Params>): V3ParamsStrict
     return v3Defaults
   }
 
-  if (typeof params.salt === 'string') {
-    params.salt = unprefixedHexToBytes(validateHexString('salt', params.salt))
-  }
-  if (typeof params.iv === 'string') {
-    params.iv = unprefixedHexToBytes(validateHexString('iv', params.iv, 32))
-  }
-  if (typeof params.uuid === 'string') {
-    params.uuid = unprefixedHexToBytes(validateHexString('uuid', params.uuid, 32))
+  let salt: Uint8Array | undefined
+  if (params.salt !== undefined) {
+    salt =
+      typeof params.salt === 'string'
+        ? unprefixedHexToBytes(validateHexString('salt', params.salt))
+        : validateBytes('salt', params.salt)
   }
 
-  if (params.salt) {
-    validateBytes('salt', params.salt)
-  }
-  if (params.iv) {
-    validateBytes('iv', params.iv, 16)
-  }
-  if (params.uuid) {
-    validateBytes('uuid', params.uuid, 16)
+  let iv: Uint8Array | undefined
+  if (params.iv !== undefined) {
+    iv =
+      typeof params.iv === 'string'
+        ? unprefixedHexToBytes(validateHexString('iv', params.iv, 32))
+        : validateBytes('iv', params.iv, 16)
   }
 
-  return {
-    ...v3Defaults,
-    ...(params as V3ParamsStrict),
+  let uuid: Uint8Array | undefined
+  if (params.uuid !== undefined) {
+    uuid =
+      typeof params.uuid === 'string'
+        ? unprefixedHexToBytes(validateHexString('uuid', params.uuid, 32))
+        : validateBytes('uuid', params.uuid, 16)
   }
+
+  const merged: V3ParamsStrict = {
+    cipher: params.cipher ?? v3Defaults.cipher,
+    kdf: params.kdf ?? v3Defaults.kdf,
+    salt: salt ?? v3Defaults.salt,
+    iv: iv ?? v3Defaults.iv,
+    uuid: uuid ?? v3Defaults.uuid,
+    dklen: params.dklen ?? v3Defaults.dklen,
+    c: params.c ?? v3Defaults.c,
+    n: params.n ?? v3Defaults.n,
+    r: params.r ?? v3Defaults.r,
+    p: params.p ?? v3Defaults.p,
+  }
+
+  validateV3Cipher(merged.cipher)
+  validateDklen(merged.dklen)
+  validatePositiveInt('c', merged.c, MAX_PBKDF2_C)
+  validateScryptParams('n', 'r', 'p', merged.n, merged.r, merged.p, merged.dklen)
+
+  return merged
 }
 
 // KDF
@@ -275,8 +414,6 @@ export class Wallet {
   private publicKey: Uint8Array | undefined
 
   constructor(privateKey?: Uint8Array, publicKey?: Uint8Array) {
-    this.privateKey = privateKey
-    this.publicKey = publicKey
     if (privateKey && publicKey) {
       throw EthereumJSErrorWithoutCode(
         'Cannot supply both a private and a public key to the constructor',
@@ -292,6 +429,9 @@ export class Wallet {
     if (publicKey && !isValidPublic(publicKey)) {
       throw EthereumJSErrorWithoutCode('Invalid public key')
     }
+
+    this.privateKey = privateKey ? new Uint8Array(privateKey) : undefined
+    this.publicKey = publicKey ? new Uint8Array(publicKey) : undefined
   }
 
   // static methods
@@ -306,13 +446,19 @@ export class Wallet {
       const max = BigInt('0x088f924eeceeda7fe92e1f5b0fffffffffffffff')
       for (;;) {
         const privateKey = randomBytes(32)
+        if (!isValidPrivate(privateKey)) continue
         const hex = bytesToHex(privateToAddress(privateKey))
         if (BigInt(hex) <= max) {
           return new Wallet(privateKey)
         }
       }
     } else {
-      return new Wallet(randomBytes(32))
+      for (;;) {
+        const privateKey = randomBytes(32)
+        if (isValidPrivate(privateKey)) {
+          return new Wallet(privateKey)
+        }
+      }
     }
   }
 
@@ -320,23 +466,25 @@ export class Wallet {
    * Create an instance where the address is valid against the supplied pattern (**this will be very slow**)
    */
   public static generateVanityAddress(pattern: RegExp | string): Wallet {
-    if (!(pattern instanceof RegExp)) {
-      pattern = new RegExp(pattern)
-    }
+    const regex =
+      pattern instanceof RegExp
+        ? new RegExp(pattern.source, pattern.flags.replace(/[gy]/g, ''))
+        : new RegExp(pattern)
 
     for (;;) {
       const privateKey = randomBytes(32)
+      if (!isValidPrivate(privateKey)) continue
       const address = privateToAddress(privateKey)
       // Using deprecated bytesToUnprefixedHex for performance: this is in a tight loop for vanity address generation.
       // bytesToUnprefixedHex avoids creating an intermediate prefixed string.
-      if (pattern.test(bytesToUnprefixedHex(address))) {
+      if (regex.test(bytesToUnprefixedHex(address))) {
         return new Wallet(privateKey)
       }
     }
   }
 
   /**
-   * Create an instance based on a public key (certain methods will not be available)
+   * Create an instance based on a public key (certain methods will not be available).
    *
    * This method only accepts uncompressed Ethereum-style public keys, unless
    * the `nonStrict` flag is set to true.
@@ -349,36 +497,39 @@ export class Wallet {
   }
 
   /**
-   * Create an instance based on a BIP32 extended public key (xpub)
+   * Create an instance based on a BIP32 extended public key (xpub).
    */
   public static fromExtendedPublicKey(extendedPublicKey: string): Wallet {
-    if (extendedPublicKey.slice(0, 4) !== 'xpub') {
+    if (typeof extendedPublicKey !== 'string' || extendedPublicKey.slice(0, 4) !== 'xpub') {
       throw EthereumJSErrorWithoutCode('Not an extended public key')
     }
-    const publicKey: Uint8Array = bs58check.decode(extendedPublicKey).subarray(45)
+    const hdkey = HDKey.fromExtendedKey(extendedPublicKey)
+    if (!hdkey.publicKey) {
+      throw EthereumJSErrorWithoutCode('Invalid extended public key')
+    }
     // Convert to an Ethereum public key
-    return Wallet.fromPublicKey(publicKey, true)
+    return Wallet.fromPublicKey(hdkey.publicKey, true)
   }
 
   /**
-   * Create an instance based on a raw private key
+   * Create an instance based on a raw private key.
    */
   public static fromPrivateKey(privateKey: Uint8Array): Wallet {
     return new Wallet(privateKey)
   }
 
   /**
-   * Create an instance based on a BIP32 extended private key (xprv)
+   * Create an instance based on a BIP32 extended private key (xprv).
    */
   public static fromExtendedPrivateKey(extendedPrivateKey: string): Wallet {
-    if (extendedPrivateKey.slice(0, 4) !== 'xprv') {
+    if (typeof extendedPrivateKey !== 'string' || extendedPrivateKey.slice(0, 4) !== 'xprv') {
       throw EthereumJSErrorWithoutCode('Not an extended private key')
     }
-    const tmp: Uint8Array = bs58check.decode(extendedPrivateKey)
-    if (tmp[45] !== 0) {
+    const hdkey = HDKey.fromExtendedKey(extendedPrivateKey)
+    if (!hdkey.privateKey) {
       throw EthereumJSErrorWithoutCode('Invalid extended private key')
     }
-    return Wallet.fromPrivateKey(tmp.subarray(46))
+    return Wallet.fromPrivateKey(hdkey.privateKey)
   }
 
   /**
@@ -388,32 +539,42 @@ export class Wallet {
    * @param password The keystore password.
    */
   public static async fromV1(input: string | V1Keystore, password: string): Promise<Wallet> {
-    const json: V1Keystore = typeof input === 'object' ? input : JSON.parse(input)
-    if (json.Version !== '1') {
+    const raw: unknown = typeof input === 'object' ? input : JSON.parse(input)
+    if (!isRecord(raw) || raw.Version !== '1') {
       throw EthereumJSErrorWithoutCode('Not a V1 Wallet')
     }
+    if (
+      !isRecord(raw.Crypto) ||
+      !isRecord(raw.Crypto.KeyHeader) ||
+      !isRecord(raw.Crypto.KeyHeader.KdfParams)
+    ) {
+      throw EthereumJSErrorWithoutCode('Invalid V1 wallet keystore')
+    }
+    const json = raw as unknown as V1Keystore
     if (json.Crypto.KeyHeader.Kdf !== 'scrypt') {
       throw EthereumJSErrorWithoutCode('Unsupported key derivation scheme')
     }
 
     const kdfparams = json.Crypto.KeyHeader.KdfParams
-    const salt = unprefixedHexToBytes(json.Crypto.Salt)
+    const salt = decodeStrictHex('Salt', json.Crypto.Salt, { allowEmpty: true })
+    const ciphertext = decodeStrictHex('CipherText', json.Crypto.CipherText)
+    const iv = decodeStrictHex('IV', json.Crypto.IV, { exactBytes: 16 })
     const derivedKey = await scryptV1(utf8ToBytes(password), salt, kdfparams)
-    const ciphertext = unprefixedHexToBytes(json.Crypto.CipherText)
-    const mac = keccak_256(concatBytes(derivedKey.subarray(16, 32), ciphertext))
-    // Using deprecated bytesToUnprefixedHex for performance: comparing with JSON string values that are unprefixed.
-    // bytesToUnprefixedHex avoids creating an intermediate prefixed string and then stripping it.
-    if (bytesToUnprefixedHex(mac) !== json.Crypto.MAC) {
-      throw EthereumJSErrorWithoutCode('Key derivation failed - possibly wrong passphrase')
-    }
+    let seed: Uint8Array | undefined
+    try {
+      verifyMac(derivedKey, ciphertext, json.Crypto.MAC)
 
-    const seed = aes.decrypt(
-      ciphertext,
-      keccak_256(derivedKey.subarray(0, 16)).subarray(0, 16),
-      unprefixedHexToBytes(json.Crypto.IV),
-      'aes-128-cbc',
-    )
-    return new Wallet(seed)
+      seed = aes.decrypt(
+        ciphertext,
+        keccak_256(derivedKey.subarray(0, 16)).subarray(0, 16),
+        iv,
+        'aes-128-cbc',
+      )
+      return new Wallet(seed)
+    } finally {
+      derivedKey.fill(0)
+      seed?.fill(0)
+    }
   }
 
   /**
@@ -427,57 +588,76 @@ export class Wallet {
     password: string,
     nonStrict = false,
   ): Promise<Wallet> {
-    const json: V3Keystore =
+    const raw: unknown =
       typeof input === 'object' ? input : JSON.parse(nonStrict ? input.toLowerCase() : input)
 
-    if (json.version !== 3) {
+    if (!isRecord(raw) || raw.version !== 3) {
       throw EthereumJSErrorWithoutCode('Not a V3 wallet')
     }
+    if (!isRecord(raw.crypto)) {
+      throw EthereumJSErrorWithoutCode('Invalid V3 wallet keystore')
+    }
+    const json = raw as unknown as V3Keystore
 
-    let derivedKey: Uint8Array, kdfparams: any
+    if (json.crypto.kdf !== 'scrypt' && json.crypto.kdf !== 'pbkdf2') {
+      throw EthereumJSErrorWithoutCode('Unsupported key derivation scheme')
+    }
+    if (!isRecord(json.crypto.kdfparams)) {
+      throw EthereumJSErrorWithoutCode(`Invalid ${json.crypto.kdf} kdfparams`)
+    }
+
+    let runKdf: () => Promise<Uint8Array>
     if (json.crypto.kdf === 'scrypt') {
-      kdfparams = json.crypto.kdfparams
-      // FIXME: support progress reporting callback
-      derivedKey = await scryptV3Out(password, kdfparams)
-    } else if (json.crypto.kdf === 'pbkdf2') {
-      kdfparams = json.crypto.kdfparams
-
+      const kdfparams = json.crypto.kdfparams as ScryptKDFParamsOut
+      const { N, r, p, dkLen } = validateScryptParams(
+        'n',
+        'r',
+        'p',
+        kdfparams.n,
+        kdfparams.r,
+        kdfparams.p,
+        kdfparams.dklen,
+      )
+      const salt = decodeStrictHex('salt', kdfparams.salt, { allowEmpty: true })
+      runKdf = () => scryptAsync(utf8ToBytes(password), salt, { N, r, p, dkLen })
+    } else {
+      const kdfparams = json.crypto.kdfparams as PBKDFParamsOut
       if (kdfparams.prf !== 'hmac-sha256') {
         throw EthereumJSErrorWithoutCode('Unsupported parameters to PBKDF2')
       }
-
-      derivedKey = await pbkdf2(
-        utf8ToBytes(password),
-        unprefixedHexToBytes(kdfparams.salt),
-        kdfparams.c,
-        kdfparams.dklen,
-        'sha256',
-      )
-    } else {
-      throw EthereumJSErrorWithoutCode('Unsupported key derivation scheme')
+      const c = validatePositiveInt('c', kdfparams.c, MAX_PBKDF2_C)
+      const dkLen = validateDklen(kdfparams.dklen)
+      const salt = decodeStrictHex('salt', kdfparams.salt, { allowEmpty: true })
+      runKdf = () => pbkdf2Async(sha256, utf8ToBytes(password), salt, { c, dkLen })
     }
 
-    const ciphertext = unprefixedHexToBytes(json.crypto.ciphertext)
-    const mac = keccak_256(concatBytes(derivedKey.subarray(16, 32), ciphertext))
-    // Using deprecated bytesToUnprefixedHex for performance: comparing with JSON string values that are unprefixed.
-    // bytesToUnprefixedHex avoids creating an intermediate prefixed string and then stripping it.
-    if (bytesToUnprefixedHex(mac) !== json.crypto.mac) {
-      throw EthereumJSErrorWithoutCode('Key derivation failed - possibly wrong passphrase')
+    const cipher = validateV3Cipher(json.crypto.cipher)
+    if (!isRecord(json.crypto.cipherparams)) {
+      throw EthereumJSErrorWithoutCode('Invalid V3 wallet cipherparams')
     }
+    const iv = decodeStrictHex('iv', json.crypto.cipherparams.iv, { exactBytes: 16 })
+    const ciphertext = decodeStrictHex('ciphertext', json.crypto.ciphertext)
 
-    const seed = aes.decrypt(
-      ciphertext,
-      derivedKey.subarray(0, 16),
-      unprefixedHexToBytes(json.crypto.cipherparams.iv),
-      json.crypto.cipher,
-    )
-    return new Wallet(seed)
+    const derivedKey = await runKdf()
+    let seed: Uint8Array | undefined
+    try {
+      verifyMac(derivedKey, ciphertext, json.crypto.mac)
+
+      seed = aes.decrypt(ciphertext, derivedKey.subarray(0, 16), iv, cipher)
+      return new Wallet(seed)
+    } finally {
+      derivedKey.fill(0)
+      seed?.fill(0)
+    }
   }
 
-  /*
+  /**
    * Import an Ethereum Pre Sale wallet.
    * Based on https://github.com/ethereum/pyethsaletool/blob/master/pyethsaletool.py
    * JSON fields: encseed, ethaddr, btcaddr, email
+   *
+   * Legacy import-only format: uses unauthenticated AES-128-CBC (no MAC) and PBKDF2 (`c = 2000`).
+   * Do not expose as an online decryption oracle.
    *
    * @param input A JSON serialized string, or an object representing EthSale Keystore.
    * @param password The keystore password.
@@ -486,32 +666,52 @@ export class Wallet {
     input: string | EthSaleKeystore,
     password: string,
   ): Promise<Wallet> {
-    const json: EthSaleKeystore = typeof input === 'object' ? input : JSON.parse(input)
+    const raw: unknown = typeof input === 'object' ? input : JSON.parse(input)
+    if (!isRecord(raw) || typeof raw.encseed !== 'string' || typeof raw.ethaddr !== 'string') {
+      throw EthereumJSErrorWithoutCode('Invalid EthSale wallet keystore')
+    }
+    const json = raw as unknown as EthSaleKeystore
 
-    const encseed = unprefixedHexToBytes(json.encseed)
+    const encseed = decodeStrictHex('encseed', json.encseed)
+    if (encseed.length < 32) {
+      throw EthereumJSErrorWithoutCode('Invalid EthSale encseed length')
+    }
+    if (!/^[0-9a-f]{40}$/i.test(json.ethaddr)) {
+      throw EthereumJSErrorWithoutCode('Invalid EthSale ethaddr')
+    }
 
     // key derivation
     const pass = utf8ToBytes(password)
-    const derivedKey = (await pbkdf2(pass, pass, 2000, 32, 'sha256')).subarray(0, 16)
+    let fullDerivedKey: Uint8Array | undefined
+    let seed: Uint8Array | undefined
+    let privKey: Uint8Array | undefined
+    try {
+      fullDerivedKey = await pbkdf2Async(sha256, pass, pass, { c: 2000, dkLen: 32 })
+      const derivedKey = fullDerivedKey.subarray(0, 16)
 
-    // seed decoding (IV is first 16 bytes)
-    // NOTE: crypto (derived from openssl) when used with aes-*-cbc will handle PKCS#7 padding internally
-    //       see also http://stackoverflow.com/a/31614770/4964819
-    const seed = aes.decrypt(
-      encseed.subarray(16),
-      derivedKey,
-      encseed.subarray(0, 16),
-      'aes-128-cbc',
-      true,
-    )
+      // seed decoding (IV is first 16 bytes; AES-128-CBC with PKCS#7 padding)
+      seed = aes.decrypt(
+        encseed.subarray(16),
+        derivedKey,
+        encseed.subarray(0, 16),
+        'aes-128-cbc',
+        true,
+      )
 
-    const wallet = new Wallet(keccak_256(seed))
-    // Using deprecated bytesToUnprefixedHex for performance: comparing with JSON string values that are unprefixed.
-    // bytesToUnprefixedHex avoids creating an intermediate prefixed string and then stripping it.
-    if (bytesToUnprefixedHex(wallet.getAddress()) !== json.ethaddr) {
-      throw EthereumJSErrorWithoutCode('Decoded key mismatch - possibly wrong passphrase')
+      privKey = keccak_256(seed)
+      const wallet = new Wallet(privKey)
+      // Using deprecated bytesToUnprefixedHex for performance: comparing with JSON string values that are unprefixed.
+      // bytesToUnprefixedHex avoids creating an intermediate prefixed string and then stripping it.
+      if (bytesToUnprefixedHex(wallet.getAddress()) !== json.ethaddr.toLowerCase()) {
+        throw EthereumJSErrorWithoutCode('Decoded key mismatch - possibly wrong passphrase')
+      }
+      return wallet
+    } finally {
+      pass.fill(0)
+      fullDerivedKey?.fill(0)
+      seed?.fill(0)
+      privKey?.fill(0)
     }
-    return wallet
   }
 
   // private getters
@@ -539,11 +739,10 @@ export class Wallet {
   // public instance methods
 
   /**
-   * Returns the wallet's private key.
-   *
+   * Returns a copy of the wallet's private key.
    */
   public getPrivateKey(): Uint8Array {
-    return this.privKey
+    return new Uint8Array(this.privKey)
   }
 
   public getPrivateKeyString(): PrefixedHexString {
@@ -551,17 +750,17 @@ export class Wallet {
   }
 
   /**
-   * Returns the wallet's public key.
+   * Returns a copy of the wallet's public key.
    */
   public getPublicKey(): Uint8Array {
-    return this.pubKey
+    return new Uint8Array(this.pubKey)
   }
 
   /**
-   * Returns the wallet's public key as a "0x" prefixed hex string
+   * Returns the wallet's public key as a "0x" prefixed hex string.
    */
   public getPublicKeyString(): PrefixedHexString {
-    return bytesToHex(this.getPublicKey())
+    return bytesToHex(this.pubKey)
   }
 
   /**
@@ -572,14 +771,14 @@ export class Wallet {
   }
 
   /**
-   * Returns the wallet's address as a "0x" prefixed hex string
+   * Returns the wallet's address as a "0x" prefixed hex string.
    */
   public getAddressString(): PrefixedHexString {
     return bytesToHex(this.getAddress())
   }
 
   /**
-   * Returns the wallet's private key as a "0x" prefixed hex string checksummed
+   * Returns the wallet's address as a "0x" prefixed hex string checksummed
    * according to [EIP 55](https://github.com/ethereum/EIPs/issues/55).
    */
   public getChecksumAddressString(): PrefixedHexString {
@@ -587,7 +786,7 @@ export class Wallet {
   }
 
   /**
-   * Returns an Ethereum Version 3 Keystore Format object representing the wallet
+   * Returns an Ethereum Version 3 Keystore Format object representing the wallet.
    *
    * @param password The password used to encrypt the Keystore.
    * @param opts The options for the keystore. See [its spec](https://github.com/ethereum/wiki/wiki/Web3-Secret-Storage-Definition) for more info.
@@ -604,37 +803,38 @@ export class Wallet {
     switch (v3Params.kdf) {
       case KDFFunctions.PBKDF:
         kdfParams = kdfParamsForPBKDF(v3Params)
-        derivedKey = await pbkdf2(
-          utf8ToBytes(password),
-          kdfParams.salt,
-          kdfParams.c,
-          kdfParams.dklen,
-          'sha256',
-        )
+        derivedKey = await pbkdf2Async(sha256, utf8ToBytes(password), kdfParams.salt, {
+          c: kdfParams.c,
+          dkLen: kdfParams.dklen,
+        })
         break
       case KDFFunctions.Scrypt:
         kdfParams = kdfParamsForScrypt(v3Params)
-        // FIXME: support progress reporting callback
         derivedKey = await scryptV3(password, kdfParams)
         break
       default:
         throw EthereumJSErrorWithoutCode('Unsupported kdf')
     }
 
-    const ciphertext = aes.encrypt(
-      this.privKey,
-      derivedKey.subarray(0, 16),
-      v3Params.iv,
-      v3Params.cipher,
-      false,
-    )
-    const mac = keccak_256(concatBytes(derivedKey.subarray(16, 32), ciphertext))
+    let ciphertext: Uint8Array
+    let mac: Uint8Array
+    try {
+      ciphertext = aes.encrypt(
+        this.privKey,
+        derivedKey.subarray(0, 16),
+        v3Params.iv,
+        v3Params.cipher,
+      )
+      mac = keccak_256(concatBytes(derivedKey.subarray(16, 32), ciphertext))
+    } finally {
+      derivedKey.fill(0)
+    }
 
     // Using deprecated bytesToUnprefixedHex for performance: building keystore JSON objects where unprefixed hex
     // strings are required. bytesToUnprefixedHex avoids creating intermediate prefixed strings and then stripping them.
     return {
       version: 3,
-      id: uuidv4({ random: v3Params.uuid }),
+      id: formatUuidV4(v3Params.uuid),
       //@ts-expect-error - the official V3 keystore spec omits the address key
       address: bytesToUnprefixedHex(this.getAddress()),
       crypto: {
@@ -655,17 +855,6 @@ export class Wallet {
    * Return the suggested filename for V3 keystores.
    */
   public getV3Filename(timestamp?: number): string {
-    /*
-     * We want a timestamp like 2016-03-15T17-11-33.007598288Z. Date formatting
-     * is a pain in Javascript, everybody knows that. We could use moment.js,
-     * but decide to do it manually in order to save space.
-     *
-     * toJSON() returns a pretty close version, so let's use it. It is not UTC though,
-     * but does it really matter?
-     *
-     * Alternative manual way with padding and Date fields: http://stackoverflow.com/a/7244288/4964819
-     *
-     */
     const ts = timestamp !== undefined ? new Date(timestamp) : new Date()
     return [
       'UTC--',
@@ -682,7 +871,7 @@ export class Wallet {
   }
 
   /**
-   * Verify the publicKey, privateKey pair
+   * Verify the publicKey, privateKey pair.
    *
    * @param publicKey the public key to verify against the private key of the wallet
    */

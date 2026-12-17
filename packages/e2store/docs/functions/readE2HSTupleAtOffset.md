@@ -8,7 +8,7 @@
 
 > **readE2HSTupleAtOffset**(`bytes`, `offset`): `object`
 
-Defined in: [packages/e2store/src/e2hs/blockTuple.ts:25](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/e2store/src/e2hs/blockTuple.ts#L25)
+Defined in: [e2hs/blockTuple.ts:28](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/e2store/src/e2hs/blockTuple.ts#L28)
 
 ## Parameters
 

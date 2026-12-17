@@ -49,6 +49,7 @@ const ACTIVE_PACKAGES = [
   'blockchain',
   'common',
   'beacon-light',
+  'e2store',
   'evm',
   'genesis',
   'mpt',
@@ -57,12 +58,14 @@ const ACTIVE_PACKAGES = [
   'tx',
   'util',
   'vm',
+  'wallet',
 ]
 
 // Dependency order for npm publish (deps must exist on the registry first)
 const PUBLISH_ORDER = [
   'rlp',
   'util',
+  'wallet',
   'common',
   'beacon-light',
   'binarytree',
@@ -70,6 +73,7 @@ const PUBLISH_ORDER = [
   'tx',
   'mpt',
   'block',
+  'e2store',
   'statemanager',
   'evm',
   'blockchain',
@@ -82,7 +86,6 @@ const DEPS_ONLY_PACKAGES = [
   // Held from synchronized v10.2.0 publish until @ethereumjs/ethy networking settles (Jan 2027)
   'devp2p',
   'ethash',
-  'wallet',
   'testdata',
 ]
 

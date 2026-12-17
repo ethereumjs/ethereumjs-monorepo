@@ -1,6 +1,8 @@
-import { EthereumJSErrorWithoutCode } from '@ethereumjs/rlp'
+import { EthereumJSErrorWithoutCode } from '@ethereumjs/util'
 import { uncompress } from 'snappyjs'
 import { Transform } from 'stream'
+
+import { checksum } from './checksum.ts'
 
 const IDENTIFIER = new Uint8Array([0x73, 0x4e, 0x61, 0x50, 0x70, 0x59])
 
@@ -74,20 +76,32 @@ export class UncompressStream extends Transform {
     }
 
     if (type === 'compressed') {
-      // TODO: check that the checksum matches
+      if (data.length < 4) {
+        return callback(new Error('malformed input: compressed frame shorter than checksum'))
+      }
       try {
+        const expectedChecksum = data.subarray(0, 4)
         const raw = uncompress(data.slice(4))
+        if (!this.areEqual(checksum(raw), expectedChecksum)) {
+          return callback(new Error('malformed input: checksum mismatch'))
+        }
         this.push(raw)
         this._parse(callback)
       } catch (err) {
-        err instanceof Error && callback(err)
+        callback(err instanceof Error ? err : new Error(String(err)))
       }
       return
     }
 
     if (type === 'uncompressed') {
-      // TODO: check that the checksum matches
+      if (data.length < 4) {
+        return callback(new Error('malformed input: uncompressed frame shorter than checksum'))
+      }
+      const expectedChecksum = data.subarray(0, 4)
       const result = data.slice(4)
+      if (!this.areEqual(checksum(result), expectedChecksum)) {
+        return callback(new Error('malformed input: checksum mismatch'))
+      }
       this.push(result)
       this._parse(callback)
       return

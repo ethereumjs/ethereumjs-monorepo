@@ -1,4 +1,6 @@
-import * as ssz from 'micro-eth-signer/ssz.js'
+export { EpochAccumulator, HeaderRecord, sszHeaderWithProof } from './ssz.ts'
+
+export type { HeaderRecordType, HeaderWithProof } from './ssz.ts'
 
 /** Parsed e2store entry header and payload bytes. */
 export type e2StoreEntry = {
@@ -29,22 +31,6 @@ export const VERSION = {
   data: new Uint8Array([]),
 }
 
-/** Era1 SSZ containers */
-export const HeaderRecord = ssz.container({
-  blockHash: ssz.bytevector(32),
-  totalDifficulty: ssz.uint256,
-}) as ssz.SSZCoder<{
-  blockHash: Uint8Array
-  totalDifficulty: bigint
-}>
-
-export const EpochAccumulator = ssz.list(8192, HeaderRecord) as ssz.SSZCoder<
-  Array<{
-    blockHash: Uint8Array
-    totalDifficulty: bigint
-  }>
->
-
 /** Era Type Identifiers */
 export const EraTypes = {
   CompressedSignedBeaconBlockType: new Uint8Array([0x01, 0x00]),
@@ -68,7 +54,6 @@ export type SlotIndex = {
  * CompressedReceipts          = { type: [0x05, 0x00], data: snappyFramed(rlp(receipts)) }
  * BlockIndex                  = { type: [0x66, 0x32], data: block-index }
  */
-
 export const E2HSTypes = {
   Version: new Uint8Array([0x65, 0x32]),
   CompressedHeaderWithProof: new Uint8Array([0x03, 0x01]),

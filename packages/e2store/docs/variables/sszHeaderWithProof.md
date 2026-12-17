@@ -6,6 +6,38 @@
 
 # Variable: sszHeaderWithProof
 
-> `const` **sszHeaderWithProof**: `SSZCoder`\<`HeaderWithProof`\>
+> `const` **sszHeaderWithProof**: `object`
 
-Defined in: [packages/e2store/src/e2hs/blockTuple.ts:40](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/e2store/src/e2hs/blockTuple.ts#L40)
+Defined in: ssz.ts:149
+
+E2HS SSZ `HeaderWithProof` container (`{ header: ByteList[2048], proof: ByteList[1024] }`).
+
+## Type Declaration
+
+### decode()
+
+> **decode**(`bytes`): [`HeaderWithProof`](../type-aliases/HeaderWithProof.md)
+
+#### Parameters
+
+##### bytes
+
+`Uint8Array`
+
+#### Returns
+
+[`HeaderWithProof`](../type-aliases/HeaderWithProof.md)
+
+### encode()
+
+> **encode**(`value`): `Uint8Array`
+
+#### Parameters
+
+##### value
+
+[`HeaderWithProof`](../type-aliases/HeaderWithProof.md)
+
+#### Returns
+
+`Uint8Array`

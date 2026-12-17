@@ -8,7 +8,7 @@
 
 > **readE2HSTupleAtIndex**(`bytes`, `index`): `Promise`\<\{ `bodyEntry`: [`e2StoreEntry`](../type-aliases/e2StoreEntry.md); `headerWithProofEntry`: [`e2StoreEntry`](../type-aliases/e2StoreEntry.md); `receiptsEntry`: [`e2StoreEntry`](../type-aliases/e2StoreEntry.md); \}\>
 
-Defined in: [packages/e2store/src/e2hs/e2hs.ts:62](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/e2store/src/e2hs/e2hs.ts#L62)
+Defined in: [e2hs/e2hs.ts:64](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/e2store/src/e2hs/e2hs.ts#L64)
 
 ## Parameters
 

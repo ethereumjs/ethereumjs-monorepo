@@ -6,10 +6,8 @@
 [![Code Coverage][e2store-coverage-badge]][e2store-coverage-link]
 [![Discord][discord-badge]][discord-link]
 
-| A collection of utility functions for Ethereum data storage formats. |
-| ------------------------------------------------------------------- |
-
-> **\[CONSIDERED FOR DEPRECATION\]** This library is being considered for deprecation. If you find it useful, please let us know!
+| Readers, writers, and validators for Ethereum e2store archive formats (E2HS, Era1, and Era). |
+| -------------------------------------------------------------------------------------------- |
 
 `@ethereumjs/e2store` provides utilities for working with Ethereum data storage formats, including E2HS, Era1, and Era files. These formats are commonly used for storing historical blockchain data, beacon states, and block data in an efficient, provable, and standardized way.
 
@@ -25,7 +23,6 @@
       - [Read E2HS Tuple at Index](#read-e2hs-tuple-at-index)
       - [E2HS Helper Functions](#e2hs-helper-functions)
     - [Era1](#era1)
-      - [Export History as Era1](#export-history-as-era1)
       - [Read Era1 file](#read-era1-file)
       - [Validate Era1 file](#validate-era1-file)
       - [Era1 Helper Functions](#era1-helper-functions)
@@ -45,10 +42,10 @@ npm install @ethereumjs/e2store
 
 ## Usage
 
-All helpers are re-exported from the root level and deep imports are not necessary. So an import can be done like this:
+All helpers are re-exported from the root level and deep imports are not necessary:
 
 ```ts
-import { formatEntry } from "@ethereumjs/e2store"
+import { formatEntry } from '@ethereumjs/e2store'
 ```
 
 ### E2HS
@@ -58,7 +55,7 @@ E2HS is a format for storing historical blockchain data along with proofs. It pr
 #### Format E2HS
 
 ```ts
-import { formatE2HS } from "@ethereumjs/e2store"
+import { formatE2HS } from '@ethereumjs/e2store'
 
 // Format data into E2HS format
 // data is an array of block tuple data and an epoch index
@@ -89,6 +86,7 @@ console.log('tuple at index 1234', tupleAtIndex)
 
 `getBlockIndex` returns the index of the block in the e2hs file:
 `readBlockIndex` returns the starting number and offsets of the blocks in the e2hs file:
+
 ```ts
 // ./examples/e2hs.ts#L18-L28
 
@@ -120,21 +118,7 @@ console.log('parsedTuple', parsedTuple)
 
 ### Era1
 
-Era1 files store historical data in epochs of 8192 blocks, making it efficient to access large ranges of historical data.  Era1 block tuples contain a header, body, receipts, and total difficulty.  The data can be verified by reconstructing the epoch accumulator, and validating again the accumulator root, also contained in the era1 file.
-
-#### Export History as Era1
-
-Export history from an EthereumJS client DB in epochs of 8192 blocks as Era1 files:
-
-```ts
-import { exportEpochAsEra1 } from "@ethereumjs/e2store"
-
-const dataDir = PATH_TO_ETHEREUMJS_CLIENT_DB
-const epoch = 0
-
-// Generates ${dataDir}/era1/epoch-0.era1
-await exportEpochAsEra1(epoch, dataDir)
-```
+Era1 files store historical data in epochs of 8192 blocks, making it efficient to access large ranges of historical data. Era1 block tuples contain a header, body, receipts, and total difficulty. The data can be verified by reconstructing the epoch accumulator and validating against the accumulator root contained in the era1 file.
 
 #### Read Era1 file
 
@@ -154,7 +138,6 @@ console.log('tupleEntry', tupleEntry.value!)
 
 ```ts
 // ./examples/era1.ts#L57-L59
-
 
 const valid = await validateERA1(era1File)
 console.log('valid', valid)
@@ -213,53 +196,51 @@ const valid = await validateERA1(era1File)
 
 ### Era
 
-Era files are used to store beacon chain data, including beacon states and blocks. 
+Era files store consensus-layer beacon states and signed beacon blocks. `readBeaconState`, `readBeaconBlock`, and `readBlocksFromEra` return raw decompressed SSZ bytes (`Uint8Array`), keeping the reader fork-agnostic so callers can pass payloads to any consensus-layer SSZ decoder.
 
 #### Read Era file
 
-`readBeaconState` reads the beacon state from an era file:
+`readBeaconState` reads the raw SSZ beacon state bytes from an era file:
 
 ```ts
-// ./examples/era.ts#L18-L24
+// ./examples/era.ts#L17-L21
 
-// Read beacon state from era file
-const state = await readBeaconState(eraFile)
+// Read raw SSZ beacon state bytes from era file
+const stateBytes = await readBeaconState(eraFile)
 console.log('beaconState', {
-  slot: state.slot,
-  validators: state.validators.length,
+  byteLength: stateBytes.length,
 })
-
 ```
 
-`readBeaconBlock` reads a specific beacon block from an era file:
+`readBeaconBlock` reads a specific raw SSZ signed beacon block from an era file:
 
 ```ts
-// ./examples/era.ts#L25-L30
+// ./examples/era.ts#L23-L27
 
-// Read a specific beacon block
-const block = await readBeaconBlock(eraFile, 0)
+// Read a specific raw SSZ signed beacon block
+const blockBytes = await readBeaconBlock(eraFile, 0)
 console.log('beaconBlock', {
-  slot: block.message.slot,
-  proposer_index: block.message.proposer_index,
+  byteLength: blockBytes.length,
 })
 ```
 
-`readBlocksFromEra` returns an async iterator of beacon blocks:
+`readBlocksFromEra` returns an async iterator of raw SSZ signed beacon blocks:
 
 ```ts
-// ./examples/era.ts#L32-L37
+// ./examples/era.ts#L29-L34
 
-// Read blocks from era file
+// Stream raw SSZ signed beacon blocks from era file
 const blocks = readBlocksFromEra(eraFile)
-
 const firstBlock = (await blocks.next()).value!
-
-console.log(`Block`, firstBlock)
+console.log('firstBlock', {
+  byteLength: firstBlock.length,
+})
 ```
 
 `readSlotIndex` reads the slot index from an era file:
+
 ```ts
-// ./examples/era.ts#L10-L16
+// ./examples/era.ts#L9-L15
 
 // Read slot index from era file
 const slotIndex = readSlotIndex(eraFile)
@@ -273,8 +254,8 @@ console.log('slotIndex', {
 ## Common Use Cases
 
 1. **Historical Data Access**: Use E2HS and Era1 formats to efficiently access historical blockchain data
-2. **Beacon Chain Analysis**: Read and analyze beacon chain states and blocks using Era files
-3. **Data Export**: Export historical data in standardized formats for analysis or archival
+2. **Beacon Chain Analysis**: Extract raw SSZ beacon chain states and blocks from Era archives across all consensus forks
+3. **Data Archival**: Format and verify historical epochs in standardized e2store containers
 4. **Portal History Network**: Bootstrap a Portal History Network DB using E2HS
 5. **Execution Client Sync**: Sync an execution client without devp2p using Era1 or E2HS files
 
@@ -287,10 +268,10 @@ The `EthereumJS` GitHub organization and its repositories are managed by members
 [MPL-2.0](<https://tldrlegal.com/license/mozilla-public-license-2.0-(mpl-2)>)
 
 [e2store-npm-badge]: https://img.shields.io/npm/v/@ethereumjs/e2store.svg
-[e2store-npm-link]: https://www.npmjs.org/package/@ethereumjs/e2store
+[e2store-npm-link]: https://www.npmjs.com/package/@ethereumjs/e2store
 [e2store-issues-badge]: https://img.shields.io/github/issues/ethereumjs/ethereumjs-monorepo/package:%20e2store?label=issues
 [e2store-issues-link]: https://github.com/ethereumjs/ethereumjs-monorepo/issues?q=is%3Aopen+is%3Aissue+label%3A"package%3A+e2store"
-[e2store-actions-badge]: https://github.com/ethereumjs/ethereumjs-monorepo/actions/workflows/build.yml/badge.svg?branch=master
+[e2store-actions-badge]: https://img.shields.io/github/actions/workflows/build.yml/badge.svg?branch=master
 [e2store-actions-link]: https://github.com/ethereumjs/ethereumjs-monorepo/actions/workflows/build.yml
 [e2store-coverage-badge]: https://codecov.io/gh/ethereumjs/ethereumjs-monorepo/branch/master/graph/badge.svg?flag=e2store
 [e2store-coverage-link]: https://codecov.io/gh/ethereumjs/ethereumjs-monorepo/tree/master/packages/e2store

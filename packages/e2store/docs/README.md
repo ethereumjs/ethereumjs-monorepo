@@ -6,16 +6,14 @@
 
 ## Type Aliases
 
-- [DBKey](type-aliases/DBKey.md)
-- [DBTarget](type-aliases/DBTarget.md)
 - [e2StoreEntry](type-aliases/e2StoreEntry.md)
+- [HeaderRecordType](type-aliases/HeaderRecordType.md)
+- [HeaderWithProof](type-aliases/HeaderWithProof.md)
 - [SlotIndex](type-aliases/SlotIndex.md)
 
 ## Variables
 
 - [CommonTypes](variables/CommonTypes.md)
-- [DBKey](variables/DBKey.md)
-- [DBTarget](variables/DBTarget.md)
 - [E2HSTypes](variables/E2HSTypes.md)
 - [EpochAccumulator](variables/EpochAccumulator.md)
 - [Era1Types](variables/Era1Types.md)
@@ -32,21 +30,12 @@
 - [createBlockTuples](functions/createBlockTuples.md)
 - [decompressData](functions/decompressData.md)
 - [decompressE2HSTuple](functions/decompressE2HSTuple.md)
-- [exportEpochAsEra1](functions/exportEpochAsEra1.md)
 - [formatE2HS](functions/formatE2HS.md)
 - [formatEntry](functions/formatEntry.md)
 - [formatEra1](functions/formatEra1.md)
-- [getBlock](functions/getBlock.md)
 - [getBlockIndex](functions/getBlockIndex.md)
-- [getBlockReceipts](functions/getBlockReceipts.md)
-- [getBlocks](functions/getBlocks.md)
-- [getBlockTuple](functions/getBlockTuple.md)
-- [getBody](functions/getBody.md)
 - [getEraIndexes](functions/getEraIndexes.md)
-- [getHeader](functions/getHeader.md)
 - [getHeaderRecords](functions/getHeaderRecords.md)
-- [getTotalDifficulty](functions/getTotalDifficulty.md)
-- [numberToHash](functions/numberToHash.md)
 - [parseBlockTuple](functions/parseBlockTuple.md)
 - [parseEH2SBlockTuple](functions/parseEH2SBlockTuple.md)
 - [parseEntry](functions/parseEntry.md)

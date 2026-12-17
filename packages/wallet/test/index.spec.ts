@@ -1,7 +1,7 @@
 import { bytesToHex, hexToBytes } from '@ethereumjs/util'
 import { encryptKeystoreJsonSync, Wallet as ethersWallet } from 'ethers'
 import zip from 'lodash.zip'
-import { assert, describe, it } from 'vitest'
+import { assert, describe, expect, it } from 'vitest'
 
 import { Wallet } from '../src/index.ts'
 import { Thirdparty } from '../src/thirdparty.ts'
@@ -831,4 +831,203 @@ describe('Wallet tests', () => {
       'should fail when both priv and pub key provided',
     )
   }, 30000)
+
+  describe('S0 hardening & input guards', () => {
+    it('.toV3() does not mutate caller options or uuid bytes', async () => {
+      const uuidBytes = hexToBytes(uuid)
+      const uuidSnapshot = new Uint8Array(uuidBytes)
+      const opts = { kdf: 'pbkdf2', c: 1024, salt, iv, uuid: uuidBytes }
+      const ks = await fixtureWallet.toV3('pw', opts)
+      assert.strictEqual(opts.salt, salt)
+      assert.strictEqual(opts.iv, iv)
+      assert.deepEqual(uuidBytes, uuidSnapshot)
+      assert.strictEqual(ks.id, '7e59dc02-8d42-409d-b29a-a8a0f862cc81')
+    })
+
+    it('.toV3() / .fromV3() round-trips scrypt and rejects tampered MAC', async () => {
+      const ks = await fixtureWallet.toV3('secret', { kdf: 'scrypt', n: 1024, r: 8, p: 1 })
+      const restored = await Wallet.fromV3(ks, 'secret')
+      assert.strictEqual(restored.getPrivateKeyString(), fixturePrivateKey)
+
+      const tampered = {
+        ...ks,
+        crypto: { ...ks.crypto, mac: '00'.repeat(32) },
+      }
+      await expect(Wallet.fromV3(tampered, 'secret')).rejects.toThrow(
+        /Key derivation failed - possibly wrong passphrase/,
+      )
+      const badHexMac = {
+        ...ks,
+        crypto: { ...ks.crypto, mac: 'zz'.repeat(32) },
+      }
+      await expect(Wallet.fromV3(badHexMac, 'secret')).rejects.toThrow(
+        /Key derivation failed - possibly wrong passphrase/,
+      )
+    })
+
+    it('rejects invalid KDF parameters and malformed keystores cleanly', async () => {
+      await expect(fixtureWallet.toV3('pw', { kdf: 'pbkdf2', dklen: 16 })).rejects.toThrow(
+        /Invalid dklen, must be at least 32/,
+      )
+      await expect(fixtureWallet.toV3('pw', { kdf: 'pbkdf2', c: 0 })).rejects.toThrow(
+        /Invalid c, must be a positive integer/,
+      )
+      await expect(fixtureWallet.toV3('pw', { kdf: 'scrypt', n: -1 })).rejects.toThrow(
+        /Invalid n, must be a positive integer/,
+      )
+      await expect(Wallet.fromV3('{"version":3}', 'pw')).rejects.toThrow(
+        /Invalid V3 wallet keystore/,
+      )
+      await expect(
+        Wallet.fromV3(
+          '{"version":3,"crypto":{"kdf":"pbkdf2","kdfparams":{"prf":"hmac-sha256","c":1024,"dklen":16,"salt":"00"}}}',
+          'pw',
+        ),
+      ).rejects.toThrow(/Invalid dklen, must be at least 32/)
+      await expect(Wallet.fromV1('{"Version":"1"}', 'pw')).rejects.toThrow(
+        /Invalid V1 wallet keystore/,
+      )
+      await expect(Wallet.fromEthSale('{"encseed":"0011","ethaddr":"00"}', 'pw')).rejects.toThrow(
+        /Invalid EthSale encseed length/,
+      )
+    })
+
+    it('defensively copies private and public key buffers (no aliasing)', () => {
+      const priv = new Uint8Array(fixturePrivateKeyBytes)
+      const w = Wallet.fromPrivateKey(priv)
+      priv.fill(0)
+      assert.strictEqual(w.getPrivateKeyString(), fixturePrivateKey)
+      assert.strictEqual(w.getAddressString(), '0xb14ab53e38da1c172f877dbc6d65e4a1b0474c3c')
+
+      const leakedPriv = w.getPrivateKey()
+      leakedPriv.fill(0xff)
+      assert.strictEqual(w.getPrivateKeyString(), fixturePrivateKey)
+
+      const pub = new Uint8Array(fixturePublicKeyBytes)
+      const pubOnly = Wallet.fromPublicKey(pub)
+      pub.fill(0)
+      assert.strictEqual(pubOnly.getPublicKeyString(), fixturePublicKey)
+      const leakedPub = pubOnly.getPublicKey()
+      leakedPub.fill(0xff)
+      assert.strictEqual(pubOnly.getPublicKeyString(), fixturePublicKey)
+    })
+
+    it('round-trips V3 aes-128-cbc and rejects unsupported V3 ciphers', async () => {
+      const ks = await fixtureWallet.toV3('secret', {
+        kdf: 'pbkdf2',
+        c: 1024,
+        cipher: 'aes-128-cbc',
+      })
+      const restored = await Wallet.fromV3(ks, 'secret')
+      assert.strictEqual(restored.getPrivateKeyString(), fixturePrivateKey)
+
+      await expect(
+        fixtureWallet.toV3('secret', { kdf: 'pbkdf2', c: 1024, cipher: 'aes-256-ctr' }),
+      ).rejects.toThrow(/Unsupported cipher/)
+      await expect(
+        Wallet.fromV3({ ...ks, crypto: { ...ks.crypto, cipher: 'aes-256-ctr' } }, 'secret'),
+      ).rejects.toThrow(/Unsupported cipher/)
+    })
+
+    it('enforces upper bounds on PBKDF2 and scrypt work factors', async () => {
+      const baseV3 = await fixtureWallet.toV3('secret', { kdf: 'pbkdf2', c: 1024 })
+      await expect(fixtureWallet.toV3('secret', { kdf: 'pbkdf2', c: 100_000_000 })).rejects.toThrow(
+        /exceeds maximum allowed value/,
+      )
+      await expect(
+        fixtureWallet.toV3('secret', { kdf: 'pbkdf2', c: 1024, dklen: 256 }),
+      ).rejects.toThrow(/exceeds maximum allowed value/)
+      await expect(
+        fixtureWallet.toV3('secret', { kdf: 'scrypt', n: 3, r: 8, p: 1 }),
+      ).rejects.toThrow(/must be a power of 2/)
+      await expect(
+        fixtureWallet.toV3('secret', { kdf: 'scrypt', n: 1 << 21, r: 8, p: 1 }),
+      ).rejects.toThrow(/exceeds maximum allowed value/)
+      await expect(
+        fixtureWallet.toV3('secret', { kdf: 'scrypt', n: 1 << 20, r: 64, p: 1 }),
+      ).rejects.toThrow(/exceed maximum allowed work factor/)
+      await expect(
+        Wallet.fromV3(
+          {
+            ...baseV3,
+            crypto: {
+              ...baseV3.crypto,
+              kdfparams: { ...baseV3.crypto.kdfparams, c: 100_000_000 },
+            },
+          },
+          'secret',
+        ),
+      ).rejects.toThrow(/exceeds maximum allowed value/)
+    })
+
+    it('validates BIP-32 structure in fromExtendedPublicKey / fromExtendedPrivateKey', () => {
+      assert.throws(() => Wallet.fromExtendedPublicKey('xpub123456'), /./)
+      assert.throws(() => Wallet.fromExtendedPrivateKey('xprv123456'), /./)
+      assert.throws(
+        () =>
+          Wallet.fromExtendedPublicKey(
+            'xprv9s21ZrQH143K4KqQx9Zrf1eN8EaPQVFxM2Ast8mdHn7GKiDWzNEyNdduJhWXToy8MpkGcKjxeFWd8oBSvsz4PCYamxR7TX49pSpp3bmHVAY',
+          ),
+        /Not an extended public key/,
+      )
+      assert.throws(
+        () =>
+          Wallet.fromExtendedPrivateKey(
+            'xpub661MyMwAqRbcGout4B6s29b6gGQsowyoiF6UgXBEr7eFCWYfXuZDvRxP9zEh1Kwq3TLqDQMbkbaRpSnoC28oWvjLeshoQz1StZ9YHM1EpcJ',
+          ),
+        /Not an extended private key/,
+      )
+    })
+
+    it('handles explicit undefined V3 options and rejects malformed JSON/hex fields', async () => {
+      const ks = await fixtureWallet.toV3('secret', {
+        kdf: 'pbkdf2',
+        c: 1024,
+        n: undefined,
+        r: undefined,
+        p: undefined,
+        dklen: undefined,
+        cipher: undefined,
+      })
+      assert.strictEqual(
+        (await Wallet.fromV3(ks, 'secret')).getPrivateKeyString(),
+        fixturePrivateKey,
+      )
+
+      // Odd-length hex in V3 ciphertext / iv / salt
+      await expect(
+        Wallet.fromV3({ ...ks, crypto: { ...ks.crypto, ciphertext: 'abc' } }, 'secret'),
+      ).rejects.toThrow(/even-length hex string/)
+      await expect(
+        Wallet.fromV3({ ...ks, crypto: { ...ks.crypto, cipherparams: { iv: 'abc' } } }, 'secret'),
+      ).rejects.toThrow(/even-length hex string/)
+      await expect(
+        Wallet.fromV3(
+          { ...ks, crypto: { ...ks.crypto, kdfparams: { ...ks.crypto.kdfparams, salt: 'abc' } } },
+          'secret',
+        ),
+      ).rejects.toThrow(/even-length hex string/)
+
+      // Missing KdfParams in V1
+      await expect(
+        Wallet.fromV1('{"Version":"1","Crypto":{"KeyHeader":{"Kdf":"scrypt"}}}', 'pw'),
+      ).rejects.toThrow(/Invalid V1 wallet keystore/)
+
+      // Malformed EthSale ethaddr & EtherWallet null input
+      await expect(
+        Wallet.fromEthSale(`{"encseed":"${'00'.repeat(32)}","ethaddr":"not-hex"}`, 'pw'),
+      ).rejects.toThrow(/Invalid EthSale ethaddr/)
+      await expect(Thirdparty.fromEtherWallet('null', 'pw')).rejects.toThrow(
+        /Invalid EtherWallet keystore/,
+      )
+    })
+
+    it('.generateVanityAddress() ignores stateful g/y RegExp flags and leaves lastIndex untouched', () => {
+      const stateful = /^0/g
+      stateful.lastIndex = 5
+      const w = Wallet.generateVanityAddress(stateful)
+      assert.strictEqual(w.getAddress()[0] >>> 4, 0)
+      assert.strictEqual(stateful.lastIndex, 5)
+    })
+  })
 })

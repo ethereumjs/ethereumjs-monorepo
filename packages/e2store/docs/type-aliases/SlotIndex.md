@@ -8,7 +8,7 @@
 
 > **SlotIndex** = `object`
 
-Defined in: [packages/e2store/src/types.ts:57](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/e2store/src/types.ts#L57)
+Defined in: [types.ts:43](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/e2store/src/types.ts#L43)
 
 Slot index metadata embedded in an era file.
 
@@ -18,7 +18,7 @@ Slot index metadata embedded in an era file.
 
 > **recordStart**: `number`
 
-Defined in: [packages/e2store/src/types.ts:59](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/e2store/src/types.ts#L59)
+Defined in: [types.ts:45](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/e2store/src/types.ts#L45)
 
 ***
 
@@ -26,7 +26,7 @@ Defined in: [packages/e2store/src/types.ts:59](https://github.com/ethereumjs/eth
 
 > **slotOffsets**: `number`[]
 
-Defined in: [packages/e2store/src/types.ts:60](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/e2store/src/types.ts#L60)
+Defined in: [types.ts:46](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/e2store/src/types.ts#L46)
 
 ***
 
@@ -34,4 +34,4 @@ Defined in: [packages/e2store/src/types.ts:60](https://github.com/ethereumjs/eth
 
 > **startSlot**: `number`
 
-Defined in: [packages/e2store/src/types.ts:58](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/e2store/src/types.ts#L58)
+Defined in: [types.ts:44](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/e2store/src/types.ts#L44)

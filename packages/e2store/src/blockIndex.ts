@@ -1,5 +1,10 @@
-import { EthereumJSErrorWithoutCode } from '@ethereumjs/rlp'
-import { bigInt64ToBytes, bytesToBigInt64, concatBytes, equalsBytes } from '@ethereumjs/util'
+import {
+  EthereumJSErrorWithoutCode,
+  bigInt64ToBytes,
+  bytesToBigInt64,
+  concatBytes,
+  equalsBytes,
+} from '@ethereumjs/util'
 
 import { formatEntry, readEntry } from './e2store.ts'
 import { CommonTypes, VERSION } from './types.ts'

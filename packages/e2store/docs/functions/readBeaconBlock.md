@@ -6,11 +6,11 @@
 
 # Function: readBeaconBlock()
 
-> **readBeaconBlock**(`eraData`, `offset`): `Promise`\<\{ `message`: \{ `body`: \{ `attestations`: `object`[]; `attester_slashings`: `object`[]; `deposits`: `object`[]; `eth1_data`: \{ `block_hash`: `Uint8Array`; `deposit_count`: `number` \| `bigint`; `deposit_root`: `Uint8Array`; \}; `graffiti`: `Uint8Array`; `proposer_slashings`: `object`[]; `randao_reveal`: `Uint8Array`; `voluntary_exits`: `object`[]; \}; `parent_root`: `Uint8Array`; `proposer_index`: `number` \| `bigint`; `slot`: `number` \| `bigint`; `state_root`: `Uint8Array`; \}; `signature`: `Uint8Array`; \}\>
+> **readBeaconBlock**(`eraData`, `offset`): `Promise`\<`Uint8Array`\<`ArrayBufferLike`\>\>
 
-Defined in: [packages/e2store/src/era/era.ts:92](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/e2store/src/era/era.ts#L92)
+Defined in: [era/era.ts:81](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/e2store/src/era/era.ts#L81)
 
-Reads and SSZ-decodes one signed beacon block from an era file by slot offset index.
+Reads and decompresses one raw SSZ-encoded signed beacon block from an era file by slot offset index.
 
 ## Parameters
 
@@ -26,7 +26,7 @@ Index into the block slot index (not the consensus slot number).
 
 ## Returns
 
-`Promise`\<\{ `message`: \{ `body`: \{ `attestations`: `object`[]; `attester_slashings`: `object`[]; `deposits`: `object`[]; `eth1_data`: \{ `block_hash`: `Uint8Array`; `deposit_count`: `number` \| `bigint`; `deposit_root`: `Uint8Array`; \}; `graffiti`: `Uint8Array`; `proposer_slashings`: `object`[]; `randao_reveal`: `Uint8Array`; `voluntary_exits`: `object`[]; \}; `parent_root`: `Uint8Array`; `proposer_index`: `number` \| `bigint`; `slot`: `number` \| `bigint`; `state_root`: `Uint8Array`; \}; `signature`: `Uint8Array`; \}\>
+`Promise`\<`Uint8Array`\<`ArrayBufferLike`\>\>
 
 ## Throws
 

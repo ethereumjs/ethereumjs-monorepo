@@ -46,8 +46,12 @@ export async function decompressData(compressedData: Uint8Array) {
     unsnappy.destroy()
   }
 
-  const data: Uint8Array = await new Promise((resolve) => {
+  const data: Uint8Array = await new Promise((resolve, reject) => {
     const chunks: Uint8Array[] = []
+    unsnappy.on('error', (err) => {
+      destroy()
+      reject(err)
+    })
     unsnappy.on('data', (data: Uint8Array) => {
       chunks.push(data)
     })

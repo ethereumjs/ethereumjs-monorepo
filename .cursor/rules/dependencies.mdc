@@ -14,7 +14,7 @@ Trust tiers for library code: [security.mdc](security.mdc). CI audit job: [ci.md
 | Kind | Where | What belongs |
 | --- | --- | --- |
 | Workspace | package `dependencies` | Other `@ethereumjs/*`. Versioned and published together. |
-| Crypto | package `dependencies` | Noble (`@noble/*`, `@scure/base`) only. Pure JS by default. |
+| Crypto | package `dependencies` | Noble (`@noble/*`, `@scure/*`) only. Pure JS by default. |
 | Runtime helpers | package `dependencies` | Small, reviewed libs (events, debug). Keep the set short. |
 | Opt-in backends | package `devDependencies` or caller-supplied | WASM crypto, KZG, `customCrypto`. Never the default path. |
 | Language and types | root `devDependencies` | TypeScript for the build. A second TS only when a tool cannot use the primary (TypeDoc). |
@@ -24,8 +24,6 @@ Trust tiers for library code: [security.mdc](security.mdc). CI audit job: [ci.md
 | Repo scripts | root `devDependencies` | tsx, lockfile lint, package.json sort. |
 | CI actions | `.github/workflows/` | Third-party Actions, pinned to a commit SHA. Local actions stay under `.github/actions/`. |
 | Archived | `archive/*/package.json.stale` | Frozen. Not a live manifest. Not an audit or inventory source. |
-
-Deprecated `wallet`: no new runtime deps ([security.mdc](security.mdc) S4).
 
 ## Dev dependencies
 

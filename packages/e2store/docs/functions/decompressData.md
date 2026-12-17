@@ -8,7 +8,7 @@
 
 > **decompressData**(`compressedData`): `Promise`\<`Uint8Array`\<`ArrayBufferLike`\>\>
 
-Defined in: [packages/e2store/src/snappy.ts:42](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/e2store/src/snappy.ts#L42)
+Defined in: [snappy.ts:43](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/e2store/src/snappy.ts#L43)
 
 Decompress Snappy-framed e2store payload bytes.
 
