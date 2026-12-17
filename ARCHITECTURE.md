@@ -237,25 +237,32 @@ Source uses `.ts`-extension relative imports (e.g.
 `rewriteRelativeImportExtensions` in the root [`tsconfig.json`](./tsconfig.json)
 — the compiler rewrites them to `.js` in emitted output.
 
-### The `typescript` exports condition
+### The `@ethereumjs/source` exports condition
 
-Each package's `exports` map has three branches (e.g.
+Each package's `exports` map uses a repo-scoped `@ethereumjs/source` custom
+condition alongside explicit `types` and `default` entries (e.g.
 `packages/util/package.json`):
 
 ```json
 ".": {
   "import": {
-    "typescript": "./src/index.ts",
+    "@ethereumjs/source": "./src/index.ts",
+    "types": "./dist/esm/index.d.ts",
     "default": "./dist/esm/index.js"
   },
-  "require": "./dist/cjs/index.js"
+  "require": {
+    "@ethereumjs/source": "./src/index.ts",
+    "types": "./dist/cjs/index.d.ts",
+    "default": "./dist/cjs/index.js"
+  }
 }
 ```
 
-The non-standard `typescript` condition lets in-repo tooling that registers it
-(e.g. `tsx`, used by the examples runner and tests) resolve cross-package
-imports straight to TypeScript source, with no build step. Plain Node and
-bundlers fall through to `dist/esm` / `dist/cjs`.
+The repo-scoped `@ethereumjs/source` condition lets in-repo tooling that
+registers it (`tsconfig.json`, Vitest configs) resolve cross-package imports
+straight to TypeScript source without colliding with downstream monorepos that
+enable the generic `"typescript"` custom condition. External consumers fall
+through to `types` (`.d.ts`) and `default` (`dist/esm` / `dist/cjs`).
 
 ### Docs
 

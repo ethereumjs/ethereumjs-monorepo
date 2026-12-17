@@ -1,4 +1,4 @@
-import { readFileSync } from 'fs'
+import { readFileSync } from 'node:fs'
 
 export * from './era/index.ts'
 export * from './e2store.ts'

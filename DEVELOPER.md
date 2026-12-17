@@ -94,7 +94,7 @@ npm run legacy-tests:fetch -- blockchain    # VM --source legacy (~985 MB)
 
 Block difficulty vectors are vendored under `packages/block/test/testdata/difficulty/`.
 
-Published packages require **Node.js 22** or newer. Use **Node.js 26** locally (matches CI) and **npm 11.10+** (`npm i -g npm@latest`; older npm ignores the `.npmrc` install cooldown). With [nvm](https://github.com/nvm-sh/nvm) or [fnm](https://github.com/Schniz/fnm), run `nvm use` / `fnm use` in the repo root — `.nvmrc` pins that version.
+Published packages require **Node.js 22** or newer (and **TypeScript 5.7+** for type declarations). Use **Node.js 26** locally (matches CI) and **npm 11.10+** (`npm i -g npm@latest`; older npm ignores the `.npmrc` install cooldown). With [nvm](https://github.com/nvm-sh/nvm) or [fnm](https://github.com/Schniz/fnm), run `nvm use` / `fnm use` in the repo root — `.nvmrc` pins that version.
 
 ### Commands at a glance
 

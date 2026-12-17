@@ -20,7 +20,7 @@ const config = defineConfig({
     maxConcurrency: 1
   },
   resolve: {
-    conditions: ['typescript'],
+    conditions: ['@ethereumjs/source'],
   },
   optimizeDeps: {
     exclude: ['kzg-wasm'],

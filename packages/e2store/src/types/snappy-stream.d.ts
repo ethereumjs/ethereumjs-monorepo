@@ -1,5 +1,5 @@
 declare module '@chainsafe/snappy-stream' {
-  import type { Writable } from 'stream'
+  import type { Writable } from 'node:stream'
   export function createCompressStream(): Writable
   export function createUncompressStream(options?: { asBuffer: boolean }): Writable
   const snappyStream: {
