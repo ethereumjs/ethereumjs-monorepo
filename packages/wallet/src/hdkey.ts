@@ -42,10 +42,19 @@ export class EthereumHDKey {
   }
 
   /**
-   * Creates an instance based on BIP39 mnemonic phrases.
+   * Creates an instance based on BIP-39 mnemonic phrases.
+   *
+   * Validates BIP-39 word count (`12`, `15`, `18`, `21`, or `24` NFKD-normalized words) and derives
+   * the standard PBKDF2-HMAC-SHA512 seed. Does not check word list membership or the BIP-39 checksum;
+   * callers should validate user-entered phrases upstream to catch typos before funding derived keys.
    */
   public static fromMnemonic(mnemonic: string, passphrase?: string): EthereumHDKey {
-    return EthereumHDKey.fromMasterSeed(mnemonicToSeedSync(mnemonic, passphrase))
+    const seed = mnemonicToSeedSync(mnemonic, passphrase)
+    try {
+      return EthereumHDKey.fromMasterSeed(seed)
+    } finally {
+      seed.fill(0)
+    }
   }
 
   /**

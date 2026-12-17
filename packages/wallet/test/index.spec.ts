@@ -1021,5 +1021,13 @@ describe('Wallet tests', () => {
         /Invalid EtherWallet keystore/,
       )
     })
+
+    it('.generateVanityAddress() ignores stateful g/y RegExp flags and leaves lastIndex untouched', () => {
+      const stateful = /^0/g
+      stateful.lastIndex = 5
+      const w = Wallet.generateVanityAddress(stateful)
+      assert.strictEqual(w.getAddress()[0] >>> 4, 0)
+      assert.strictEqual(stateful.lastIndex, 5)
+    })
   })
 })

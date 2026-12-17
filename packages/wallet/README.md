@@ -148,6 +148,8 @@ console.log(`Account 1: ${account1.getAddressString()}`)
 
 Also: `fromMasterSeed()`, `fromExtendedKey()`, `deriveChild()`, `privateExtendedKey()`, `publicExtendedKey()`.
 
+> **Note:** `EthereumHDKey.fromMnemonic()` validates BIP-39 word count (`12`, `15`, `18`, `21`, or `24` NFKD-normalized words) and derives the standard PBKDF2-HMAC-SHA512 seed, but does **not** check word list membership or the BIP-39 checksum. Validate user-entered phrases upstream if you need typo detection.
+
 ## Third-Party Import
 
 Import legacy third-party formats (`fromEtherWallet`, `fromEtherCamp`, `fromQuorumWallet`):

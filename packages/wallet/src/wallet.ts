@@ -466,9 +466,10 @@ export class Wallet {
    * Create an instance where the address is valid against the supplied pattern (**this will be very slow**)
    */
   public static generateVanityAddress(pattern: RegExp | string): Wallet {
-    if (!(pattern instanceof RegExp)) {
-      pattern = new RegExp(pattern)
-    }
+    const regex =
+      pattern instanceof RegExp
+        ? new RegExp(pattern.source, pattern.flags.replace(/[gy]/g, ''))
+        : new RegExp(pattern)
 
     for (;;) {
       const privateKey = randomBytes(32)
@@ -476,7 +477,7 @@ export class Wallet {
       const address = privateToAddress(privateKey)
       // Using deprecated bytesToUnprefixedHex for performance: this is in a tight loop for vanity address generation.
       // bytesToUnprefixedHex avoids creating an intermediate prefixed string.
-      if (pattern.test(bytesToUnprefixedHex(address))) {
+      if (regex.test(bytesToUnprefixedHex(address))) {
         return new Wallet(privateKey)
       }
     }
@@ -559,15 +560,21 @@ export class Wallet {
     const ciphertext = decodeStrictHex('CipherText', json.Crypto.CipherText)
     const iv = decodeStrictHex('IV', json.Crypto.IV, { exactBytes: 16 })
     const derivedKey = await scryptV1(utf8ToBytes(password), salt, kdfparams)
-    verifyMac(derivedKey, ciphertext, json.Crypto.MAC)
+    let seed: Uint8Array | undefined
+    try {
+      verifyMac(derivedKey, ciphertext, json.Crypto.MAC)
 
-    const seed = aes.decrypt(
-      ciphertext,
-      keccak_256(derivedKey.subarray(0, 16)).subarray(0, 16),
-      iv,
-      'aes-128-cbc',
-    )
-    return new Wallet(seed)
+      seed = aes.decrypt(
+        ciphertext,
+        keccak_256(derivedKey.subarray(0, 16)).subarray(0, 16),
+        iv,
+        'aes-128-cbc',
+      )
+      return new Wallet(seed)
+    } finally {
+      derivedKey.fill(0)
+      seed?.fill(0)
+    }
   }
 
   /**
@@ -632,16 +639,25 @@ export class Wallet {
     const ciphertext = decodeStrictHex('ciphertext', json.crypto.ciphertext)
 
     const derivedKey = await runKdf()
-    verifyMac(derivedKey, ciphertext, json.crypto.mac)
+    let seed: Uint8Array | undefined
+    try {
+      verifyMac(derivedKey, ciphertext, json.crypto.mac)
 
-    const seed = aes.decrypt(ciphertext, derivedKey.subarray(0, 16), iv, cipher)
-    return new Wallet(seed)
+      seed = aes.decrypt(ciphertext, derivedKey.subarray(0, 16), iv, cipher)
+      return new Wallet(seed)
+    } finally {
+      derivedKey.fill(0)
+      seed?.fill(0)
+    }
   }
 
   /**
    * Import an Ethereum Pre Sale wallet.
    * Based on https://github.com/ethereum/pyethsaletool/blob/master/pyethsaletool.py
    * JSON fields: encseed, ethaddr, btcaddr, email
+   *
+   * Legacy import-only format: uses unauthenticated AES-128-CBC (no MAC) and PBKDF2 (`c = 2000`).
+   * Do not expose as an online decryption oracle.
    *
    * @param input A JSON serialized string, or an object representing EthSale Keystore.
    * @param password The keystore password.
@@ -666,27 +682,36 @@ export class Wallet {
 
     // key derivation
     const pass = utf8ToBytes(password)
-    const derivedKey = (await pbkdf2Async(sha256, pass, pass, { c: 2000, dkLen: 32 })).subarray(
-      0,
-      16,
-    )
+    let fullDerivedKey: Uint8Array | undefined
+    let seed: Uint8Array | undefined
+    let privKey: Uint8Array | undefined
+    try {
+      fullDerivedKey = await pbkdf2Async(sha256, pass, pass, { c: 2000, dkLen: 32 })
+      const derivedKey = fullDerivedKey.subarray(0, 16)
 
-    // seed decoding (IV is first 16 bytes; AES-128-CBC with PKCS#7 padding)
-    const seed = aes.decrypt(
-      encseed.subarray(16),
-      derivedKey,
-      encseed.subarray(0, 16),
-      'aes-128-cbc',
-      true,
-    )
+      // seed decoding (IV is first 16 bytes; AES-128-CBC with PKCS#7 padding)
+      seed = aes.decrypt(
+        encseed.subarray(16),
+        derivedKey,
+        encseed.subarray(0, 16),
+        'aes-128-cbc',
+        true,
+      )
 
-    const wallet = new Wallet(keccak_256(seed))
-    // Using deprecated bytesToUnprefixedHex for performance: comparing with JSON string values that are unprefixed.
-    // bytesToUnprefixedHex avoids creating an intermediate prefixed string and then stripping it.
-    if (bytesToUnprefixedHex(wallet.getAddress()) !== json.ethaddr.toLowerCase()) {
-      throw EthereumJSErrorWithoutCode('Decoded key mismatch - possibly wrong passphrase')
+      privKey = keccak_256(seed)
+      const wallet = new Wallet(privKey)
+      // Using deprecated bytesToUnprefixedHex for performance: comparing with JSON string values that are unprefixed.
+      // bytesToUnprefixedHex avoids creating an intermediate prefixed string and then stripping it.
+      if (bytesToUnprefixedHex(wallet.getAddress()) !== json.ethaddr.toLowerCase()) {
+        throw EthereumJSErrorWithoutCode('Decoded key mismatch - possibly wrong passphrase')
+      }
+      return wallet
+    } finally {
+      pass.fill(0)
+      fullDerivedKey?.fill(0)
+      seed?.fill(0)
+      privKey?.fill(0)
     }
-    return wallet
   }
 
   // private getters
@@ -791,13 +816,19 @@ export class Wallet {
         throw EthereumJSErrorWithoutCode('Unsupported kdf')
     }
 
-    const ciphertext = aes.encrypt(
-      this.privKey,
-      derivedKey.subarray(0, 16),
-      v3Params.iv,
-      v3Params.cipher,
-    )
-    const mac = keccak_256(concatBytes(derivedKey.subarray(16, 32), ciphertext))
+    let ciphertext: Uint8Array
+    let mac: Uint8Array
+    try {
+      ciphertext = aes.encrypt(
+        this.privKey,
+        derivedKey.subarray(0, 16),
+        v3Params.iv,
+        v3Params.cipher,
+      )
+      mac = keccak_256(concatBytes(derivedKey.subarray(16, 32), ciphertext))
+    } finally {
+      derivedKey.fill(0)
+    }
 
     // Using deprecated bytesToUnprefixedHex for performance: building keystore JSON objects where unprefixed hex
     // strings are required. bytesToUnprefixedHex avoids creating intermediate prefixed strings and then stripping them.
