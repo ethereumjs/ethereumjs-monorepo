@@ -71,6 +71,8 @@ const ZEROVALUE = '0x00000000000000000000000000000000000000000000000000000000000
  * {@link @ethereumjs/common!StateManagerInterface} backed by an EIP-7864 {@link @ethereumjs/binarytree!BinaryTree}.
  *
  * Supports execution witnesses, binary-tree access lists, and checkpointing for VM use.
+ *
+ * @remarks Experimental: Verkle/binary-tree state is not mainnet production shape; API may change.
  */
 export class StatefulBinaryTreeStateManager
   implements StateManagerInterface, BinaryTreeStateManagerInterface

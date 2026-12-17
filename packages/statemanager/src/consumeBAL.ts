@@ -161,6 +161,9 @@ function normalizeConsumeBALOpts(
  * leave `consumeBAL` unimplemented (it is optional on the interface).
  *
  * @remarks Experimental (Amsterdam): may change on patch releases.
+ *
+ * @throws If the BAL JSON is invalid, an account change is malformed, or `expectedStateRoot` mismatches
+ * @throws If the state manager cannot apply account/storage/code deltas
  */
 export async function consumeBAL(
   stateManager: StateManagerInterface,

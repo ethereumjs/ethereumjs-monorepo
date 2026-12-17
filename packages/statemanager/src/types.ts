@@ -105,7 +105,11 @@ export interface FlatStateManagerOpts extends BaseStateManagerOpts {
 export interface RPCStateManagerOpts extends BaseStateManagerOpts {
   /** HTTP(S) JSON-RPC endpoint URL */
   provider: string
-  /** Block number (hex) or `'earliest'` to pin state reads */
+  /**
+   * Block number or `'earliest'` pinned on every `eth_getProof` / storage read.
+   *
+   * Required at construction; change later via {@link RPCStateManager.setBlockTag} (clears caches).
+   */
   blockTag: bigint | 'earliest'
 }
 
@@ -114,7 +118,8 @@ export interface RPCStateManagerOpts extends BaseStateManagerOpts {
  */
 export interface MerkleStateManagerOpts extends BaseStateManagerOpts {
   /**
-   * A {@link MerklePatriciaTrie} instance
+   * Account trie instance; default creates {@link MerklePatriciaTrie} with `useKeyHashing: true`
+   * (Ethereum state trie style). Generic {@link createMPT} defaults `useKeyHashing` to `false`.
    */
   trie?: MerklePatriciaTrie
   /**

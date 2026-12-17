@@ -86,11 +86,8 @@ export class EOACode7702Tx implements TransactionInterface<typeof TransactionTyp
   protected activeCapabilities: number[] = []
 
   /**
-   * This constructor takes the values, validates them, assigns them and freezes the object.
-   *
-   * It is not recommended to use this constructor directly. Instead use
-   * the module-level factory functions such as {@link createEOACode7702Tx},
-   * {@link createEOACode7702TxFromRLP}, and {@link createEOACode7702TxFromBytesArray}.
+   * @deprecated Use the module-level factory functions such as {@link createEOACode7702Tx},
+   * {@link createEOACode7702TxFromRLP}, and {@link createEOACode7702TxFromBytesArray} instead.
    */
   public constructor(txData: TxData, opts: TxOptions = {}) {
     sharedConstructor(this, { ...txData, type: TransactionType.EOACodeEIP7702 }, opts)

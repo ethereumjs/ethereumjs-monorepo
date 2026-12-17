@@ -49,7 +49,7 @@ export type DatabaseKey = {
 }
 
 /**
- * The DBOp class aids creating database operations which is used by `level` using a more high-level interface
+ * High-level blockchain DB write/delete operation batched by {@link DBManager}.
  */
 export class DBOp {
   public operationTarget: DBTarget

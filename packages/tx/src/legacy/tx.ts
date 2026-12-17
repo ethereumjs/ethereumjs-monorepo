@@ -115,11 +115,8 @@ export class LegacyTx implements TransactionInterface<typeof TransactionType.Leg
   protected activeCapabilities: number[] = []
 
   /**
-   * This constructor takes the values, validates them, assigns them and freezes the object.
-   *
-   * It is not recommended to use this constructor directly. Instead use
-   * the module-level factory functions such as {@link createLegacyTx},
-   * {@link createLegacyTxFromRLP}, and {@link createLegacyTxFromBytesArray}.
+   * @deprecated Use the module-level factory functions such as {@link createLegacyTx},
+   * {@link createLegacyTxFromRLP}, and {@link createLegacyTxFromBytesArray} instead.
    */
   public constructor(txData: TxData, opts: TxOptions = {}) {
     sharedConstructor(this, txData, opts)

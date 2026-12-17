@@ -248,16 +248,17 @@ export class Block {
   }
 
   /**
-   * Validates the block data, throwing if invalid.
-   * This can be checked on the Block itself without needing access to any parent block
-   * It checks:
-   * - All transactions are valid
-   * - The transactions trie is valid
-   * - The uncle hash is valid
-   * - Block size limit (EIP-7934)
-   * @param onlyHeader if only passed the header, skip validating txTrie and unclesHash (default: false)
-   * @param verifyTxs if set to `false`, will not check for transaction validation errors (default: true)
-   * @param validateBlockSize if set to `true`, will check for block size limit (EIP-7934) (default: false)
+   * Validate self-contained block consistency without a parent header.
+   *
+   * Covers transaction validity and trie roots, uncle hash, withdrawals trie (EIP-4895),
+   * and optional EIP-7934 RLP size. EIP-4844 blob fee/header rules need a parent and are
+   * checked separately via {@link Block.validateBlobTransactions}.
+   *
+   * @param onlyHeader When `true`, skip transaction trie and uncle hash checks (header-only payloads).
+   * @param verifyTxs When `false`, skip per-tx validation and unsigned checks (default: `true`).
+   * @param validateBlockSize When `true`, enforce EIP-7934 max RLP block size when the EIP is active.
+   *
+   * @throws If any checked invariant fails
    */
   async validateData(
     onlyHeader: boolean = false,
@@ -316,10 +317,14 @@ export class Block {
   }
 
   /**
-   * Validates that blob gas fee for each transaction is greater than or equal to the
-   * blobGasPrice for the block and that total blob gas in block is less than maximum
-   * blob gas per block
-   * @param parentHeader header of parent block
+   * Validate EIP-4844 blob transactions against the parent header and this block's blob gas fields.
+   *
+   * Requires blob txs to meet the block blob gas price, `excessBlobGas` to match the parent schedule,
+   * and total blob gas to stay under the per-block limit.
+   *
+   * @param parentHeader Parent block header (for `calcNextExcessBlobGas`).
+   *
+   * @throws If any blob fee, excess gas, or per-block limit check fails
    */
   validateBlobTransactions(parentHeader: BlockHeader) {
     if (this.common.isActivatedEIP(4844)) {

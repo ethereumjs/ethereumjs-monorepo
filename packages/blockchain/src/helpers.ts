@@ -19,7 +19,8 @@ export async function genGenesisStateRoot(
 }
 
 /**
- * Returns the genesis state root if chain is well known or an empty state's root otherwise
+ * Resolve a genesis state root from {@link @ethereumjs/common!ChainGenesis} when known,
+ * otherwise compute the root of an empty genesis allocation.
  */
 export async function getGenesisStateRoot(chainId: Chain, common: Common): Promise<Uint8Array> {
   const chainGenesis = ChainGenesis[chainId]

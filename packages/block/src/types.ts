@@ -21,7 +21,7 @@ export interface BlockOptions {
   /**
    * A {@link @ethereumjs/common!Common} object defining the chain and the hardfork a block/block header belongs to.
    *
-   * Object will be internally copied so that tx behavior don't incidentally
+   * Object will be internally copied so that block behavior does not incidentally
    * change on future HF changes.
    *
    * Default: {@link @ethereumjs/common!Common} object set to `mainnet` and the HF currently defined as the default
@@ -76,7 +76,10 @@ export interface BlockOptions {
    */
   freeze?: boolean
   /**
-   *  Skip consensus format validation checks on header if set. Defaults to false.
+   * Skip extra-formal header consensus checks in {@link BlockHeader} (Clique vanity/seal layout, extra-data size).
+   *
+   * Does not skip {@link Block.validateData} trie/signature checks on full blocks.
+   * Default: `false`.
    */
   skipConsensusFormatValidation?: boolean
 }

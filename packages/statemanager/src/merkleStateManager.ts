@@ -62,10 +62,10 @@ const EMPTY_STORAGE_VALUE = new Uint8Array(0)
  * The default state manager implementation uses a
  * `@ethereumjs/mpt` trie as a data backend.
  *
- * Note that there is a `SimpleStateManager` dependency-free state
- * manager implementation available shipped with the `@ethereumjs/statemanager`
- * package which might be an alternative to this implementation
- * for many basic use cases.
+ * For dependency-free in-memory state use {@link SimpleStateManager}; for snap-scale binary
+ * ingestion use experimental {@link FlatStateManager}; for JSON-RPC pinned reads use
+ * {@link RPCStateManager}; for EIP-7864 binary trees use experimental
+ * {@link StatefulBinaryTreeStateManager}.
  */
 export class MerkleStateManager implements StateManagerInterface {
   protected _debug: Debugger
@@ -493,7 +493,10 @@ export class MerkleStateManager implements StateManagerInterface {
   }
 
   /**
-   * Writes all cache items to the trie
+   * Persist warmed account/code cache entries into the MPT and storage tries.
+   *
+   * Called automatically when the outermost {@link MerkleStateManager.commit} or
+   * {@link MerkleStateManager.revert} drops the checkpoint count to zero.
    */
   async flush(): Promise<void> {
     const codeItems = this._caches?.code?.flush() ?? []

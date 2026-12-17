@@ -1119,6 +1119,12 @@ function toWorkingNode(node: BinaryBranchNode | BinaryExtensionNode | BinaryLeaf
   }
 }
 
+/**
+ * Create a path-keyed binary Merkle Patricia trie ({@link BinaryPathMPT}).
+ *
+ * Alternative to {@link createMPT} for slab/streaming builds and EIP-1186 range proofs
+ * without hash-keyed {@link MapDB} node storage.
+ */
 export function createBinaryPathMPT(opts?: BinaryPathMPTOpts): BinaryPathMPT {
   return new BinaryPathMPT(opts)
 }
