@@ -30,6 +30,7 @@ jobs:
           cache: 'npm'
 
       - run: npm ci
+      - run: npm run build --workspaces --if-present
 
       - uses: ./.github/actions/legacy-ethereum-tests
         with:

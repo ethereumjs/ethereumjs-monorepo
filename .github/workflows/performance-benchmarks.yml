@@ -68,7 +68,7 @@ jobs:
 
       - name: Rebuild CodSpeed native module for bench Node
         if: github.event_name == 'workflow_dispatch' || steps.bench-paths.outputs.bench == 'true'
-        run: npm rebuild @codspeed/core
+        run: npm rebuild @codspeed/core --ignore-scripts=false
         working-directory: ${{ github.workspace }}
 
       - name: Run benchmarks

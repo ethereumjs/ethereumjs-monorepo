@@ -52,9 +52,8 @@ jobs:
         run: npm ci
         working-directory: ${{ github.workspace }}
 
-      # Cache hit skipped npm ci (and its postinstall build). Rebuild this commit.
+      # `.npmrc` sets `ignore-scripts=true` (no postinstall build), so always build workspaces explicitly.
       - name: Build packages
-        if: steps.npm-modules.outputs.cache-hit == 'true'
         run: npm run build --workspaces --if-present
         working-directory: ${{ github.workspace }}
 
@@ -404,7 +403,7 @@ jobs:
 
       - name: Install Dependencies (if not restored from cache)
         if: steps.dep-cache.outputs.cache-hit != 'true'
-        run: npm ci
+        run: npm ci && npm run build --workspaces --if-present
         working-directory: ${{ github.workspace }}
 
       - name: Checkout master for baseline
@@ -418,8 +417,7 @@ jobs:
         working-directory: baseline-workspace
         run: |
           echo "📦 Installing baseline dependencies..."
-          npm ci || echo "⚠️ npm ci failed, trying npm install..."
-          npm install || echo "⚠️ npm install also failed"
+          npm ci --ignore-scripts || echo "⚠️ npm ci failed"
           echo "🔨 Building baseline packages..."
           npm run build --workspaces --if-present || echo "⚠️ Build failed for some packages"
         continue-on-error: true
@@ -583,7 +581,7 @@ jobs:
           node-version: '22'
 
       - name: Rebuild CodSpeed native module for bench Node
-        run: npm rebuild @codspeed/core
+        run: npm rebuild @codspeed/core --ignore-scripts=false
         working-directory: ${{ github.workspace }}
 
       - name: Run benchmarks

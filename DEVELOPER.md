@@ -81,6 +81,8 @@ Package scripts call helpers under [`config/cli/`](./config/cli/) (`ts-compile.s
 git clone https://github.com/ethereumjs/ethereumjs-monorepo.git
 cd ethereumjs-monorepo
 npm install
+npm run build
+npm run prepare   # optional: enable local Biome pre-commit hook (.githooks)
 ```
 
 Official **TransactionTests** and legacy **BlockchainTests** from [ethereum/tests](https://github.com/ethereum/tests) are not in git. They are sparse-fetched on demand into `~/.cache/ethereumjs/legacy-ethereum-tests/` (override with `LEGACY_ETHEREUM_TESTS_CACHE`):
@@ -265,7 +267,7 @@ VM consensus runners: [packages/vm/DEVELOPER.md](./packages/vm/DEVELOPER.md).
 
 **Snippet PNGs** — release/social images from `packages/*/examples/` only (local files, Playwright screenshot). Once: `npm run install-browser-deps` and `npm run snippet:setup` (isolated syntax-highlighter install under `config/code-snippet/`). Example: `npm run snippet:png -- --file=packages/vm/examples/runTxGasDimensions.ts --out=tmp/announce/vm.png`. Output defaults to `tmp/announce/`.
 
-**npm / `.npmrc`** — `min-release-age=3` (npm 11.10+) blocks third-party versions published in the last three days under this repo. `@ethereumjs/*` is on `min-release-age-exclude` so post-publish registry smokes work the same day. To install a young **external** package from here, use `npm install … --min-release-age=0`.
+**npm / `.npmrc`** — `ignore-scripts=true` disables package lifecycle scripts (`preinstall`/`install`/`postinstall`) repo-wide (run `npm run build` after installing and `npm run prepare` once to enable `.githooks`; `scripts/lockfile-lint.js` also blocks any unexpected `hasInstallScript: true` entry in `package-lock.json`). `min-release-age=7` (npm 11.10+) blocks third-party versions published in the last seven days under this repo; `@ethereumjs/*` is on `min-release-age-exclude` so post-publish registry smokes work the same day. To install a young **external** package from here, use `npm install … --min-release-age=0`.
 
 ---
 
