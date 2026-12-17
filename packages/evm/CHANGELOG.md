@@ -6,14 +6,32 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/)
 (modification: no type change headlines) and this project adheres to
 [Semantic Versioning](http://semver.org/spec/v2.0.0.html).
 
-## Unreleased
+## 10.2.0 - 2026-12-17
 
-### `@ethereumjs/evm`
+Part of the [EthereumJS v10.2.0](https://github.com/ethereumjs/ethereumjs-monorepo/releases/tag/v10.2.0) release round.
 
-- Add structured revert decoding and static bytecode helpers for proxy targets, EIP-1967 slots, selectors, and immediate-aware instruction walking.
-- Add opt-in synchronous binary EVM interpreter (`createEVM({ binary: true })`, Frontier through Hegota, classic interpreter remains default) backed by unified `Stack`, `Memory`, flat undo-log `Journal`, `TransientStorage`, `BytecodeAnalysis`, and `EVMForkContext` primitives.
-- Binary hot-path parity on Amsterdam and Hegota: EIP-8024 stack opcodes, EIP-8038 access pricing, EIP-8037 `SSTORE` state gas, and EIP-7928 BAL recording on leaf opcodes (delegated `CALL` / `CREATE` / `SELFDESTRUCT` unchanged).
-- Binary `SLOAD`, Istanbul `SSTORE`, `BALANCE`, `EXTCODESIZE`, `EXTCODECOPY`, and `EXTCODEHASH` complete on the synchronous loop when the state manager exposes resident sync hooks.
+### Opt-in Binary EVM *(Experimental)*
+
+Opt in via `createEVM({ binary: true })` (or `BINARY_EVM=1` in Node) for a synchronous inner execution loop across Frontier through Amsterdam/Hegota, backed by unified `Stack`, `Memory`, flat undo-log `Journal`, `TransientStorage`, `BytecodeAnalysis`, and `EVMForkContext` primitives. Classic EVM remains the default, and `step` listeners, `DEBUG=ethjs`, profiler, or `customOpcodes` fall back automatically.
+
+```ts
+import { Common, Hardfork, Mainnet } from '@ethereumjs/common'
+import { createEVM } from '@ethereumjs/evm'
+
+const common = new Common({ chain: Mainnet, hardfork: Hardfork.Amsterdam })
+const evm = await createEVM({ common, binary: true })
+```
+
+### Changes
+
+- Add opt-in synchronous Binary EVM interpreter (`createEVM({ binary: true })`) with full Amsterdam/Hegota hot-path parity (EIP-8024 stack opcodes, EIP-8038 access pricing, EIP-8037 `SSTORE` state gas, EIP-7928 BAL recording) and synchronous resident state hooks for `SLOAD`/`SSTORE`/`BALANCE`/`EXTCODE*`, see PR [#4507](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4507)
+- Graduate Amsterdam opcode, gas, and state-gas semantics (`tests@v21.0.3`), fixing EIP-8038 `CREATE` preflight and EIP-8037 `REVERT` state-gas spill, see PR [#4395](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4395), [#4402](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4402), [#4519](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4519)
+- Implement live log tracing events (`evm.events.on('log')`, `LogEvent`, `LogOrigin`, `emitLog`) including EIP-7708 transfer/burn system logs and reverted frames, see PR [#4316](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4316)
+- Export EIP-8024 immediate encode/decode helpers (`encodeEIP8024SingleImmediate`, `decodeEIP8024SingleImmediate`, `isEIP8024SingleImmediateValid`, `encodeEIP8024PairImmediate`, `decodeEIP8024PairImmediate`, `isEIP8024PairImmediateValid`), see PR [#4398](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4398)
+- Export structured revert decoding (`decodeRevertReason`) and static bytecode analysis helpers (`parseEip1167Proxy`, `parseEip7702Delegation`, `hasEip1967ProxySlots`, `extractBytecodeSelectors`, `walkBytecode`, `opcodeImmediateByteCount`), see PR [#4481](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4481)
+- Use `@noble/curves` multi-scalar multiplication in `NobleBLS` precompiles and fix BLS12-381 precompile debug names, see PR [#4409](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4409), [#4498](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4498)
+- **Caveat:** Removed unshipped experimental EOF opcodes, header validation, and interpreter hooks, see PR [#4390](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4390)
+- Require Node.js ≥ 22, update `@noble/*` runtime deps to `^2.4.0`, and clean package `exports` / tarball packaging, see PR [#4385](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4385), [#4388](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4388), [#4519](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4519)
 
 ## 10.1.3 - 2026-08-21
 

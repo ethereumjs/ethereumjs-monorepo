@@ -6,14 +6,35 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/)
 (modification: no type change headlines) and this project adheres to
 [Semantic Versioning](http://semver.org/spec/v2.0.0.html).
 
-## Unreleased
+## 10.2.0 - 2026-12-17
 
-### `@ethereumjs/vm`
+Part of the [EthereumJS v10.2.0](https://github.com/ethereumjs/ethereumjs-monorepo/releases/tag/v10.2.0) release round.
 
-- Add `createVM({ binary: true })` forwarding to the nested EVM (`BINARY_EVM=1` in Node for test and consensus runner invocations).
-- Add bounded JSON-RPC state overrides, binary-search gas estimation, and EIP-2930 access-list generation helpers.
-- Fix Bloom handling for sliced custom hash output and the bitwise-OR loop bound.
-- `estimateGas()` and `createAccessList()` accept a `sender` option so unsigned transactions (the usual `eth_estimateGas` / `eth_createAccessList` input) can be simulated without overriding `getSenderAddress()`.
+### Amsterdam graduated to mainnet-scheduled
+
+The full **14-EIP `Hardfork.Amsterdam` bundle** graduates from experimental preview to **mainnet-scheduled support** — passing [tests@v21.0.3](https://github.com/ethereum/execution-specs/releases/tag/tests%40v21.0.3) (including BPO transitions) on both Classic and Binary EVM, with Sepolia (Oct 6, 2026), Hoodi (Dec 15, 2026), and Mainnet (Jan 26, 2027) schedules wired in `@ethereumjs/common`. Drop-in on Osaka and earlier hardforks; see [`packages/vm/README.md#amsterdam-hardfork`](./README.md#amsterdam-hardfork) for the full EIP table and walkthroughs.
+
+### Opt-in Binary EVM *(Experimental)*
+
+Forward `binary: true` from `createVM({ binary: true })` (or set `BINARY_EVM=1` in Node) to run the synchronous Binary EVM interpreter with identical gas, receipts, state roots, and BAL output — pairing best with `FlatStateManager` or `SimpleStateManager` (~3×–6×+ typical speedup on contract batches; classic EVM remains default).
+
+```ts
+import { Common, Hardfork, Mainnet } from '@ethereumjs/common'
+import { FlatStateManager } from '@ethereumjs/statemanager'
+import { createVM } from '@ethereumjs/vm'
+
+const common = new Common({ chain: Mainnet, hardfork: Hardfork.Amsterdam })
+const vm = await createVM({ common, stateManager: new FlatStateManager({ common }), binary: true })
+```
+
+### Changes
+
+- Graduate full 14-EIP `Hardfork.Amsterdam` support to `tests@v21.0.3` + BPO transition alignment, enforce post-execution `blockAccessListHash` validation unconditionally on Amsterdam blocks (`runBlock()`), fix BAL recording for rolled-back EIP-7702 authorizations & reverted no-op writes, and fix Amsterdam payload/header/gas edge cases, see PR [#4395](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4395), [#4402](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4402), [#4455](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4455), [#4480](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4480), [#4507](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4507), [#4519](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4519) (fixes [#4447](https://github.com/ethereumjs/ethereumjs-monorepo/issues/4447))
+- Add `createVM({ binary: true })` forwarding to the nested EVM (`BINARY_EVM=1` in Node, preserved by `vm.shallowCopy()`), see PR [#4507](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4507)
+- Export bounded JSON-RPC state overrides (`applyStateOverride`), binary-search `estimateGas()`, and EIP-2930 `createAccessList()` (including a `sender` option for unsigned RPC transactions), see PR [#4481](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4481), [#4488](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4488)
+- Reject invalid blob-tx revalidation before `BlockBuilder` commits, emit live `log` events through `vm.evm.events`, and fix `Bloom` handling for sliced custom hash output & bitwise-OR loop bounds, see PR [#4316](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4316), [#4405](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4405), [#4481](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4481)
+- **Caveat:** Removed unshipped experimental EOF trace/t8n hooks, see PR [#4390](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4390)
+- Require Node.js ≥ 22, update `@noble/hashes` to `^2.4.0`, and clean package `exports` / tarball packaging, see PR [#4385](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4385), [#4388](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4388), [#4519](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4519)
 
 ## 10.1.3 - 2026-08-21
 

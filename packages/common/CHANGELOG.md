@@ -6,17 +6,19 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/)
 (modification: no type change headlines) and this project adheres to
 [Semantic Versioning](http://semver.org/spec/v2.0.0.html).
 
-## Unreleased
+## 10.2.0 - 2026-12-17
 
-### `@ethereumjs/common`
+Part of the [EthereumJS v10.2.0](https://github.com/ethereumjs/ethereumjs-monorepo/releases/tag/v10.2.0) release round.
 
-- Optional synchronous read and write methods on `StateManagerInterface` for binary and resident state fast paths (`getBinaryAccountSync`, `getStorageSync`, `putStorageSync`, `getOriginalStorageSync`, `getCodeSync`, `putBinaryAccount`).
-- Add `PRESET_CHAIN_CONFIGS`, `findPresetChainConfig`, and `listPresetChainNames` for strict preset network lookup alongside backwards-compatible `getPresetChainConfig`.
-- Extend `parseGethGenesis` with `amsterdamTime` / `hegotaTime` fork fields and optional Amsterdam-era genesis header fields (`blobGasUsed`, `parentBeaconBlockRoot`, `blockAccessListHash`, `slotNumber`).
-- Optional `ethyBootstrapNodes` and `ethyDnsNetworks` on `ChainConfig`; `Common.ethyBootstrapNodes()` and `Common.ethyDnsNetworks()` (empty when unset).
-- Optional `beaconLightClient` chain config on Mainnet, Sepolia, Hoodi, and Holesky; `Common.beaconLightClient()`, `forkVersionAtEpoch()`, and `syncCommitteePeriodAtSlot()`.
-- `StateManagerInterface.consumeBAL` accepts optional `ConsumeBALOptions` (`shouldApplyAccount` filter).
-- Add `Common.configVersion`, `Common.paramNumber()`, and `Common.hardforkRank()` with pre-converted numeric/bigint parameter caches for fast downstream consumers.
+### Changes
+
+- Configure **`Hardfork.Amsterdam`** activation timestamps and fork hashes for **Sepolia** (active Oct 6, 2026), **Hoodi** (active Dec 15, 2026), and **Mainnet** (scheduled Jan 26, 2027, epoch `505600`), aligned with `tests@v21.0.3` and BPO schedules, see PR [#4421](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4421), [#4507](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4507), [#4519](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4519)
+- Add `Common.configVersion`, `Common.paramNumber()`, and `Common.hardforkRank()` with pre-converted numeric/bigint parameter caches for Binary EVM and fast downstream consumers, see PR [#4507](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4507)
+- Add optional synchronous read/write methods to `StateManagerInterface` (`getBinaryAccountSync`, `getStorageSync`, `putStorageSync`, `getOriginalStorageSync`, `getCodeSync`, `putBinaryAccount`) and optional `ConsumeBALOptions` (`shouldApplyAccount` filter) on `consumeBAL`, see PR [#4430](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4430), [#4507](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4507)
+- Add `beaconLightClient` chain metadata for `Mainnet`, `Sepolia`, `Hoodi`, and `Holesky` (`Common.beaconLightClient()`, `forkVersionAtEpoch()`, `syncCommitteePeriodAtSlot()`), see PR [#4431](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4431)
+- Add `PRESET_CHAIN_CONFIGS`, `findPresetChainConfig()`, and `listPresetChainNames()` for strict preset lookup; extend `parseGethGenesis()` with `amsterdamTime`/`hegotaTime` and Amsterdam genesis header fields (`blobGasUsed`, `parentBeaconBlockRoot`, `blockAccessListHash`, `slotNumber`); add optional `ethyBootstrapNodes`/`ethyDnsNetworks` on `ChainConfig`, see PR [#4487](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4487)
+- **Caveat:** Removed unshipped experimental EOF EIPs/config from the Common catalog, see PR [#4390](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4390)
+- Require Node.js ≥ 22, update `@noble/*` runtime deps to `^2.4.0`, and clean package `exports` / tarball packaging, see PR [#4385](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4385), [#4388](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4388), [#4519](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4519)
 
 ## 10.1.3 - 2026-08-21
 

@@ -6,15 +6,23 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/)
 (modification: no type change headlines) and this project adheres to
 [Semantic Versioning](http://semver.org/spec/v2.0.0.html).
 
-## Unreleased
+## 10.2.0 - 2026-12-17
 
-### `@ethereumjs/e2store`
+Part of the [EthereumJS v10.2.0](https://github.com/ethereumjs/ethereumjs-monorepo/releases/tag/v10.2.0) release round.
 
-- Restored `@ethereumjs/e2store` to the active `v10` release round.
-- **Breaking:** Removed archived-client `exportHistory.ts` (`exportEpochAsEra1` and LevelDB readers), dropping `level` (and native `classic-level` bindings) and `@ethereumjs/blockchain`.
-- **Breaking:** Replaced `micro-eth-signer` with minimal pure-TypeScript SSZ codecs backed by `@noble/hashes`; `readBeaconState()`, `readBeaconBlock()`, and `readBlocksFromEra()` now return raw decompressed SSZ `Uint8Array` payloads across all consensus forks.
-- Enabled masked CRC32C checksum verification on both compressed and uncompressed Snappy frames and propagated stream errors in `decompressData()`.
-- ERA1 and E2HS block tuple reads no longer copy the rest of the file for every entry (zero-copy views instead of copies). Iterating a full mainnet ERA1 file drops from ~9s to ~50ms, and `validateERA1()` from ~13s to ~2s. Entry `data` returned by these readers is now a view into the input bytes, as with `readEntry()`.
+### Re-activation & breaking changes (from `10.0.0`)
+
+`@ethereumjs/e2store` returns to the active `v10` release line with a lean pure-TypeScript dependency set, Snappy CRC32C checksum verification, and ~180× faster zero-copy ERA1/E2HS reads. Note two breaking removals from `10.0.0`:
+
+- **Breaking:** Removed archived-client `exportHistory.ts` (`exportEpochAsEra1` and LevelDB readers), dropping `level` (`classic-level` native bindings) and `@ethereumjs/blockchain`, see PR [#4516](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4516)
+- **Breaking:** Replaced `micro-eth-signer` with minimal pure-TypeScript SSZ codecs backed by `@noble/hashes`; `readBeaconState()`, `readBeaconBlock()`, and `readBlocksFromEra()` now return raw decompressed SSZ `Uint8Array` payloads across all consensus forks, see PR [#4516](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4516)
+
+### Changes
+
+- Switch ERA1 and E2HS block tuple reads to zero-copy views (iterating a full mainnet ERA1 file drops from ~9s to ~50ms, and `validateERA1()` from ~13s to ~2s; returned entry `data` is now a view into the input buffer, matching `readEntry()`), see PR [#4493](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4493)
+- Enable masked CRC32C checksum verification on both compressed and uncompressed Snappy frames and propagate stream errors in `decompressData()`, see PR [#4516](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4516)
+- Count ERA1 block index offsets relative to the index entry and reject truncated entries whose data ends before their declared length, see PR [#4464](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4464), [#4465](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4465)
+- Require Node.js ≥ 22, update `@noble/hashes` to `^2.5.0`, and clean package `exports` / tarball packaging, see PR [#4388](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4388), [#4516](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4516), [#4519](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4519)
 
 ## 10.0.0 - 2025-04-29
 

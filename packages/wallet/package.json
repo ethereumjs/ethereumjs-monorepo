@@ -7,9 +7,9 @@
     "wallets",
     "keys"
   ],
-  "homepage": "https://github.com/ethereumjs/ethereumjs-monorepo/packages/wallet",
+  "homepage": "https://github.com/ethereumjs/ethereumjs-monorepo/tree/master/packages/wallet#readme",
   "bugs": {
-    "url": "https://github.com/ethereumjs/ethereumjs-monorepo/issues"
+    "url": "https://github.com/ethereumjs/ethereumjs-monorepo/issues?q=is%3Aissue+label%3A%22package%3A+wallet%22"
   },
   "repository": {
     "type": "git",

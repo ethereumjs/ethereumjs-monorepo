@@ -6,15 +6,18 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/)
 (modification: no type change headlines) and this project adheres to
 [Semantic Versioning](http://semver.org/spec/v2.0.0.html).
 
-## Unreleased
+## 10.2.0 - 2026-12-17
 
-### `@ethereumjs/util`
+Part of the [EthereumJS v10.2.0](https://github.com/ethereumjs/ethereumjs-monorepo/releases/tag/v10.2.0) release round.
 
-- Faster `setLengthLeft` / `setLengthRight` padding and hex-free `bytesToBigInt` / `bigIntToBytes`; add `readBigIntFromBytes32`, `writeBigIntToBytes32`, `bigIntBitLength`, and `bigIntByteLength`.
-- Add fixed 104-byte `BinaryAccount` helpers for snap sync and flat state ingestion.
-- Add `buildLogsBloom`, wire receipt codec (`decodeWireReceipt`, `encodeCanonicalReceiptLeaf`), strict JSON-RPC quantity/data helpers, and `readResponseBytesWithLimit`; extend `fetchFromProvider` with optional body cap and RPC error check.
-- `parseRpcData()` rejects odd-length hex instead of left-padding it.
-- `eoaCode7702RecoverAuthority()` now throws on an authorization `yParity` other than 0 or 1 (27 and 28 were mapped to 0 and 1) and on an `s` above `secp256k1n / 2`, as EIP-7702 requires.
+### Changes
+
+- Add fixed 104-byte `BinaryAccount` codec (`BINARY_ACCOUNT_SIZE`, `getBinaryAccount*`/`setBinaryAccount*`, `isBinaryAccount*`) and compact binary BAL helpers (`mergeBALsBinary`, `validateBlockAccessListHashFromRLP`, `hashBlockAccessListRLP`) for flat state, snap sync, and BAL streaming, see PR [#4426](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4426), [#4451](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4451), [#4507](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4507)
+- Speed up `setLengthLeft()`/`setLengthRight()` and hex-free `bytesToBigInt()`/`bigIntToBytes()`; export 32-byte word helpers (`readBigIntFromBytes32`, `writeBigIntToBytes32`, `bigIntBitLength`, `bigIntByteLength`), see PR [#4507](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4507)
+- Export `buildLogsBloom()`, wire receipt codec (`decodeWireReceipt`, `encodeCanonicalReceiptLeaf`), strict JSON-RPC helpers (`parseRpcQuantity`, `parseRpcData` rejecting odd-length hex, `toRpcQuantity`, `toRpcData`), and `readResponseBytesWithLimit()` (extending `fetchFromProvider` with optional body cap & RPC error checks), see PR [#4481](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4481), [#4488](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4488)
+- **S0 signature & input hardening:** enforce EIP-7702 `yParity` ∈ `{0, 1}` and low-`s` in `eoaCode7702RecoverAuthority()`, enforce EIP-2 low-`s` bound in `isValidSignature()`, fix `toCompactSig()` parity bit for EIP-155 `v` and short `s`, and reject negative bigints in `bigIntToHex()`/`bigIntToBytes()`, see PR [#4393](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4393), [#4412](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4412), [#4467](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4467), [#4473](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4473)
+- Fix `compareBytes()` lexicographic ordering, `getBlobs()` useful field-element sizing, `generateAddress()` nonce leading-zero stripping, signed fixed-point decimal formatting, and BAL generation for rolled-back 7702 auths / reverted no-op writes, see PR [#4396](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4396), [#4434](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4434), [#4455](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4455), [#4479](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4479), [#4504](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4504)
+- Require Node.js ≥ 22, update `@noble/*` runtime deps to `^2.4.0`, and clean package `exports` / tarball packaging, see PR [#4385](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4385), [#4388](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4388), [#4519](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4519)
 
 ## 10.1.3 - 2026-08-21
 

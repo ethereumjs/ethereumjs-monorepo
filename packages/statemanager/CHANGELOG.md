@@ -6,17 +6,22 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/)
 (modification: no type change headlines) and this project adheres to
 [Semantic Versioning](http://semver.org/spec/v2.0.0.html).
 
-## Unreleased
+## 10.2.0 - 2026-12-17
 
-### `@ethereumjs/statemanager`
+Part of the [EthereumJS v10.2.0](https://github.com/ethereumjs/ethereumjs-monorepo/releases/tag/v10.2.0) release round.
 
-- `FlatStateManager` address- and slot-hash caches, zero-copy resident sync hooks, and single keccak per cold slot; `SimpleStateManager` O(1) lazy undo-log checkpoints with `Account` copy isolation and full sync hooks; `MerkleStateManager` warm-cache-only sync reads.
-- `OriginalStorageCache.peek` and `remember` (plus `bigint`-keyed lookup maps) for synchronous original-slot lookups without trie or network I/O.
-- Export `captureBalUndo`, `revertBalUndo`, `BalUndoRing`, `CompactHash128Set`, and `NegativeLookupBloom` for BAL reorg undo and resume-scale sets.
-- `captureBalUndo()` no longer records a failed read as "account absent" or "slot empty", which a later revert turned into a delete or a zeroed slot. `StateMissUnavailableError` keys go to the new `frame.unresolved` and are left untouched by `revertBalUndo()`; other read errors propagate.
-- `CompactHash128Set` picks slots with a random per-instance seed, and `clear()` returns to the constructor capacity instead of a fixed 1024 slots.
-- `FlatStateManager` stores accounts as 104-byte binary records; add `putSnapBinaryAccountsBatch` and `getBinaryAccountByHash`.
-- `consumeBAL()` accepts optional `shouldApplyAccount`; `FlatStateManager` pins only filtered account rows.
+### Flat & binary state fast paths *(Experimental)*
+
+`FlatStateManager` now stores fixed 104-byte binary accounts with resident synchronous hooks that power the opt-in Binary EVM (`binary: true`) and execution-free BAL sync, alongside O(1) lazy undo-log checkpoints on `SimpleStateManager` and BAL reorg undo helpers (`captureBalUndo` / `revertBalUndo` / `BalUndoRing`).
+
+### Changes
+
+- Add `FlatStateManager` *(exp.)* with 104-byte binary account storage (`putSnapBinaryAccountsBatch`, `getBinaryAccountByHash`), address/slot-hash caches, zero-copy resident sync hooks, durable dirty-overlay eviction, and open-world reorg key eviction, see PR [#4420](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4420), [#4428](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4428), [#4457](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4457), [#4462](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4462), [#4497](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4497), [#4507](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4507)
+- Upgrade `SimpleStateManager` with O(1) lazy undo-log checkpoints, `Account` copy isolation, and full sync hooks; add warm-cache-only sync reads to `MerkleStateManager` and `OriginalStorageCache.peek()`/`remember()`, see PR [#4507](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4507)
+- Export `captureBalUndo()`, `revertBalUndo()`, `BalUndoRing`, `CompactHash128Set` (with per-instance random seed & capacity-preserving `clear()`), and `NegativeLookupBloom`; track `StateMissUnavailableError` keys in `frame.unresolved` so reorg reverts never delete unreadable open-world state, see PR [#4481](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4481), [#4488](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4488)
+- Support optional `shouldApplyAccount` filtering in `consumeBAL()` (pinning only filtered rows in `FlatStateManager`), see PR [#4430](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4430)
+- Verify EIP-1186 proofs against state and storage roots, and fix `RPCStateManager.commit()` and `deleteAccount()` to include cached code and storage, see PR [#4439](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4439), [#4449](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4449), [#4470](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4470)
+- Require Node.js ≥ 22, update `@noble/hashes` to `^2.4.0`, and clean package `exports` / tarball packaging, see PR [#4385](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4385), [#4388](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4388), [#4519](https://github.com/ethereumjs/ethereumjs-monorepo/pull/4519)
 
 ## 10.1.3 - 2026-08-21
 
