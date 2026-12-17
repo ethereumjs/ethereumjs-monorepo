@@ -1,0 +1,34 @@
+---
+description: Craft, structure, and signal-density conventions for monorepo and package READMEs
+globs: README.md,packages/*/README.md
+alwaysApply: false
+---
+
+# README documentation
+
+READMEs serve two readers at once: a human scanning GitHub/npm in under a minute, and an AI coding agent pulling exact current APIs and invariants into context. High signal-to-token density wins for both.
+
+## Target shape and size
+
+Aim for **~150–350 lines** per package README (~120–170 for the root `README.md`). Flagship packages (`evm`, `vm`) may run up to ~400 lines when carrying canonical hardfork tables.
+
+1. **Header & pitch** — title, badge row, crisp 1–2 sentence pitch explaining *what this unlocks*, and 3–5 concrete highlights (no 10-emoji walls, no hardcoded bundle KB numbers that rot). Add an explicit **Experimental** callout near the top when applicable.
+2. **Install & quick start** — one modern ESM TypeScript snippet (10–25 lines, real `@ethereumjs/*` package imports, never `../src/` or `../test/`). Prefer current mainnet/upcoming forks (`Osaka` / `Amsterdam`) and EIP-1559 over legacy patterns unless showing legacy specifically.
+3. **Choose your path & core workflows** — compact decision tables ("use X when / use Y when") ordered by current relevance, not historical arrival order.
+4. **Gotchas, limitations & security model** — short, blunt invariants: defaults (`freeze`, pure-JS Noble crypto, WASM/KZG opt-in), trust assumptions, fallback triggers, or runtime constraints (Node vs browser).
+5. **Deep links & footer** — pointers to `examples/`, generated TypeDoc `./docs/README.md`, `ARCHITECTURE.md`, and license.
+
+## Embedded examples (`examples:build`)
+
+- Only embed short, high-signal examples (**≤ ~30 lines**). Keep long benchmarks, raw bytecode loops, or multi-step walkthroughs in `examples/` and link to them in one line describing what they show.
+- Never hand-edit a fenced block that starts with `// ./examples/...`; run `npm run examples:build` to sync and `npm run examples:check` to verify.
+
+## Do not
+
+- Repeat release-history boilerplate ("Summer 2023 hybrid CJS/ESM", "Spring 2025 v10 breaking release") or placeholder snippets (`@ethereumjs/[PACKAGE_NAME]`). Summarize build/browser support in 1–2 lines.
+- Duplicate full 50+ item EIP lists across `common`, `evm`, and `vm`. Keep canonical fork tracking in one home (`@ethereumjs/vm#amsterdam-hardfork`) and link to it.
+- Reference archived `packages/client` or internal working notes (e.g. `BINARY-EVM-PROGRESS.md`) that do not resolve on npm.
+
+## Finish
+
+After README edits: run `npm run examples:check` (repo root) and `npm run spellcheck:md` on touched files.
