@@ -2,22 +2,24 @@
 /**
  * GitHub Release script for EthereumJS monorepo packages (runs natively via Node 22.18+ / Node 26, no tsx)
  *
- * Creates GitHub releases for all active packages after npm releases are done.
- * Extracts release notes from CHANGELOG.md files (fails hard if a section is missing).
+ * Creates per-package GitHub releases (`@ethereumjs/<pkg>@<version>`, `--latest=false`)
+ * plus the round-level hub release (`v<version>` from root CHANGELOG.md, `--latest`).
+ * Fails hard before creating any release if a CHANGELOG section is missing or empty.
  *
  * Usage:
- *   node scripts/release-github.ts --version=<version> [--start-with=<package>] [--yes] [--interactive]
+ *   node scripts/release-github.ts --version=<version> [--start-with=<package|round>] [--yes] [--interactive]
  *
  * Examples:
  *   node scripts/release-github.ts --version=10.2.0
  *   node scripts/release-github.ts --version=10.2.0 --yes
  *   node scripts/release-github.ts --version=10.2.0 --start-with=evm
+ *   node scripts/release-github.ts --version=10.2.0 --start-with=round
  *
  * Options:
- *   --version=<version>    Version to release (required)
- *   --start-with=<package> Package to start with (for resuming interrupted releases)
- *   --yes, -y              Skip upfront confirmation and create all queued releases
- *   --interactive, -i      Confirm each package release individually
+ *   --version=<version>           Version to release (required)
+ *   --start-with=<package|round>  Resume from a package in ACTIVE_PACKAGES, or "round" for the hub only
+ *   --yes, -y                     Create all queued releases without prompting
+ *   --interactive, -i             Confirm each release one by one
  *
  * Authentication:
  *   Set GITHUB_TOKEN environment variable or be authenticated via `gh` CLI.
@@ -35,6 +37,7 @@ import { ACTIVE_PACKAGES, INDEPENDENT_PACKAGES } from './release-packages.ts'
 const REPO_OWNER = 'ethereumjs'
 const REPO_NAME = 'ethereumjs-monorepo'
 const TARGET_BRANCH = 'master'
+const ROUND_SENTINEL = 'round'
 
 interface ParsedArgs {
   version: string
@@ -44,24 +47,26 @@ interface ParsedArgs {
 }
 
 interface PreparedRelease {
-  packageName: string
-  fullPackageName: string
+  key: string
   tag: string
   title: string
+  latest: boolean
   releaseNotes: string
 }
 
 function printUsage(): void {
   console.error(
-    'Usage: node scripts/release-github.ts --version=<version> [--start-with=<package>] [--yes] [--interactive]',
+    'Usage: node scripts/release-github.ts --version=<version> [--start-with=<package|round>] [--yes] [--interactive]',
   )
   console.error('')
   console.error('Options:')
-  console.error('  --version=<version>    Version to release (required)')
-  console.error('  --start-with=<package> Package to start with (for resuming interrupted releases)')
-  console.error('  --yes, -y              Create all releases without prompting')
-  console.error('  --interactive, -i      Confirm each package release one by one')
-  console.error('  -h, --help             Show this help message')
+  console.error('  --version=<version>           Version to release (required)')
+  console.error(
+    '  --start-with=<package|round>  Resume from an active package, or "round" for the hub release only',
+  )
+  console.error('  --yes, -y                     Create all releases without prompting')
+  console.error('  --interactive, -i             Confirm each release one by one')
+  console.error('  -h, --help                    Show this help message')
   console.error('')
   console.error('Authentication:')
   console.error('  Set GITHUB_TOKEN environment variable or be authenticated via `gh` CLI.')
@@ -94,9 +99,9 @@ function parseArgs(): ParsedArgs {
     )
     process.exit(1)
   }
-  if (startWith && !ACTIVE_PACKAGES.includes(startWith)) {
-    console.error(`Error: Unknown package "${startWith}"`)
-    console.error(`Valid packages: ${ACTIVE_PACKAGES.join(', ')}`)
+  if (startWith && startWith !== ROUND_SENTINEL && !ACTIVE_PACKAGES.includes(startWith)) {
+    console.error(`Error: Unknown --start-with target "${startWith}"`)
+    console.error(`Valid targets: ${ACTIVE_PACKAGES.join(', ')}, ${ROUND_SENTINEL}`)
     process.exit(1)
   }
 
@@ -109,10 +114,10 @@ async function prompt(question: string): Promise<string> {
     output: process.stdout,
   })
 
-  return new Promise((resolve) => {
+  return new Promise((resolvePrompt) => {
     rl.question(question, (answer) => {
       rl.close()
-      resolve(answer.trim().toLowerCase())
+      resolvePrompt(answer.trim().toLowerCase())
     })
   })
 }
@@ -123,7 +128,8 @@ async function confirm(message: string): Promise<boolean> {
 }
 
 /**
- * Extract release notes for a specific version from CHANGELOG.md.
+ * Extract release notes for a specific version from a CHANGELOG.md file.
+ * Accepts `## 10.2.0 - 2026-12-17` or `## v10.2.0 - 2026-12-17`.
  * Throws if the version header is missing or has an empty body.
  */
 export function extractReleaseNotes(changelogPath: string, version: string): string {
@@ -139,7 +145,9 @@ export function extractReleaseNotes(changelogPath: string, version: string): str
       if (capturing) {
         break
       }
-      const versionMatch = line.match(/^## (\d+\.\d+\.\d+(?:-[^\s]+)?)\s*-\s*\d{4}-\d{2}-\d{2}\s*$/)
+      const versionMatch = line.match(
+        /^## v?(\d+\.\d+\.\d+(?:-[^\s]+)?)\s*-\s*\d{4}-\d{2}-\d{2}\s*$/,
+      )
       if (versionMatch && versionMatch[1] === version) {
         foundHeader = true
         capturing = true
@@ -171,7 +179,7 @@ export function extractReleaseNotes(changelogPath: string, version: string): str
 }
 
 function createGitHubRelease(release: PreparedRelease, tempDir: string): void {
-  const notesFile = join(tempDir, `${release.packageName}.md`)
+  const notesFile = join(tempDir, `${release.key}.md`)
   writeFileSync(notesFile, release.releaseNotes, 'utf-8')
 
   const result = spawnSync(
@@ -186,6 +194,7 @@ function createGitHubRelease(release: PreparedRelease, tempDir: string): void {
       release.title,
       '--target',
       TARGET_BRANCH,
+      `--latest=${release.latest ? 'true' : 'false'}`,
       '--notes-file',
       notesFile,
     ],
@@ -221,28 +230,46 @@ async function main(): Promise<void> {
   const rootPath = process.cwd()
   const packagesPath = join(rootPath, 'packages')
 
-  const packagesToProcess = startWith
-    ? ACTIVE_PACKAGES.slice(ACTIVE_PACKAGES.indexOf(startWith))
-    : [...ACTIVE_PACKAGES]
+  const packagesToProcess =
+    startWith === ROUND_SENTINEL
+      ? []
+      : startWith
+        ? ACTIVE_PACKAGES.slice(ACTIVE_PACKAGES.indexOf(startWith))
+        : [...ACTIVE_PACKAGES]
 
-  // Validate and load every CHANGELOG section before creating any release.
+  // Validate and load every CHANGELOG section (packages + root round hub) before creating any release.
   const prepared: PreparedRelease[] = []
   const validationErrors: string[] = []
+
   for (const packageName of packagesToProcess) {
     const changelogPath = join(packagesPath, packageName, 'CHANGELOG.md')
     try {
       const releaseNotes = extractReleaseNotes(changelogPath, version)
       const fullPackageName = `@ethereumjs/${packageName}`
       prepared.push({
-        packageName,
-        fullPackageName,
+        key: packageName,
         tag: `${fullPackageName}@${version}`,
         title: `${fullPackageName} v${version}`,
+        latest: false,
         releaseNotes,
       })
     } catch (error) {
       validationErrors.push(`  - ${packageName}: ${(error as Error).message}`)
     }
+  }
+
+  const rootChangelogPath = join(rootPath, 'CHANGELOG.md')
+  try {
+    const roundNotes = extractReleaseNotes(rootChangelogPath, version)
+    prepared.push({
+      key: ROUND_SENTINEL,
+      tag: `v${version}`,
+      title: `EthereumJS v${version}`,
+      latest: true,
+      releaseNotes: roundNotes,
+    })
+  } catch (error) {
+    validationErrors.push(`  - root CHANGELOG.md (round hub): ${(error as Error).message}`)
   }
 
   if (validationErrors.length > 0) {
@@ -258,18 +285,19 @@ async function main(): Promise<void> {
   for (const rel of prepared) {
     const lineCount = rel.releaseNotes.split('\n').length
     const firstLine = rel.releaseNotes.split('\n').find((l) => l.trim().length > 0) ?? ''
-    const preview = firstLine.length > 60 ? `${firstLine.slice(0, 57)}...` : firstLine
-    console.log(`  - ${rel.tag} (${lineCount} lines) — ${preview}`)
+    const preview = firstLine.length > 56 ? `${firstLine.slice(0, 53)}...` : firstLine
+    const latestBadge = rel.latest ? ' [LATEST]' : ''
+    console.log(`  - ${rel.tag}${latestBadge} (${lineCount} lines) — ${preview}`)
   }
   console.log('')
 
-  let perPackageConfirm = interactive
+  let perReleaseConfirm = interactive
   if (!yes && !interactive) {
     const answer = await prompt(
       `Create all ${prepared.length} GitHub release(s)? [y/N/i(nteractive)] `,
     )
     if (answer === 'i' || answer === 'interactive') {
-      perPackageConfirm = true
+      perReleaseConfirm = true
     } else if (answer !== 'y' && answer !== 'yes') {
       console.log('Aborted.\n')
       process.exit(0)
@@ -285,10 +313,10 @@ async function main(): Promise<void> {
     for (let i = 0; i < prepared.length; i++) {
       const rel = prepared[i]
       console.log(`\n${'─'.repeat(50)}`)
-      console.log(`📦 ${rel.tag} (${i + 1}/${prepared.length})`)
+      console.log(`📦 ${rel.tag}${rel.latest ? ' [LATEST]' : ''} (${i + 1}/${prepared.length})`)
       console.log('─'.repeat(50))
 
-      if (perPackageConfirm) {
+      if (perReleaseConfirm) {
         const ok = await confirm(`  Create release ${rel.tag}?`)
         if (!ok) {
           console.log('  ⏭️  Skipped')
@@ -307,10 +335,10 @@ async function main(): Promise<void> {
 
         const next = prepared[i + 1]
         if (next && !yes) {
-          const cont = await confirm('\n  Continue with remaining packages?')
+          const cont = await confirm('\n  Continue with remaining releases?')
           if (!cont) {
             console.log(
-              `\n  To resume, run: node scripts/release-github.ts --version=${version} --start-with=${next.packageName}`,
+              `\n  To resume, run: node scripts/release-github.ts --version=${version} --start-with=${next.key}`,
             )
             break
           }

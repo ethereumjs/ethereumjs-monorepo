@@ -211,7 +211,22 @@ function runPre(version: string, fast: boolean): void {
     errors.push('package-lock.json: file not found')
   }
 
-  // 4. CHANGELOG presence, section extraction, and cleared ## Unreleased
+  // 4. Root round-hub CHANGELOG + per-package CHANGELOGs (and cleared ## Unreleased)
+  const rootChangelogPath = join(REPO_ROOT, 'CHANGELOG.md')
+  if (!existsSync(rootChangelogPath)) {
+    errors.push('CHANGELOG.md (root round hub): file missing')
+  } else {
+    try {
+      extractReleaseNotes(rootChangelogPath, version)
+    } catch (error) {
+      errors.push(`CHANGELOG.md (root round hub): ${(error as Error).message}`)
+    }
+    const unreleasedErr = checkUnreleasedEmpty(rootChangelogPath)
+    if (unreleasedErr) {
+      errors.push(`CHANGELOG.md (root round hub): ${unreleasedErr}`)
+    }
+  }
+
   for (const pkg of ACTIVE_PACKAGES) {
     const changelogPath = join(REPO_ROOT, 'packages', pkg, 'CHANGELOG.md')
     if (!existsSync(changelogPath)) {
@@ -295,8 +310,8 @@ function runPost(version: string, skipSmoke: boolean): void {
     }
   }
 
-  // 2. GitHub releases check
-  console.log(`\n🔍 Checking GitHub releases for ${ACTIVE_PACKAGES.length} active packages...`)
+  // 2. GitHub releases check (per-package + round hub v<version> as Latest)
+  console.log(`\n🔍 Checking GitHub releases for ${ACTIVE_PACKAGES.length} active packages + round hub...`)
   for (const pkg of ACTIVE_PACKAGES) {
     const tag = `@ethereumjs/${pkg}@${version}`
     const res = spawnSync(
@@ -320,6 +335,37 @@ function runPost(version: string, skipSmoke: boolean): void {
       }
     } catch {
       errors.push(`github: failed to parse release metadata for ${tag}`)
+    }
+  }
+
+  const roundTag = `v${version}`
+  const roundRes = spawnSync(
+    'gh',
+    ['release', 'view', roundTag, '--repo', REPO_SLUG, '--json', 'tagName,body,isLatest'],
+    { encoding: 'utf-8', stdio: 'pipe' },
+  )
+  if (roundRes.status !== 0) {
+    console.error(`  ❌ ${roundTag}: missing round-level GitHub release`)
+    errors.push(`github: missing round hub release ${roundTag}`)
+  } else {
+    try {
+      const parsed = JSON.parse(roundRes.stdout) as {
+        tagName?: string
+        body?: string
+        isLatest?: boolean
+      }
+      const body = (parsed.body ?? '').trim()
+      if (body.length === 0 || body === `Release ${version}`) {
+        console.error(`  ❌ ${roundTag}: round hub release body is empty or placeholder`)
+        errors.push(`github: ${roundTag} has empty/placeholder release notes`)
+      } else if (!parsed.isLatest) {
+        console.error(`  ❌ ${roundTag}: exists but is not marked Latest`)
+        errors.push(`github: ${roundTag} is not marked Latest`)
+      } else {
+        console.log(`  ✅ ${roundTag} [LATEST] (${body.split('\n').length} lines)`)
+      }
+    } catch {
+      errors.push(`github: failed to parse round hub metadata for ${roundTag}`)
     }
   }
 
