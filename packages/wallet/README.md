@@ -6,29 +6,14 @@
 [![Code Coverage][coverage-badge]][coverage-link]
 [![Discord][discord-badge]][discord-link]
 
-| Lightweight Ethereum key and keystore utilities. |
-| ------------------------------------------------ |
+Lightweight Ethereum **key management**, **BIP-32/BIP-39 HD derivation**, **Web3 Secret Storage (V3) keystore encryption**, and legacy wallet import — pure TypeScript, browser-ready, built directly on audited `@noble/*` and `@scure/*` primitives.
 
-> **Note:** This package is currently marked **deprecated** (limited maintenance, Ethers/Viem cover most wallet UX). It remains in the monorepo for key import/export, keystore compatibility, and potential future reactivation — bugfixes and example coverage are still maintained.
+- **Key & address primitives** — generate random or vanity keys, import raw or extended keys (`xprv`/`xpub`), derive EIP-55 checksummed addresses
+- **Go-Ethereum compatible V3 keystores** — encrypt and decrypt Web3 Secret Storage (`scrypt` or `pbkdf2`, `aes-128-ctr`) with constant-time MAC verification
+- **BIP-32 / BIP-39 HD wallets** — derive standard Ethereum paths (`m/44'/60'/0'/0/n`) via the `hdkey` submodule
+- **Minimal pure-JS supply chain** — direct `@noble/hashes`, `@noble/ciphers`, `@scure/base`, and `@scure/bip32` only; zero WASM, zero native addons
 
-Runnable examples live in [`examples/`](./examples/).
-
-**Scope:** key creation, BIP32 HD keys, third-party wallet import, Web3 Secret Storage (v3) encrypt/decrypt. Transaction signing is delegated to [@ethereumjs/tx](../tx) via `wallet.getPrivateKey()`.
-
-## Table of Contents
-
-- [Installation](#installation)
-- [Getting Started](#getting-started)
-- [Private Key and Address](#private-key-and-address)
-- [Keystore (Web3 Secret Storage)](#keystore-web3-secret-storage)
-- [Sign with @ethereumjs/tx](#sign-with-ethereumjstx)
-- [HD Wallets (BIP32)](#hd-wallets-bip32)
-- [Third-Party Import](#third-party-import)
-- [Keystore Options](#keystore-options)
-- [Browser](#browser)
-- [API](#api)
-- [EthereumJS](#ethereumjs)
-- [License](#license)
+Runnable examples live in [`examples/`](./examples/). Transaction signing is delegated to [`@ethereumjs/tx`](../tx/README.md) via `wallet.getPrivateKey()`.
 
 ## Installation
 
@@ -36,7 +21,7 @@ Runnable examples live in [`examples/`](./examples/).
 npm install @ethereumjs/wallet
 ```
 
-## Getting Started
+## Quick start
 
 ```ts
 // ./examples/wallet.ts
@@ -49,7 +34,7 @@ console.log(wallet.getAddressString()) // should output an Ethereum address
 
 ## Private Key and Address
 
-Import from an existing private key or read keys back for signing:
+Import an existing private key (or use `Wallet.fromPublicKey()`, `Wallet.fromExtendedPrivateKey()`, `Wallet.fromExtendedPublicKey()`):
 
 ```ts
 // ./examples/fromPrivateKey.ts
@@ -63,11 +48,9 @@ const wallet = Wallet.fromPrivateKey(
 console.log(`Address from private key: ${wallet.getAddressString()}`)
 ```
 
-Also: `Wallet.fromPublicKey()`, `Wallet.fromExtendedPrivateKey()`, `Wallet.fromExtendedPublicKey()`.
+## Keystore (Web3 Secret Storage V3)
 
-## Keystore (Web3 Secret Storage)
-
-Encrypt to v3 JSON keystore and decrypt back (scrypt by default, Go-Ethereum compatible):
+Encrypt to a V3 JSON keystore and decrypt back (`scrypt` by default, Go-Ethereum aligned `n = 262144`, `r = 8`, `p = 1`):
 
 ```ts
 // ./examples/keystoreV3.ts
@@ -88,11 +71,17 @@ const main = async () => {
 void main()
 ```
 
-String variant: `toV3String()` / `Wallet.fromV3(JSON.parse(str), password)`.
+| Option | Default | Notes |
+| --- | --- | --- |
+| `kdf` | `'scrypt'` | `'scrypt'` or `'pbkdf2'` |
+| `cipher` | `'aes-128-ctr'` | Symmetric cipher for ciphertext |
+| `dklen` | `32` | Minimum `32` bytes (16-byte AES key + 16-byte MAC key) |
+| `n`, `r`, `p` / `c` | `262144`, `8`, `1` / `262144` | Positive integer KDF work factors |
+| `salt`, `iv`, `uuid` | Random bytes | Hex string or `Uint8Array` (input object is never mutated) |
 
-## Sign with @ethereumjs/tx
+String helpers: `toV3String()` / `Wallet.fromV3(jsonOrString, password, nonStrict?)`, plus `getV3Filename(timestamp?)`, `Wallet.fromV1()`, and `Wallet.fromEthSale()`.
 
-This library does not sign transactions itself — pass the private key to `@ethereumjs/tx`:
+## Sign with `@ethereumjs/tx`
 
 ```ts
 // ./examples/signWithTx.ts
@@ -125,9 +114,9 @@ const main = async () => {
 void main()
 ```
 
-## HD Wallets (BIP32)
+## HD Wallets (BIP-32 / BIP-39)
 
-Mnemonic → BIP32 tree via the `hdkey` submodule:
+Derive hierarchical keys from a mnemonic, master seed, or extended key via `hdkey`:
 
 ```ts
 // ./examples/hdKey.ts
@@ -161,7 +150,7 @@ Also: `fromMasterSeed()`, `fromExtendedKey()`, `deriveChild()`, `privateExtended
 
 ## Third-Party Import
 
-Import legacy third-party wallet formats:
+Import legacy third-party formats (`fromEtherWallet`, `fromEtherCamp`, `fromQuorumWallet`):
 
 ```ts
 // ./examples/thirdparty.ts
@@ -172,32 +161,12 @@ const wallet = thirdparty.fromQuorumWallet('mySecretQuorumWalletPassphrase', 'my
 console.log(wallet.getAddressString()) // An Ethereum address
 ```
 
-## Keystore Options
+## API & browser
 
-`toV3(password, opts?)` accepts fine-grained serialization parameters:
-
-| Option | Description |
-| --- | --- |
-| `kdf` | `scrypt` (default) or `pbkdf2` |
-| `cipher` | Default `aes-128-ctr` |
-| `dklen` | Derived key length (default `32`) |
-| `salt`, `iv`, `uuid` | Random if omitted |
-
-Scrypt defaults (Go-Ethereum aligned): `n=262144`, `r=8`, `p=1`.
-
-## Browser
-
-Hybrid ESM/CJS builds are provided. See [./examples/browser.html](./examples/browser.html).
-
-Legacy CommonJS examples: [`wallet.cjs`](./examples/wallet.cjs), [`hdKey.cjs`](./examples/hdKey.cjs), [`thirdparty.cjs`](./examples/thirdparty.cjs).
-
-## API
-
-Generated docs: [Wallet](./docs/classes/Wallet.md), [EthereumHDKey](./docs/@ethereumjs/namespaces/hdkey/classes/EthereumHDKey.md).
-
-## EthereumJS
-
-The `EthereumJS` GitHub organization and its repositories are managed by members of the former Ethereum Foundation JavaScript team and the broader Ethereum community. If you want to join for work or carry out improvements on the libraries see the [developer docs](../../DEVELOPER.md) for an overview of current standards and tools and review our [code of conduct](../../CODE_OF_CONDUCT.md).
+- Generated TypeDoc: [Wallet](./docs/classes/Wallet.md) · [EthereumHDKey](./docs/@ethereumjs/namespaces/hdkey/classes/EthereumHDKey.md)
+- Dual ESM/CJS builds (`dist/esm/`, `dist/cjs/`) · pure-JS browser-ready ([`examples/browser.html`](./examples/browser.html)) · Node.js ≥ 22
+- Legacy CommonJS examples: [`wallet.cjs`](./examples/wallet.cjs) · [`hdKey.cjs`](./examples/hdKey.cjs) · [`thirdparty.cjs`](./examples/thirdparty.cjs)
+- Monorepo overview & architecture: [README](../../README.md) · [ARCHITECTURE.md](../../ARCHITECTURE.md) · [DEVELOPER.md](../../DEVELOPER.md)
 
 ## License
 

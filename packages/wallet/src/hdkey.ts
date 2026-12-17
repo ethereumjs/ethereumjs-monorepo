@@ -1,10 +1,20 @@
 // cspell:ignore xprv xpub
 
-import { EthereumJSErrorWithoutCode } from '@ethereumjs/util'
-import { mnemonicToSeedSync } from 'ethereum-cryptography/bip39/index.js'
-import { HDKey } from 'ethereum-cryptography/hdkey.js'
+import { EthereumJSErrorWithoutCode, utf8ToBytes } from '@ethereumjs/util'
+import { pbkdf2 } from '@noble/hashes/pbkdf2.js'
+import { sha512 } from '@noble/hashes/sha2.js'
+import { HDKey } from '@scure/bip32'
 
 import { Wallet } from './wallet.ts'
+
+function mnemonicToSeedSync(mnemonic: string, passphrase = ''): Uint8Array {
+  return pbkdf2(
+    sha512,
+    utf8ToBytes(mnemonic.normalize('NFKD')),
+    utf8ToBytes(`mnemonic${passphrase.normalize('NFKD')}`),
+    { c: 2048, dkLen: 64 },
+  )
+}
 
 export class EthereumHDKey {
   private readonly _hdkey: HDKey
@@ -19,7 +29,7 @@ export class EthereumHDKey {
   }
 
   /**
-   * Creates an instance based on BIP39 mnemonic phrases
+   * Creates an instance based on BIP39 mnemonic phrases.
    */
   public static fromMnemonic(mnemonic: string, passphrase?: string): EthereumHDKey {
     return EthereumHDKey.fromMasterSeed(mnemonicToSeedSync(mnemonic, passphrase))
@@ -33,7 +43,7 @@ export class EthereumHDKey {
   }
 
   /**
-   * Returns a BIP32 extended private key (xprv)
+   * Returns a BIP32 extended private key (xprv).
    */
   public privateExtendedKey(): string {
     if (!this._hdkey.privateExtendedKey) {
@@ -43,28 +53,28 @@ export class EthereumHDKey {
   }
 
   /**
-   * Return a BIP32 extended public key (xpub)
+   * Return a BIP32 extended public key (xpub).
    */
   public publicExtendedKey(): string {
     return this._hdkey.publicExtendedKey
   }
 
   /**
-   * Derives a node based on a path (e.g. m/44'/0'/0/1)
+   * Derives a node based on a path (e.g. m/44'/0'/0/1).
    */
   public derivePath(path: string): EthereumHDKey {
     return new EthereumHDKey(this._hdkey.derive(path))
   }
 
   /**
-   * Derive a node based on a child index
+   * Derive a node based on a child index.
    */
   public deriveChild(index: number): EthereumHDKey {
     return new EthereumHDKey(this._hdkey.deriveChild(index))
   }
 
   /**
-   * Return a `Wallet` instance as seen above
+   * Return a `Wallet` instance for the current HD key node.
    */
   public getWallet(): Wallet {
     if (this._hdkey.privateKey) {

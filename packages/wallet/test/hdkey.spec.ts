@@ -1,4 +1,5 @@
 import { hexToBytes } from '@ethereumjs/util'
+import { HDNodeWallet } from 'ethers'
 import { assert, describe, it } from 'vitest'
 
 import { EthereumHDKey } from '../src/hdkey.ts'
@@ -25,6 +26,13 @@ describe('HD Key tests', () => {
 
     assert.strictEqual(wallet.getPrivateKeyString(), fixturePrivateKey)
     assert.strictEqual(wallet.getAddressString(), fixtureAddress)
+
+    const withPass = EthereumHDKey.fromMnemonic(fixtureMnemonic, 'TREZOR')
+      .derivePath(path)
+      .getWallet()
+    const ethersWithPass = HDNodeWallet.fromPhrase(fixtureMnemonic, 'TREZOR', path)
+    assert.strictEqual(withPass.getPrivateKeyString(), ethersWithPass.privateKey)
+    assert.strictEqual(withPass.getAddressString(), ethersWithPass.address.toLowerCase())
   }, 30000)
 
   it('.privateExtendedKey()', () => {

@@ -25,8 +25,6 @@ Trust tiers for library code: [security.mdc](security.mdc). CI audit job: [ci.md
 | CI actions | `.github/workflows/` | Third-party Actions, pinned to a commit SHA. Local actions stay under `.github/actions/`. |
 | Archived | `archive/*/package.json.stale` | Frozen. Not a live manifest. Not an audit or inventory source. |
 
-Deprecated `wallet`: no new runtime deps ([security.mdc](security.mdc) S4).
-
 ## Dev dependencies
 
 The shared toolchain stays in the root manifest only: lint, format, the test runner, TypeScript, docs, repo scripts, unpublished workspace test data (`@ethereumjs/testdata`), shared opt-in crypto helpers (`micro-eth-signer`, `@paulmillr/trusted-setups`, `kzg-wasm`, `@awasm/noble` for the customCrypto example), and other test or example helpers used across packages. Packages do not redeclare those.

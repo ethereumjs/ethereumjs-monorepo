@@ -6,12 +6,13 @@ import {
   unprefixedHexToBytes,
   utf8ToBytes,
 } from '@ethereumjs/util'
+import { md5 } from '@noble/hashes/legacy.js'
+import { pbkdf2 } from '@noble/hashes/pbkdf2.js'
+import { sha256 } from '@noble/hashes/sha2.js'
 import { keccak_256 } from '@noble/hashes/sha3.js'
 import { base64 } from '@scure/base'
-import { decrypt } from 'ethereum-cryptography/aes.js'
-import { pbkdf2Sync } from 'ethereum-cryptography/pbkdf2.js'
-import { md5 } from 'js-md5'
 
+import { decrypt } from './aes.ts'
 import { Wallet } from './wallet.ts'
 
 // evp_kdf
@@ -49,9 +50,7 @@ function mergeEvpKdfOptsWithDefaults(opts?: Partial<EvpKdfOpts>): EvpKdfOpts {
  * - keysize - desired key size
  * - ivsize - desired IV size
  *
- * Algorithm form https://www.openssl.org/docs/manmaster/crypto/EVP_BytesToKey.html
- *
- * FIXME: not optimized at all
+ * Algorithm from https://www.openssl.org/docs/manmaster/crypto/EVP_BytesToKey.html
  */
 function evp_kdf(data: Uint8Array, salt: Uint8Array, opts?: Partial<EvpKdfOpts>) {
   const params = mergeEvpKdfOptsWithDefaults(opts)
@@ -60,18 +59,12 @@ function evp_kdf(data: Uint8Array, salt: Uint8Array, opts?: Partial<EvpKdfOpts>)
   function iter(block: Uint8Array) {
     if (params.digest !== 'md5')
       throw EthereumJSErrorWithoutCode('Only md5 is supported in evp_kdf')
-    let hash = md5.create()
-    hash.update(block)
-    hash.update(data)
-    hash.update(salt)
-    block = Uint8Array.from(hash.array())
+    let digest = md5.create().update(block).update(data).update(salt).digest()
 
     for (let i = 1, len = params.count; i < len; i++) {
-      hash = md5.create()
-      hash.update(block)
-      block = new Uint8Array(hash.arrayBuffer())
+      digest = md5(digest)
     }
-    return block
+    return digest
   }
 
   const ret: Uint8Array[] = []
@@ -99,15 +92,6 @@ function decodeCryptojsSalt(input: string): { ciphertext: Uint8Array; salt?: Uin
   }
   return { ciphertext }
 }
-
-// {
-//   "address": "0x169aab499b549eac087035e640d3f7d882ef5e2d",
-//   "encrypted": true,
-//   "locked": true,
-//   "hash": "342f636d174cc1caa49ce16e5b257877191b663e0af0271d2ea03ac7e139317d",
-//   "private": "U2FsdGVkX19ZrornRBIfl1IDdcj6S9YywY8EgOeOtLj2DHybM/CHL4Jl0jcwjT+36kDnjj+qEfUBu6J1mGQF/fNcD/TsAUgGUTEUEOsP1CKDvNHfLmWLIfxqnYHhHsG5",
-//   "public": "U2FsdGVkX19EaDNK52q7LEz3hL/VR3dYW5VcoP04tcVKNS0Q3JINpM4XzttRJCBtq4g22hNDrOR8RWyHuh3nPo0pRSe9r5AUfEiCLaMBAhI16kf2KqCA8ah4brkya9ZLECdIl0HDTMYfDASBnyNXd87qodt46U0vdRT3PppK+9hsyqP8yqm9kFcWqMHktqubBE937LIU0W22Rfw6cJRwIw=="
-// }
 
 export interface EtherWalletOptions {
   address: string
@@ -170,14 +154,14 @@ export async function fromEtherWallet(
 }
 
 /**
- * Third Party API: Import a brain wallet used by Ether.Camp
+ * Third Party API: Import a brain wallet used by Ether.Camp.
  */
 export function fromEtherCamp(passphrase: string): Wallet {
   return new Wallet(keccak_256(utf8ToBytes(passphrase)))
 }
 
 /**
- * Third Party API: Import a brain wallet used by Quorum Wallet
+ * Third Party API: Import a brain wallet used by Quorum Wallet.
  */
 export function fromQuorumWallet(passphrase: string, userid: string): Wallet {
   if (passphrase.length < 10) {
@@ -188,7 +172,7 @@ export function fromQuorumWallet(passphrase: string, userid: string): Wallet {
   }
 
   const merged = utf8ToBytes(passphrase + userid)
-  const seed = pbkdf2Sync(merged, merged, 2000, 32, 'sha256')
+  const seed = pbkdf2(sha256, merged, merged, { c: 2000, dkLen: 32 })
   return new Wallet(seed)
 }
 
