@@ -8,7 +8,11 @@ import { runBlockchainTest } from './legacyBlockchainRunner.ts'
 import type { KZG as microEthKZG } from 'micro-eth-signer/kzg.js'
 import type { BlockchainTestFixtureData, ConsensusTestCase } from '../types.ts'
 
-export async function runLegacyBlockchainTest(testCase: ConsensusTestCase, kzg: microEthKZG) {
+export async function runLegacyBlockchainTest(
+  testCase: ConsensusTestCase,
+  kzg: microEthKZG,
+  binary = false,
+) {
   const network = cliForkToLegacyNetwork(testCase.fork)
   const common = getCommon(network, kzg)
   const options = {
@@ -19,6 +23,7 @@ export async function runLegacyBlockchainTest(testCase: ConsensusTestCase, kzg: 
     profile: false,
     debug: false,
     testCount: 0,
+    binary,
   }
   await runBlockchainTest(options, testCase.data as BlockchainTestFixtureData)
 }

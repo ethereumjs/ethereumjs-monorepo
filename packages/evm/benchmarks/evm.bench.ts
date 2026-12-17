@@ -29,6 +29,7 @@ const contract = createAddressFromString('0x' + 'cc'.repeat(20))
 const caller = createAddressFromString('0x' + 'ee'.repeat(20))
 
 const evm = await createEVM({ common })
+const binaryArithmeticEvm = await createEVM({ common, binary: true })
 const precompiles = getActivePrecompiles(common)
 const sha256Pre = precompiles.get('0000000000000000000000000000000000000002')!
 const bn254AddPre = precompiles.get('0000000000000000000000000000000000000006')!
@@ -40,9 +41,21 @@ await warmStorageEvm.stateManager.putAccount(contract, new Account(undefined, Bi
 await warmStorageEvm.stateManager.putCode(contract, WARM_SLOAD_CODE)
 await warmStorageEvm.stateManager.putStorage(contract, new Uint8Array(32), hexToBytes('0x01'))
 
+const binaryWarmSloadEvm = await createEVM({ common, binary: true })
+await binaryWarmSloadEvm.stateManager.putAccount(contract, new Account(undefined, BigInt(1e18)))
+await binaryWarmSloadEvm.stateManager.putCode(contract, WARM_SLOAD_CODE)
+await binaryWarmSloadEvm.stateManager.putStorage(contract, new Uint8Array(32), hexToBytes('0x01'))
+
 describe('evm', () => {
   bench('evm arithmetic loop', async () => {
     await evm.runCode!({
+      code: ARITHMETIC_CODE,
+      gasLimit: BigInt(1_000_000),
+    })
+  })
+
+  bench('evm binary arithmetic loop', async () => {
+    await binaryArithmeticEvm.runCode!({
       code: ARITHMETIC_CODE,
       gasLimit: BigInt(1_000_000),
     })
@@ -63,8 +76,27 @@ describe('evm', () => {
     })
   })
 
+  bench('evm binary warm sload', async () => {
+    await binaryWarmSloadEvm.runCode!({
+      code: WARM_SLOAD_CODE,
+      to: contract,
+      gasLimit: BigInt(1_000_000),
+    })
+  })
+
   bench('evm warm sstore', async () => {
     const local = await createEVM({ common })
+    await local.stateManager.putAccount(contract, new Account(undefined, BigInt(1e18)))
+    await local.stateManager.putCode(contract, WARM_SSTORE_CODE)
+    await local.runCode!({
+      code: WARM_SSTORE_CODE,
+      to: contract,
+      gasLimit: BigInt(1_000_000),
+    })
+  })
+
+  bench('evm binary warm sstore', async () => {
+    const local = await createEVM({ common, binary: true })
     await local.stateManager.putAccount(contract, new Account(undefined, BigInt(1e18)))
     await local.stateManager.putCode(contract, WARM_SSTORE_CODE)
     await local.runCode!({
@@ -77,6 +109,18 @@ describe('evm', () => {
   bench('evm call opcode', async () => {
     const target = createAddressFromString('0x' + 'dd'.repeat(20))
     const local = await createEVM({ common })
+    await local.stateManager.putAccount(caller, new Account(undefined, BigInt(1e18)))
+    const callCode = hexToBytes(`0x73${target.toString().slice(2)}6000600060006000600061fffff1`)
+    await local.runCode!({
+      caller,
+      code: callCode,
+      gasLimit: BigInt(1_000_000),
+    })
+  })
+
+  bench('evm binary call opcode', async () => {
+    const target = createAddressFromString('0x' + 'dd'.repeat(20))
+    const local = await createEVM({ common, binary: true })
     await local.stateManager.putAccount(caller, new Account(undefined, BigInt(1e18)))
     const callCode = hexToBytes(`0x73${target.toString().slice(2)}6000600060006000600061fffff1`)
     await local.runCode!({

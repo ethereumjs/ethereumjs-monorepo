@@ -71,7 +71,6 @@
     "lru-cache": "11.0.2"
   },
   "devDependencies": {
-    "@awasm/noble": "^0.1.1",
     "@ethereumjs/genesis": "^10.1.3",
     "@types/debug": "^4.1.12",
     "abstract-level": "^3.0.1",

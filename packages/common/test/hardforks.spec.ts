@@ -188,11 +188,11 @@ describe('[Common/Hardfork]: hardforkBlock lookups', () => {
     assert.strictEqual(c.hardforkBlock(Hardfork.Berlin)!, BigInt(12244000), msg)
 
     msg = 'should return null for unscheduled hardfork'
-    // developer note: when BPO3 is set,
+    // developer note: when Hegota is set,
     // update this test to next unscheduled hardfork.
     assert.strictEqual(c.hardforkBlock(Hardfork.Bpo3), null, msg)
     assert.strictEqual(c.hardforkBlock(Hardfork.Bpo3), null, msg)
-    assert.strictEqual(c.nextHardforkBlockOrTimestamp(Hardfork.Bpo2), null, msg)
+    assert.strictEqual(c.nextHardforkBlockOrTimestamp(Hardfork.Amsterdam), null, msg)
   })
 })
 
@@ -396,6 +396,32 @@ describe('[Common/Hardfork]: fork hash', () => {
     const byTime = new Common({ chain: Sepolia })
     assert.strictEqual(byTime.getHardforkBy({ timestamp: 1791294815n }), Hardfork.Bpo2)
     assert.strictEqual(byTime.getHardforkBy({ timestamp: 1791294816n }), Hardfork.Amsterdam)
+  })
+
+  it('Hoodi Amsterdam activation timestamp (EIP-7773)', () => {
+    const bpo2 = new Common({ chain: Hoodi, hardfork: Hardfork.Bpo2 })
+    assert.strictEqual(bpo2.forkHash(), '0x23aa1351')
+    assert.strictEqual(bpo2.nextHardforkBlockOrTimestamp(), 1797361944n)
+
+    const amsterdam = new Common({ chain: Hoodi, hardfork: Hardfork.Amsterdam })
+    assert.strictEqual(amsterdam.forkHash(), '0x3ae0b2e6')
+
+    const byTime = new Common({ chain: Hoodi })
+    assert.strictEqual(byTime.getHardforkBy({ timestamp: 1797361943n }), Hardfork.Bpo2)
+    assert.strictEqual(byTime.getHardforkBy({ timestamp: 1797361944n }), Hardfork.Amsterdam)
+  })
+
+  it('Mainnet Amsterdam activation timestamp (EIP-7773 / ethereum/pm#2342)', () => {
+    const bpo2 = new Common({ chain: Mainnet, hardfork: Hardfork.Bpo2 })
+    assert.strictEqual(bpo2.forkHash(), '0x07c9462e')
+    assert.strictEqual(bpo2.nextHardforkBlockOrTimestamp(), 1800974423n)
+
+    const amsterdam = new Common({ chain: Mainnet, hardfork: Hardfork.Amsterdam })
+    assert.strictEqual(amsterdam.forkHash(), '0xb58019c7')
+
+    const byTime = new Common({ chain: Mainnet })
+    assert.strictEqual(byTime.getHardforkBy({ timestamp: 1800974422n }), Hardfork.Bpo2)
+    assert.strictEqual(byTime.getHardforkBy({ timestamp: 1800974423n }), Hardfork.Amsterdam)
   })
 })
 

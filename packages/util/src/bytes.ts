@@ -58,21 +58,75 @@ for (let i = 0; i <= 256 * 256 - 1; i++) {
  */
 export const bytesToBigInt = (bytes: Uint8Array, littleEndian = false): bigint => {
   assertIsBytes(bytes)
-  if (littleEndian) {
-    bytes = bytes.slice().reverse()
-  }
-  const hex = bytesToHex(bytes)
-  if (hex === '0x') {
+  const { length } = bytes
+  if (length === 0) {
     return BIGINT_0
   }
-  if (hex.length === 4) {
-    // If the byte length is 1 (this is faster than checking `bytes.length === 1`)
+  if (!littleEndian) {
+    if (length === 1) {
+      return BIGINT_CACHE[bytes[0]]
+    }
+    if (length === 2) {
+      return BIGINT_CACHE[bytes[0] * 256 + bytes[1]]
+    }
+    if (length === 32) {
+      const view = new DataView(bytes.buffer, bytes.byteOffset, 32)
+      return (
+        (view.getBigUint64(0, false) << 192n) |
+        (view.getBigUint64(8, false) << 128n) |
+        (view.getBigUint64(16, false) << 64n) |
+        view.getBigUint64(24, false)
+      )
+    }
+    let result = BIGINT_0
+    let i = 0
+    const prefix = length % 8
+    if (prefix > 0) {
+      if (prefix <= 6) {
+        let acc = 0
+        for (; i < prefix; i++) {
+          acc = acc * 256 + bytes[i]
+        }
+        result = BigInt(acc)
+      } else {
+        result = BigInt(bytes[0])
+        let acc = 0
+        for (i = 1; i < 7; i++) {
+          acc = acc * 256 + bytes[i]
+        }
+        result = (result << 48n) | BigInt(acc)
+      }
+    }
+    if (i < length) {
+      const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+      for (; i < length; i += 8) {
+        result = (result << 64n) | view.getBigUint64(i, false)
+      }
+    }
+    return result
+  }
+  if (length === 1) {
     return BIGINT_CACHE[bytes[0]]
   }
-  if (hex.length === 6) {
-    return BIGINT_CACHE[bytes[0] * 256 + bytes[1]]
+  if (length === 2) {
+    return BIGINT_CACHE[bytes[1] * 256 + bytes[0]]
   }
-  return BigInt(hex)
+  let result = BIGINT_0
+  let shift = 0n
+  let i = 0
+  const tailStart = length - (length % 8)
+  if (tailStart > 0) {
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+    for (; i + 8 <= tailStart; i += 8) {
+      result |= view.getBigUint64(i, true) << shift
+      shift += 64n
+    }
+  }
+  for (; i < length; i++) {
+    result |= BigInt(bytes[i]) << shift
+    shift += 8n
+  }
+  return result
 }
 
 /**
@@ -103,6 +157,40 @@ export const intToBytes = (i: number): Uint8Array => {
 }
 
 /**
+ * Return the minimal bit length of a non-negative bigint (`0` for `0n`).
+ *
+ * @throws If `num` is negative
+ */
+export const bigIntBitLength = (num: bigint): number => {
+  if (num < 0n) {
+    throw EthereumJSErrorWithoutCode(`Cannot compute bit length of negative bigint. Given: ${num}`)
+  }
+  if (num === 0n) {
+    return 0
+  }
+  let bits = 0
+  let n = num
+  while (n > 0xffffffffffffffffn) {
+    bits += 64
+    n >>= 64n
+  }
+  const hi = Number(n >> 32n)
+  if (hi > 0) {
+    return bits + 64 - Math.clz32(hi)
+  }
+  return bits + 32 - Math.clz32(Number(n))
+}
+
+/**
+ * Return the minimal big-endian byte length of a non-negative bigint (`0` for `0n`).
+ *
+ * @throws If `num` is negative
+ */
+export const bigIntByteLength = (num: bigint): number => {
+  return (bigIntBitLength(num) + 7) >> 3
+}
+
+/**
  * Convert a non-negative bigint to minimal big-endian bytes (optionally little-endian).
  *
  * @param littleEndian When true, reverse the output byte order
@@ -112,9 +200,27 @@ export const bigIntToBytes = (num: bigint, littleEndian = false): Uint8Array => 
   if (num < BIGINT_0) {
     throw EthereumJSErrorWithoutCode(`Cannot convert negative bigint to Uint8Array. Given: ${num}`)
   }
-  const bytes = hexToBytes(`0x${padToEven(num.toString(16))}`)
-
-  return littleEndian ? bytes.reverse() : bytes
+  if (num === BIGINT_0) {
+    return Uint8Array.of(0)
+  }
+  const length = bigIntByteLength(num)
+  const out = new Uint8Array(length)
+  let n = num
+  let offset = length
+  if (offset >= 8) {
+    const view = new DataView(out.buffer, out.byteOffset, out.byteLength)
+    while (offset >= 8) {
+      offset -= 8
+      view.setBigUint64(offset, n & 0xffffffffffffffffn, false)
+      n >>= 64n
+    }
+  }
+  while (offset > 0) {
+    offset--
+    out[offset] = Number(n & 0xffn)
+    n >>= 8n
+  }
+  return littleEndian ? out.reverse() : out
 }
 
 /**
@@ -140,9 +246,9 @@ const setLength = (
     return right ? msg.subarray(0, length) : msg.subarray(-length)
   }
   if (msg.length < length) {
-    return right
-      ? new Uint8Array([...msg, ...new Uint8Array(length - msg.length)])
-      : new Uint8Array([...new Uint8Array(length - msg.length), ...msg])
+    const out = new Uint8Array(length)
+    out.set(msg, right ? 0 : length - msg.length)
+    return out
   }
   return msg
 }
@@ -258,12 +364,7 @@ export const toBytes = (v: ToBytesInputTypes): Uint8Array => {
   }
 
   if (typeof v === 'bigint') {
-    if (v < BIGINT_0) {
-      throw EthereumJSErrorWithoutCode(`Cannot convert negative bigint to Uint8Array. Given: ${v}`)
-    }
-    let n = v.toString(16)
-    if (n.length % 2) n = '0' + n
-    return unprefixedHexToBytes(n)
+    return bigIntToBytes(v)
   }
 
   if (v.toBytes !== undefined) {
@@ -472,6 +573,54 @@ export function bytesToBigInt64(bytes: Uint8Array, littleEndian: boolean = false
   }
   const dataView = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
   return dataView.getBigUint64(0, littleEndian)
+}
+
+const WORD_BYTES = 32
+const WORD_LIMIT = 1n << 256n
+
+/**
+ * Read a 32-byte big-endian unsigned 256-bit word from a buffer.
+ *
+ * @param offset Byte index into `buf` (default 0)
+ * @throws If `offset` is out of range for a full word
+ */
+export function readBigIntFromBytes32(buf: Uint8Array, offset = 0): bigint {
+  assertIsBytes(buf)
+  if (!Number.isInteger(offset) || offset < 0 || offset + WORD_BYTES > buf.length) {
+    throw EthereumJSErrorWithoutCode(
+      `readBigIntFromBytes32 out of range: offset ${offset}, length ${buf.length}`,
+    )
+  }
+  const view = new DataView(buf.buffer, buf.byteOffset + offset, WORD_BYTES)
+  return (
+    (view.getBigUint64(0, false) << 192n) |
+    (view.getBigUint64(8, false) << 128n) |
+    (view.getBigUint64(16, false) << 64n) |
+    view.getBigUint64(24, false)
+  )
+}
+
+/**
+ * Write a 256-bit unsigned integer into a 32-byte big-endian word.
+ *
+ * @param offset Byte index into `target` (default 0)
+ * @throws If `value` is negative or wider than 256 bits, or `offset` is out of range
+ */
+export function writeBigIntToBytes32(value: bigint, target: Uint8Array, offset = 0): void {
+  assertIsBytes(target)
+  if (!Number.isInteger(offset) || offset < 0 || offset + WORD_BYTES > target.length) {
+    throw EthereumJSErrorWithoutCode(
+      `writeBigIntToBytes32 out of range: offset ${offset}, length ${target.length}`,
+    )
+  }
+  if (value < 0n || value >= WORD_LIMIT) {
+    throw EthereumJSErrorWithoutCode(`writeBigIntToBytes32 value out of range: ${value}`)
+  }
+  const view = new DataView(target.buffer, target.byteOffset + offset, WORD_BYTES)
+  view.setBigUint64(0, (value >> 192n) & 0xffffffffffffffffn, false)
+  view.setBigUint64(8, (value >> 128n) & 0xffffffffffffffffn, false)
+  view.setBigUint64(16, (value >> 64n) & 0xffffffffffffffffn, false)
+  view.setBigUint64(24, value & 0xffffffffffffffffn, false)
 }
 
 /**

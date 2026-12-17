@@ -25,14 +25,13 @@ import { join } from 'path'
 import { execSync } from 'child_process'
 import * as readline from 'readline'
 
-// Active packages from README.md (same as release.ts)
+// Active packages from README.md (same as release-npm.ts; devp2p temporarily held until Jan 2027)
 const ACTIVE_PACKAGES = [
   'binarytree',
   'block',
   'blockchain',
   'common',
   'beacon-light',
-  'devp2p',
   'evm',
   'genesis',
   'mpt',
@@ -42,6 +41,15 @@ const ACTIVE_PACKAGES = [
   'util',
   'vm',
 ]
+
+// Independent applications (own 0.x release cadence; never released by this script)
+const INDEPENDENT_PACKAGES = ['ethy']
+
+for (const pkg of INDEPENDENT_PACKAGES) {
+  if (ACTIVE_PACKAGES.includes(pkg)) {
+    throw new Error(`Independent package "${pkg}" must not be listed in ACTIVE_PACKAGES`)
+  }
+}
 
 const REPO_OWNER = 'ethereumjs'
 const REPO_NAME = 'ethereumjs-monorepo'
@@ -78,6 +86,12 @@ function parseArgs(): ParsedArgs {
   }
 
   // Validate --start-with package if provided
+  if (startWith && INDEPENDENT_PACKAGES.includes(startWith)) {
+    console.error(
+      `Error: "${startWith}" is an independent package with its own release cadence and cannot be released by release-github.ts`,
+    )
+    process.exit(1)
+  }
   if (startWith && !ACTIVE_PACKAGES.includes(startWith)) {
     console.error(`Error: Unknown package "${startWith}"`)
     console.error(`Valid packages: ${ACTIVE_PACKAGES.join(', ')}`)

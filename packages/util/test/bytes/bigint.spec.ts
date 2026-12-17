@@ -43,8 +43,69 @@ describe('[Util/Bytes]: bigIntToBytes', () => {
     const num = BigInt(0x123)
     assert.deepEqual(hexToBytes('0x123'), bigIntToBytes(num))
   })
+  it('bigIntToBytes(0n) is a single zero byte', () => {
+    assert.deepEqual(bigIntToBytes(0n), Uint8Array.of(0))
+    assert.deepEqual(bigIntToBytes(0n, true), Uint8Array.of(0))
+  })
   it('throws on negative input', () => {
     assert.throws(() => bigIntToBytes(-1n), /Cannot convert negative bigint to Uint8Array/)
+  })
+  it('round-trips values through bytesToBigInt', () => {
+    const values = [0n, 1n, 2n ** 64n - 1n, 2n ** 160n - 1n, 2n ** 256n - 1n, 2n ** 256n]
+    for (const n of values) {
+      assert.strictEqual(bytesToBigInt(bigIntToBytes(n)), n)
+    }
+  })
+  it('bigIntToBytes(0x1234n, true) little-endian encodes low byte first', () => {
+    assert.deepEqual(bigIntToBytes(0x1234n, true), Uint8Array.of(0x34, 0x12))
+  })
+  it('bytesToBigInt reads a subarray view without ignoring byteOffset', () => {
+    const parent = new Uint8Array([0xaa, 0x01, 0x02, 0x03, 0xbb])
+    const view = parent.subarray(1, 4)
+    assert.strictEqual(bytesToBigInt(view), 0x010203n)
+  })
+  it('bytesToBigInt does not mutate 9-byte little-endian input', () => {
+    const bytes = new Uint8Array(9)
+    for (let i = 0; i < 9; i++) bytes[i] = i + 1
+    const original = new Uint8Array(bytes)
+    bytesToBigInt(bytes, true)
+    assert.deepEqual(bytes, original)
+  })
+  it('bytesToBigInt matches hex oracle across lengths and byte orders', () => {
+    const lengths = [0, 1, 2, 3, 7, 8, 9, 15, 16, 20, 31, 32, 33, 64]
+    const oracle = (len: number, _littleEndian: boolean): Uint8Array => {
+      const bytes = new Uint8Array(len)
+      for (let i = 0; i < len; i++) bytes[i] = (i * 17 + 3) & 0xff
+      return bytes
+    }
+    const bytesToBigIntOracle = (bytes: Uint8Array, littleEndian: boolean): bigint => {
+      if (bytes.length === 0) return 0n
+      const hex = bytesToHex(littleEndian ? bytes.slice().reverse() : bytes)
+      return hex === '0x' ? 0n : BigInt(hex)
+    }
+    for (const len of lengths) {
+      for (const littleEndian of [false, true]) {
+        const bytes = oracle(len, littleEndian)
+        const actual = bytesToBigInt(bytes, littleEndian)
+        const expected = bytesToBigIntOracle(bytes, littleEndian)
+        assert.strictEqual(actual, expected, `len=${len} littleEndian=${littleEndian}`)
+        const roundTripped = bigIntToBytes(actual, littleEndian)
+        assert.strictEqual(
+          bytesToBigInt(roundTripped, littleEndian),
+          actual,
+          `round-trip len=${len} littleEndian=${littleEndian}`,
+        )
+      }
+    }
+    assert.strictEqual(bytesToBigInt(new Uint8Array([0x00, 0x00, 0x01])), 1n)
+    // Boundary byte-lengths across 32-bit and 64-bit thresholds
+    for (const bits of [1, 7, 8, 9, 31, 32, 33, 48, 56, 63, 64, 65, 128, 192, 255, 256]) {
+      const n = (1n << BigInt(bits)) - 1n
+      const hex = n.toString(16)
+      const expected = hexToBytes(`0x${hex.length % 2 === 0 ? hex : `0${hex}`}`)
+      assert.deepEqual(bigIntToBytes(n), expected, `bits=${bits}`)
+      assert.strictEqual(bytesToBigInt(expected), n, `bits=${bits}`)
+    }
   })
 })
 

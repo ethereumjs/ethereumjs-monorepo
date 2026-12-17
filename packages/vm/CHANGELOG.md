@@ -10,6 +10,7 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/)
 
 ### `@ethereumjs/vm`
 
+- Add `createVM({ binary: true })` forwarding to the nested EVM (`BINARY_EVM=1` in Node for test and consensus runner invocations).
 - Add bounded JSON-RPC state overrides, binary-search gas estimation, and EIP-2930 access-list generation helpers.
 - Fix Bloom handling for sliced custom hash output and the bitwise-OR loop bound.
 - `estimateGas()` and `createAccessList()` accept a `sender` option so unsigned transactions (the usual `eth_estimateGas` / `eth_createAccessList` input) can be simulated without overriding `getSenderAddress()`.

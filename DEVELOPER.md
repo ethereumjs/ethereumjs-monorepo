@@ -256,7 +256,7 @@ Structural refactors (registries, strategies, pipelines) land on **`master`**. L
 - One root `eslint.config.mjs`. Package-specific rules are `files: ['packages/<name>/…']` blocks there. Each package has a `tsconfig.lint.json` that covers its own `src`, `test`, `examples` and `bin`. The runner ([config/cli/eslint.mjs](./config/cli/eslint.mjs)) starts one ESLint process per package, because one process for the whole repo runs out of memory.
 - **Debt baseline:** pre-existing violations are listed in [`eslint-suppressions.json`](./eslint-suppressions.json) (ESLint [bulk suppressions](https://eslint.org/docs/latest/use/suppressions)). New violations fail. When you fix one listed there, ESLint reports the suppression as unused. Run `npm run lint:prune` (or `npm run lint:prune -- packages/<name>`) and commit the smaller file. Do not add new suppressions to get green.
 
-**Testing** — CI runs affected packages via [ci-affected.mjs](./scripts/ci-affected.mjs). Skipped per-package jobs still count as success. Lint, typecheck, and `npm audit` always run. Full matrix on `master`, workflow dispatch, or shared-config changes. `vm-est-dev` is informational, not gated. Per-package test jobs share one reusable workflow, [package-tests.yml](.github/workflows/package-tests.yml). Ethy tests run in their own `ethy` job, not in the static bundle.
+**Testing** — CI runs affected packages via [ci-affected.mjs](./scripts/ci-affected.mjs). Skipped per-package jobs still count as success. Lint, typecheck, and `npm audit` always run. Full matrix on `master`, workflow dispatch, or shared-config changes. `vm-est-dev` is informational, not gated. Per-package test jobs share one reusable workflow, [package-tests.yml](.github/workflows/package-tests.yml). Ethy tests run in their own `ethy` job, not in the static bundle. Both classic and opt-in Binary EVM (`BINARY_EVM=1` / `--binary`) are tested together: `evm` (`test:node:binary`) and `vm-api` (`test:API:binary`) run a second binary pass on the same runner, `vm-consensus-est-recent` (`test: consensus` / `master`) runs parallel binary jobs for `Osaka` and `Amsterdam` alongside classic `Prague`/`Osaka`/`Amsterdam`, `test: bogota` runs classic + binary on the same runner, and [vm-nightly-test.yml](.github/workflows/vm-nightly-test.yml) sweeps milestone EST forks, all legacy blockchain forks, and slow stress suites in binary mode.
 
 VM consensus runners: [packages/vm/DEVELOPER.md](./packages/vm/DEVELOPER.md).
 
@@ -274,7 +274,7 @@ VM consensus runners: [packages/vm/DEVELOPER.md](./packages/vm/DEVELOPER.md).
 
 ## Releases
 
-Active packages ([README § Package map](./README.md#package-map)) ship **in sync** with the **same version number**.
+Active library packages ([README § Package map](./README.md#package-map)) ship **in sync** with the **same version number**. Independent applications (`@ethereumjs/ethy`, versioned on `0.x` under `AGPL-3.0-only`) follow their own release cadence and are explicitly excluded from `release-npm.ts` and `release-github.ts`.
 
 | Type | When |
 | ---- | ---- |

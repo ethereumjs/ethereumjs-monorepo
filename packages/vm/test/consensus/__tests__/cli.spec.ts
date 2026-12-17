@@ -16,6 +16,19 @@ describe('consensus cli', () => {
     expect(opts.jobs).toBe(2)
   })
 
+  it('parses --binary and BINARY_EVM', () => {
+    const opts = parseRunnerArgv(['--source', 'tests', '--binary'])
+    expect(opts.binary).toBe(true)
+    const env = process.env.BINARY_EVM
+    process.env.BINARY_EVM = '1'
+    try {
+      expect(parseRunnerArgv(['--source', 'tests']).binary).toBe(true)
+    } finally {
+      if (env === undefined) delete process.env.BINARY_EVM
+      else process.env.BINARY_EVM = env
+    }
+  })
+
   it('does not enable auto-fetch by default', () => {
     const opts = parseRunnerArgv(['--source', 'tests'])
     expect(opts.autoFetch).toBe(false)

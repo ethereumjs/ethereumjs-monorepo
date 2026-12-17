@@ -119,6 +119,25 @@ export class StorageCache extends Cache {
    * @param key - Storage key
    * @returns Storage value or undefined
    */
+  /** Warm-cache lookup by unprefixed address and slot hex keys. */
+  getByHex(addressHex: string, keyHex: string): Uint8Array | undefined {
+    if (this.DEBUG) {
+      this._debug(`Get storage for ${addressHex}`)
+    }
+    let storageMap: StorageCacheMap | undefined
+    if (this._lruCache) {
+      storageMap = this._lruCache.get(addressHex)
+    } else {
+      storageMap = this._orderedMapCache!.getElementByKey(addressHex)
+    }
+    this._stats.reads += 1
+    if (storageMap) {
+      this._stats.hits += 1
+      return storageMap.get(keyHex)
+    }
+    return undefined
+  }
+
   get(address: Address, key: Uint8Array): Uint8Array | undefined {
     const addressHex = bytesToUnprefixedHex(address.bytes)
     const keyHex = bytesToUnprefixedHex(key)

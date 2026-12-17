@@ -62,7 +62,7 @@ import { createFeeMarket1559Tx } from '@ethereumjs/tx'
 | `london` | EIP-1559 fee market (type 2) |
 | `cancun` | EIP-4844 blob (type 3) |
 | `prague` | EIP-7702 set-code (type 4) |
-| `amsterdam` | EIP-2780 intrinsic split; EIP-7976 / EIP-7981 floor (experimental) |
+| `amsterdam` | EIP-2780 intrinsic split; EIP-7976 / EIP-7981 floor |
 
 Properties are frozen by default (`freeze: false` to opt out).
 
@@ -613,7 +613,7 @@ See [sendRawSepoliaTx.ts](./examples/sendRawSepoliaTx.ts) for submitting a signe
 
 ## Amsterdam Validation
 
-See the [canonical Amsterdam overview](https://github.com/ethereumjs/ethereumjs-monorepo/tree/master/packages/vm#amsterdam-hardfork-experimental) in `@ethereumjs/vm`.
+See the [canonical Amsterdam overview](https://github.com/ethereumjs/ethereumjs-monorepo/tree/master/packages/vm#amsterdam-hardfork) in `@ethereumjs/vm`.
 
 Intrinsic gas and the calldata floor are **two meters**. Wallets take `max` of both (`getMinimumGasLimit()`). They share EIP-2780's recipient/value extras as a common base; they are not two names for the same formula.
 

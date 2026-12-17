@@ -14,6 +14,7 @@ import type { StateTestFixtureData } from '../types.ts'
 
 export type StateRunOptions = {
   kzg?: microEthKZG
+  binary?: boolean
 }
 
 export async function runStateTestCase(
@@ -24,7 +25,7 @@ export async function runStateTestCase(
   const kzg = options?.kzg ?? new microEthKZG(trustedSetup)
   const parsed = parseStateTest(fork, testData)
   const common = createCommonForFork(fork, testData, kzg)
-  const vm = await createVM({ common })
+  const vm = await createVM({ common, binary: options?.binary === true })
 
   await setupPreConditions(vm.stateManager, { pre: parsed.pre })
 

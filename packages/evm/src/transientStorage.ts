@@ -3,6 +3,8 @@ import { EthereumJSErrorWithoutCode, bytesToHex } from '@ethereumjs/util'
 import type { Address } from '@ethereumjs/util'
 import type { TransientStorageInterface } from './types.ts'
 
+const ZERO_32 = new Uint8Array(32)
+
 type TransientStorageCurrent = Map<string, Map<string, Uint8Array>>
 
 interface TransientStorageModification {
@@ -13,14 +15,14 @@ interface TransientStorageModification {
 
 type TransientStorageJournal = TransientStorageModification[]
 
-/** EIP-1153 transient storage with checkpoint/revert support. */
+/** EIP-1153 transient storage with flat undo checkpoint/revert support. */
 export class TransientStorage implements TransientStorageInterface {
   /**
    * The current values of the transient storage, keyed by contract address and then slot
    */
   private _storage: TransientStorageCurrent = new Map()
   /**
-   * Each change to storage is recorded in the journal. This is never cleared.
+   * Each change to storage is recorded in the journal.
    */
   private _changeJournal: TransientStorageJournal = []
   /**
@@ -34,15 +36,7 @@ export class TransientStorage implements TransientStorageInterface {
    * @param key the key of the address to get
    */
   public get(addr: Address, key: Uint8Array): Uint8Array {
-    const map = this._storage.get(addr.toString())
-    if (!map) {
-      return new Uint8Array(32)
-    }
-    const value = map.get(bytesToHex(key))
-    if (!value) {
-      return new Uint8Array(32)
-    }
-    return value
+    return this.getBytes(addr.bytes, key)
   }
 
   /**
@@ -51,7 +45,29 @@ export class TransientStorage implements TransientStorageInterface {
    * @param key the slot to set for the address
    * @param value the new value of the transient storage slot to set
    */
-  public put(addr: Address, key: Uint8Array, value: Uint8Array) {
+  public put(addr: Address, key: Uint8Array, value: Uint8Array): void {
+    this.putBytes(addr.bytes, key, value)
+  }
+
+  /**
+   * Raw 20-byte address lookup avoiding `Address` wrapper construction on hot paths.
+   */
+  public getBytes(addr: Uint8Array, key: Uint8Array): Uint8Array {
+    const map = this._storage.get(bytesToHex(addr))
+    if (!map) {
+      return ZERO_32
+    }
+    const value = map.get(bytesToHex(key))
+    if (!value) {
+      return ZERO_32
+    }
+    return value
+  }
+
+  /**
+   * Raw 20-byte address write avoiding `Address` wrapper construction on hot paths.
+   */
+  public putBytes(addr: Uint8Array, key: Uint8Array, value: Uint8Array): void {
     if (key.length !== 32) {
       throw EthereumJSErrorWithoutCode('Transient storage key must be 32 bytes long')
     }
@@ -60,14 +76,15 @@ export class TransientStorage implements TransientStorageInterface {
       throw EthereumJSErrorWithoutCode('Transient storage value cannot be longer than 32 bytes')
     }
 
-    const addrString = addr.toString()
-    if (!this._storage.has(addrString)) {
-      this._storage.set(addrString, new Map())
+    const addrString = bytesToHex(addr)
+    let map = this._storage.get(addrString)
+    if (!map) {
+      map = new Map()
+      this._storage.set(addrString, map)
     }
-    const map = this._storage.get(addrString)!
 
     const keyStr = bytesToHex(key)
-    const prevValue = map.get(keyStr) ?? new Uint8Array(32)
+    const prevValue = map.get(keyStr) ?? ZERO_32
 
     this._changeJournal.push({
       addr: addrString,
@@ -97,7 +114,7 @@ export class TransientStorage implements TransientStorageInterface {
   /**
    * Revert transient storage to the last checkpoint
    */
-  public revert() {
+  public revert(): void {
     const lastCheckpoint = this._indices.pop()
     if (typeof lastCheckpoint === 'undefined') throw EthereumJSErrorWithoutCode('Nothing to revert')
 
@@ -128,5 +145,6 @@ export class TransientStorage implements TransientStorageInterface {
   public clear(): void {
     this._storage = new Map()
     this._changeJournal = []
+    this._indices = [0]
   }
 }

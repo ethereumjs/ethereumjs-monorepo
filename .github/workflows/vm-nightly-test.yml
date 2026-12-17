@@ -35,6 +35,8 @@ jobs:
         working-directory: ${{github.workspace}}
 
       - run: npm run test:API
+      - name: Run VM API tests (Binary EVM)
+        run: npm run test:API:binary
 
   nightly-est-fork-matrix:
     if: github.repository == 'ethereumjs/ethereumjs-monorepo'
@@ -88,6 +90,50 @@ jobs:
           save-cache: 'false'
           extra-test-args: '--run-skipped slow'
 
+  test-vm-consensus-est-binary:
+    if: github.repository == 'ethereumjs/ethereumjs-monorepo'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        fork:
+          [
+            Frontier,
+            Homestead,
+            Byzantium,
+            Istanbul,
+            Berlin,
+            London,
+            Shanghai,
+            Cancun,
+            Prague,
+            Osaka,
+            Amsterdam,
+          ]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          cache: 'npm'
+
+      - name: Install Dependencies
+        run: npm ci
+        working-directory: ${{github.workspace}}
+
+      - uses: ./.github/actions/consensus-fork
+        with:
+          source: tests
+          manifest: fixtures.json
+          cache-key: est-extract-tests-${{ hashFiles('packages/vm/test/consensus/fixtures.json') }}-${{ matrix.fork }}
+          fork: ${{ matrix.fork }}
+          artifact-prefix: consensus-est-binary-failures
+          save-cache: 'false'
+          extra-test-args: '--binary --run-skipped slow'
+
   test-vm-consensus-legacy:
     if: github.repository == 'ethereumjs/ethereumjs-monorepo'
     runs-on: ubuntu-latest
@@ -136,6 +182,8 @@ jobs:
           cache-key: legacy-tests-${{ hashFiles('config/legacy-ethereum-tests.json') }}-blockchain
 
       - run: npm run test:consensus -- --source legacy --format blockchain --legacy-fork ${{ matrix.legacy_fork }} --run-skipped slow
+      - name: Legacy consensus (Binary EVM)
+        run: npm run test:consensus -- --source legacy --format blockchain --legacy-fork ${{ matrix.legacy_fork }} --run-skipped slow --binary
 
   test-vm-slow:
     if: github.repository == 'ethereumjs/ethereumjs-monorepo'
@@ -173,3 +221,5 @@ jobs:
           cache-key: legacy-tests-${{ hashFiles('config/legacy-ethereum-tests.json') }}-blockchain
 
       - run: npm run test:consensus -- --source legacy --format blockchain --legacy-fork Prague --file=${{ matrix.testFile }} --run-skipped slow
+      - name: Slow legacy consensus (Binary EVM)
+        run: npm run test:consensus -- --source legacy --format blockchain --legacy-fork Prague --file=${{ matrix.testFile }} --run-skipped slow --binary

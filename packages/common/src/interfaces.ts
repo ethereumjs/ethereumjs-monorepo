@@ -7,6 +7,7 @@ import type {
   Address,
   BALInput,
   BALJSONBlockAccessList,
+  BinaryAccount,
   BinaryTreeExecutionWitness,
   PrefixedHexString,
 } from '@ethereumjs/util'
@@ -252,6 +253,50 @@ export interface StateManagerInterface {
     get(address: Address, key: Uint8Array): Promise<Uint8Array>
     clear(): void
   }
+
+  /**
+   * Resident 104-byte account, written at `target[offset]` when `target` is passed.
+   *
+   * `BinaryAccount` view on a hit (aliases `target` when passed).
+   * `null` when the account is known absent (tombstone, proven empty, closed bucket, or missing in a closed world).
+   * `undefined` when the caller must await `getAccount` (cold lookup or open-world resolver).
+   */
+  getBinaryAccountSync?(
+    addressBytes: Uint8Array,
+    target?: Uint8Array,
+    offset?: number,
+  ): BinaryAccount | null | undefined
+
+  /**
+   * Resident storage value. Empty `Uint8Array` means a known zero.
+   * `undefined` means await `getStorage`. The returned buffer aliases manager memory; callers must not write to it.
+   */
+  getStorageSync?(addressBytes: Uint8Array, slotBytes32: Uint8Array): Uint8Array | undefined
+
+  /**
+   * In-memory storage write. `true` when the write completed. `false` means await `putStorage`
+   * (missing method, cold account, or an account that is known absent — the async path still throws).
+   * Throws the same key/value length errors as `putStorage`.
+   */
+  putStorageSync?(addressBytes: Uint8Array, slotBytes32: Uint8Array, value: Uint8Array): boolean
+
+  /**
+   * Cached pre-transaction storage value. `undefined` on a cache miss (do not read the trie or the network).
+   */
+  getOriginalStorageSync?(addressBytes: Uint8Array, slotBytes32: Uint8Array): Uint8Array | undefined
+
+  /**
+   * Resident bytecode. Empty `Uint8Array` means known empty code.
+   * `undefined` means await `getCode`. The returned buffer aliases manager memory; callers must not write to it.
+   */
+  getCodeSync?(addressBytes: Uint8Array): Uint8Array | undefined
+
+  /**
+   * Write a 104-byte account, or delete when `binary` is omitted.
+   * Materialize an `Account` only inside this method. Not used by the binary `SLOAD` / `SSTORE` loop.
+   */
+  putBinaryAccount?(addressBytes: Uint8Array, binary?: BinaryAccount): Promise<void>
+
   generateCanonicalGenesis?(initState: any): Promise<void> // TODO make input more typesafe
   initBinaryTreeExecutionWitness?(
     blockNum: bigint,

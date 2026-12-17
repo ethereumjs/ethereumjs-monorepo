@@ -19,6 +19,7 @@ export const mainnetBeaconLightClient: BeaconLightClientConfig = {
     { name: 'deneb', epoch: 269568, version: '0x04000000' },
     { name: 'electra', epoch: 364032, version: '0x05000000' },
     { name: 'osaka', epoch: 411392, version: '0x06000000' },
+    { name: 'amsterdam', epoch: 505600, version: '0x07000000' },
   ],
   defaultEndpoints: [
     'https://lodestar-mainnet.chainsafe.io',
@@ -80,6 +81,7 @@ export const hoodiBeaconLightClient: BeaconLightClientConfig = {
     { name: 'deneb', epoch: 0, version: '0x50000910' },
     { name: 'electra', epoch: 2048, version: '0x60000910' },
     { name: 'osaka', epoch: 50688, version: '0x70000910' },
+    { name: 'amsterdam', epoch: 143616, version: '0x80000910' },
   ],
   defaultEndpoints: [
     'https://lodestar-hoodi.chainsafe.io',

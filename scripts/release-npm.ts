@@ -49,7 +49,6 @@ const ACTIVE_PACKAGES = [
   'blockchain',
   'common',
   'beacon-light',
-  'devp2p',
   'evm',
   'genesis',
   'mpt',
@@ -75,16 +74,35 @@ const PUBLISH_ORDER = [
   'evm',
   'blockchain',
   'vm',
-  'devp2p',
 ]
 
-// Deprecated packages + testdata (only dependencies updated, not published)
+// Deprecated packages, testdata, and temporarily held packages (only dependencies updated, not published)
 // These packages keep their own version but need @ethereumjs/* deps updated
 const DEPS_ONLY_PACKAGES = [
+  // Held from synchronized v10.2.0 publish until @ethereumjs/ethy networking settles (Jan 2027)
+  'devp2p',
   'ethash',
   'wallet',
   'testdata',
 ]
+
+// Independent applications (own 0.x versioning & release cadence, AGPL-3.0-only).
+// Never version-bumped, dep-rewritten, or published by the synchronized v10 library release script.
+const INDEPENDENT_PACKAGES = [
+  'ethy',
+]
+
+for (const pkg of INDEPENDENT_PACKAGES) {
+  if (
+    ACTIVE_PACKAGES.includes(pkg) ||
+    PUBLISH_ORDER.includes(pkg) ||
+    DEPS_ONLY_PACKAGES.includes(pkg)
+  ) {
+    throw new Error(
+      `Independent package "${pkg}" must not be listed in ACTIVE_PACKAGES, PUBLISH_ORDER, or DEPS_ONLY_PACKAGES`,
+    )
+  }
+}
 
 interface PackageJson {
   name: string
@@ -128,6 +146,13 @@ function parseArgs(): ParsedArgs {
   // No flags: publish current versions under `latest` (after a manual version bump)
   if (!version && !tag) {
     tag = 'latest'
+  }
+
+  if (startWith && INDEPENDENT_PACKAGES.includes(startWith)) {
+    console.error(
+      `Error: "${startWith}" is an independent package with its own release cadence and cannot be published by release-npm.ts`,
+    )
+    process.exit(1)
   }
 
   if (startWith && !PUBLISH_ORDER.includes(startWith)) {
@@ -429,6 +454,10 @@ async function main(): Promise<void> {
     console.log('\nDeps-only packages (deprecated + testdata):')
     for (const pkg of depsOnlyPackages) {
       console.log(`  ${pkg.name}: ${pkg.oldVersion}`)
+    }
+    console.log('\nIndependent packages (excluded — separate release cadence):')
+    for (const name of INDEPENDENT_PACKAGES) {
+      console.log(`  ${name} (untouched)`)
     }
   }
 

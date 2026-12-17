@@ -9,7 +9,7 @@
 | **Execution** | `vm`, `evm` |
 | **State** | `statemanager`, `mpt`, `binarytree` |
 | **Protocol** | `tx`, `block`, `blockchain` |
-| **Configuration** | `common`, `genesis` |
+| **Configuration** | `common`, `genesis`, `beacon-light` |
 | **Codec & primitives** | `rlp`, `util` |
 
 [Package map ↓](#package-map)
@@ -36,7 +36,7 @@ Maintained by former members of the [Ethereum Foundation](https://ethereum.found
 | Fork | Status |
 | --- | --- |
 | **Osaka** | Mainnet today — stable on npm |
-| **Amsterdam** | In development - see status [here](./packages/vm/README.md#amsterdam-hardfork-experimental) |
+| **Amsterdam** | Full support — Sepolia & Hoodi active, Mainnet scheduled Jan 26, 2027 (`tests@v21.0.3`) — see [status](./packages/vm/README.md#amsterdam-hardfork) |
 
 ## What do you want to do?
 
@@ -120,7 +120,7 @@ Active packages (published in sync on v10; see [`scripts/release-npm.ts`](./scri
 | ------- | ---- | ---- |
 | [`@ethereumjs/common`](./packages/common) [![npm](https://img.shields.io/npm/v/@ethereumjs/common.svg)](https://www.npmjs.com/package/@ethereumjs/common) | Chains, hardforks, EIP parameters | [README](./packages/common/README.md) |
 | [`@ethereumjs/genesis`](./packages/genesis) [![npm](https://img.shields.io/npm/v/@ethereumjs/genesis.svg)](https://www.npmjs.com/package/@ethereumjs/genesis) | Genesis state for known chains | [README](./packages/genesis/README.md) |
-| [`@ethereumjs/beacon-light`](./packages/beacon-light) [![npm](https://img.shields.io/npm/v/@ethereumjs/beacon-light.svg)](https://www.npmjs.com/package/@ethereumjs/beacon-light) | Consensus light-client sync committee verifier | [README](./packages/beacon-light/README.md) |
+| [`@ethereumjs/beacon-light`](./packages/beacon-light) [![npm](https://img.shields.io/npm/v/@ethereumjs/beacon-light.svg)](https://www.npmjs.com/package/@ethereumjs/beacon-light) | Consensus light-client sync committee verifier & REST runner (experimental) | [README](./packages/beacon-light/README.md) |
 
 ### Protocol types
 
@@ -135,13 +135,13 @@ Active packages (published in sync on v10; see [`scripts/release-npm.ts`](./scri
 | ------- | ---- | ---- |
 | [`@ethereumjs/mpt`](./packages/mpt) [![npm](https://img.shields.io/npm/v/@ethereumjs/mpt.svg)](https://www.npmjs.com/package/@ethereumjs/mpt) | Merkle Patricia Trie and proofs | [README](./packages/mpt/README.md) |
 | [`@ethereumjs/binarytree`](./packages/binarytree) [![npm](https://img.shields.io/npm/v/@ethereumjs/binarytree.svg)](https://www.npmjs.com/package/@ethereumjs/binarytree) | EIP-7864 binary tree | [README](./packages/binarytree/README.md) |
-| [`@ethereumjs/statemanager`](./packages/statemanager) [![npm](https://img.shields.io/npm/v/@ethereumjs/statemanager.svg)](https://www.npmjs.com/package/@ethereumjs/statemanager) | Merkle, RPC, and binary-tree state backends | [README](./packages/statemanager/README.md) |
+| [`@ethereumjs/statemanager`](./packages/statemanager) [![npm](https://img.shields.io/npm/v/@ethereumjs/statemanager.svg)](https://www.npmjs.com/package/@ethereumjs/statemanager) | Merkle, simple, flat (experimental), RPC, and binary-tree state backends | [README](./packages/statemanager/README.md) |
 
 ### Execution
 
 | Package | Role | Docs |
 | ------- | ---- | ---- |
-| [`@ethereumjs/evm`](./packages/evm) [![npm](https://img.shields.io/npm/v/@ethereumjs/evm.svg)](https://www.npmjs.com/package/@ethereumjs/evm) | EVM interpreter, opcodes, precompiles | [README](./packages/evm/README.md) |
+| [`@ethereumjs/evm`](./packages/evm) [![npm](https://img.shields.io/npm/v/@ethereumjs/evm.svg)](https://www.npmjs.com/package/@ethereumjs/evm) | Classic & experimental binary EVM interpreter, opcodes, precompiles | [README](./packages/evm/README.md) |
 | [`@ethereumjs/vm`](./packages/vm) [![npm](https://img.shields.io/npm/v/@ethereumjs/vm.svg)](https://www.npmjs.com/package/@ethereumjs/vm) | `runTx`, `runBlock`, block building | [README](./packages/vm/README.md) |
 
 ### Chain storage
@@ -155,6 +155,14 @@ Active packages (published in sync on v10; see [`scripts/release-npm.ts`](./scri
 | Package | Role | Docs |
 | ------- | ---- | ---- |
 | [`@ethereumjs/devp2p`](./packages/devp2p) [![npm](https://img.shields.io/npm/v/@ethereumjs/devp2p.svg)](https://www.npmjs.com/package/@ethereumjs/devp2p) | devp2p DPT discovery, RLPx, ETH/SNAP wire protocols | [README](./packages/devp2p/README.md) |
+
+### Independent applications
+
+Packages developed in this workspace with their own versioning, license, and release cadence — **excluded** from synchronized `v10` library releases (`scripts/release-npm.ts` / `scripts/release-github.ts`):
+
+| Package | Role | Notes |
+| ------- | ---- | ----- |
+| [`@ethereumjs/ethy`](./packages/ethy) | Execution-free state & intelligence node (`ETHY/0`, BALs, RPC, TUI) | `0.x` independent cadence · `AGPL-3.0-only` · [README](./packages/ethy/README.md) |
 
 ### Other packages
 

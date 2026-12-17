@@ -16,8 +16,8 @@
 - 🔮 `EIP-7594` PeerDAS Blob Transactions
 - 💸 `EIP-4895` Beacon Chain Withdrawals
 - 📨 `EIP-7685` Consensus Layer Requests
-- 📋 `EIP-7928` Block Level Access List Hash (Amsterdam, experimental)
-- 🕐 `EIP-7843` Slot Number header field (Amsterdam, experimental)
+- 📋 `EIP-7928` Block Level Access List Hash (Amsterdam)
+- 🕐 `EIP-7843` Slot Number header field (Amsterdam)
 - 🛵 324KB bundle size (81KB gzipped)
 - 🏄🏾‍♂️ WASM-free default + Fully browser ready
 
@@ -362,9 +362,9 @@ console.log(`Block hash: ${bytesToHex(block.hash())}`)
 
 ## EIP-7928 Block Access List Hash
 
-See the [canonical Amsterdam overview](https://github.com/ethereumjs/ethereumjs-monorepo/tree/master/packages/vm#amsterdam-hardfork-experimental) in `@ethereumjs/vm` for release ↔ spec tracking.
+See the [canonical Amsterdam overview](https://github.com/ethereumjs/ethereumjs-monorepo/tree/master/packages/vm#amsterdam-hardfork) in `@ethereumjs/vm` for release ↔ spec tracking.
 
-When [EIP-7928](https://eips.ethereum.org/EIPS/eip-7928) is active (`Hardfork.Amsterdam`, experimental), blocks carry a `blockAccessListHash` header field. Compute it with `@ethereumjs/util` or obtain it from `runBlock({ generate: true })` in the VM.
+When [EIP-7928](https://eips.ethereum.org/EIPS/eip-7928) is active (`Hardfork.Amsterdam`), blocks carry a `blockAccessListHash` header field. Compute it with `@ethereumjs/util` or obtain it from `runBlock({ generate: true })` in the VM.
 
 ```ts
 // ./examples/blockAccessListHash.ts
@@ -409,7 +409,7 @@ void main()
 
 ## EIP-7843 Slot Number
 
-When [EIP-7843](https://eips.ethereum.org/EIPS/eip-7843) is active (`Hardfork.Amsterdam`, experimental), blocks carry a `slotNumber` header field. Set it explicitly when constructing blocks, or let `buildBlock()` default it from `parent.slotNumber + 1`. `runBlock({ generate: true })` does not invent a consensus slot. The EVM `SLOTNUM` opcode (`0x4b`) reads this field — see [`@ethereumjs/evm` SLOTNUM](https://github.com/ethereumjs/ethereumjs-monorepo/tree/master/packages/evm#eip-7843-slotnum-opcode-amsterdam).
+When [EIP-7843](https://eips.ethereum.org/EIPS/eip-7843) is active (`Hardfork.Amsterdam`), blocks carry a `slotNumber` header field. Set it explicitly when constructing blocks, or let `buildBlock()` default it from `parent.slotNumber + 1`. `runBlock({ generate: true })` does not invent a consensus slot. The EVM `SLOTNUM` opcode (`0x4b`) reads this field — see [`@ethereumjs/evm` SLOTNUM](https://github.com/ethereumjs/ethereumjs-monorepo/tree/master/packages/evm#eip-7843-slotnum-opcode-amsterdam).
 
 ```ts
 // ./examples/blockSlotNumber.ts

@@ -14,7 +14,7 @@
 - 👷🏼 Controlled dependency set (5 external + `@Noble` crypto)
 - ⏳ Checkpoints + Diff-based Caches
 - 🔌 Unified interface (for custom SMs)
-- 🎁 4 SMs included (Merkle / Simple / RPC / Binary Tree)
+- 🎁 5 SMs included (Merkle / Simple / Flat / RPC / Binary Tree)
 - 🛵 233KB bundle size (for Merkle SM) (63KB gzipped)
 - 🏄🏾‍♂️ WASM-free default + Fully browser ready
 
@@ -27,6 +27,7 @@ Runnable examples live in [`examples/`](./examples/).
 - [Core concepts](#core-concepts)
 - [MerkleStateManager](#merklestatemanager)
 - [SimpleStateManager](#simplestatemanager)
+- [FlatStateManager (experimental)](#flatstatemanager-experimental)
 - [RPCStateManager](#rpcstatemanager)
 - [Binary Tree State Manager (experimental)](#binary-tree-state-manager-experimental)
 - [Customization](#customization)
@@ -44,16 +45,17 @@ npm install @ethereumjs/statemanager
 
 ## Overview
 
-The `StateManager` interface (defined in `@ethereumjs/common`) exposes account, code, and storage access for `@ethereumjs/evm` and `@ethereumjs/vm`. This package ships four implementations:
+The `StateManager` interface (defined in `@ethereumjs/common`) exposes account, code, and storage access for `@ethereumjs/evm` and `@ethereumjs/vm`. This package ships five implementations:
 
 | Implementation | Backing store | Use when |
 | --- | --- | --- |
 | `MerkleStateManager` | `@ethereumjs/mpt` tries | Production, proofs, state roots |
 | `SimpleStateManager` | In-memory maps | Lightweight EVM runs, tests |
+| `FlatStateManager` | Hash-keyed 104-byte binary arena | Snap sync, flat BAL application, fast Binary EVM execution without MPT roots (experimental) |
 | `RPCStateManager` | JSON-RPC provider | Fork/mainnet replay without local state |
 | `StatefulBinaryTreeStateManager` | `@ethereumjs/binarytree` | EIP-7864 research (experimental) |
 
-All implementations support nested `checkpoint()` / `commit()` / `revert()` for revertible execution.
+All implementations support nested `checkpoint()` / `commit()` / `revert()` for revertible execution. `SimpleStateManager` and `FlatStateManager` also implement the optional synchronous read/write hooks (`getStorageSync`, `putStorageSync`, `getCodeSync`, `getBinaryAccountSync`) used by [@ethereumjs/evm Binary EVM](https://github.com/ethereumjs/ethereumjs-monorepo/tree/master/packages/evm#binary-evm-experimental) to keep hot storage and account opcodes synchronous.
 
 ## Core concepts
 
@@ -272,6 +274,55 @@ const main = async () => {
 
 void main()
 ```
+
+## FlatStateManager (experimental)
+
+> **Experimental:** `FlatStateManager` is currently experimental. Its API and functionality are not yet stable and may change across releases; production usage should be evaluated with care depending on the use case. Use `MerkleStateManager` when you need stable production state roots or EIP-1186 proofs.
+
+Hash-keyed in-memory state store backed by a compact 104-byte [`BinaryAccount`](https://github.com/ethereumjs/ethereumjs-monorepo/tree/master/packages/util#binaryaccount-104-byte-layout-experimental) arena (`@ethereumjs/util`). Designed for high-volume SNAP state ingestion, flat EIP-7928 BAL application (`consumeBAL()` / `consumeBALBatch()`), and fast EVM/VM simulation without Merkle Patricia Trie overhead.
+
+```ts
+// ./examples/flatStateManager.ts
+
+import { FlatStateManager } from '@ethereumjs/statemanager'
+import {
+  Account,
+  createAddressFromString,
+  getBinaryAccountBalance,
+  hexToBytes,
+} from '@ethereumjs/util'
+import { keccak_256 } from '@noble/hashes/sha3.js'
+
+const main = async () => {
+  const sm = new FlatStateManager()
+  const address = createAddressFromString('0xa94f5374fce5edbc8e2a8697c15331677e6ebf0b')
+  const slot = hexToBytes('0x0000000000000000000000000000000000000000000000000000000000000001')
+
+  await sm.putAccount(address, new Account(1n, 5_000n))
+  await sm.putCode(address, hexToBytes('0x600160005260206000f3'))
+  await sm.putStorage(address, slot, hexToBytes('0x2a'))
+
+  // Nested checkpoint / revert rolls back provisional writes without a trie
+  await sm.checkpoint()
+  await sm.putAccount(address, new Account(2n, 9_999n))
+  await sm.revert()
+
+  // Accounts live in a compact 104-byte BinaryAccount arena keyed by keccak256(address)
+  const raw = sm.getBinaryAccountByHash(keccak_256(address.bytes))
+  console.log(`Committed balance (BinaryAccount): ${getBinaryAccountBalance(raw!)}`)
+  console.log(`Code bytes: ${(await sm.getCode(address)).length}`)
+  console.log(`Storage[1]: ${(await sm.getStorage(address, slot))[0]}`)
+}
+
+void main()
+```
+
+**Key properties:**
+
+- **No Merkle state roots:** `getStateRoot()` throws by design — use `MerkleStateManager` when you need live MPT roots or EIP-1186 proofs.
+- **Sync hooks for Binary EVM:** exposes zero-copy resident binary reads (`getBinaryAccountSync`, `getStorageSync`, `putStorageSync`, `getCodeSync`) so `createEVM({ binary: true, stateManager: new FlatStateManager() })` avoids async overhead on hot state opcodes.
+- **Bounded memory & cold lookups:** optional `maxResidentAccounts` / `maxResidentStorageSlots` / `maxResidentCodeBytes` caps with FIFO eviction, dirty-eviction callbacks, `coldAccountLookup` / `coldStorageLookup` / `coldCodeLookup` disk fallbacks, and `shallowCopy()` overlays for isolated simulation.
+- **Snap ingestion:** `putSnapAccountsBatch()`, `putSnapBinaryAccountsBatch()`, `putSnapBinaryAccountsFromSlab()`, and `putSnapStorageBatch()` write directly by 32-byte account/slot hash.
 
 ## RPCStateManager
 

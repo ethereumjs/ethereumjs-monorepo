@@ -1,4 +1,4 @@
-import { bytesToUnprefixedHex } from '@ethereumjs/util'
+import { bytesToBigInt } from '@ethereumjs/util'
 
 import type { Address } from '@ethereumjs/util'
 
@@ -14,20 +14,43 @@ type getStorage = (address: Address, key: Uint8Array) => Promise<Uint8Array>
  *
  */
 export class OriginalStorageCache {
-  private map: Map<string, Map<string, Uint8Array>>
+  private map: Map<bigint, Map<bigint, Uint8Array>>
   private getStorage: getStorage
   constructor(getStorage: getStorage) {
     this.map = new Map()
     this.getStorage = getStorage
   }
 
+  /**
+   * Returns a cached original value without inserting or calling `getStorage`.
+   */
+  peek(addressBytes: Uint8Array, key: Uint8Array): Uint8Array | undefined {
+    const map = this.map.get(bytesToBigInt(addressBytes))
+    if (map === undefined) return undefined
+    return map.get(bytesToBigInt(key))
+  }
+
+  /**
+   * Records an original value with the same "set only if absent" rule as {@link put}.
+   */
+  remember(addressBytes: Uint8Array, key: Uint8Array, value: Uint8Array): void {
+    const addrKey = bytesToBigInt(addressBytes)
+    let map = this.map.get(addrKey)
+    if (map === undefined) {
+      map = new Map()
+      this.map.set(addrKey, map)
+    }
+    const slotKey = bytesToBigInt(key)
+    if (!map.has(slotKey)) {
+      map.set(slotKey, value)
+    }
+  }
+
   async get(address: Address, key: Uint8Array): Promise<Uint8Array> {
-    // Using deprecated bytesToUnprefixedHex for performance: used as Map keys for cache lookups.
-    const addressHex = bytesToUnprefixedHex(address.bytes)
-    const map = this.map.get(addressHex)
+    const addrKey = bytesToBigInt(address.bytes)
+    const map = this.map.get(addrKey)
     if (map !== undefined) {
-      const keyHex = bytesToUnprefixedHex(key)
-      const value = map.get(keyHex)
+      const value = map.get(bytesToBigInt(key))
       if (value !== undefined) {
         return value
       }
@@ -38,16 +61,15 @@ export class OriginalStorageCache {
   }
 
   put(address: Address, key: Uint8Array, value: Uint8Array) {
-    // Using deprecated bytesToUnprefixedHex for performance: used as Map keys for cache lookups.
-    const addressHex = bytesToUnprefixedHex(address.bytes)
-    let map = this.map.get(addressHex)
+    const addrKey = bytesToBigInt(address.bytes)
+    let map = this.map.get(addrKey)
     if (map === undefined) {
       map = new Map()
-      this.map.set(addressHex, map)
+      this.map.set(addrKey, map)
     }
-    const keyHex = bytesToUnprefixedHex(key)
-    if (map!.has(keyHex) === false) {
-      map!.set(keyHex, value)
+    const slotKey = bytesToBigInt(key)
+    if (map.has(slotKey) === false) {
+      map.set(slotKey, value)
     }
   }
 
@@ -57,10 +79,10 @@ export class OriginalStorageCache {
 
   /** Drop a cached original value for one address/slot pair (reorg open-world eviction). */
   forget(address: Address, key: Uint8Array): void {
-    const addressHex = bytesToUnprefixedHex(address.bytes)
-    const map = this.map.get(addressHex)
+    const addrKey = bytesToBigInt(address.bytes)
+    const map = this.map.get(addrKey)
     if (map === undefined) return
-    map.delete(bytesToUnprefixedHex(key))
-    if (map.size === 0) this.map.delete(addressHex)
+    map.delete(bytesToBigInt(key))
+    if (map.size === 0) this.map.delete(addrKey)
   }
 }

@@ -98,6 +98,24 @@ export class AccountCache extends Cache {
    * Returns the queried account or undefined if account doesn't exist
    * @param address - Address of account
    */
+  /** Warm-cache lookup by unprefixed address hex (no {@link Address} allocation). */
+  getByAddressHex(addressHex: string): AccountCacheElement | undefined {
+    if (this.DEBUG) {
+      this._debug(`Get account ${addressHex}`)
+    }
+    let elem: AccountCacheElement | undefined
+    if (this._lruCache) {
+      elem = this._lruCache.get(addressHex)
+    } else {
+      elem = this._orderedMapCache!.getElementByKey(addressHex)
+    }
+    this._stats.reads += 1
+    if (elem) {
+      this._stats.hits += 1
+    }
+    return elem
+  }
+
   get(address: Address): AccountCacheElement | undefined {
     // Using deprecated bytesToUnprefixedHex for performance: used as Map keys for cache lookups.
     const addressHex = bytesToUnprefixedHex(address.bytes)

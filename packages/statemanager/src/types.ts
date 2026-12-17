@@ -21,7 +21,12 @@ export interface SimpleStateManagerOpts extends BaseStateManagerOpts {
   // Keep this as an alias so that it might be able to extend in the future
 }
 
-/** Options for constructing a {@link FlatStateManager}. */
+/**
+ * Options for constructing a {@link FlatStateManager}.
+ *
+ * @remarks Experimental: API and functionality are not yet stable and may change across releases.
+ * Production usage should be evaluated with care depending on the use case.
+ */
 export interface FlatStateManagerOpts extends BaseStateManagerOpts {
   /**
    * Cap hot resident snap accounts (evicts unpinned keys FIFO).

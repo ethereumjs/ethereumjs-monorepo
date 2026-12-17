@@ -10,7 +10,7 @@
 | ----------------------------------------------- |
 
 - 🧰 Shared primitives for the whole monorepo (bytes, accounts, addresses, signatures)
-- 📋 **EIP-7928** Block Level Access Lists — parse, validate, hash (Amsterdam, experimental)
+- 📋 **EIP-7928** Block Level Access Lists — parse, validate, hash (Amsterdam)
 - 📲 **EIP-7702** authorization signing helpers
 - 🔮 **EIP-4844 / EIP-7594** blob and cell proof utilities
 - 📨 **EIP-7685** consensus-layer request types
@@ -55,9 +55,10 @@ Use the sections below as a map from task to module. Source files are grouped un
 
 | If you need… | Start here | Example |
 | --- | --- | --- |
-| Hex ↔ bytes ↔ bigint | [`bytes.ts`](./src/bytes.ts) | [`bytesConversions.ts`](./examples/bytesConversions.ts) |
+| Hex ↔ bytes ↔ bigint, 32-byte words | [`bytes.ts`](./src/bytes.ts) | [`bytesConversions.ts`](./examples/bytesConversions.ts) |
 | Wei / gwei / ether | [`units.ts`](./src/units.ts) | [`units.ts`](./examples/units.ts) |
 | State trie accounts | [`account.ts`](./src/account.ts) | [`account.ts`](./examples/account.ts) |
+| Fixed 104-byte binary accounts | [`binaryAccount.ts`](./src/binaryAccount.ts) | [`binaryAccount.ts`](./examples/binaryAccount.ts) |
 | Ethereum addresses | [`address.ts`](./src/address.ts) | [`address.ts`](./examples/address.ts) |
 | secp256k1 recovery | [`signature.ts`](./src/signature.ts) | [`ecrecover.ts`](./examples/ecrecover.ts) |
 | EIP-7702 auth signing | [`authorization.ts`](./src/authorization.ts) | [`eoaCode7702Authorization.ts`](./examples/eoaCode7702Authorization.ts) |
@@ -69,7 +70,7 @@ Use the sections below as a map from task to module. Source files are grouped un
 
 ## Bytes and Units
 
-Byte conversion helpers and shared constants (`KECCAK256_NULL_S`, `BIGINT_2EXP96`, …) live in [`bytes.ts`](./src/bytes.ts) and [`constants.ts`](./src/constants.ts).
+Byte conversion helpers and shared constants (`KECCAK256_NULL_S`, `BIGINT_2EXP96`, …) live in [`bytes.ts`](./src/bytes.ts) and [`constants.ts`](./src/constants.ts). `bytesToBigInt()` and `bigIntToBytes()` operate directly on `Uint8Array` / `DataView` without intermediate hex strings; for fixed 256-bit EVM words use `readBigIntFromBytes32()` / `writeBigIntToBytes32()`, and for minimal bit/byte widths use `bigIntBitLength()` / `bigIntByteLength()`.
 
 ```ts
 // ./examples/bytesConversions.ts
@@ -77,9 +78,13 @@ Byte conversion helpers and shared constants (`KECCAK256_NULL_S`, `BIGINT_2EXP96
 import {
   BIGINT_2EXP96,
   KECCAK256_NULL_S,
+  bigIntBitLength,
+  bigIntByteLength,
   bytesToBigInt,
   bytesToHex,
   hexToBytes,
+  readBigIntFromBytes32,
+  writeBigIntToBytes32,
 } from '@ethereumjs/util'
 
 const bytesValue = new Uint8Array([97])
@@ -87,8 +92,15 @@ console.log(`bytesToBigInt: ${bytesToBigInt(bytesValue)}`)
 console.log(`bytesToHex: ${bytesToHex(bytesValue)}`)
 console.log(`hexToBytes length: ${hexToBytes('0x61').length}`)
 
+// Zero-hex 32-byte word I/O and bit/byte length helpers
+const word = new Uint8Array(32)
+writeBigIntToBytes32(BIGINT_2EXP96, word)
+console.log(`readBigIntFromBytes32: ${readBigIntFromBytes32(word)}`)
+console.log(
+  `BIGINT_2EXP96 length: ${bigIntBitLength(BIGINT_2EXP96)} bits (${bigIntByteLength(BIGINT_2EXP96)} bytes)`,
+)
+
 console.log(`KECCAK256 null hash: ${KECCAK256_NULL_S}`)
-console.log(`BIGINT_2EXP96: ${BIGINT_2EXP96}`)
 ```
 
 For human-readable amounts, use `Units` — values are bigint wei:
@@ -131,6 +143,41 @@ const account = createPartialAccount({
   balance: '0x0384',
 })
 console.log(`Partial account with nonce=${account.nonce} and balance=${account.balance} created`)
+```
+
+### BinaryAccount (104-byte layout, experimental)
+
+> **Experimental:** `BinaryAccount` helpers track `FlatStateManager` (`@ethereumjs/statemanager`). The API and layout are not yet stable and may change across releases; production usage should be evaluated with care depending on the use case.
+
+For high-volume state stores (such as `FlatStateManager` in `@ethereumjs/statemanager`) and SNAP sync slabs, [`binaryAccount.ts`](./src/binaryAccount.ts) encodes accounts into a fixed 104-byte `Uint8Array` (`BINARY_ACCOUNT_SIZE`: 8-byte nonce, 32-byte balance, 32-byte storage root, 32-byte code hash) with zero-allocation field getters/setters and `Account` / RLP converters:
+
+```ts
+// ./examples/binaryAccount.ts
+
+import {
+  BINARY_ACCOUNT_SIZE,
+  accountToBinaryAccount,
+  binaryAccountToAccount,
+  createBinaryAccount,
+  getBinaryAccountBalance,
+  getBinaryAccountNonce,
+  setBinaryAccountBalance,
+} from '@ethereumjs/util'
+
+// Fixed 104-byte record: 8B nonce | 32B balance | 32B storageRoot | 32B codeHash
+const binary = createBinaryAccount({ nonce: 3n, balance: 1_000n })
+console.log(`Record size: ${binary.length} bytes (BINARY_ACCOUNT_SIZE=${BINARY_ACCOUNT_SIZE})`)
+
+// Mutate and read fields directly without allocating an Account object
+setBinaryAccountBalance(binary, 2_500n)
+console.log(
+  `Direct read: nonce=${getBinaryAccountNonce(binary)} balance=${getBinaryAccountBalance(binary)}`,
+)
+
+// Round-trip to and from a high-level Account
+const account = binaryAccountToAccount(binary)
+const encoded = accountToBinaryAccount(account)
+console.log(`Round-trip balance: ${getBinaryAccountBalance(encoded)}`)
 ```
 
 Address helpers cover parsing, validation, and derivation from keys or contract nonces:
@@ -216,7 +263,7 @@ console.log(`CLRequest type=${request.type} (Deposit)`)
 console.log(`Data length: ${request.data.length} bytes`)
 ```
 
-Request types: `Deposit` (6110), `Withdrawal` (7002), `Consolidation` (7251), plus experimental builder types for Amsterdam.
+Request types: `Deposit` (6110), `Withdrawal` (7002), `Consolidation` (7251), plus Amsterdam builder request types (EIP-8282).
 
 ## EIP-4895 Withdrawals
 

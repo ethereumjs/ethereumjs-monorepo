@@ -4,6 +4,7 @@ import { RLP } from '@ethereumjs/rlp'
 import {
   Account,
   EthereumJSErrorWithoutCode,
+  accountToBinaryAccount,
   bytesToUnprefixedHex,
   concatBytes,
   createAccount,
@@ -34,7 +35,7 @@ import type {
   StorageDump,
   StorageRange,
 } from '@ethereumjs/common'
-import type { Address, BALInput, DB } from '@ethereumjs/util'
+import type { Address, BALInput, BinaryAccount, DB } from '@ethereumjs/util'
 import type { Debugger } from 'debug'
 import type { Caches, MerkleStateManagerOpts } from './index.ts'
 
@@ -48,6 +49,8 @@ import type { Caches, MerkleStateManagerOpts } from './index.ts'
  */
 /** DB key prefix that distinguishes contract code from empty trie nodes. */
 export const CODEHASH_PREFIX = utf8ToBytes('c')
+
+const EMPTY_STORAGE_VALUE = new Uint8Array(0)
 
 /**
  * Default {@link @ethereumjs/common!StateManagerInterface} implementation for the VM.
@@ -717,6 +720,51 @@ export class MerkleStateManager implements StateManagerInterface {
       prefixCodeHashes,
       caches: this._caches?.shallowCopy(downlevelCaches),
     })
+  }
+
+  getBinaryAccountSync(
+    addressBytes: Uint8Array,
+    target?: Uint8Array,
+    offset = 0,
+  ): BinaryAccount | null | undefined {
+    const accountCache = this._caches?.account
+    if (accountCache === undefined) return undefined
+    const addressHex = bytesToUnprefixedHex(addressBytes)
+    const elem = accountCache.getByAddressHex(addressHex)
+    if (elem === undefined) return undefined
+    if (elem.accountRLP === undefined) return null
+    const account = createAccountFromRLP(elem.accountRLP)
+    return accountToBinaryAccount(account, target, offset)
+  }
+
+  getStorageSync(addressBytes: Uint8Array, slotBytes32: Uint8Array): Uint8Array | undefined {
+    const storageCache = this._caches?.storage
+    if (storageCache === undefined) return undefined
+    if (slotBytes32.length !== 32) {
+      throw EthereumJSErrorWithoutCode('Storage key must be 32 bytes long')
+    }
+    const addressHex = bytesToUnprefixedHex(addressBytes)
+    const keyHex = bytesToUnprefixedHex(slotBytes32)
+    const cachedValue = storageCache.getByHex(addressHex, keyHex)
+    if (cachedValue === undefined) return undefined
+    if (cachedValue.length === 1 && cachedValue[0] === 0x80) return EMPTY_STORAGE_VALUE
+    return RLP.decode(cachedValue) as Uint8Array
+  }
+
+  getCodeSync(addressBytes: Uint8Array): Uint8Array | undefined {
+    const codeCache = this._caches?.code
+    if (codeCache === undefined) return undefined
+    const addressHex = bytesToUnprefixedHex(addressBytes)
+    const elem = codeCache.getByAddressHex(addressHex)
+    if (elem === undefined) return undefined
+    return elem.code ?? EMPTY_STORAGE_VALUE
+  }
+
+  getOriginalStorageSync(
+    addressBytes: Uint8Array,
+    slotBytes32: Uint8Array,
+  ): Uint8Array | undefined {
+    return this.originalStorageCache.peek(addressBytes, slotBytes32)
   }
 
   /**

@@ -12,7 +12,7 @@ Short entrypoint for coding agents in this monorepo. Human documentation lives i
 
 ## Cursor
 
-Always-on rules: [`.cursor/rules/`](.cursor/rules/) — `ci`, `typecheck`, `spellcheck`, `security`, `git`, `dependencies`.
+Always-on rules: [`.cursor/rules/`](.cursor/rules/) — `architecture`, `ci`, `typecheck`, `spellcheck`, `security`, `git`, `dependencies`.
 
 Topic rules (load when relevant): [`code-conventions.mdc`](.cursor/rules/code-conventions.mdc), [`api-docs.mdc`](.cursor/rules/api-docs.mdc), [`examples.mdc`](.cursor/rules/examples.mdc), [`api-tests.mdc`](.cursor/rules/api-tests.mdc), [`releases.mdc`](.cursor/rules/releases.mdc), [`benchmarks.mdc`](.cursor/rules/benchmarks.mdc).
 
@@ -20,7 +20,7 @@ Skills: [`.cursor/skills/`](.cursor/skills/) — use `release-round` for coordin
 
 ## Habits
 
-- **Hardfork status:** keep the [README hardfork table](./README.md#hardfork-status) current when fork progress changes; details stay in package READMEs (Amsterdam → [vm README](./packages/vm/README.md#amsterdam-hardfork-experimental)).
+- **Hardfork status:** keep the [README hardfork table](./README.md#hardfork-status) current when fork progress changes; details stay in package READMEs (Amsterdam → [vm README](./packages/vm/README.md#amsterdam-hardfork)).
 - Conventions: [DEVELOPER.md](DEVELOPER.md) § Conventions + [`code-conventions.mdc`](.cursor/rules/code-conventions.mdc).
 - Releases: [`release-round` skill](.cursor/skills/release-round/SKILL.md) (gated procedure); invariants in [`.cursor/rules/releases.mdc`](.cursor/rules/releases.mdc) — never publish without explicit human ask.
 - **Git:** no commit, push, PR, or merge unless the human explicitly asks ([`git.mdc`](.cursor/rules/git.mdc)). **Commit-only ≠ push** — if they say “commit” (or “commit if ready”), stop after the local commit; do not push unless they also ask to push or ship. **Open PR or an earlier push in the chat ≠ push again** — each push needs an explicit ask in the current message.

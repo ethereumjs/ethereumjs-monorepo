@@ -2,7 +2,14 @@ import * as fs from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
 import { createBlockHeader } from '@ethereumjs/block'
-import { type ChainConfig, Common, Hardfork, Hoodi, parseGethGenesis } from '@ethereumjs/common'
+import {
+  type ChainConfig,
+  Common,
+  Hardfork,
+  Holesky,
+  Hoodi,
+  parseGethGenesis,
+} from '@ethereumjs/common'
 import { createFlatStateManager } from '@ethereumjs/statemanager'
 import { postMergeGethGenesis } from '@ethereumjs/testdata'
 import { bytesToBigInt, bytesToHex, createAddressFromString, intToHex } from '@ethereumjs/util'
@@ -202,7 +209,7 @@ describe('[Ethy/WP-23a]: custom network CLI, custody, wait & persistence', () =>
     }
   })
 
-  it('pre-Amsterdam future amsterdamTime and Hoodi unscheduled wait format, diagnose, and wake on rollover', async () => {
+  it('pre-Amsterdam future amsterdamTime and unscheduled wait format, diagnose, and wake on rollover', async () => {
     const genesisTs = 1_700_000_000
     const amsterdamTs = genesisTs + 99_999
     const customData = JSON.parse(
@@ -231,15 +238,20 @@ describe('[Ethy/WP-23a]: custom network CLI, custody, wait & persistence', () =>
     })
     assert.include(waitNotice, String(amsterdamTs))
 
-    // Hoodi preset has unscheduled Amsterdam timestamp
+    // Hoodi preset carries its scheduled Amsterdam timestamp; Holesky stays unscheduled
     const hoodi = resolvePresetNetwork('hoodi')
     assert.strictEqual(hoodi.amsterdamAtGenesis, false)
-    assert.strictEqual(amsterdamActivateAtForChain(Hoodi), undefined)
-    const hoodiWait = formatAmsterdamWaitNotice({
-      hardfork: hoodi.hardfork,
-      activateAt: hoodi.amsterdamActivateAt,
+    assert.strictEqual(amsterdamActivateAtForChain(Hoodi), 1_797_361_944n)
+    assert.strictEqual(hoodi.amsterdamActivateAt, 1_797_361_944n)
+
+    const holesky = resolvePresetNetwork('holesky')
+    assert.strictEqual(holesky.amsterdamAtGenesis, false)
+    assert.strictEqual(amsterdamActivateAtForChain(Holesky), undefined)
+    const unscheduledWait = formatAmsterdamWaitNotice({
+      hardfork: holesky.hardfork,
+      activateAt: holesky.amsterdamActivateAt,
     })
-    assert.include(hoodiWait, 'unscheduled')
+    assert.include(unscheduledWait, 'unscheduled')
 
     // /diagnose and /p2p widgets surface amsterdamWait and custodyReason
     const spine = createSpine('future-amsterdam', BigInt(chain.chainId))

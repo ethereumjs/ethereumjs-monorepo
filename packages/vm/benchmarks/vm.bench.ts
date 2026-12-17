@@ -93,6 +93,12 @@ describe('vm', () => {
     await runTx(runVm, { tx: contractCallTx, skipBalance: true, skipNonce: true })
   })
 
+  bench('vm binary block contract sstore', async () => {
+    const runVm = await createVM({ common, binary: true })
+    await runVm.stateManager.putCode(contractAddr, STORAGE_CONTRACT)
+    await runTx(runVm, { tx: contractCallTx, skipBalance: true, skipNonce: true })
+  })
+
   bench('vm type2 transfer runTx', async () => {
     const runVm = await createVm()
     await runTx(runVm, { tx: type2TransferTx, skipBalance: true, skipNonce: true })

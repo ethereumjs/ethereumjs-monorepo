@@ -52,6 +52,7 @@ import type { AsyncOpHandler, Opcode, OpcodeMapEntry, SyncOpHandler } from './op
 import type { Block, EVMMockBlockchainInterface, EVMProfilerOpts, EVMResult, Log } from './types.ts'
 
 const debugGas = debugDefault('evm:gas')
+const EMPTY_BYTES = new Uint8Array(0)
 
 function isEVMError(error: unknown): error is EVMError {
   return (
@@ -226,6 +227,7 @@ export class Interpreter {
     journal: Journal,
     performanceLogs: EVMPerformanceLogger,
     profilerOpts?: EVMProfilerOpts,
+    shared?: { stack: Stack; memory: Memory; result: RunResult },
   ) {
     this._evm = evm
     this._stateManager = stateManager
@@ -242,12 +244,12 @@ export class Interpreter {
     this._runState = {
       programCounter: 0,
       opCode: 0xfe, // INVALID opcode
-      memory: new Memory(),
+      memory: shared?.memory ?? new Memory(),
       memoryWordCount: BIGINT_0,
       highestMemCost: BIGINT_0,
-      stack: new Stack(),
-      code: new Uint8Array(0),
-      validJumps: Uint8Array.from([]),
+      stack: shared?.stack ?? new Stack(),
+      code: EMPTY_BYTES,
+      validJumps: EMPTY_BYTES,
       cachedPushes: {},
       stateManager: this._stateManager,
       blockchain,
@@ -257,11 +259,11 @@ export class Interpreter {
       gasRefund: env.gasRefund,
       gasLeft,
       stateGasSpilled: BIGINT_0,
-      returnBytes: new Uint8Array(0),
+      returnBytes: EMPTY_BYTES,
     }
     this.journal = journal
     this._env = env
-    this._result = {
+    this._result = shared?.result ?? {
       logs: env.initialLogs ? [...env.initialLogs] : [],
       returnValue: undefined,
       selfdestruct: new Map(),

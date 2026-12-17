@@ -95,6 +95,24 @@ export class CodeCache extends Cache {
    *
    * @param address - Account address for which code is being fetched.
    */
+  /** Warm-cache lookup by unprefixed address hex. */
+  getByAddressHex(addressHex: string): CodeCacheElement | undefined {
+    if (this.DEBUG) {
+      this._debug(`Get code ${addressHex}`)
+    }
+    let elem: CodeCacheElement | undefined
+    if (this._lruCache) {
+      elem = this._lruCache.get(addressHex)
+    } else {
+      elem = this._orderedMapCache!.getElementByKey(addressHex)
+    }
+    this._stats.reads += 1
+    if (elem) {
+      this._stats.hits += 1
+    }
+    return elem
+  }
+
   get(address: Address): CodeCacheElement | undefined {
     // Using deprecated bytesToUnprefixedHex for performance: used as Map keys for cache lookups.
     const addressHex = bytesToUnprefixedHex(address.bytes)

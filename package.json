@@ -44,12 +44,12 @@
     "*.{js,json,md,ts}": "npx @biomejs/biome check --write --no-errors-on-unmatched"
   },
   "devDependencies": {
+    "@awasm/noble": "^0.1.4",
     "@biomejs/biome": "2.6.10",
     "@codspeed/vitest-plugin": "^5.7.1",
     "@eslint/js": "^9.22.0",
     "@ethereumjs/testdata": "1.0.0",
     "@paulmillr/trusted-setups": "^0.2.0",
-    "@polkadot/wasm-crypto": "^7.4.1",
     "@types/node": "22.13.10",
     "@typescript/native": "npm:typescript@^7.0.2",
     "@vitest/browser": "^4.1.12",

@@ -4,11 +4,15 @@ import path from 'node:path'
 import type { CaseResult } from './types.ts'
 
 export const CI_CONSENSUS_ARTIFACT_PREFIX = 'consensus-est-failures'
+export const CI_CONSENSUS_BINARY_ARTIFACT_PREFIX = 'consensus-est-binary-failures'
 export const CI_BOGOTA_ARTIFACT_PREFIX = 'consensus-bogota-failures'
+export const CI_BOGOTA_BINARY_ARTIFACT_PREFIX = 'consensus-bogota-binary-failures'
 
 export const CI_FAILURE_ARTIFACT_PREFIXES = [
   CI_CONSENSUS_ARTIFACT_PREFIX,
+  CI_CONSENSUS_BINARY_ARTIFACT_PREFIX,
   CI_BOGOTA_ARTIFACT_PREFIX,
+  CI_BOGOTA_BINARY_ARTIFACT_PREFIX,
 ] as const
 
 export type FailuresDocument = {

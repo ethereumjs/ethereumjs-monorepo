@@ -74,6 +74,8 @@ npm run test:consensus:smoke            # Vitest: cli/forks/skips + sample loade
 npm run test:consensus:sample           # runner + checked-in fixtures (--list, no download)
 ```
 
+Pass `--binary` or set `BINARY_EVM=1` on the consensus runner (and on `npm run test:API` via the env var) to execute on the opt-in `BinaryInterpreter` inside the nested EVM. CI default jobs do not set this flag; it is for local differential runs against classic execution.
+
 **One-time fetch (main EST suite, ~1 GB tarball, selective extract):**
 
 ```bash

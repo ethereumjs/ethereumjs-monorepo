@@ -199,6 +199,15 @@ export interface VMOpts {
   evmOpts?: EVMOpts
 
   /**
+   * Forward `EVMOpts.binary` on the nested {@link @ethereumjs/evm!createEVM}
+   * instance. When unset, reads `BINARY_EVM=1` in Node. Default `false`.
+   *
+   * @remarks Experimental: API and functionality are not yet stable and may change across releases.
+   * Production usage should be evaluated with care depending on the use case.
+   */
+  binary?: boolean
+
+  /**
    * Optional VM performance profiler settings (mutually exclusive report targets).
    */
   profilerOpts?: VMProfilerOpts

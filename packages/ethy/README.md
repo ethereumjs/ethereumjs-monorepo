@@ -2,7 +2,7 @@
 
 Execution-free, cryptographically verified Ethereum state and intelligence node powered by **Unified Custody `ETHY/0`**, **EIP-7928 Block-Level Access Lists (`eth/71` BALs)**, a **BLS12-381 Consensus Light Client (`@ethereumjs/beacon-light`)**, a default-on **JSON-RPC 2.0 + EVM sandbox (`:8545`)**, an optional **local AI Chain Storyteller**, and a zero-log terminal cockpit.
 
-> **Status:** Active engineering preview — live on **Sepolia (Amsterdam)** with Mainnet-scale storage, load, custody gap-fill, security, NAT/bootstrap, and wallet-interop hardening actively tracked in [`HOLISTIC-MATRIX.md`](./HOLISTIC-MATRIX.md) (`WP-17`–`WP-26`).
+> **Status:** Active engineering preview (`0.x`, released independently of the synchronized `v10` `@ethereumjs/*` library cadence) — live on **Sepolia (Amsterdam)** with Mainnet-scale storage, load, custody gap-fill, security, NAT/bootstrap, and wallet-interop hardening actively tracked in [`HOLISTIC-MATRIX.md`](./HOLISTIC-MATRIX.md) (`WP-17`–`WP-26`).
 
 ## Core Architecture at a Glance
 

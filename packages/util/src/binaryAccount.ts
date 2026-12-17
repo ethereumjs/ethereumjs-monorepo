@@ -14,7 +14,11 @@ import { EthereumJSErrorWithoutCode } from './errors.ts'
 /** Fixed byte length of a {@link BinaryAccount} record. */
 export const BINARY_ACCOUNT_SIZE = 104
 
-/** Fixed 104-byte account layout for snap sync and flat state stores. */
+/**
+ * Fixed 104-byte account layout for snap sync and flat state stores.
+ *
+ * @remarks Experimental: tracks `FlatStateManager`; API and layout are not yet stable and may change across releases.
+ */
 export type BinaryAccount = Uint8Array
 
 const NONCE_OFF = 0

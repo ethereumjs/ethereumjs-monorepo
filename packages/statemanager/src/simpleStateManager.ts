@@ -1,4 +1,12 @@
-import { Account, EthereumJSErrorWithoutCode, bytesToHex } from '@ethereumjs/util'
+import {
+  Account,
+  Address,
+  EthereumJSErrorWithoutCode,
+  accountToBinaryAccount,
+  binaryAccountToAccount,
+  bytesToBigInt,
+  bytesToHex,
+} from '@ethereumjs/util'
 import { keccak_256 } from '@noble/hashes/sha3.js'
 
 import { OriginalStorageCache } from './cache/originalStorageCache.ts'
@@ -9,8 +17,37 @@ import {
 import { modifyAccountFields } from './util.ts'
 
 import type { AccountFields, Common, StateManagerInterface } from '@ethereumjs/common'
-import type { Address, BALInput, PrefixedHexString } from '@ethereumjs/util'
+import type { BALInput, BinaryAccount, PrefixedHexString } from '@ethereumjs/util'
 import type { SimpleStateManagerOpts } from './index.ts'
+
+const UNDO_ABSENT = Symbol('undo-absent')
+const ADDR_KEY_CACHE_MAX = 4096
+
+const SMALL_SLOT_HEX: readonly PrefixedHexString[] = Array.from(
+  { length: 256 },
+  (_, i) => `0x${'00'.repeat(31)}${i.toString(16).padStart(2, '0')}` as PrefixedHexString,
+)
+
+function cloneAccount(account: Account): Account {
+  return Object.assign(Object.create(Object.getPrototypeOf(account)), account)
+}
+
+function slotBytesToHex(slotBytes32: Uint8Array): PrefixedHexString {
+  if (slotBytes32.length === 32) {
+    let upper = 0
+    for (let i = 0; i < 31; i++) upper |= slotBytes32[i]!
+    if (upper === 0) return SMALL_SLOT_HEX[slotBytes32[31]!]!
+  }
+  return bytesToHex(slotBytes32)
+}
+
+type UndoFrame = {
+  accounts?: Map<PrefixedHexString, Account | undefined | typeof UNDO_ABSENT>
+  code?: Map<PrefixedHexString, Uint8Array | typeof UNDO_ABSENT>
+  storage?: Map<string, Uint8Array | typeof UNDO_ABSENT>
+}
+
+const EMPTY_STORAGE = new Uint8Array(0)
 
 /**
  * Simple and dependency-free state manager for basic state access use cases
@@ -28,58 +65,178 @@ import type { SimpleStateManagerOpts } from './index.ts'
  * have a look at the [`@ethereumjs/statemanager` package docs](https://github.com/ethereumjs/ethereumjs-monorepo/blob/master/packages/statemanager/docs/README.md).
  */
 export class SimpleStateManager implements StateManagerInterface {
+  /** Index 0 is always the live account map; checkpoint depth is the private undo stack. */
   public accountStack: Map<PrefixedHexString, Account | undefined>[] = []
+  /** Index 0 is always the live code map. */
   public codeStack: Map<PrefixedHexString, Uint8Array>[] = []
+  /** Index 0 is always the live storage map. */
   public storageStack: Map<string, Uint8Array>[] = []
 
-  originalStorageCache: {
-    get(address: Address, key: Uint8Array): Promise<Uint8Array>
-    clear(): void
-  }
+  private readonly _undoStack: UndoFrame[] = []
+  private readonly _addrKeyCache = new Map<bigint, PrefixedHexString>()
+
+  originalStorageCache: OriginalStorageCache
 
   public readonly common?: Common
 
   constructor(opts: SimpleStateManagerOpts = {}) {
-    this.checkpointSync()
+    const liveAccounts = new Map<PrefixedHexString, Account | undefined>()
+    const liveCode = new Map<PrefixedHexString, Uint8Array>()
+    const liveStorage = new Map<string, Uint8Array>()
+    this.accountStack.push(liveAccounts)
+    this.codeStack.push(liveCode)
+    this.storageStack.push(liveStorage)
     this.originalStorageCache = new OriginalStorageCache(this.getStorage.bind(this))
     this.common = opts.common
   }
 
   protected topAccountStack() {
-    return this.accountStack[this.accountStack.length - 1]
+    return this.accountStack[0]
   }
   protected topCodeStack() {
-    return this.codeStack[this.codeStack.length - 1]
+    return this.codeStack[0]
   }
   protected topStorageStack() {
-    return this.storageStack[this.storageStack.length - 1]
+    return this.storageStack[0]
   }
 
-  // Synchronous version of checkpoint() to allow to call from constructor
-  protected checkpointSync() {
-    const newTopA = new Map(this.topAccountStack())
-    for (const [address, account] of newTopA) {
-      const accountCopy =
-        account !== undefined
-          ? Object.assign(Object.create(Object.getPrototypeOf(account)), account)
-          : undefined
-      newTopA.set(address, accountCopy)
+  private accountKey(addressBytes: Uint8Array): PrefixedHexString {
+    const addrId = bytesToBigInt(addressBytes)
+    const cached = this._addrKeyCache.get(addrId)
+    if (cached !== undefined) return cached
+    const hex = bytesToHex(addressBytes)
+    this._addrKeyCache.set(addrId, hex)
+    if (this._addrKeyCache.size > ADDR_KEY_CACHE_MAX) {
+      const oldest = this._addrKeyCache.keys().next().value as bigint
+      this._addrKeyCache.delete(oldest)
     }
-    this.accountStack.push(newTopA)
-    this.codeStack.push(new Map(this.topCodeStack()))
-    this.storageStack.push(new Map(this.topStorageStack()))
+    return hex
+  }
+
+  private storageKey(addressBytes: Uint8Array, slotBytes32: Uint8Array): string {
+    return `${this.accountKey(addressBytes)}_${slotBytesToHex(slotBytes32)}`
+  }
+
+  private snapshotAccount(key: PrefixedHexString): void {
+    const frame = this._undoStack[this._undoStack.length - 1]
+    if (frame === undefined) return
+    let map = frame.accounts
+    if (map === undefined) {
+      map = new Map()
+      frame.accounts = map
+    } else if (map.has(key)) {
+      return
+    }
+    const live = this.topAccountStack()
+    if (live.has(key)) {
+      map.set(key, live.get(key))
+    } else {
+      map.set(key, UNDO_ABSENT)
+    }
+  }
+
+  private snapshotCode(key: PrefixedHexString): void {
+    const frame = this._undoStack[this._undoStack.length - 1]
+    if (frame === undefined) return
+    let map = frame.code
+    if (map === undefined) {
+      map = new Map()
+      frame.code = map
+    } else if (map.has(key)) {
+      return
+    }
+    const live = this.topCodeStack()
+    if (live.has(key)) {
+      map.set(key, live.get(key)!)
+    } else {
+      map.set(key, UNDO_ABSENT)
+    }
+  }
+
+  private snapshotStorage(key: string): void {
+    const frame = this._undoStack[this._undoStack.length - 1]
+    if (frame === undefined) return
+    let map = frame.storage
+    if (map === undefined) {
+      map = new Map()
+      frame.storage = map
+    } else if (map.has(key)) {
+      return
+    }
+    const live = this.topStorageStack()
+    if (live.has(key)) {
+      map.set(key, live.get(key)!)
+    } else {
+      map.set(key, UNDO_ABSENT)
+    }
+  }
+
+  private commitUndoStack(): void {
+    if (this._undoStack.length === 0) return
+    const frame = this._undoStack.pop()!
+    const parent = this._undoStack[this._undoStack.length - 1]
+    if (parent === undefined) return
+    if (frame.accounts !== undefined) {
+      const parentMap = (parent.accounts ??= new Map())
+      for (const [k, v] of frame.accounts) {
+        if (!parentMap.has(k)) parentMap.set(k, v)
+      }
+    }
+    if (frame.code !== undefined) {
+      const parentMap = (parent.code ??= new Map())
+      for (const [k, v] of frame.code) {
+        if (!parentMap.has(k)) parentMap.set(k, v)
+      }
+    }
+    if (frame.storage !== undefined) {
+      const parentMap = (parent.storage ??= new Map())
+      for (const [k, v] of frame.storage) {
+        if (!parentMap.has(k)) parentMap.set(k, v)
+      }
+    }
+  }
+
+  private revertUndoFrame(): void {
+    const frame = this._undoStack.pop()
+    if (frame === undefined) return
+    if (frame.accounts !== undefined) {
+      const accounts = this.topAccountStack()
+      for (const [k, v] of frame.accounts) {
+        if (v === UNDO_ABSENT) accounts.delete(k)
+        else accounts.set(k, v)
+      }
+    }
+    if (frame.code !== undefined) {
+      const code = this.topCodeStack()
+      for (const [k, v] of frame.code) {
+        if (v === UNDO_ABSENT) code.delete(k)
+        else code.set(k, v)
+      }
+    }
+    if (frame.storage !== undefined) {
+      const storage = this.topStorageStack()
+      for (const [k, v] of frame.storage) {
+        if (v === UNDO_ABSENT) storage.delete(k)
+        else storage.set(k, v)
+      }
+    }
   }
 
   async getAccount(address: Address): Promise<Account | undefined> {
-    return this.topAccountStack().get(address.toString())
+    const account = this.topAccountStack().get(address.toString())
+    return account !== undefined ? cloneAccount(account) : undefined
   }
 
   async putAccount(address: Address, account?: Account | undefined): Promise<void> {
-    this.topAccountStack().set(address.toString(), account)
+    const key = address.toString()
+    this.snapshotAccount(key)
+    this.topAccountStack().set(key, account !== undefined ? cloneAccount(account) : undefined)
   }
 
   async deleteAccount(address: Address): Promise<void> {
-    this.topAccountStack().set(address.toString(), undefined)
+    const key = address.toString()
+    this.snapshotAccount(key)
+    this.topAccountStack().set(key, undefined)
   }
 
   async modifyAccountFields(address: Address, accountFields: AccountFields): Promise<void> {
@@ -87,11 +244,13 @@ export class SimpleStateManager implements StateManagerInterface {
   }
 
   async getCode(address: Address): Promise<Uint8Array> {
-    return this.topCodeStack().get(address.toString()) ?? new Uint8Array(0)
+    return this.topCodeStack().get(address.toString()) ?? EMPTY_STORAGE
   }
 
   async putCode(address: Address, value: Uint8Array): Promise<void> {
-    this.topCodeStack().set(address.toString(), value)
+    const key = address.toString()
+    this.snapshotCode(key)
+    this.topCodeStack().set(key, value)
     if ((await this.getAccount(address)) === undefined) {
       await this.putAccount(address, new Account())
     }
@@ -107,42 +266,78 @@ export class SimpleStateManager implements StateManagerInterface {
 
   async getStorage(address: Address, key: Uint8Array): Promise<Uint8Array> {
     return (
-      this.topStorageStack().get(`${address.toString()}_${bytesToHex(key)}`) ?? new Uint8Array(0)
+      this.topStorageStack().get(`${address.toString()}_${slotBytesToHex(key)}`) ?? EMPTY_STORAGE
     )
   }
 
   async putStorage(address: Address, key: Uint8Array, value: Uint8Array): Promise<void> {
-    this.topStorageStack().set(`${address.toString()}_${bytesToHex(key)}`, value)
+    const sk = `${address.toString()}_${slotBytesToHex(key)}`
+    this.snapshotStorage(sk)
+    this.topStorageStack().set(sk, value)
   }
 
   async clearStorage(address: Address): Promise<void> {
-    // The storage map is flat and keyed by `${address.toString()}_${slot}` (see
-    // getStorage/putStorage), so clearing an account's storage means scanning all
-    // keys and deleting those matching the address prefix. This is O(total
-    // storage); a per-account storage layout would make it O(that account). The
-    // originalStorageCache is intentionally not touched: it caches pre-call
-    // "original" values for SSTORE gas-refund math, which are defined relative to
-    // the transaction boundary and must not be invalidated by an in-call mutation.
     const stack = this.topStorageStack()
     const prefix = `${address.toString()}_`
     for (const key of stack.keys()) {
-      if (key.startsWith(prefix)) stack.delete(key)
+      if (key.startsWith(prefix)) {
+        this.snapshotStorage(key)
+        stack.delete(key)
+      }
     }
   }
 
+  getBinaryAccountSync(
+    addressBytes: Uint8Array,
+    target?: Uint8Array,
+    offset = 0,
+  ): BinaryAccount | null | undefined {
+    const account = this.topAccountStack().get(this.accountKey(addressBytes))
+    if (account === undefined) return null
+    return accountToBinaryAccount(account, target, offset)
+  }
+
+  getStorageSync(addressBytes: Uint8Array, slotBytes32: Uint8Array): Uint8Array {
+    return this.topStorageStack().get(this.storageKey(addressBytes, slotBytes32)) ?? EMPTY_STORAGE
+  }
+
+  putStorageSync(addressBytes: Uint8Array, slotBytes32: Uint8Array, value: Uint8Array): boolean {
+    const sk = this.storageKey(addressBytes, slotBytes32)
+    this.snapshotStorage(sk)
+    this.topStorageStack().set(sk, value)
+    return true
+  }
+
+  getOriginalStorageSync(addressBytes: Uint8Array, slotBytes32: Uint8Array): Uint8Array {
+    const peeked = this.originalStorageCache.peek(addressBytes, slotBytes32)
+    if (peeked !== undefined) return peeked
+    const live = this.getStorageSync(addressBytes, slotBytes32)
+    this.originalStorageCache.remember(addressBytes, slotBytes32, live)
+    return live
+  }
+
+  getCodeSync(addressBytes: Uint8Array): Uint8Array {
+    return this.topCodeStack().get(this.accountKey(addressBytes)) ?? EMPTY_STORAGE
+  }
+
+  async putBinaryAccount(addressBytes: Uint8Array, binary?: BinaryAccount): Promise<void> {
+    const address = new Address(addressBytes)
+    if (binary === undefined) {
+      await this.deleteAccount(address)
+      return
+    }
+    await this.putAccount(address, binaryAccountToAccount(binary))
+  }
+
   async checkpoint(): Promise<void> {
-    this.checkpointSync()
+    this._undoStack.push({})
   }
   async commit(): Promise<void> {
-    this.accountStack.splice(-2, 1)
-    this.codeStack.splice(-2, 1)
-    this.storageStack.splice(-2, 1)
+    this.commitUndoStack()
   }
 
   async revert(): Promise<void> {
-    this.accountStack.pop()
-    this.codeStack.pop()
-    this.storageStack.pop()
+    this.revertUndoFrame()
   }
 
   async flush(): Promise<void> {}
@@ -150,10 +345,21 @@ export class SimpleStateManager implements StateManagerInterface {
 
   shallowCopy(): StateManagerInterface {
     const copy = new SimpleStateManager({ common: this.common })
-    for (let i = 0; i < this.accountStack.length; i++) {
-      copy.accountStack.push(new Map(this.accountStack[i]))
-      copy.codeStack.push(new Map(this.codeStack[i]))
-      copy.storageStack.push(new Map(this.storageStack[i]))
+    for (const [k, v] of this.topAccountStack()) {
+      copy.topAccountStack().set(k, v)
+    }
+    for (const [k, v] of this.topCodeStack()) {
+      copy.topCodeStack().set(k, v)
+    }
+    for (const [k, v] of this.topStorageStack()) {
+      copy.topStorageStack().set(k, v)
+    }
+    for (const frame of this._undoStack) {
+      copy._undoStack.push({
+        accounts: frame.accounts !== undefined ? new Map(frame.accounts) : undefined,
+        code: frame.code !== undefined ? new Map(frame.code) : undefined,
+        storage: frame.storage !== undefined ? new Map(frame.storage) : undefined,
+      })
     }
     return copy
   }

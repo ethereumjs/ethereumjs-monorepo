@@ -10,11 +10,13 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/)
 
 ### `@ethereumjs/common`
 
+- Optional synchronous read and write methods on `StateManagerInterface` for binary and resident state fast paths (`getBinaryAccountSync`, `getStorageSync`, `putStorageSync`, `getOriginalStorageSync`, `getCodeSync`, `putBinaryAccount`).
 - Add `PRESET_CHAIN_CONFIGS`, `findPresetChainConfig`, and `listPresetChainNames` for strict preset network lookup alongside backwards-compatible `getPresetChainConfig`.
 - Extend `parseGethGenesis` with `amsterdamTime` / `hegotaTime` fork fields and optional Amsterdam-era genesis header fields (`blobGasUsed`, `parentBeaconBlockRoot`, `blockAccessListHash`, `slotNumber`).
 - Optional `ethyBootstrapNodes` and `ethyDnsNetworks` on `ChainConfig`; `Common.ethyBootstrapNodes()` and `Common.ethyDnsNetworks()` (empty when unset).
 - Optional `beaconLightClient` chain config on Mainnet, Sepolia, Hoodi, and Holesky; `Common.beaconLightClient()`, `forkVersionAtEpoch()`, and `syncCommitteePeriodAtSlot()`.
 - `StateManagerInterface.consumeBAL` accepts optional `ConsumeBALOptions` (`shouldApplyAccount` filter).
+- Add `Common.configVersion`, `Common.paramNumber()`, and `Common.hardforkRank()` with pre-converted numeric/bigint parameter caches for fast downstream consumers.
 
 ## 10.1.3 - 2026-08-21
 

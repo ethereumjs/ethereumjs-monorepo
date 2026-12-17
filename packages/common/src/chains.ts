@@ -148,6 +148,9 @@ export const Mainnet: ChainConfig = {
     {
       name: 'amsterdam',
       block: null,
+      // Scheduled per All Core Devs (ethereum/pm#2342, 2027-01-26 14:40:23 UTC, epoch 505600)
+      timestamp: '1800974423',
+      forkHash: '0xb58019c7',
     },
     {
       name: 'hegota',
@@ -632,6 +635,9 @@ export const Hoodi: ChainConfig = {
     {
       name: 'amsterdam',
       block: null,
+      // EIP-7773 activation table (Hoodi, 2026-12-15 19:12:24 UTC, epoch 143616): https://eips.ethereum.org/EIPS/eip-7773
+      timestamp: '1797361944',
+      forkHash: '0x3ae0b2e6',
     },
     {
       name: 'hegota',

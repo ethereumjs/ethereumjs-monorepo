@@ -38,8 +38,9 @@ export async function runBlockchainTestCase(
   testData: BlockchainTestFixtureData,
   kzg: microEthKZG,
   fixtureFilePath = '',
+  binary = false,
 ) {
-  return runBlockchainTestCaseWithAssert(fork, testData, assert, kzg, fixtureFilePath)
+  return runBlockchainTestCaseWithAssert(fork, testData, assert, kzg, fixtureFilePath, binary)
 }
 
 export async function runBlockchainTestCaseWithAssert(
@@ -48,6 +49,7 @@ export async function runBlockchainTestCaseWithAssert(
   t: AssertLike,
   kzg: microEthKZG,
   fixtureFilePath = '',
+  binary = false,
 ) {
   const common = createCommonForFork(fork, testData, kzg)
   const isEip7928BalFixture = fixtureFilePath.includes('eip7928_block_level_access_lists')
@@ -57,7 +59,7 @@ export async function runBlockchainTestCaseWithAssert(
     { common, setHardfork: true },
   )
   const blockchain = await createBlockchain({ common, genesisBlock })
-  const vm = await createVM({ common, blockchain })
+  const vm = await createVM({ common, blockchain, binary: binary === true })
   await setupPreConditions(vm.stateManager, testData)
 
   t.deepEqual(

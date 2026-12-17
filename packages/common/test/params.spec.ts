@@ -139,4 +139,40 @@ describe('[Common]: Parameter access for param(), paramByHardfork()', () => {
     msg = 'Should return bls12381G1AddGas gas price for EIP2537'
     assert.strictEqual(c.paramByEIP('bls12381G1AddGas', 2537), BigInt(500), msg)
   })
+
+  it('paramNumber(), configVersion, and hardforkRank()', () => {
+    const c = new Common({ chain: Mainnet, hardfork: Hardfork.Berlin, params: paramsTest })
+    assert.strictEqual(c.paramNumber('bn254AddGas'), 150)
+    assert.throws(() => c.paramNumber('notExistingValue'), /Missing parameter value/)
+    // Huge param (> Number.MAX_SAFE_INTEGER) rejects via paramNumber()
+    c.updateParams({ 1: { bn254Huge: 2 ** 60 } })
+    assert.throws(() => c.paramNumber('bn254Huge'), /not a safe integer/)
+
+    const v0 = c.configVersion
+    c.setHardfork(Hardfork.Berlin) // no-op
+    assert.strictEqual(c.configVersion, v0)
+
+    c.setHardfork(Hardfork.London)
+    const v1 = c.configVersion
+    assert.isAbove(v1, v0)
+    assert.isAbove(c.hardforkRank(), c.hardforkRank(Hardfork.Berlin))
+    assert.strictEqual(c.hardforkRank('nonexistent'), -1)
+
+    c.setEIPs([3855])
+    const v2 = c.configVersion
+    assert.isAbove(v2, v1)
+
+    c.updateParams({ 1679: { bn254AddGas: 123 } })
+    const v3 = c.configVersion
+    assert.isAbove(v3, v2)
+    assert.strictEqual(c.paramNumber('bn254AddGas'), 123)
+
+    const cCopy = c.copy()
+    cCopy.resetParams({ 1679: { bn254AddGas: 456 } })
+    assert.strictEqual(cCopy.paramNumber('bn254AddGas'), 456)
+    assert.isAbove(cCopy.configVersion, v3)
+    // Original instance stays isolated
+    assert.strictEqual(c.paramNumber('bn254AddGas'), 123)
+    assert.strictEqual(c.configVersion, v3)
+  })
 })
