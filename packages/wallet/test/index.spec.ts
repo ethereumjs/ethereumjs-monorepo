@@ -1,6 +1,5 @@
 import { bytesToHex, hexToBytes } from '@ethereumjs/util'
 import { encryptKeystoreJsonSync, Wallet as ethersWallet } from 'ethers'
-import zip from 'lodash.zip'
 import { assert, describe, expect, it } from 'vitest'
 
 import { Wallet } from '../src/index.ts'
@@ -222,9 +221,11 @@ describe('Wallet tests', () => {
         .split('')
         .map((v) => parseInt(v, 10))
       const obj: any = {}
-      for (const [sel, k] of zip(selectors, keys)) {
-        if (Object.prototype.hasOwnProperty.call(objs[sel!], k as string)) {
-          obj[k as string] = (objs as any)[sel!][k as string]
+      for (let i = 0; i < selectors.length; i++) {
+        const sel = selectors[i]!
+        const k = keys[i]!
+        if (Object.prototype.hasOwnProperty.call(objs[sel], k as string)) {
+          obj[k as string] = (objs as any)[sel][k as string]
         }
       }
       permus.push(obj)

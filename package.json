@@ -17,31 +17,29 @@
     "examples": "npm run examples --workspaces --if-present",
     "examples:build": "npm run examples:build --workspaces --if-present",
     "examples:check": "node ./scripts/embed-examples.mjs --check packages/*/README.md",
-    "install-browser-deps": "npx playwright install chromium",
-    "lint": "npm run biome && npm run lint:eslint",
-    "lint:fix": "npm run biome:fix && node ./config/cli/eslint.mjs --fix",
-    "lint:eslint": "node ./config/cli/eslint.mjs",
-    "lint:prune": "node ./config/cli/eslint.mjs --prune",
-    "legacy-tests:fetch": "node scripts/legacyEthereumTests.mjs",
-    "lint:diff": "node ./config/cli/eslint.mjs --changed",
-    "test": "npm run test --workspaces --if-present",
-    "test:node": "npm run test:node --workspaces --if-present",
-    "test:browser": "npm run test:browser --workspaces --if-present",
     "preinstall": "npm run checkNpmVersion",
     "postinstall": "npm run build --workspaces --if-present",
+    "install-browser-deps": "npx playwright install chromium",
+    "legacy-tests:fetch": "node scripts/legacyEthereumTests.mjs",
+    "lint": "npm run biome && npm run lint:eslint",
+    "lint:diff": "node ./config/cli/eslint.mjs --changed",
+    "lint:eslint": "node ./config/cli/eslint.mjs",
+    "lint:fix": "npm run biome:fix && node ./config/cli/eslint.mjs --fix",
+    "lint:prune": "node ./config/cli/eslint.mjs --prune",
     "prepare": "test -z \"$CI\" && git rev-parse --is-inside-work-tree >/dev/null 2>&1 && git config --local core.hooksPath .githooks || true",
     "release:simple": "tsx ./scripts/simple-release.ts",
-    "snippet:png": "tsx ./scripts/render-code-snippet.ts",
-    "snippet:banner": "tsx ./scripts/render-twitter-banner.ts",
     "sc": "npm run spellcheck",
+    "snippet:banner": "tsx ./scripts/render-twitter-banner.ts",
+    "snippet:png": "tsx ./scripts/render-code-snippet.ts",
+    "snippet:setup": "npm --prefix config/code-snippet install --ignore-scripts",
     "sort-package-json": "sort-package-json \"package.json\" \"packages/*/package.json\"",
     "spellcheck": "npm run spellcheck:ts && npm run spellcheck:md",
-    "spellcheck:ts": "cspell --gitignore -e \"./packages/wallet/test\" -e \"./archive/**\" -c ./config/cspell-ts.json \"./packages/**/*.ts\" --cache --show-suggestions --show-context",
     "spellcheck:md": "cspell --gitignore -e \"./archive/**\" -e \"./packages/**/docs\" -c ./config/cspell-md.json \"**.md\" --cache --show-suggestions --show-context",
+    "spellcheck:ts": "cspell --gitignore -e \"./packages/wallet/test\" -e \"./archive/**\" -c ./config/cspell-ts.json \"./packages/**/*.ts\" --cache --show-suggestions --show-context",
+    "test": "npm run test --workspaces --if-present",
+    "test:browser": "npm run test:browser --workspaces --if-present",
+    "test:node": "npm run test:node --workspaces --if-present",
     "tsc": "npm run tsc --workspaces --if-present"
-  },
-  "lint-staged": {
-    "*.{js,json,md,ts}": "npx @biomejs/biome check --write --no-errors-on-unmatched"
   },
   "devDependencies": {
     "@awasm/noble": "^0.1.4",
@@ -54,33 +52,30 @@
     "@typescript/native": "npm:typescript@^7.0.2",
     "@vitest/browser": "^4.1.12",
     "@vitest/browser-playwright": "^4.1.12",
-    "@vitest/coverage-istanbul": "^4.1.12",
     "@vitest/coverage-v8": "^4.1.12",
-    "@vitest/ui": "^4.1.12",
     "cspell": "^8.17.5",
     "eslint": "^9.22.0",
     "eslint-plugin-import": "^2.31.0",
     "kzg-wasm": "1.0.0",
-    "lint-staged": "15.5.0",
-    "lockfile-lint-api": "^5.9.1",
     "micro-eth-signer": "^0.20.1",
     "playwright": "1.60.0",
-    "shiki": "4.5.0",
     "sort-package-json": "3.0.0",
     "tsx": "^4.19.3",
     "typedoc": "^0.28.20",
     "typedoc-plugin-markdown": "^4.6.3",
     "typescript": "npm:@typescript/typescript6@^6.0.2",
     "typescript-eslint": "^8.26.1",
-    "vite-plugin-top-level-await": "^1.5.0",
     "vite-plugin-wasm": "^3.4.1",
     "vitest": "^4.1.12"
   },
   "optionalDependencies": {
     "@rollup/rollup-linux-x64-gnu": "*"
   },
+  "engines": {
+    "node": ">=22",
+    "npm": ">=9"
+  },
   "overrides": {
-    "qs": "^6.15.2",
     "uuid": "^11.1.1",
     "tmp": "^0.2.6",
     "vite": "^7.3.7",
@@ -90,9 +85,5 @@
     "@typescript-eslint/typescript-estree": {
       "minimatch": "^11.0.10"
     }
-  },
-  "engines": {
-    "node": ">=22",
-    "npm": ">=9"
   }
 }

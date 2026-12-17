@@ -20,10 +20,8 @@
     "mjbecze <mjbecze@gmail.com>",
     "Alex Beregszaszi <alex@rtfs.hu>"
   ],
-  "type": "module",
   "sideEffects": false,
-  "main": "dist/cjs/index.js",
-  "module": "dist/esm/index.js",
+  "type": "module",
   "exports": {
     ".": {
       "import": {
@@ -36,6 +34,8 @@
       }
     }
   },
+  "main": "dist/cjs/index.js",
+  "module": "dist/esm/index.js",
   "files": [
     "dist",
     "src"
@@ -45,10 +45,12 @@
     "biome:fix": "npx @biomejs/biome check --write",
     "build": "../../config/cli/ts-build.sh",
     "clean": "../../config/cli/clean-package.sh",
+    "consensus:fetch-ci-failures": "tsx ./test/consensus/scripts/fetchCiFailures.ts",
     "coverage": "npx vitest run -c ./vitest.config.coverage.ts",
     "docs:build": "../../config/cli/typedoc.sh --options typedoc.mjs",
     "examples": "tsx ../../scripts/examples-runner.ts -- vm",
     "examples:build": "node ../../scripts/embed-examples.mjs README.md",
+    "fixtures:fetch": "tsx ./test/consensus/fetchCli.ts",
     "formatTest": "node ./scripts/formatTest",
     "lint": "npm run biome && node ../../config/cli/eslint.mjs",
     "lint:fix": "npm run biome:fix && node ../../config/cli/eslint.mjs --fix",
@@ -56,19 +58,17 @@
     "test": "echo \"[INFO] Generic test cmd not used. See package.json for more specific test run cmds.\"",
     "test:API": "npx vitest run -c ./vitest.config.ts ./test/api/",
     "test:API:binary": "BINARY_EVM=1 npx vitest run -c ./vitest.config.ts ./test/api/",
-    "test:browser": "npx vitest run --config=./vitest.config.browser.mts",
-    "fixtures:fetch": "tsx ./test/consensus/fetchCli.ts",
-    "test:consensus": "tsx ./test/consensus/run.ts",
-    "test:consensus:pr": "tsx ./test/consensus/run.ts --source tests --forks recent",
-    "test:consensus:all": "tsx ./test/consensus/run.ts --source tests --forks all",
-    "test:consensus:legacy": "tsx ./test/consensus/run.ts --source legacy --format blockchain --legacy-fork Prague",
-    "test:consensus:dev": "tsx ./test/consensus/run.ts --source bogota-devnet",
-    "test:consensus:smoke": "npx vitest run -c ./vitest.config.ts ./test/consensus/__tests__/",
-    "test:consensus:sample": "tsx ./test/consensus/run.ts --fixture-root test/consensus/sample/fixtures --fork Osaka --format state --list --skip-fetch",
-    "test:consensus:phase0": "tsx ./test/consensus/scripts/measurePhase0.ts",
-    "consensus:fetch-ci-failures": "tsx ./test/consensus/scripts/fetchCiFailures.ts",
-    "test:buildIntegrity": "npm run test:consensus:smoke",
     "test:analysis:report": "npx tsx ./test/tester/util/testAnalysisReportAI.ts",
+    "test:browser": "npx vitest run --config=./vitest.config.browser.mts",
+    "test:buildIntegrity": "npm run test:consensus:smoke",
+    "test:consensus": "tsx ./test/consensus/run.ts",
+    "test:consensus:all": "tsx ./test/consensus/run.ts --source tests --forks all",
+    "test:consensus:dev": "tsx ./test/consensus/run.ts --source bogota-devnet",
+    "test:consensus:legacy": "tsx ./test/consensus/run.ts --source legacy --format blockchain --legacy-fork Prague",
+    "test:consensus:phase0": "tsx ./test/consensus/scripts/measurePhase0.ts",
+    "test:consensus:pr": "tsx ./test/consensus/run.ts --source tests --forks recent",
+    "test:consensus:sample": "tsx ./test/consensus/run.ts --fixture-root test/consensus/sample/fixtures --fork Osaka --format state --list --skip-fetch",
+    "test:consensus:smoke": "npx vitest run -c ./vitest.config.ts ./test/consensus/__tests__/",
     "tsc": "../../config/cli/ts-compile.sh"
   },
   "dependencies": {

@@ -1,3 +1,4 @@
+/** Prerequisite: `npm install lmdb` in the package that runs this example. */
 const { utf8ToBytes, bytesToUtf8 } = require('ethereum-cryptography/utils')
 const { open } = require('lmdb')
 

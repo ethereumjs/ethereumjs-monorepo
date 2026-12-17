@@ -19,14 +19,15 @@ import { existsSync, mkdirSync, readFileSync, realpathSync } from 'fs'
 import { basename, dirname, extname, join, relative, resolve } from 'path'
 import { fileURLToPath } from 'url'
 import { chromium } from 'playwright'
-import { createHighlighter, type BundledLanguage, type BundledTheme } from 'shiki'
+
+import { loadShiki } from './load-shiki.ts'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = join(__dirname, '..')
 const TEMPLATE_PATH = join(REPO_ROOT, 'config/code-snippet/template.html')
 const EXAMPLES_PATH_RE = /^packages\/[^/]+\/examples\//
 
-const DEFAULT_THEME: BundledTheme = 'github-dark'
+const DEFAULT_THEME = 'github-dark'
 const DEFAULT_FONT_SIZE = 14
 const DEFAULT_SCALE = 2
 
@@ -35,8 +36,8 @@ interface ParsedArgs {
   out?: string
   title?: string
   lines?: string
-  theme: BundledTheme
-  lang?: BundledLanguage
+  theme: string
+  lang?: string
   scale: number
   fontSize: number
 }
@@ -71,8 +72,8 @@ function parseArgs(): ParsedArgs {
     out: get('--out'),
     title: get('--title'),
     lines: get('--lines'),
-    theme: (get('--theme') ?? DEFAULT_THEME) as BundledTheme,
-    lang: get('--lang') as BundledLanguage | undefined,
+    theme: get('--theme') ?? DEFAULT_THEME,
+    lang: get('--lang'),
     scale,
     fontSize,
   }
@@ -119,7 +120,7 @@ function extractLines(content: string, range?: string): string {
   return lines.slice(start - 1, end).join('\n')
 }
 
-function inferLanguage(filePath: string): BundledLanguage {
+function inferLanguage(filePath: string): string {
   switch (extname(filePath)) {
     case '.ts':
     case '.tsx':
@@ -179,6 +180,7 @@ async function main(): Promise<void> {
   const snippet = extractLines(source, args.lines)
   const lang = args.lang ?? inferLanguage(inputPath)
 
+  const { createHighlighter } = await loadShiki()
   const highlighter = await createHighlighter({
     themes: [args.theme],
     langs: [lang],

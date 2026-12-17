@@ -1,3 +1,4 @@
+/** Prerequisite: `npm install level` (and `memory-level` if not already present) before running. */
 const { utf8ToBytes, bytesToUtf8 } = require('ethereum-cryptography/utils')
 const { Level } = require('level')
 const { MemoryLevel } = require('memory-level')

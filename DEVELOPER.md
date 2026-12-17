@@ -208,7 +208,7 @@ One command and one config pointer per tool. Agent finish steps are in the linke
 | Tests | `npm run test` | Vitest per package | [api-tests.mdc](.cursor/rules/api-tests.mdc) |
 | API docs | `npm run docs:build` | `config/cli/typedoc.sh`, `typedoc/` | [api-docs.mdc](.cursor/rules/api-docs.mdc) |
 | Examples | `npm run examples` | `packages/*/examples/` | [examples.mdc](.cursor/rules/examples.mdc) |
-| Snippet PNGs | `npm run snippet:png` | `config/code-snippet/` | — |
+| Snippet PNGs | `npm run snippet:png` (after `snippet:setup` + `install-browser-deps`) | `config/code-snippet/` | — |
 | CI | PR check **`Build / CI`** | `.github/workflows/` | [ci.mdc](.cursor/rules/ci.mdc) |
 | Dependabot | Actions: one grouped version-update PR a week, 7-day cooldown. npm: security-update PRs only (repo setting) | [`.github/dependabot.yml`](.github/dependabot.yml) | [dependencies.mdc](.cursor/rules/dependencies.mdc) |
 | Public API snapshots | `node --import tsx/esm --test scripts/public-api-snapshot.spec.mjs` (CI: **Build** job after install) | `config/public-api-snapshots/` | Regenerate: `node --import tsx/esm scripts/regenerate-public-api-snapshots.mjs` |
@@ -247,7 +247,7 @@ Structural refactors (registries, strategies, pipelines) land on **`master`**. L
 
 **TypeScript 6 / 7** — `tsc` is TypeScript 7 (`@typescript/native`, the native compiler: a full `npm run tsc --workspaces` takes ~10s). The `typescript` package is the TS 6 API (`@typescript/typescript6`), because typescript-eslint and TypeDoc need a programmatic API that TS 7 does not ship yet. `npx tsc6` runs the TS 6 compiler if you need to compare.
 
-**Lint** — Biome 2 formats, organizes imports and runs the cheap syntactic rules (pre-commit, via lint-staged; about 2s for the whole repo). ESLint does the type-aware rules and the rest of the syntactic ones (pre-push, via `npm run lint:diff`).
+**Lint** — Biome 2 formats, organizes imports and runs the cheap syntactic rules (pre-commit on staged `*.{js,json,md,ts}` via `.githooks/pre-commit`; about 2s for a typical commit). ESLint does the type-aware rules and the rest of the syntactic ones (pre-push, via `npm run lint:diff`).
 
 - `npm run lint:diff`: ESLint on files changed since the merge-base with `master`, including uncommitted and untracked ones. Seconds, not minutes. Use it while iterating.
 - `npm run lint`: Biome plus ESLint on every package (about 40s, nearly all of it ESLint). `npm run lint` inside a package lints just that package. `node config/cli/eslint.mjs <paths…>` lints specific files.
@@ -266,7 +266,7 @@ VM consensus runners: [packages/vm/DEVELOPER.md](./packages/vm/DEVELOPER.md).
 
 **Examples** — typechecked by `npm run tsc`. README snippets sync with `npm run examples:build` in a package after editing `examples/`; CI fails on stale snippets (`npm run examples:check`).
 
-**Snippet PNGs** — release/social images from `packages/*/examples/` only (local files, Playwright screenshot). Once: `npm run install-browser-deps`. Example: `npm run snippet:png -- --file=packages/vm/examples/runTxGasDimensions.ts --out=tmp/announce/vm.png`. Output defaults to `tmp/announce/`.
+**Snippet PNGs** — release/social images from `packages/*/examples/` only (local files, Playwright screenshot). Once: `npm run install-browser-deps` and `npm run snippet:setup` (isolated syntax-highlighter install under `config/code-snippet/`). Example: `npm run snippet:png -- --file=packages/vm/examples/runTxGasDimensions.ts --out=tmp/announce/vm.png`. Output defaults to `tmp/announce/`.
 
 **npm / `.npmrc`** — `min-release-age=3` (npm 11.10+) blocks third-party versions published in the last three days under this repo. `@ethereumjs/*` is on `min-release-age-exclude` so post-publish registry smokes work the same day. To install a young **external** package from here, use `npm install … --min-release-age=0`.
 

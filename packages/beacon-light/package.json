@@ -19,10 +19,8 @@
   },
   "license": "MIT",
   "author": "EthereumJS Team",
-  "type": "module",
   "sideEffects": false,
-  "main": "dist/cjs/index.js",
-  "module": "dist/esm/index.js",
+  "type": "module",
   "exports": {
     ".": {
       "import": {
@@ -35,6 +33,8 @@
       }
     }
   },
+  "main": "dist/cjs/index.js",
+  "module": "dist/esm/index.js",
   "bin": {
     "beacon-light": "bin/beacon-light.cjs"
   },
@@ -44,23 +44,22 @@
     "src"
   ],
   "scripts": {
-    "cli": "tsx src/cli/main.ts",
     "biome": "npx @biomejs/biome check",
     "biome:fix": "npx @biomejs/biome check --write",
     "build": "../../config/cli/ts-build.sh",
     "clean": "../../config/cli/clean-package.sh",
+    "cli": "tsx src/cli/main.ts",
     "coverage": "DEBUG=ethjs npx vitest run -c ../../config/vitest.config.coverage.mts",
-    "coverage:istanbul": "DEBUG=ethjs npx vitest run -c ../../config/vitest.config.coverage.istanbul.mts",
+    "docs:build": "../../config/cli/typedoc.sh --options typedoc.mjs",
     "examples": "tsx ../../scripts/examples-runner.ts -- beacon-light",
     "examples:build": "node ../../scripts/embed-examples.mjs README.md",
-    "docs:build": "../../config/cli/typedoc.sh --options typedoc.mjs",
     "lint": "npm run biome && node ../../config/cli/eslint.mjs",
     "lint:fix": "npm run biome:fix && node ../../config/cli/eslint.mjs --fix",
     "prepublishOnly": "../../config/cli/prepublish.sh",
     "sc": "npm run spellcheck",
     "spellcheck": "npm run spellcheck:ts && npm run spellcheck:md",
-    "spellcheck:ts": "npx cspell --gitignore -c ../../config/cspell-ts.json \"./**/*.ts\" --cache --show-suggestions --show-context",
     "spellcheck:md": "npx cspell --gitignore -c ../../config/cspell-md.json \"**.md\" --cache --show-suggestions --show-context",
+    "spellcheck:ts": "npx cspell --gitignore -c ../../config/cspell-ts.json \"./**/*.ts\" --cache --show-suggestions --show-context",
     "test": "npm run test:node",
     "test:browser": "npx vitest run --config=./vitest.config.browser.mts",
     "test:node": "vitest run test/* -c ../../config/vitest.config.mts",

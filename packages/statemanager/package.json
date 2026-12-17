@@ -19,10 +19,8 @@
   "contributors": [
     "g11tech <gajinder@g11.in>"
   ],
-  "type": "module",
   "sideEffects": false,
-  "main": "dist/cjs/index.js",
-  "module": "dist/esm/index.js",
+  "type": "module",
   "exports": {
     ".": {
       "import": {
@@ -35,6 +33,8 @@
       }
     }
   },
+  "main": "dist/cjs/index.js",
+  "module": "dist/esm/index.js",
   "files": [
     "dist",
     "src"
@@ -45,7 +45,6 @@
     "build": "../../config/cli/ts-build.sh",
     "clean": "../../config/cli/clean-package.sh",
     "coverage": "DEBUG=ethjs npx vitest run -c ../../config/vitest.config.coverage.mts",
-    "coverage:istanbul": "DEBUG=ethjs npx vitest run -c ../../config/vitest.config.coverage.istanbul.mts",
     "docs:build": "../../config/cli/typedoc.sh --options typedoc.mjs",
     "examples": "tsx ../../scripts/examples-runner.ts -- statemanager",
     "examples:build": "node ../../scripts/embed-examples.mjs README.md",
@@ -60,8 +59,8 @@
   "dependencies": {
     "@ethereumjs/binarytree": "^10.1.3",
     "@ethereumjs/common": "^10.1.3",
-    "@ethereumjs/rlp": "^10.1.3",
     "@ethereumjs/mpt": "^10.1.3",
+    "@ethereumjs/rlp": "^10.1.3",
     "@ethereumjs/util": "^10.1.3",
     "@js-sdsl/ordered-map": "4.4.2",
     "@noble/hashes": "^2.4.0",
