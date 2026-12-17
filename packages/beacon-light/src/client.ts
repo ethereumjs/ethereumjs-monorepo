@@ -42,8 +42,8 @@ export type BeaconLightClientOpts = {
   /** SSZ / Merkle hash override; defaults to `common.customCrypto.sha256` or Noble SHA-256. */
   sha256?: Sha256Fn
   /**
-   * BLS12-381 sync-committee aggregate verifier; required in browsers unless injected.
-   * Node tests often use `@noble/curves` via default wiring.
+   * Optional BLS12-381 sync-committee aggregate verifier override.
+   * Defaults to pure-JS `@noble/curves/bls12-381` (works in both Node.js and browsers).
    */
   verifyAggregate?: (
     signature: Uint8Array,

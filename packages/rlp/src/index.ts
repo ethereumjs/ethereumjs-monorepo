@@ -293,7 +293,7 @@ function toBytes(v: Input): Uint8Array {
 /**
  * RLP-encode a scalar or nested list per the Ethereum RLP rules.
  *
- * Unsigned integers use minimal big-endian bytes (no leading zero nibbles). Single bytes below `0x80` are unwrapped.
+ * Unsigned integers use minimal big-endian bytes (no leading zero bytes). Single bytes below `0x80` are unwrapped.
  *
  * @throws If a `number` is negative, non-integer, or outside `Number.isSafeInteger`
  * @see https://ethereum.org/en/developers/docs/data-structures-and-encoding/rlp/

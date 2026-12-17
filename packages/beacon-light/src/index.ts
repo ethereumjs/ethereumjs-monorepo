@@ -11,7 +11,10 @@
  * Security: sync-committee updates only chain back to a **trusted checkpoint** you supply at
  * bootstrap (weak subjectivity). Stale checkpoints throw {@link WeakSubjectivityExpiredError}.
  *
- * Runtime: Node.js **≥ 22.3** recommended (`fetch`, workers, CI parity); package `engines.node` is `>=22`.
+ * Runtime: {@link BeaconLightClient}, wire parsers, and {@link BeaconLightTransport} are
+ * browser-safe (no static `node:*` imports). {@link BeaconLightStore} and
+ * {@link defaultLightClientPath} resolve `node:fs` via `process.getBuiltinModule` and require
+ * Node.js **≥ 22.3**.
  */
 export {
   BeaconLightClient,

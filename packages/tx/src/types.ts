@@ -258,7 +258,7 @@ export interface TransactionInterface<T extends TransactionType = TransactionTyp
   serialize(): Uint8Array
   /**
    * Unsigned signing payload: legacy txs return an RLP field array; typed txs return
-   * EIP-2718 bytes without the outer type byte used in {@link TransactionInterface.hash}.
+   * serialized EIP-2718 bytes (`type || RLP(unsignedFields)`, omitting signature fields `yParity`/`r`/`s`).
    */
   getMessageToSign(): Uint8Array | Uint8Array[]
   /** Keccak-256 hash of {@link TransactionInterface.getMessageToSign}. */
