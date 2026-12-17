@@ -157,3 +157,15 @@ When opening a PR immediately after a push (human asked to open PRs), set title 
 5. Leave all other label families unset.
 6. On PR create or material update: essence title and matching `##` body ([Pull requests](#pull-requests)); no Summary/Test plan boilerplate.
 7. After each push to a branch with an open PR: `gh pr edit` **title and body** when essence changed ([After each push](#after-each-push-existing-pr)).
+
+# GitHub comments (agents)
+
+Do not post comments on GitHub issues or pull requests, or close issues/PRs, unless the human explicitly asks (or an authorized workflow step requires it).
+
+Whenever an agent posts a comment on a GitHub issue or pull request (`gh issue comment`, `gh pr comment`, `gh issue close --comment`, `gh pr close --comment`, review comments), **explicitly label the message as LLM/AI-authored** at the top of the comment — e.g.:
+
+```markdown
+*(AI-assisted comment posted on behalf of @<maintainer>)*
+```
+
+Keep the disclosure visible and unambiguous so contributors always know when a message was written and posted by an LLM agent rather than hand-written by a maintainer.
