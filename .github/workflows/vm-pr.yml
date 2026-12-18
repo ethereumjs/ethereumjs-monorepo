@@ -9,6 +9,10 @@ on:
         required: false
         type: boolean
         default: true
+    secrets:
+      CODECOV_TOKEN:
+        description: Codecov upload token, the only secret this workflow reads
+        required: false
   workflow_dispatch:
     inputs:
       dep-cache-key:

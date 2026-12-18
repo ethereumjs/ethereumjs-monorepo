@@ -25,6 +25,10 @@ on:
         required: false
         type: string
         default: ''
+    secrets:
+      CODECOV_TOKEN:
+        description: Codecov upload token, the only secret this workflow reads
+        required: false
   workflow_dispatch:
     inputs:
       job:
