@@ -341,7 +341,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: ./.github/actions/setup-ethereumjs
+      - uses: $/.github/actions/setup-ethereumjs
         with:
           dep-cache-key: ${{ needs.build.outputs.dep-cache-key }}
 
@@ -592,7 +592,7 @@ jobs:
           persist-credentials: false
 
       # @codspeed/core 5.x prebuilds target Node 22 (Node 26 Linux hits V8 ABI errors).
-      - uses: ./.github/actions/setup-ethereumjs
+      - uses: $/.github/actions/setup-ethereumjs
         with:
           dep-cache-key: ${{ needs.build.outputs.dep-cache-key }}
           node-version: '22'
