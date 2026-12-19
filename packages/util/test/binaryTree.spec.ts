@@ -10,6 +10,7 @@ import {
   decodeBinaryTreeLeafBasicData,
   encodeBinaryTreeLeafBasicData,
   generateBinaryTreeChunkSuffixes,
+  generateBinaryTreeCodeStems,
   getBinaryTreeIndicesForCodeChunk,
   getBinaryTreeIndicesForStorageSlot,
   getBinaryTreeKey,
@@ -78,5 +79,15 @@ describe('[Util/BinaryTree]: leaf data and code chunks', () => {
   it('generateBinaryTreeChunkSuffixes()', () => {
     const suffixes = generateBinaryTreeChunkSuffixes(3)
     assert.deepEqual(suffixes, [128, 129, 130])
+  })
+
+  it('generateBinaryTreeCodeStems() accounts for first stem holding 128 chunks', () => {
+    assert.strictEqual(generateBinaryTreeCodeStems(128, TEST_ADDRESS, hashFn).length, 1)
+    assert.strictEqual(generateBinaryTreeCodeStems(129, TEST_ADDRESS, hashFn).length, 2)
+    assert.strictEqual(generateBinaryTreeCodeStems(257, TEST_ADDRESS, hashFn).length, 2)
+    assert.strictEqual(generateBinaryTreeCodeStems(384, TEST_ADDRESS, hashFn).length, 2)
+    assert.strictEqual(generateBinaryTreeCodeStems(385, TEST_ADDRESS, hashFn).length, 3)
+    assert.strictEqual(generateBinaryTreeCodeStems(513, TEST_ADDRESS, hashFn).length, 3)
+    assert.strictEqual(generateBinaryTreeCodeStems(793, TEST_ADDRESS, hashFn).length, 4)
   })
 })
