@@ -3,6 +3,7 @@ import {
   BIGINT_0,
   EthereumJSErrorWithoutCode,
   KECCAK256_RLP,
+  KECCAK256_RLP_ARRAY,
   SHA256_NULL,
   TypeOutput,
   bigIntToBytes,
@@ -96,7 +97,7 @@ function genesisTimestampBigInt(common: Common): bigint {
  * Build a genesis {@link BlockHeader} for `common` with the given state root.
  *
  * Applies EIP-gated defaults when the genesis block config does not override them
- * (empty BAL hash is {@link KECCAK256_RLP}, not 32 zero bytes).
+ * (empty BAL hash is {@link KECCAK256_RLP_ARRAY}, i.e. `keccak256(rlp([]))`, per EIP-7928).
  */
 export function createGenesisBlockHeader(common: Common, stateRoot: Uint8Array): BlockHeader {
   if (stateRoot.length !== 32) {
@@ -131,7 +132,7 @@ export function createGenesisBlockHeader(common: Common, stateRoot: Uint8Array):
     headerData.requestsHash = SHA256_NULL
   }
   if (positioned.isActivatedEIP(7928) && genesis.blockAccessListHash === undefined) {
-    headerData.blockAccessListHash = KECCAK256_RLP
+    headerData.blockAccessListHash = KECCAK256_RLP_ARRAY
   }
   if (positioned.isActivatedEIP(7843) && genesis.slotNumber === undefined) {
     headerData.slotNumber = BIGINT_0

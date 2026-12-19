@@ -10,7 +10,7 @@ import {
   parseGethGenesis,
 } from '@ethereumjs/common'
 import { postMergeGethGenesis } from '@ethereumjs/testdata'
-import { KECCAK256_RLP, bytesToHex, intToHex } from '@ethereumjs/util'
+import { KECCAK256_RLP, KECCAK256_RLP_ARRAY, bytesToHex, intToHex } from '@ethereumjs/util'
 import { assert, describe, it } from 'vitest'
 
 import { createGenesisBlockHeader } from '../../src/header/constructors.ts'
@@ -52,7 +52,7 @@ describe('[Block/Header]: createGenesisBlockHeader', () => {
     )
   })
 
-  it('Amsterdam-at-genesis custom chain uses KECCAK256_RLP blockAccessListHash', () => {
+  it('Amsterdam-at-genesis custom chain uses KECCAK256_RLP_ARRAY (empty BAL) blockAccessListHash', () => {
     const genesisTs = 1_700_000_000
     const customData = JSON.parse(
       JSON.stringify(postMergeGethGenesis),
@@ -71,7 +71,7 @@ describe('[Block/Header]: createGenesisBlockHeader', () => {
       emptyRoot,
     )
     assert.isTrue(headerA.blockAccessListHash !== undefined)
-    assert.strictEqual(bytesToHex(headerA.blockAccessListHash!), bytesToHex(KECCAK256_RLP))
+    assert.strictEqual(bytesToHex(headerA.blockAccessListHash!), bytesToHex(KECCAK256_RLP_ARRAY))
     assert.strictEqual(headerA.slotNumber, 0n)
     assert.strictEqual(bytesToHex(headerA.hash()), bytesToHex(headerB.hash()))
   })
