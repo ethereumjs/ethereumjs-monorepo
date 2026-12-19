@@ -322,7 +322,9 @@ export function generateBinaryTreeCodeStems(
   // So, instead of computing every single leaf key (which is a heavy operation), we just compute the stem for the first
   // chunk in each leaf node and can then know that the chunks in between have tree keys in monotonically increasing order
   const numStems =
-    numChunks > BINARY_TREE_CODE_OFFSET ? Math.ceil(numChunks / BINARY_TREE_NODE_WIDTH) + 1 : 1
+    numChunks > BINARY_TREE_CODE_OFFSET
+      ? Math.ceil((numChunks - BINARY_TREE_CODE_OFFSET) / BINARY_TREE_NODE_WIDTH) + 1
+      : 1
   const chunkStems = new Array<Uint8Array>(numStems)
   // Compute the stem for the initial set of code chunks
   chunkStems[0] = getBinaryTreeKeyForCodeChunk(address, 0, hashFunction).slice(0, 31)
