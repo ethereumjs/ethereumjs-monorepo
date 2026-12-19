@@ -22,6 +22,7 @@ import {
   BLS_ZERO_BUFFER,
 } from './constants.ts'
 
+import type { IField } from '@noble/curves/abstract/modular.js'
 import type { Fp2 } from '@noble/curves/abstract/tower.js'
 import type { AffinePoint } from '@noble/curves/abstract/weierstrass.js'
 import type { EVMBLSInterface } from '../../types.ts'
@@ -29,6 +30,18 @@ import type { EVMBLSInterface } from '../../types.ts'
 const G1_ZERO = bls12_381.G1.Point.ZERO
 
 const G2_ZERO = bls12_381.G2.Point.ZERO
+
+/**
+ * Checks that the affine point (x, y) satisfies the curve equation y² = x³ + ax + b.
+ *
+ * Unlike noble's `assertValidity`, this does not check subgroup membership.
+ */
+function isOnCurve<T>(Point: { Fp: IField<T>; CURVE(): { a: T; b: T } }, x: T, y: T): boolean {
+  const { Fp } = Point
+  const { a, b } = Point.CURVE()
+  const right = Fp.add(Fp.add(Fp.mul(Fp.sqr(x), x), Fp.mul(a, x)), b)
+  return Fp.eql(Fp.sqr(y), right)
+}
 
 function BLS12_381_ToFp2Point(fpXCoordinate: Uint8Array, fpYCoordinate: Uint8Array) {
   // check if the coordinates are in the field
@@ -64,11 +77,9 @@ function BLS12_381_ToG1Point(input: Uint8Array, verifyOrder = true) {
     y,
   })
 
-  try {
-    G1.assertValidity()
-  } catch (e) {
-    if (verifyOrder || (e as Error).message !== 'bad point: not in prime-order subgroup')
-      throw new EVMError(EVMError.errorMessages.BLS_12_381_POINT_NOT_ON_CURVE)
+  // EIP-2537 checks subgroup membership only where `verifyOrder` asks for it (MSM and pairing).
+  if (!isOnCurve(bls12_381.G1.Point, x, y) || (verifyOrder && !G1.isTorsionFree())) {
+    throw new EVMError(EVMError.errorMessages.BLS_12_381_POINT_NOT_ON_CURVE)
   }
 
   return G1
@@ -107,11 +118,9 @@ function BLS12_381_ToG2Point(input: Uint8Array, verifyOrder = true) {
     y: Fp2Y,
   })
 
-  try {
-    pG2.assertValidity()
-  } catch (e) {
-    if (verifyOrder || (e as Error).message !== 'bad point: not in prime-order subgroup')
-      throw new EVMError(EVMError.errorMessages.BLS_12_381_POINT_NOT_ON_CURVE)
+  // EIP-2537 checks subgroup membership only where `verifyOrder` asks for it (MSM and pairing).
+  if (!isOnCurve(bls12_381.G2.Point, Fp2X, Fp2Y) || (verifyOrder && !pG2.isTorsionFree())) {
+    throw new EVMError(EVMError.errorMessages.BLS_12_381_POINT_NOT_ON_CURVE)
   }
 
   return pG2
