@@ -34,23 +34,21 @@ export type TxData = AllTypesTxData[typeof TransactionType.Legacy]
 /** Devp2p byte-array encoding for {@link LegacyTx}. */
 export type TxValuesArray = AllTypesTxValuesArray[typeof TransactionType.Legacy]
 
-function meetsEIP155(_v: bigint, chainId: bigint) {
-  const v = Number(_v)
-  const chainIdDoubled = Number(chainId) * 2
-  return v === chainIdDoubled + 35 || v === chainIdDoubled + 36
+function meetsEIP155(v: bigint, chainId: bigint) {
+  const chainIdDoubled = chainId * BIGINT_2
+  return v === chainIdDoubled + 35n || v === chainIdDoubled + 36n
 }
 
 /**
  * Validates tx's `v` value and extracts the chain id
  */
-function validateVAndExtractChainID(common: Common, _v?: bigint): bigint | undefined {
+function validateVAndExtractChainID(common: Common, v?: bigint): bigint | undefined {
   let chainIdBigInt
-  const v = _v !== undefined ? Number(_v) : undefined
   // Check for valid v values in the scope of a signed legacy tx
   if (v !== undefined) {
     // v is 1. not matching the EIP-155 chainId included case and...
     // v is 2. not matching the classic v=27 or v=28 case
-    if (v < 37 && v !== 27 && v !== 28) {
+    if (v < 37n && v !== 27n && v !== 28n) {
       throw EthereumJSErrorWithoutCode(
         `Legacy txs need either v = 27/28 or v >= 37 (EIP-155 replay protection), got v = ${v}`,
       )
@@ -58,21 +56,14 @@ function validateVAndExtractChainID(common: Common, _v?: bigint): bigint | undef
   }
 
   // No unsigned tx and EIP-155 activated and chain ID included
-  if (v !== undefined && v !== 0 && common.gteHardfork('spuriousDragon') && v !== 27 && v !== 28) {
-    if (!meetsEIP155(BigInt(v), common.chainId())) {
+  if (v !== undefined && common.gteHardfork('spuriousDragon') && v !== 27n && v !== 28n) {
+    if (!meetsEIP155(v, common.chainId())) {
       throw EthereumJSErrorWithoutCode(
         `Incompatible EIP155-based V ${v} and chain id ${common.chainId()}. Pass a matching \`common\` option to createLegacyTx (or the relevant create*Tx factory).`,
       )
     }
     // Derive the original chain ID
-    let numSub
-    if ((v - 35) % 2 === 0) {
-      numSub = 35
-    } else {
-      numSub = 36
-    }
-    // Use derived chain ID to create a proper Common
-    chainIdBigInt = BigInt(v - numSub) / BIGINT_2
+    chainIdBigInt = (v - 35n) / BIGINT_2
   }
   return chainIdBigInt
 }
