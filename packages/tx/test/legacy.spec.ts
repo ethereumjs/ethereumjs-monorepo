@@ -4,6 +4,7 @@ import { goerliChainConfig } from '@ethereumjs/testdata'
 import {
   bytesToBigInt,
   bytesToHex,
+  createAddressFromPrivateKey,
   equalsBytes,
   hexToBytes,
   intToBytes,
@@ -13,9 +14,11 @@ import {
 import { assert, describe, it } from 'vitest'
 
 import {
+  Capability,
   createLegacyTx,
   createLegacyTxFromBytesArray,
   createLegacyTxFromRLP,
+  getEffectiveChainId,
 } from '../src/index.ts'
 
 import { transactionTestEip155VitalikTestsData } from './testData/transactionTestEip155VitalikTests.ts'
@@ -558,5 +561,67 @@ describe('[LegacyTx]', () => {
     assert.isTrue(tx.isSigned())
     tx = createLegacyTxFromBytesArray(signedValues.slice(0, 6))
     assert.isFalse(tx.isSigned())
+  })
+
+  it('EIP-155 -> preserves bigint precision for large chain IDs (>= 2^52) and huge v values', () => {
+    const privKey = hexToBytes(`0x${txsData[0].privateKey}`)
+    const expectedSender = createAddressFromPrivateKey(privKey)
+    const largeChainIds: Array<number | string> = [
+      4503599627370497, // 2^52 + 1 (safe JS number, but 2*chainId + 35/36 exceeds MAX_SAFE_INTEGER)
+      '34180983699157880', // YoloV3 chain ID
+      '9223372036854775771', // EIP-2294 max chain ID: floor((2^64 - 1) / 2) - 36
+    ]
+
+    for (const chainId of largeChainIds) {
+      const chainIdBigInt = BigInt(chainId)
+      const common = createCustomCommon({ chainId }, Mainnet)
+
+      for (const offset of [35n, 36n]) {
+        const v = chainIdBigInt * 2n + offset
+        const tx = createLegacyTx({ v, r: 1n, s: 1n }, { common })
+        assert.isTrue(tx.supports(Capability.EIP155ReplayProtection))
+        assert.strictEqual(getEffectiveChainId(tx), chainIdBigInt)
+      }
+
+      const seenOffsets = new Set<bigint>()
+      for (let nonce = 0; nonce < 10 && seenOffsets.size < 2; nonce++) {
+        const signed = createLegacyTx(
+          { nonce, gasPrice: 1, gasLimit: 21000, to: expectedSender },
+          { common },
+        ).sign(privKey, false)
+        assert.isTrue(signed.supports(Capability.EIP155ReplayProtection))
+        assert.isTrue(signed.verifySignature())
+        assert.isTrue(signed.getSenderAddress().equals(expectedSender))
+        assert.strictEqual(getEffectiveChainId(signed), chainIdBigInt)
+        seenOffsets.add(signed.v! - chainIdBigInt * 2n)
+
+        const decoded = createLegacyTxFromRLP(signed.serialize(), { common })
+        assert.isTrue(decoded.supports(Capability.EIP155ReplayProtection))
+        assert.isTrue(decoded.verifySignature())
+        assert.isTrue(decoded.getSenderAddress().equals(expectedSender))
+      }
+      assert.deepEqual(seenOffsets, new Set([35n, 36n]))
+    }
+
+    // Invalid EIP-155 v values that previously aliased valid v under IEEE-754 Number rounding
+    const power52Common = createCustomCommon({ chainId: 4503599627370496 }, Mainnet)
+    const baseV = 4503599627370496n * 2n
+    assert.throws(
+      () => createLegacyTx({ v: baseV + 37n, r: 1n, s: 1n }, { common: power52Common }),
+      /Incompatible EIP155-based V/,
+      'rejects v = 2*chainId + 37 even when Number(v) rounds to 2*chainId + 36',
+    )
+    assert.throws(
+      () => createLegacyTx({ v: baseV + 34n, r: 1n, s: 1n }, { common: power52Common }),
+      /Incompatible EIP155-based V/,
+      'rejects v = 2*chainId + 34',
+    )
+
+    // Huge v where Number(v) === Infinity must throw Incompatible EIP155-based V, not RangeError
+    assert.throws(
+      () => createLegacyTx({ v: 1n << 1024n, r: 1n, s: 1n }),
+      /Incompatible EIP155-based V/,
+      'rejects v >= 2^1024 without RangeError from BigInt(Infinity)',
+    )
   })
 })
