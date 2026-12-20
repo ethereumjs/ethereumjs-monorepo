@@ -6,6 +6,7 @@ import {
   Blob4844Tx,
   EOACode7702Tx,
   FeeMarket1559Tx,
+  Frame8141Tx,
   TransactionType,
   createFeeMarket1559Tx,
   createLegacyTx,
@@ -228,7 +229,10 @@ describe('[VM/runTx]: successful API parameter usage', async () => {
       // calculate expected coinbase balance
       const baseFee = block.header.baseFeePerGas!
       const inclusionFeePerGas =
-        tx instanceof FeeMarket1559Tx || tx instanceof Blob4844Tx || tx instanceof EOACode7702Tx
+        tx instanceof FeeMarket1559Tx ||
+        tx instanceof Blob4844Tx ||
+        tx instanceof EOACode7702Tx ||
+        tx instanceof Frame8141Tx
           ? tx.maxPriorityFeePerGas < tx.maxFeePerGas - baseFee
             ? tx.maxPriorityFeePerGas
             : tx.maxFeePerGas - baseFee

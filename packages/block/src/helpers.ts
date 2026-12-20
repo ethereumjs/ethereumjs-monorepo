@@ -1,6 +1,6 @@
 import { MerklePatriciaTrie } from '@ethereumjs/mpt'
 import { RLP } from '@ethereumjs/rlp'
-import { isBlob4844Tx } from '@ethereumjs/tx'
+import { isBlob4844Tx, isFrame8141Tx } from '@ethereumjs/tx'
 import {
   BIGINT_0,
   BIGINT_1,
@@ -126,7 +126,7 @@ export function getDifficulty(headerData: HeaderData): bigint | null {
 export const getNumBlobs = (transactions: TypedTransaction[]) => {
   let numBlobs = 0
   for (const tx of transactions) {
-    if (isBlob4844Tx(tx)) {
+    if (isBlob4844Tx(tx) || isFrame8141Tx(tx)) {
       numBlobs += tx.blobVersionedHashes.length
     }
   }

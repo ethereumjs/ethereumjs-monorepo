@@ -660,6 +660,17 @@ export const eipsDict: EIPsDict = {
     requiredEIPs: [2929],
   },
   /**
+   * Description : Frame Transaction (Hegota preview, decode-only in this library)
+   * URL         : https://eips.ethereum.org/EIPS/eip-8141
+   * Status      : Draft
+   * Commit      : 2a8d5a46 (pinned by hegota-devnet-0)
+   * Date        : 2026-12-20
+   */
+  8141: {
+    minimumHardfork: Hardfork.Amsterdam,
+    requiredEIPs: [1559, 2718, 4844, 7702, 7825],
+  },
+  /**
    * Description : SELFDESTRUCT no burn (Amsterdam)
    * URL         : https://eips.ethereum.org/EIPS/eip-8246
    * Status      : Review
