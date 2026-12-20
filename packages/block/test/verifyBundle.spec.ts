@@ -9,7 +9,12 @@ import { Common, Mainnet } from '@ethereumjs/common'
 import { MerklePatriciaTrie } from '@ethereumjs/mpt'
 import { type Input, RLP } from '@ethereumjs/rlp'
 import { createFeeMarket1559Tx, createLegacyTx } from '@ethereumjs/tx'
-import { concatBytes, createWithdrawal, intToUnpaddedBytes } from '@ethereumjs/util'
+import {
+  concatBytes,
+  createWithdrawal,
+  encodeCanonicalReceiptLeaf,
+  intToUnpaddedBytes,
+} from '@ethereumjs/util'
 import { keccak_256 } from '@noble/hashes/sha3.js'
 import { assert, describe, it } from 'vitest'
 
@@ -181,5 +186,35 @@ describe('[Block/Peek]: peekBlockHeaderRlp', () => {
     const peekSlot = peekBlockHeaderRlp(RLP.encode(fieldsWithSlot))
     assert.isDefined(peekSlot)
     assert.isUndefined(peekSlot!.blockAccessListHash)
+  })
+
+  it('hashes typed tx bytes without decoding them (blob txs verify without KZG)', async () => {
+    const common = new Common({ chain: Mainnet, hardfork: 'paris' })
+    // Opaque typed tx bytes: decoding a type-3 tx would require customCrypto.kzg
+    const typedTx = concatBytes(Uint8Array.from([0x03]), RLP.encode([1, 2, 3]))
+    const txTrie = new MerklePatriciaTrie({ common })
+    await txTrie.put(RLP.encode(0), typedTx)
+    const wireReceipt = [Uint8Array.from([3]), Uint8Array.from([1]), intToUnpaddedBytes(21_000), []]
+    const receiptTrie = new MerklePatriciaTrie({ common })
+    await receiptTrie.put(RLP.encode(0), encodeCanonicalReceiptLeaf(wireReceipt)!)
+    const header = createBlockHeader(
+      {
+        number: 17_000_000n,
+        parentHash: new Uint8Array(32),
+        gasLimit: 30_000_000n,
+        timestamp: 1_650_000_000n,
+        difficulty: 0n,
+        transactionsTrie: txTrie.root(),
+        receiptTrie: receiptTrie.root(),
+      },
+      { common, skipConsensusFormatValidation: true },
+    )
+    const out = await verifyBlockBundleRoots({
+      common,
+      headerRlp: header.serialize(),
+      bodyRlp: RLP.encode([[typedTx], []]),
+      receiptsRlp: RLP.encode([wireReceipt as Input]),
+    })
+    assert.deepEqual(out, { ok: true })
   })
 })

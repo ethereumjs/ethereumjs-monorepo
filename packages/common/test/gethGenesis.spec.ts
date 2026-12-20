@@ -344,6 +344,22 @@ describe('[Common/GethGenesis]: parse', () => {
     assert.deepEqual(names, [Hardfork.Amsterdam, Hardfork.Hegota])
   })
 
+  it('reads bogotaTime (Hegota devnet EL fork name) as hegotaTime', () => {
+    const genesisTs = 1_700_000_000
+    const customData = JSON.parse(
+      JSON.stringify(postMergeGethGenesis),
+    ) as typeof postMergeGethGenesis & { config: { bogotaTime?: number } }
+    customData.timestamp = intToHex(genesisTs)
+    customData.config.pragueTime = genesisTs - 100
+    customData.config.amsterdamTime = genesisTs
+    customData.config.bogotaTime = genesisTs + 3600
+    const common = createCommonFromGethGenesis(customData, { chain: 'bogota-alias' })
+    assert.strictEqual(common.hardforkTimestamp(Hardfork.Hegota), BigInt(genesisTs + 3600))
+    common.setHardforkBy({ blockNumber: 10n, timestamp: genesisTs + 3600 })
+    assert.strictEqual(common.hardfork(), Hardfork.Hegota)
+    assert.isTrue(common.isActivatedEIP(8141), 'EIP-8141 ships with Hegota')
+  })
+
   it('does not select amsterdam at genesis when amsterdamTime is in the future', () => {
     const genesisTs = 1_700_000_000
     const customData = JSON.parse(
