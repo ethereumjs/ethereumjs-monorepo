@@ -19,14 +19,13 @@ import {
 import { HEGOTA_DEVNET_0_CHAIN_ID, frameTxFixtures } from './testData/eip8141HegotaDevnet0.ts'
 
 import type { Frame8141TxData, FrameData } from '../src/index.ts'
+import type { FrameTxFixture } from './testData/eip8141HegotaDevnet0.ts'
 
 const common = createCustomCommon({ chainId: HEGOTA_DEVNET_0_CHAIN_ID }, Mainnet, {
   hardfork: Hardfork.Hegota,
 })
 
-type Fixture = (typeof frameTxFixtures)[number]
-
-function txDataFromRPC(tx: Fixture['tx']): Frame8141TxData {
+function txDataFromRPC(tx: FrameTxFixture['tx']): Frame8141TxData {
   return {
     type: TransactionType.FrameEIP8141,
     chainId: BigInt(tx.chainId),

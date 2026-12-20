@@ -7,9 +7,37 @@
  *
  * Source: https://rpc.hegota-devnet-0.ethpandaops.io (blocks 45870 and 45876, 2026-12-20)
  */
+import type { PrefixedHexString } from '@ethereumjs/util'
+
 export const HEGOTA_DEVNET_0_CHAIN_ID = 705632405
 
-export const frameTxFixtures = [
+export interface FrameTxFixture {
+  blockNumber: number
+  index: number
+  hash: PrefixedHexString
+  gas: PrefixedHexString
+  tx: {
+    chainId: PrefixedHexString
+    nonce: PrefixedHexString
+    sender: PrefixedHexString
+    nonceKeys: PrefixedHexString[]
+    frames: {
+      mode: PrefixedHexString
+      flags: PrefixedHexString
+      target: PrefixedHexString | null
+      executionGas: PrefixedHexString
+      stateGas: PrefixedHexString
+      value: PrefixedHexString
+      data: PrefixedHexString
+    }[]
+    maxFee: PrefixedHexString
+    maxPriorityFeePerGas: PrefixedHexString
+    blobVersionedHashes: PrefixedHexString[]
+  }
+  rawReceipt: PrefixedHexString
+}
+
+export const frameTxFixtures: FrameTxFixture[] = [
   {
     blockNumber: 45870,
     index: 6,
