@@ -46,7 +46,7 @@ jobs:
         with:
           persist-credentials: false
         if: ${{ inputs.run-examples != false }}
-      - uses: ./.github/actions/setup-ethereumjs
+      - uses: $/.github/actions/setup-ethereumjs
         if: ${{ inputs.run-examples != false }}
         with:
           dep-cache-key: ${{ inputs.dep-cache-key }}

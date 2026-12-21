@@ -9,6 +9,10 @@ on:
         required: false
         type: boolean
         default: true
+    secrets:
+      CODECOV_TOKEN:
+        description: Codecov upload token, the only secret this workflow reads
+        required: false
   workflow_dispatch:
     inputs:
       dep-cache-key:
@@ -43,7 +47,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: ./.github/actions/setup-ethereumjs
+      - uses: $/.github/actions/setup-ethereumjs
         with:
           dep-cache-key: ${{ inputs.dep-cache-key }}
 
@@ -78,7 +82,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: ./.github/actions/setup-ethereumjs
+      - uses: $/.github/actions/setup-ethereumjs
         with:
           dep-cache-key: ${{ inputs.dep-cache-key }}
       - run: npm run test:consensus:smoke
@@ -92,7 +96,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: ./.github/actions/setup-ethereumjs
+      - uses: $/.github/actions/setup-ethereumjs
         with:
           dep-cache-key: ${{ inputs.dep-cache-key }}
       - id: matrix
@@ -125,10 +129,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: ./.github/actions/setup-ethereumjs
+      - uses: $/.github/actions/setup-ethereumjs
         with:
           dep-cache-key: ${{ inputs.dep-cache-key }}
-      - uses: ./.github/actions/consensus-fork
+      - uses: $/.github/actions/consensus-fork
         with:
           source: tests
           manifest: fixtures.json
@@ -150,10 +154,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: ./.github/actions/setup-ethereumjs
+      - uses: $/.github/actions/setup-ethereumjs
         with:
           dep-cache-key: ${{ inputs.dep-cache-key }}
-      - uses: ./.github/actions/consensus-fork
+      - uses: $/.github/actions/consensus-fork
         with:
           source: tests
           manifest: fixtures.json
@@ -175,17 +179,17 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: ./.github/actions/setup-ethereumjs
+      - uses: $/.github/actions/setup-ethereumjs
         with:
           dep-cache-key: ${{ inputs.dep-cache-key }}
-      - uses: ./.github/actions/consensus-fork
+      - uses: $/.github/actions/consensus-fork
         with:
           source: bogota-devnet
           manifest: fixtures.bogota.json
           cache-key: est-extract-bogota-${{ hashFiles('packages/vm/test/consensus/fixtures.bogota.json') }}-${{ matrix.fork }}
           fork: ${{ matrix.fork }}
           artifact-prefix: consensus-bogota-failures
-      - uses: ./.github/actions/consensus-fork
+      - uses: $/.github/actions/consensus-fork
         with:
           source: bogota-devnet
           manifest: fixtures.bogota.json
@@ -221,10 +225,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: ./.github/actions/setup-ethereumjs
+      - uses: $/.github/actions/setup-ethereumjs
         with:
           dep-cache-key: ${{ inputs.dep-cache-key }}
-      - uses: ./.github/actions/legacy-ethereum-tests
+      - uses: $/.github/actions/legacy-ethereum-tests
         with:
           slice: blockchain
           cache-key: legacy-tests-${{ hashFiles('config/legacy-ethereum-tests.json') }}-blockchain

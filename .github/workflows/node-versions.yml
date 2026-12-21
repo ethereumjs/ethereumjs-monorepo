@@ -32,7 +32,7 @@ jobs:
       - run: npm ci
       - run: npm run build --workspaces --if-present
 
-      - uses: ./.github/actions/legacy-ethereum-tests
+      - uses: $/.github/actions/legacy-ethereum-tests
         with:
           slice: transaction
           cache-key: legacy-tests-${{ hashFiles('config/legacy-ethereum-tests.json') }}-transaction

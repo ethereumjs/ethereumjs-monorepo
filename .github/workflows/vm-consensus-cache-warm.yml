@@ -42,7 +42,7 @@ jobs:
         run: npm ci
         working-directory: ${{ github.workspace }}
 
-      - uses: ./.github/actions/consensus-fork
+      - uses: $/.github/actions/consensus-fork
         with:
           source: tests
           manifest: fixtures.json
