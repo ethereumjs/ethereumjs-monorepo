@@ -86,7 +86,9 @@ export async function getMerkleStateProof(
  * @param storageProof The storage proof
  * @param storageHash The root hash of the storage trie
  * @param address The address
- * @param safe Whether or not to verify if the reported roots match the current storage root
+ * @param safe Whether or not to verify that `storageHash` is the storage root of the account
+ * in the state of `sm` (the empty trie root if the account is absent), and that the proofs
+ * start at that root
  */
 export async function addMerkleStateStorageProof(
   sm: MerkleStateManager,
@@ -95,8 +97,18 @@ export async function addMerkleStateStorageProof(
   address: Address,
   safe: boolean = false,
 ) {
+  const storageRoot = hexToBytes(storageHash)
+  if (safe) {
+    // The proofs below are checked against `storageRoot`, so bind it to the proven account first
+    const account = await sm.getAccount(address)
+    if (!equalsBytes(storageRoot, account?.storageRoot ?? KECCAK256_RLP)) {
+      throw EthereumJSErrorWithoutCode(
+        'The storage hash does not match the storage root of the proven account',
+      )
+    }
+  }
   const trie = sm['_getStorageTrie'](address)
-  trie.root(hexToBytes(storageHash))
+  trie.root(storageRoot)
   for (let i = 0; i < storageProof.length; i++) {
     await updateMPTFromMerkleProof(
       trie,

@@ -15,7 +15,12 @@ import { keccak_256 } from '@noble/hashes/sha3.js'
 import { assert, describe, it } from 'vitest'
 
 import { MerkleStateManager } from '../src/index.ts'
-import { getMerkleStateProof, verifyMerkleStateProof } from '../src/proof/index.ts'
+import {
+  addMerkleStateProofData,
+  fromMerkleStateProof,
+  getMerkleStateProof,
+  verifyMerkleStateProof,
+} from '../src/proof/index.ts'
 
 import { ropstenContractWithStorageData } from './testdata/ropsten_contractWithStorage.ts'
 import { ropstenNonexistentAccountData } from './testdata/ropsten_nonexistentAccount.ts'
@@ -354,6 +359,82 @@ describe('[StateManager/Proof]: RPC and local proofs', () => {
       assert.fail('should throw')
     } catch (e: any) {
       assert.strictEqual(e.message, 'Invalid proof provided')
+    }
+  })
+
+  it(`rejects a storage hash other than the storage root of the proven account`, async () => {
+    const address = new Address(hexToBytes(`0x${'aa'.repeat(20)}`))
+    const key = new Uint8Array(32)
+    key[31] = 1
+
+    const stateManager = new MerkleStateManager()
+    await stateManager.putAccount(address, new Account(BigInt(1), BigInt(5)))
+    await stateManager.putStorage(address, key, hexToBytes('0x01'))
+    await stateManager.flush()
+
+    const otherStateManager = new MerkleStateManager()
+    await otherStateManager.putAccount(address, new Account(BigInt(1), BigInt(5)))
+    await otherStateManager.putStorage(address, key, hexToBytes('0xdead'))
+    await otherStateManager.flush()
+
+    const proof = await getMerkleStateProof(stateManager, address, [key])
+    const partialStateManager = await fromMerkleStateProof(proof, true)
+    assert.deepEqual(await partialStateManager.getStorage(address, key), hexToBytes('0x01'))
+
+    // Keep the account proof and replace the storage hash and proof with those of the other storage trie
+    const otherProof = await getMerkleStateProof(otherStateManager, address, [key])
+    const forgedProof = {
+      ...proof,
+      storageHash: otherProof.storageHash,
+      storageProof: otherProof.storageProof,
+    }
+    try {
+      await fromMerkleStateProof(forgedProof, true)
+      assert.fail('should throw')
+    } catch (e: any) {
+      assert.include(e.message, 'storage hash does not match')
+    }
+
+    const accountOnlyProof = await getMerkleStateProof(stateManager, address)
+    const otherPartialStateManager = await fromMerkleStateProof(accountOnlyProof, true)
+    try {
+      await addMerkleStateProofData(otherPartialStateManager, forgedProof, true)
+      assert.fail('should throw')
+    } catch (e: any) {
+      assert.include(e.message, 'storage hash does not match')
+    }
+  })
+
+  it(`rejects a non-empty storage hash for an absent account`, async () => {
+    const address = new Address(hexToBytes(`0x${'aa'.repeat(20)}`))
+    const absentAddress = new Address(hexToBytes(`0x${'bb'.repeat(20)}`))
+    const key = new Uint8Array(32)
+
+    const stateManager = new MerkleStateManager()
+    await stateManager.putAccount(address, new Account(BigInt(1), BigInt(5)))
+    await stateManager.flush()
+
+    const otherStateManager = new MerkleStateManager()
+    await otherStateManager.putAccount(absentAddress, new Account(BigInt(1), BigInt(5)))
+    await otherStateManager.putStorage(absentAddress, key, hexToBytes('0xdead'))
+    await otherStateManager.flush()
+
+    const proof = await getMerkleStateProof(stateManager, absentAddress)
+    const partialStateManager = await fromMerkleStateProof(proof, true)
+    assert.isUndefined(await partialStateManager.getAccount(absentAddress))
+
+    // Keep the proof that the account is absent, with the storage hash and proof of the other state
+    const otherProof = await getMerkleStateProof(otherStateManager, absentAddress, [key])
+    const forgedProof = {
+      ...proof,
+      storageHash: otherProof.storageHash,
+      storageProof: otherProof.storageProof,
+    }
+    try {
+      await fromMerkleStateProof(forgedProof, true)
+      assert.fail('should throw')
+    } catch (e: any) {
+      assert.include(e.message, 'storage hash does not match')
     }
   })
 })
