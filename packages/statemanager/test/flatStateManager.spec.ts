@@ -72,6 +72,27 @@ describe('[StateManager/FlatStateManager]', () => {
     }
   })
 
+  it('outer revert undoes account writes already reverted by an inner checkpoint', async () => {
+    for (const useOverlay of [false, true]) {
+      const base = new FlatStateManager()
+      const existing = new Address(hexToBytes(`0x${'11'.repeat(20)}`))
+      const created = new Address(hexToBytes(`0x${'22'.repeat(20)}`))
+      await base.putAccount(existing, createAccount({ nonce: 1n, balance: 100n }))
+      const sm = useOverlay ? (base.shallowCopy() as FlatStateManager) : base
+
+      await sm.checkpoint() // outer
+      await sm.checkpoint() // inner
+      await sm.putAccount(existing, createAccount({ nonce: 1n, balance: 0n }))
+      await sm.putAccount(created, createAccount({ balance: 100n }))
+      await sm.revert()
+      assert.strictEqual((await sm.getAccount(existing))?.balance, 100n)
+      assert.isUndefined(await sm.getAccount(created))
+      await sm.revert()
+      assert.strictEqual((await sm.getAccount(existing))?.balance, 100n, `overlay=${useOverlay}`)
+      assert.isUndefined(await sm.getAccount(created), `overlay=${useOverlay}`)
+    }
+  })
+
   it('overlayMutations() lists overlay storage writes only on child', async () => {
     const base = new FlatStateManager()
     assert.deepEqual(base.overlayMutations(), { storage: [], accounts: [] })
