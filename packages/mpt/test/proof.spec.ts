@@ -1,5 +1,12 @@
 import { RLP } from '@ethereumjs/rlp'
-import { bytesToUtf8, equalsBytes, setLengthLeft, utf8ToBytes } from '@ethereumjs/util'
+import {
+  KECCAK256_RLP,
+  RLP_EMPTY_STRING,
+  bytesToUtf8,
+  equalsBytes,
+  setLengthLeft,
+  utf8ToBytes,
+} from '@ethereumjs/util'
 import { assert, describe, it } from 'vitest'
 
 import {
@@ -211,5 +218,40 @@ describe('[MPT/Proof]: simple merkle proofs', () => {
       equalsBytes(updatedNewSafeValue!, safeValue),
       'successfully set the trie to the new root and got the correct value',
     )
+  })
+
+  it('verifies proofs of absence against the empty trie root', async () => {
+    const key = utf8ToBytes('key')
+
+    // The empty trie has no root node: a proof is either no node or the empty-string node
+    assert.isNull(await verifyMerkleProof(key, [], { root: KECCAK256_RLP }))
+    assert.isNull(await verifyMerkleProof(key, [RLP_EMPTY_STRING], { root: KECCAK256_RLP }))
+
+    // A proof created from an empty trie verifies
+    const trie = new MerklePatriciaTrie({ useKeyHashing: true })
+    const proof = await createMerkleProof(trie, key)
+    assert.deepEqual(proof, [])
+    assert.isNull(await verifyMerkleProof(key, proof, { root: trie.root(), useKeyHashing: true }))
+  })
+
+  it('rejects other proofs against the empty trie root', async () => {
+    const key = utf8ToBytes('key')
+    const trie = new MerklePatriciaTrie()
+    await trie.put(key, utf8ToBytes('value'))
+    const nonEmptyProof = await createMerkleProof(trie, key)
+
+    const invalidProofs = [
+      [RLP_EMPTY_STRING, RLP_EMPTY_STRING],
+      [Uint8Array.from([0xc0])],
+      nonEmptyProof,
+    ]
+    for (const proof of invalidProofs) {
+      try {
+        await verifyMerkleProof(key, proof, { root: KECCAK256_RLP })
+        assert.fail('expected error: Invalid proof provided')
+      } catch (e: any) {
+        assert.strictEqual(e.message, 'Invalid proof provided')
+      }
+    }
   })
 })
