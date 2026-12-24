@@ -83,6 +83,26 @@ describe('[StateManager/BinaryTree]: API', () => {
     const retrievedValue = await sm.getStorage(address, zeroSlot)
     assert.deepEqual(retrievedValue, setLengthLeft(zeroSlotValue, 32))
   })
+
+  it('removes the code of an account by putting empty code', async () => {
+    const common = new Common({
+      chain: Mainnet,
+      eips: [7864],
+    })
+    const address = createAddressFromString('0x9e5ef720fa2cdfa5291eb7e711cfd2e62196f4b3')
+    for (const caches of [undefined, new Caches()]) {
+      const sm = new StatefulBinaryTreeStateManager({ common, caches })
+      await sm.putAccount(address, createAccount({ nonce: 3n, balance: 0xfffn }))
+      await sm.putCode(address, hexToBytes('0x6001'))
+      await sm.putCode(address, new Uint8Array(0))
+
+      const account = await sm.getAccount(address)
+      assert.isFalse(account!.isContract())
+      assert.strictEqual(account!.codeSize, 0)
+      assert.strictEqual(account!.balance, 0xfffn)
+      assert.deepEqual(await sm.getCode(address), new Uint8Array(0))
+    }
+  })
 })
 
 describe('[StateManager/BinaryTree]: caching', () => {
@@ -125,5 +145,45 @@ describe('[StateManager/BinaryTree]: caching', () => {
     await sm.flush()
     const deletedAccount = await sm.getAccount(address)
     assert.strictEqual(deletedAccount, undefined)
+  })
+
+  it('writes cached accounts, storage and code to the tree', async () => {
+    const common = new Common({
+      chain: Mainnet,
+      eips: [7864],
+    })
+    const address = createAddressFromString('0x9e5ef720fa2cdfa5291eb7e711cfd2e62196f4b3')
+    const code = hexToBytes('0x6001')
+    const slot1 = setLengthLeft(bigIntToBytes(1n), 32)
+    const slot2 = setLengthLeft(bigIntToBytes(2n), 32)
+    const value = setLengthLeft(hexToBytes('0x0a'), 32)
+
+    const run = async (caches?: Caches) => {
+      const sm = new StatefulBinaryTreeStateManager({ common, caches })
+      await sm.checkpoint()
+      await sm.putAccount(address, createAccount({ nonce: 3n, balance: 0xfffn }))
+      await sm.putCode(address, code)
+      await sm.putStorage(address, slot1, value)
+      await sm.commit()
+      return sm
+    }
+    const sm = await run(new Caches())
+    const root = await sm.getStateRoot()
+    assert.deepEqual(root, await (await run()).getStateRoot(), 'same root as without caches')
+
+    // Read everything back from the tree
+    sm.clearCaches()
+    for (const from of ['tree', 'cache']) {
+      const account = await sm.getAccount(address)
+      assert.strictEqual(account?.balance, 0xfffn, from)
+      assert.strictEqual(account?.nonce, 3n, from)
+      assert.deepEqual(await sm.getCode(address), code, from)
+      assert.deepEqual(await sm.getStorage(address, slot1), value, from)
+      assert.deepEqual(await sm.getStorage(address, slot2), new Uint8Array(32), from)
+    }
+
+    // Reads do not change the state
+    await sm.flush()
+    assert.deepEqual(await sm.getStateRoot(), root, 'same root after reads')
   })
 })
