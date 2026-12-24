@@ -18,7 +18,7 @@ import {
 } from '../../src/dpt/discv4Enr.ts'
 
 describe('[Devp2p/DPT]: discv4 ENR', () => {
-  it('signs a v4 record the node key can verify', () => {
+  it('signs a v4 record with a 64-byte r || s signature the node key can verify', () => {
     const privateKey = hexToBytes(
       '0xb71c71a67e1177ad4e901695e1b4b9ee17ae16c6668d313eac2f96dbcda3f291',
     )
@@ -30,8 +30,10 @@ describe('[Devp2p/DPT]: discv4 ENR', () => {
     const [signature, seq, ...pairs] = record
     const content = RLP.encode([seq, ...pairs])
     const sig = signature as Uint8Array
+    // EIP-778 "v4" scheme: 64-byte signature, recovery id omitted (Geth rejects any other length)
+    expect(sig.length).toBe(64)
     const ok = secp256k1.verify(
-      sig.subarray(0, 64),
+      sig,
       keccak_256(content),
       secp256k1.getPublicKey(privateKey, true),
       {
