@@ -2,7 +2,7 @@ import {
   KeyEncoding,
   MapDB,
   ValueEncoding,
-  bytesToHex,
+  bytesToUnprefixedHex,
   unprefixedHexToBytes,
 } from '@ethereumjs/util'
 import { blake3 } from '@noble/hashes/blake3.js'
@@ -18,7 +18,9 @@ import type { BinaryTreeOpts } from './types.ts'
  * @remarks Experimental (EIP-7864): public API and behaviour may change on patch releases.
  */
 export async function createBinaryTree(opts?: Partial<BinaryTreeOpts>) {
-  const key = bytesToHex(ROOT_DB_KEY)
+  // Same encoding as in CheckpointDB, which persists the root on writes
+  const key = bytesToUnprefixedHex(ROOT_DB_KEY)
+  const encodingOpts = { keyEncoding: KeyEncoding.String, valueEncoding: ValueEncoding.String }
 
   // Provide sensible default options
   const parsedOptions = {
@@ -31,20 +33,14 @@ export async function createBinaryTree(opts?: Partial<BinaryTreeOpts>) {
 
   if (parsedOptions.useRootPersistence === true) {
     if (parsedOptions.root === undefined) {
-      const root = await parsedOptions.db.get(key, {
-        keyEncoding: KeyEncoding.Bytes,
-        valueEncoding: ValueEncoding.Bytes,
-      })
+      const root = await parsedOptions.db.get(key, encodingOpts)
       if (typeof root === 'string') {
         parsedOptions.root = unprefixedHexToBytes(root)
       } else {
         parsedOptions.root = root
       }
     } else {
-      await parsedOptions.db.put(key, parsedOptions.root, {
-        keyEncoding: KeyEncoding.Bytes,
-        valueEncoding: ValueEncoding.Bytes,
-      })
+      await parsedOptions.db.put(key, bytesToUnprefixedHex(parsedOptions.root), encodingOpts)
     }
   }
 

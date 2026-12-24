@@ -1,11 +1,10 @@
 import { EthereumJSErrorWithoutCode, equalsBytes } from '@ethereumjs/util'
 
 import { createBinaryTree } from './constructors.ts'
-import { decodeBinaryNode } from './node/index.ts'
+import { decodeBinaryNode, isStemBinaryNode } from './node/index.ts'
 
 import type { BinaryTree } from './binaryTree.ts'
 import type { BinaryNode } from './node/index.ts'
-import type { StemBinaryNode } from './node/stemNode.ts'
 
 /**
  * Load proof nodes into a new binary tree and set its root.
@@ -42,8 +41,9 @@ export async function verifyBinaryProof(
     throw EthereumJSErrorWithoutCode('rootHash does not match proof root')
   }
   const [value] = await proofTrie.get(key.slice(0, 31), [key[31]])
-  const valueNode = decodeBinaryNode(proof[proof.length - 1]) as StemBinaryNode
-  const expectedValue = valueNode.values[key[31]]
+  // The last node of a non-existence proof can also be an internal node without the child
+  const lastNode = decodeBinaryNode(proof[proof.length - 1])
+  const expectedValue = isStemBinaryNode(lastNode) ? lastNode.getValue(key[31]) : null
   if (!expectedValue) {
     if (value) {
       throw EthereumJSErrorWithoutCode('Proof is invalid')
