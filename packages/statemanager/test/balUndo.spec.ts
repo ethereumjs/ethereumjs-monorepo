@@ -7,6 +7,10 @@ import {
 import { describe, expect, it } from 'vitest'
 
 import { BalUndoRing, captureBalUndo, revertBalUndo } from '../src/balUndo.ts'
+import { Caches } from '../src/cache/index.ts'
+import { consumeBAL } from '../src/consumeBAL.ts'
+import { FlatStateManager } from '../src/flatStateManager.ts'
+import { MerkleStateManager } from '../src/merkleStateManager.ts'
 import { SimpleStateManager } from '../src/simpleStateManager.ts'
 import { StateMissUnavailableError } from '../src/stateMiss.ts'
 
@@ -59,6 +63,43 @@ describe('BAL undo (captureBalUndo / revertBalUndo / BalUndoRing)', () => {
     expect(restored?.balance).toBe(500n)
     expect(await sm.getStorage(ADDR_EXISTING, SLOT_1)).toEqual(Uint8Array.from([0x42]))
     expect(await sm.getAccount(ADDR_CREATED)).toBeUndefined()
+  })
+
+  it('restores the code of an account whose code changed', async () => {
+    const stateManagers = [
+      new MerkleStateManager(),
+      new MerkleStateManager({ caches: new Caches() }),
+      new SimpleStateManager(),
+      new FlatStateManager(),
+    ]
+    for (const prevCode of [new Uint8Array(0), Uint8Array.from([0x60, 0x01])]) {
+      for (const sm of stateManagers) {
+        await sm.putAccount(ADDR_EXISTING, createAccount({ nonce: 1n, balance: 5n }))
+        await sm.putCode(ADDR_EXISTING, prevCode)
+        const codeHash = (await sm.getAccount(ADDR_EXISTING))!.codeHash
+        const root = sm instanceof MerkleStateManager ? await sm.getStateRoot() : undefined
+
+        const bal: BALJSONBlockAccessList = [
+          {
+            address: ADDR_EXISTING.toString(),
+            storageChanges: [],
+            storageReads: [],
+            balanceChanges: [],
+            nonceChanges: [{ blockAccessIndex: '0x1', postNonce: '0x2' }],
+            codeChanges: [{ blockAccessIndex: '0x1', newCode: `0xef0100${'22'.repeat(20)}` }],
+          },
+        ]
+        const frame = await captureBalUndo(bal, sm)
+        await consumeBAL(sm, bal)
+        await revertBalUndo(frame, sm)
+
+        expect(await sm.getCode(ADDR_EXISTING)).toEqual(prevCode)
+        expect((await sm.getAccount(ADDR_EXISTING))!.codeHash).toEqual(codeHash)
+        if (root !== undefined) {
+          expect(await (sm as MerkleStateManager).getStateRoot()).toEqual(root)
+        }
+      }
+    }
   })
 
   it('BalUndoRing enforces maxFrames, reverts LIFO, and validates constructor bounds', async () => {
