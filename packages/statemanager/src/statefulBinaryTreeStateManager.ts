@@ -237,13 +237,7 @@ export class StatefulBinaryTreeStateManager
     }
     if (this._caches?.account === undefined) {
       if (account !== undefined) {
-        const stem = getBinaryTreeStem(this.hashFunction, address, 0)
-        const basicDataBytes = encodeBinaryTreeLeafBasicData(account)
-        await this._tree.put(
-          stem,
-          [BinaryTreeLeafType.BasicData, BinaryTreeLeafType.CodeHash],
-          [basicDataBytes, account.codeHash],
-        )
+        await this._writeAccount(address, account)
       } else {
         // Delete account
         await this.deleteAccount(address)
@@ -269,14 +263,21 @@ export class StatefulBinaryTreeStateManager
     this._caches?.deleteAccount(address)
 
     if (this._caches?.account === undefined) {
-      const stem = getBinaryTreeStem(this.hashFunction, address)
-      // Special instance where we delete the account and revert the trie value to untouched
-      await this._tree.put(
-        stem,
-        [BinaryTreeLeafType.BasicData, BinaryTreeLeafType.CodeHash],
-        [null, null],
-      )
+      await this._writeAccount(address, undefined)
     }
+  }
+
+  /**
+   * Writes the account header to the tree, `undefined` reverts it to untouched.
+   */
+  protected async _writeAccount(address: Address, account: Account | undefined): Promise<void> {
+    await this._tree.put(
+      getBinaryTreeStem(this.hashFunction, address, 0),
+      [BinaryTreeLeafType.BasicData, BinaryTreeLeafType.CodeHash],
+      account !== undefined
+        ? [encodeBinaryTreeLeafBasicData(account), account.codeHash]
+        : [null, null],
+    )
   }
 
   modifyAccountFields = async (address: Address, accountFields: AccountFields): Promise<void> => {
@@ -290,16 +291,17 @@ export class StatefulBinaryTreeStateManager
     this._caches?.code?.put(address, value)
 
     const codeHash = keccak_256(value)
-    if (equalsBytes(codeHash, KECCAK256_NULL)) {
-      // If the code hash is the null hash, no code has to be stored
-      return
-    }
-
     if ((await this.getAccount(address)) === undefined) {
       await this.putAccount(address, new Account())
     }
     if (this.DEBUG) {
       this._debug(`Update codeHash (-> ${short(codeHash)}) for account ${address}`)
+    }
+
+    if (value.length === 0) {
+      // No code has to be stored
+      await this.modifyAccountFields(address, { codeHash, codeSize: 0 })
+      return
     }
 
     const codeChunks = chunkifyBinaryTreeCode(value)
@@ -443,23 +445,34 @@ export class StatefulBinaryTreeStateManager
       bytesToBigInt(key),
       this.hashFunction,
     )
-    const value = await this._tree.get(storageKey.slice(0, 31), [storageKey[31]])
+    const [value] = await this._tree.get(storageKey.slice(0, 31), [storageKey[31]])
+    if (value === null || value === undefined) {
+      // Not cached, since a flush would write the slot to the tree
+      return new Uint8Array(32)
+    }
 
-    this._caches?.storage?.put(address, key, value[0] ?? hexToBytes('0x80'))
-    const decoded = (value[0] ?? new Uint8Array(0)) as Uint8Array
-    return setLengthLeft(decoded, 32)
+    this._caches?.storage?.put(address, key, RLP.encode(value))
+    return value
   }
 
   putStorage = async (address: Address, key: Uint8Array, value: Uint8Array): Promise<void> => {
     this._caches?.storage?.put(address, key, RLP.encode(value))
     if (this._caches?.storage === undefined) {
-      const storageKey = getBinaryTreeKeyForStorageSlot(
-        address,
-        bytesToBigInt(key),
-        this.hashFunction,
-      )
-      await this._tree.put(storageKey.slice(0, 31), [storageKey[31]], [setLengthLeft(value, 32)])
+      await this._writeStorage(address, key, value)
     }
+  }
+
+  protected async _writeStorage(
+    address: Address,
+    key: Uint8Array,
+    value: Uint8Array,
+  ): Promise<void> {
+    const storageKey = getBinaryTreeKeyForStorageSlot(
+      address,
+      bytesToBigInt(key),
+      this.hashFunction,
+    )
+    await this._tree.put(storageKey.slice(0, 31), [storageKey[31]], [setLengthLeft(value, 32)])
   }
 
   clearStorage = async (address: Address): Promise<void> => {
@@ -520,7 +533,7 @@ export class StatefulBinaryTreeStateManager
       const decoded = RLP.decode(value ?? new Uint8Array(0)) as Uint8Array
       const account = await this.getAccount(address)
       if (account) {
-        await this.putStorage(address, keyBytes, decoded)
+        await this._writeStorage(address, keyBytes, decoded)
       }
     }
 
@@ -528,12 +541,10 @@ export class StatefulBinaryTreeStateManager
     for (const item of accountItems) {
       const address = createAddressFromString(`0x${item[0]}`)
       const elem = item[1]
-      if (elem.accountRLP === undefined) {
-        await this.deleteAccount(address)
-      } else {
-        const account = createPartialAccountFromRLP(elem.accountRLP)
-        await this.putAccount(address, account)
-      }
+      await this._writeAccount(
+        address,
+        elem.accountRLP !== undefined ? createPartialAccountFromRLP(elem.accountRLP) : undefined,
+      )
     }
   }
 
