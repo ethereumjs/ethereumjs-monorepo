@@ -82,6 +82,32 @@ describe('[Util/BAL]: mergeBALsBinary', () => {
     assert.equal(merged[0]!.storageChanges.length, 1)
   })
 
+  it('keeps storage writes when a later block only sets the balance to zero', () => {
+    const address = hexToBytes(addr)
+    const index = new Uint8Array([1])
+    const value = new Uint8Array([0x42])
+    // The nonce never changes in these blocks, so the account is not known to be empty.
+    const merged = mergeBALsBinary([
+      RLP.encode([[address, [[hexToBytes(slot), [[index, value]]]], [], [], [], []]]),
+      RLP.encode([[address, [], [], [[index, new Uint8Array(0)]], [], []]]),
+    ])
+    assert.equal(merged.length, 1)
+    assert.equal(merged[0]!.balance!.length, 0)
+    assert.deepEqual(merged[0]!.storageChanges, [[index, value]])
+  })
+
+  it('drops storage writes when a later block leaves the account empty', () => {
+    const address = hexToBytes(addr)
+    const index = new Uint8Array([1])
+    const zero = new Uint8Array(0)
+    const merged = mergeBALsBinary([
+      RLP.encode([[address, [[hexToBytes(slot), [[index, index]]]], [], [[index, index]], [], []]]),
+      RLP.encode([[address, [], [], [[index, zero]], [[index, zero]], []]]),
+    ])
+    assert.equal(merged.length, 1)
+    assert.equal(merged[0]!.storageChanges.length, 0)
+  })
+
   it('extractBALMutatedAddresses() deduplicates across inputs', () => {
     const addresses = extractBALMutatedAddresses([
       [
