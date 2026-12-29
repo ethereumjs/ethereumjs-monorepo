@@ -2,6 +2,7 @@ import {
   createMPTFromProof,
   createMerkleProof,
   updateMPTFromMerkleProof,
+  verifyMPTWithMerkleProof,
   verifyMerkleProof,
 } from '@ethereumjs/mpt'
 import { RLP } from '@ethereumjs/rlp'
@@ -82,13 +83,71 @@ export async function getMerkleStateProof(
 }
 
 /**
+ * Get the storage root of a proven account and check that the reported `storageHash` matches it.
+ *
+ * An absent account (`null`) has empty storage. RPC nodes report that either as the empty trie root
+ * or as the zero hash (e.g. Geth), so both are accepted.
+ *
+ * @throws If `storageHash` does not match
+ */
+function getProvenStorageRoot(accountRLP: Uint8Array | null, storageHash: PrefixedHexString) {
+  const reportedRoot = hexToBytes(storageHash)
+  const storageRoot =
+    accountRLP !== null ? createAccountFromRLP(accountRLP).storageRoot : KECCAK256_RLP
+  if (
+    !equalsBytes(reportedRoot, storageRoot) &&
+    !(accountRLP === null && equalsBytes(reportedRoot, new Uint8Array(32)))
+  ) {
+    throw EthereumJSErrorWithoutCode(
+      'The storage hash does not match the storage root of the proven account',
+    )
+  }
+  return storageRoot
+}
+
+/**
+ * Verify storage proofs against `storageRoot`, then store their nodes.
+ *
+ * Nodes are stored under their own hash and no trie root is set here. Reads therefore always start
+ * from the storage root of the account held by `sm`, never from a root reported with a proof.
+ *
+ * @throws If a proof does not lead from `storageRoot` to its key (wrong root or missing nodes)
+ */
+async function storeStorageProofNodes(
+  sm: MerkleStateManager,
+  storageProof: StorageProof[],
+  storageRoot: Uint8Array,
+  address: Address,
+) {
+  // Empty storage: every slot is proven empty without any nodes
+  if (equalsBytes(storageRoot, KECCAK256_RLP)) return
+
+  const proofs = storageProof.map(({ key, proof }) => ({
+    // RPC nodes may return the key as a quantity (e.g. `0x1`)
+    key: setLengthLeft(hexToBytes(key), 32),
+    nodes: proof.map((node) => hexToBytes(node)),
+  }))
+  for (const { key, nodes } of proofs) {
+    await verifyMPTWithMerkleProof(sm['_trie'], storageRoot, key, nodes)
+  }
+  const trie = sm['_getStorageTrie'](address, undefined, false)
+  for (const { nodes } of proofs) {
+    await updateMPTFromMerkleProof(trie, nodes)
+  }
+}
+
+/**
  * Adds a storage proof to the state manager
+ *
+ * Each proof must be complete and match `storageHash`. The slots become readable once the account
+ * held by `sm` has `storageHash` as its storage root.
+ *
  * @param storageProof The storage proof
  * @param storageHash The root hash of the storage trie
  * @param address The address
- * @param safe Whether or not to verify that `storageHash` is the storage root of the account
- * in the state of `sm` (the empty trie root if the account is absent), and that the proofs
- * start at that root
+ * @param safe When `true`, also require `storageHash` to match the storage root of the account in
+ * the current state trie (empty if the account is absent)
+ * @throws If a storage proof is invalid or incomplete, or if the `safe` check fails
  */
 export async function addMerkleStateStorageProof(
   sm: MerkleStateManager,
@@ -97,25 +156,10 @@ export async function addMerkleStateStorageProof(
   address: Address,
   safe: boolean = false,
 ) {
-  const storageRoot = hexToBytes(storageHash)
-  if (safe) {
-    // The proofs below are checked against `storageRoot`, so bind it to the proven account first
-    const account = await sm.getAccount(address)
-    if (!equalsBytes(storageRoot, account?.storageRoot ?? KECCAK256_RLP)) {
-      throw EthereumJSErrorWithoutCode(
-        'The storage hash does not match the storage root of the proven account',
-      )
-    }
-  }
-  const trie = sm['_getStorageTrie'](address)
-  trie.root(storageRoot)
-  for (let i = 0; i < storageProof.length; i++) {
-    await updateMPTFromMerkleProof(
-      trie,
-      storageProof[i].proof.map((e) => hexToBytes(e)),
-      safe,
-    )
-  }
+  const storageRoot = safe
+    ? getProvenStorageRoot(await sm['_trie'].get(address.bytes), storageHash)
+    : hexToBytes(storageHash)
+  await storeStorageProofNodes(sm, storageProof, storageRoot, address)
 }
 
 /**
@@ -123,10 +167,15 @@ export async function addMerkleStateStorageProof(
  *
  * Yields a partial manager from which all proven accounts and slots can be read.
  *
+ * Without `opts.trie` the state root is taken from the first proof. For proofs from an untrusted
+ * source, compare `getStateRoot()` of the returned manager with a trusted state root.
+ *
  * @param proof One proof or array of proofs from {@link getMerkleStateProof}
- * @param safe When `true`, verify proof roots against reported account/storage roots
+ * @param safe When `true`, require the first proof to match the root of `opts.trie`. All further
+ * proofs are always required to match the state root.
  * @param opts Options passed to the new {@link MerkleStateManager}
  * @returns Manager with proof nodes merged into its backing tries
+ * @throws If a proof is invalid or incomplete, or does not match the expected state root
  */
 export async function fromMerkleStateProof(
   proof: Proof | Proof[],
@@ -144,18 +193,8 @@ export async function fromMerkleStateProof(
           { useKeyHashing: true },
         ))
       const sm = new MerkleStateManager({ ...opts, trie })
-      const address = createAddressFromString(proof[0].address)
-      await addMerkleStateStorageProof(
-        sm,
-        proof[0].storageProof,
-        proof[0].storageHash,
-        address,
-        safe,
-      )
-      for (let i = 1; i < proof.length; i++) {
-        const proofItem = proof[i]
-        await addMerkleStateProofData(sm, proofItem, true)
-      }
+      await addMerkleStateProofData(sm, proof[0], safe)
+      await addMerkleStateProofData(sm, proof.slice(1), true)
       await sm.flush() // TODO verify if this is necessary
       return sm
     }
@@ -167,9 +206,14 @@ export async function fromMerkleStateProof(
 /**
  * Add proof(s) into an already existing trie.
  *
+ * Every proof must be complete, and its `storageHash` must be the storage root of the account it
+ * proves. This is checked regardless of `safe`.
+ *
  * @param proof The proof(s) retrieved from `getProof`
  * @param safe When `false`, skip verifying that proof roots match the trie root (useful when
- * merging proofs from different state roots)
+ * merging proofs from different state roots). Data from another state root only becomes readable
+ * after switching to that root with `setStateRoot()`.
+ * @throws If a proof is invalid or incomplete, or if the `safe` check fails
  */
 export async function addMerkleStateProofData(
   sm: MerkleStateManager,
@@ -177,19 +221,25 @@ export async function addMerkleStateProofData(
   safe: boolean = false,
 ) {
   if (Array.isArray(proof)) {
-    for (let i = 0; i < proof.length; i++) {
-      await updateMPTFromMerkleProof(
-        sm['_trie'],
-        proof[i].accountProof.map((e) => hexToBytes(e)),
-        safe,
-      )
-      await addMerkleStateStorageProof(
-        sm,
-        proof[i].storageProof,
-        proof[i].storageHash,
-        createAddressFromString(proof[i].address),
-        safe,
-      )
+    const trie = sm['_trie']
+    for (const { address: addressHex, accountProof, storageHash, storageProof } of proof) {
+      const address = createAddressFromString(addressHex)
+      const nodes = accountProof.map((e) => hexToBytes(e))
+      const root = nodes.length > 0 ? trie['hash'](nodes[0]) : trie.EMPTY_TRIE_ROOT
+      if (safe && !equalsBytes(root, trie.root())) {
+        throw EthereumJSErrorWithoutCode('The provided proof does not have the expected trie root')
+      }
+
+      // Empty state: every account is proven absent without any nodes
+      const isEmptyState = equalsBytes(root, trie.EMPTY_TRIE_ROOT)
+      const accountRLP = isEmptyState
+        ? null
+        : await verifyMPTWithMerkleProof(trie, root, address.bytes, nodes)
+      const storageRoot = getProvenStorageRoot(accountRLP, storageHash)
+      if (isEmptyState) continue
+
+      await updateMPTFromMerkleProof(trie, nodes)
+      await storeStorageProofNodes(sm, storageProof, storageRoot, address)
     }
   } else {
     await addMerkleStateProofData(sm, [proof], safe)
