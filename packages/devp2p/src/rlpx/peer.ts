@@ -439,6 +439,10 @@ export class Peer {
    * HELLO message received
    */
   _handleHello(payload: any) {
+    // HELLO is sent once per connection, so a second one is a protocol breach
+    if (this._hello !== null) {
+      return this.disconnect(DISCONNECT_REASON.PROTOCOL_ERROR)
+    }
     if (
       !Array.isArray(payload) ||
       payload.length < 5 ||
