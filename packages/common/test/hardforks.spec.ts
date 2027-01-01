@@ -140,6 +140,16 @@ describe('[Common/Hardfork]: next hardfork and activeOnBlock', () => {
     msg = 'should return correct next HF (mainnet: byzantium -> constantinople)'
     assert.strictEqual(c.nextHardforkBlockOrTimestamp(Hardfork.Byzantium)!, BigInt(7280000), msg)
 
+    msg = 'should skip the merge (mainnet: grayGlacier -> shanghai)'
+    assert.strictEqual(
+      c.nextHardforkBlockOrTimestamp(Hardfork.GrayGlacier)!,
+      BigInt(1681338455),
+      msg,
+    )
+
+    msg = 'should skip the merge (mainnet: paris -> shanghai)'
+    assert.strictEqual(c.nextHardforkBlockOrTimestamp(Hardfork.Paris)!, BigInt(1681338455), msg)
+
     msg = 'should return correct next HF (mainnet: prague -> osaka)'
     assert.strictEqual(c.nextHardforkBlockOrTimestamp(Hardfork.Prague)!, BigInt(1764798551), msg)
 
@@ -151,6 +161,10 @@ describe('[Common/Hardfork]: next hardfork and activeOnBlock', () => {
     msg =
       'should correctly skip a HF where block is set to null (goerli: homestead -> (dao) -> tangerineWhistle)'
     assert.strictEqual(c2.nextHardforkBlockOrTimestamp('petersburg')!, BigInt(1561651), msg)
+
+    const c3 = new Common({ chain: Sepolia, hardfork: Hardfork.Chainstart })
+    msg = 'should skip the merge (sepolia: chainstart -> mergeNetsplitBlock)'
+    assert.strictEqual(c3.nextHardforkBlockOrTimestamp()!, BigInt(1735371), msg)
   })
 
   it('hardforkIsActiveOnBlock() / activeOnBlock()', () => {
