@@ -103,6 +103,18 @@ export const paramsTx: ParamsDict = {
     maxBlobGasPerBlock: 1179648, // The max blob gas allowable per block
   },
   /**
+   * Frame Transaction (spec commit 2a8d5a46, hegota-devnet-0)
+   */
+  8141: {
+    frameTxIntrinsicGas: 12000, // Base intrinsic cost of a frame transaction (EIP-2780 TX_BASE_COST)
+    frameTxPerFrameGas: 475, // Fixed cost per frame
+    frameTxFloorGasPerByte: 64, // Calldata floor cost per RLP-encoded frame byte
+    frameTxMaxFrames: 64, // Maximum number of frames in a frame transaction
+    frameTxClaimLength: 64, // Length of the claim (key || msg) leading a PROOF frame's data
+    frameTxDataZeroGas: 4, // Intrinsic gas per zero frame-data byte (1 token at STANDARD_TOKEN_COST)
+    frameTxDataNonZeroGas: 16, // Intrinsic gas per non-zero frame-data byte (4 tokens)
+  },
+  /**
    * Transaction Gas Limit Cap
    */
   7825: {

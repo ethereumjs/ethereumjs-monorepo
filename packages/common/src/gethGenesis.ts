@@ -34,6 +34,8 @@ export interface GethGenesisConfig {
   bpo5Time?: number
   amsterdamTime?: number
   hegotaTime?: number
+  /** Alias of `hegotaTime` used by Hegota devnet genesis files (EL fork name "Bogota"). */
+  bogotaTime?: number
   terminalTotalDifficulty?: number
   terminalTotalDifficultyPassed?: boolean
   ethash?: {}

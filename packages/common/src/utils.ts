@@ -195,7 +195,10 @@ function parseGethParams(gethGenesis: GethGenesis) {
 
   params.hardforks = Object.entries(forkMapRev)
     .map(([nameBlock, hardfork]) => {
-      const configValue = config[nameBlock as keyof typeof config]
+      // Hegota devnets name the execution-layer fork "Bogota" (`bogotaTime`)
+      const configValue =
+        config[nameBlock as keyof typeof config] ??
+        (nameBlock === 'hegotaTime' ? config.bogotaTime : undefined)
       const isTimestamp = forkMap[hardfork].isTimestamp === true
 
       const block = isTimestamp || typeof configValue !== 'number' ? null : configValue

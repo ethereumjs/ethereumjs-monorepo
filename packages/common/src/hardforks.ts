@@ -209,6 +209,6 @@ export const hardforksDict: HardforksDict = {
    * Status     : Draft — schedule and EIP bundle maintained on the `new-eips` branch
    */
   hegota: {
-    eips: [],
+    eips: [8141],
   },
 }

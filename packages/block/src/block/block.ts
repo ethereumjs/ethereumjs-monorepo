@@ -1,7 +1,7 @@
 import { ConsensusType } from '@ethereumjs/common'
 import { MerklePatriciaTrie } from '@ethereumjs/mpt'
 import { RLP } from '@ethereumjs/rlp'
-import { Capability, isBlob4844Tx } from '@ethereumjs/tx'
+import { Capability, isBlob4844Tx, isFrame8141Tx } from '@ethereumjs/tx'
 import {
   BIGINT_0,
   EthereumJSErrorWithoutCode,
@@ -214,7 +214,7 @@ export class Block {
       if (this.common.isActivatedEIP(4844)) {
         const blobGasLimit = this.common.getBlobGasSchedule().maxBlobGasPerBlock
         const blobGasPerBlob = this.common.param('blobGasPerBlob')
-        if (isBlob4844Tx(tx)) {
+        if (isBlob4844Tx(tx) || isFrame8141Tx(tx)) {
           blobGasUsed += BigInt(tx.numBlobs()) * blobGasPerBlob
           if (blobGasUsed > blobGasLimit) {
             errs.push(
@@ -354,6 +354,14 @@ export class Block {
 
           blobGasUsed += BigInt(tx.blobVersionedHashes.length) * blobGasPerBlob
 
+          if (blobGasUsed > blobGasLimit) {
+            throw EthereumJSErrorWithoutCode(
+              `tx causes total blob gas of ${blobGasUsed} to exceed maximum blob gas per block of ${blobGasLimit}`,
+            )
+          }
+        } else if (isFrame8141Tx(tx)) {
+          // EIP-8141: blob gas is paid from the max_fee budget, no per-blob fee cap
+          blobGasUsed += BigInt(tx.blobVersionedHashes.length) * blobGasPerBlob
           if (blobGasUsed > blobGasLimit) {
             throw EthereumJSErrorWithoutCode(
               `tx causes total blob gas of ${blobGasUsed} to exceed maximum blob gas per block of ${blobGasLimit}`,

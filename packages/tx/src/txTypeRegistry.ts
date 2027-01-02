@@ -2,6 +2,7 @@ import { createFeeMarket1559Tx, createFeeMarket1559TxFromRLP } from './1559/cons
 import { createAccessList2930Tx, createAccessList2930TxFromRLP } from './2930/constructors.ts'
 import { createBlob4844Tx, createBlob4844TxFromRLP } from './4844/constructors.ts'
 import { createEOACode7702Tx, createEOACode7702TxFromRLP } from './7702/constructors.ts'
+import { createFrame8141Tx, createFrame8141TxFromRLP } from './8141/constructors.ts'
 import {
   createLegacyTx,
   createLegacyTxFromBytesArray,
@@ -13,6 +14,7 @@ import {
   isBlob4844TxData,
   isEOACode7702TxData,
   isFeeMarket1559TxData,
+  isFrame8141TxData,
   isLegacyTxData,
 } from './types.ts'
 
@@ -21,6 +23,7 @@ import type {
   BlobEIP4844TxData,
   EOACode7702TxData,
   FeeMarketEIP1559TxData,
+  Frame8141TxData,
   LegacyTxData,
   Transaction,
   TxOptions,
@@ -74,6 +77,14 @@ export const TX_TYPE_REGISTRY = new Map<number, TxTypeRegistryEntry>([
       isTxData: isEOACode7702TxData,
       create: (data, opts) => createEOACode7702Tx(data as EOACode7702TxData, opts),
       createFromRLP: createEOACode7702TxFromRLP,
+    },
+  ],
+  [
+    TransactionType.FrameEIP8141,
+    {
+      isTxData: isFrame8141TxData,
+      create: (data, opts) => createFrame8141Tx(data as Frame8141TxData, opts),
+      createFromRLP: createFrame8141TxFromRLP,
     },
   ],
 ])

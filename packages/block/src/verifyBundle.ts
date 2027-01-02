@@ -1,6 +1,5 @@
 import { MerklePatriciaTrie } from '@ethereumjs/mpt'
 import { type Input, RLP } from '@ethereumjs/rlp'
-import { createTxFromBlockBodyData } from '@ethereumjs/tx'
 import {
   KECCAK256_RLP,
   bytesToBigInt,
@@ -11,7 +10,7 @@ import {
 import { keccak_256 } from '@noble/hashes/sha3.js'
 
 import { createBlockHeaderFromBytesArray } from './header/constructors.ts'
-import { genTransactionsTrieRoot, genWithdrawalsTrieRoot } from './helpers.ts'
+import { genWithdrawalsTrieRoot } from './helpers.ts'
 
 import type { Common } from '@ethereumjs/common'
 import type { BlockHeader } from './header/header.ts'
@@ -102,15 +101,17 @@ export async function verifyBlockBundleRoots(
       return { ok: false, reason: 'ommers hash mismatch' }
     }
 
-    const txs = []
-    for (const raw of txsRaw) {
+    // Hash the body's transaction encodings directly: typed txs are already
+    // `type || rlp(...)` bytes, legacy txs are RLP lists. No decoding is needed for the
+    // root, so unknown-to-us tx types and blob txs (which need KZG to decode) still verify.
+    const txTrie = new MerklePatriciaTrie({ common })
+    for (const [i, raw] of txsRaw.entries()) {
       if (!(raw instanceof Uint8Array) && !Array.isArray(raw)) {
         return { ok: false, reason: 'transaction entry invalid' }
       }
-      txs.push(createTxFromBlockBodyData(raw as never, { common }))
+      await txTrie.put(RLP.encode(i), raw instanceof Uint8Array ? raw : RLP.encode(raw as Input))
     }
-    const txTrie = new MerklePatriciaTrie({ common })
-    const transactionsRoot = await genTransactionsTrieRoot(txs, txTrie)
+    const transactionsRoot = txTrie.root()
     if (!equalsBytes(transactionsRoot, header.transactionsTrie)) {
       return { ok: false, reason: 'transactions root mismatch' }
     }
@@ -148,7 +149,7 @@ export async function verifyBlockBundleRoots(
       return { ok: false, reason: 'withdrawals in body but header has no withdrawals root' }
     }
 
-    if (txs.length !== receiptsRaw.length) {
+    if (txsRaw.length !== receiptsRaw.length) {
       return { ok: false, reason: 'receipt count mismatch' }
     }
     if (receiptsRaw.length === 0) {
