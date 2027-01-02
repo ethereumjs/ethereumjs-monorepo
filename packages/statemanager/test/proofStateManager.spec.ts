@@ -15,13 +15,20 @@ import {
 import { keccak_256 } from '@noble/hashes/sha3.js'
 import { assert, describe, it } from 'vitest'
 
-import { MerkleStateManager } from '../src/index.ts'
-import { getMerkleStateProof, verifyMerkleStateProof } from '../src/proof/index.ts'
+import { Caches, MerkleStateManager } from '../src/index.ts'
+import {
+  addMerkleStateProofData,
+  addMerkleStateStorageProof,
+  fromMerkleStateProof,
+  getMerkleStateProof,
+  verifyMerkleStateProof,
+} from '../src/proof/index.ts'
 
 import { ropstenContractWithStorageData } from './testdata/ropsten_contractWithStorage.ts'
 import { ropstenNonexistentAccountData } from './testdata/ropsten_nonexistentAccount.ts'
 import { ropstenValidAccountData } from './testdata/ropsten_validAccount.ts'
 
+import type { Proof } from '@ethereumjs/common'
 import type { PrefixedHexString } from '@ethereumjs/util'
 
 describe('[StateManager/Proof]: RPC and local proofs', () => {
@@ -384,5 +391,254 @@ describe('[StateManager/Proof]: RPC and local proofs', () => {
     } catch (e: any) {
       assert.include(e.message, 'Reported trie value does not match storage')
     }
+  })
+
+  it(`rejects a storage hash other than the storage root of the proven account`, async () => {
+    const address = new Address(hexToBytes(`0x${'aa'.repeat(20)}`))
+    const key = new Uint8Array(32)
+    key[31] = 1
+
+    const stateManager = new MerkleStateManager()
+    await stateManager.putAccount(address, new Account(BigInt(1), BigInt(5)))
+    await stateManager.putStorage(address, key, hexToBytes('0x01'))
+    await stateManager.flush()
+
+    const otherStateManager = new MerkleStateManager()
+    await otherStateManager.putAccount(address, new Account(BigInt(1), BigInt(5)))
+    await otherStateManager.putStorage(address, key, hexToBytes('0xdead'))
+    await otherStateManager.flush()
+
+    const proof = await getMerkleStateProof(stateManager, address, [key])
+    const partialStateManager = await fromMerkleStateProof(proof, true)
+    assert.deepEqual(await partialStateManager.getStorage(address, key), hexToBytes('0x01'))
+
+    // Keep the account proof and replace the storage hash and proof with those of the other storage trie
+    const otherProof = await getMerkleStateProof(otherStateManager, address, [key])
+    const forgedProof = {
+      ...proof,
+      storageHash: otherProof.storageHash,
+      storageProof: otherProof.storageProof,
+    }
+    try {
+      await fromMerkleStateProof(forgedProof, true)
+      assert.fail('should throw')
+    } catch (e: any) {
+      assert.include(e.message, 'storage hash does not match')
+    }
+
+    const accountOnlyProof = await getMerkleStateProof(stateManager, address)
+    const otherPartialStateManager = await fromMerkleStateProof(accountOnlyProof, true)
+    try {
+      await addMerkleStateProofData(otherPartialStateManager, forgedProof, true)
+      assert.fail('should throw')
+    } catch (e: any) {
+      assert.include(e.message, 'storage hash does not match')
+    }
+  })
+
+  it(`rejects a non-empty storage hash for an absent account`, async () => {
+    const address = new Address(hexToBytes(`0x${'aa'.repeat(20)}`))
+    const absentAddress = new Address(hexToBytes(`0x${'bb'.repeat(20)}`))
+    const key = new Uint8Array(32)
+
+    const stateManager = new MerkleStateManager()
+    await stateManager.putAccount(address, new Account(BigInt(1), BigInt(5)))
+    await stateManager.flush()
+
+    const otherStateManager = new MerkleStateManager()
+    await otherStateManager.putAccount(absentAddress, new Account(BigInt(1), BigInt(5)))
+    await otherStateManager.putStorage(absentAddress, key, hexToBytes('0xdead'))
+    await otherStateManager.flush()
+
+    const proof = await getMerkleStateProof(stateManager, absentAddress)
+    const partialStateManager = await fromMerkleStateProof(proof, true)
+    assert.isUndefined(await partialStateManager.getAccount(absentAddress))
+
+    // Keep the proof that the account is absent, with the storage hash and proof of the other state
+    const otherProof = await getMerkleStateProof(otherStateManager, absentAddress, [key])
+    const forgedProof = {
+      ...proof,
+      storageHash: otherProof.storageHash,
+      storageProof: otherProof.storageProof,
+    }
+    try {
+      await fromMerkleStateProof(forgedProof, true)
+      assert.fail('should throw')
+    } catch (e: any) {
+      assert.include(e.message, 'storage hash does not match')
+    }
+  })
+})
+
+describe('[StateManager/Proof]: loading untrusted proofs', () => {
+  const address = new Address(new Uint8Array(20).fill(7))
+  const emptyAccount = new Address(new Uint8Array(20).fill(8))
+  const absentAccount = new Address(new Uint8Array(20).fill(100))
+  const slot = (n: number) => new Uint8Array(32).fill(n)
+  const key = slot(1)
+
+  /** State with several accounts and slots, so that proofs have more than one node */
+  async function createState(value: number) {
+    const sm = new MerkleStateManager()
+    for (let i = 1; i <= 20; i++) {
+      await sm.putAccount(new Address(new Uint8Array(20).fill(i)), new Account(1n, 100n))
+    }
+    for (let i = 1; i <= 20; i++) {
+      await sm.putStorage(address, slot(i), Uint8Array.of(value))
+    }
+    await sm.flush()
+    return sm
+  }
+
+  const withStorageNodes = (proof: Proof, nodes: PrefixedHexString[]): Proof => ({
+    ...proof,
+    storageProof: [{ ...proof.storageProof[0], proof: nodes }],
+  })
+
+  async function assertRejected(promise: Promise<unknown>, message: string) {
+    let error: Error | undefined
+    try {
+      await promise
+    } catch (e: any) {
+      error = e
+    }
+    assert.include(error?.message ?? 'no error thrown', message)
+  }
+
+  for (const safe of [false, true]) {
+    it(`rejects forged and incomplete proofs (safe=${safe})`, async () => {
+      const state = await createState(5)
+      const genuine = await getMerkleStateProof(state, address, [key])
+      const forged = await getMerkleStateProof(await createState(99), address, [key])
+      const storageNodes = genuine.storageProof[0].proof
+      assert.isAbove(storageNodes.length, 1)
+      assert.isAbove(genuine.accountProof.length, 1)
+
+      const cases: [Proof, string][] = [
+        [
+          { ...genuine, storageHash: forged.storageHash, storageProof: forged.storageProof },
+          'storage hash does not match',
+        ],
+        [{ ...genuine, storageProof: forged.storageProof }, 'Invalid proof nodes given'],
+        [withStorageNodes(genuine, storageNodes.slice(0, -1)), 'Invalid proof provided'],
+        [withStorageNodes(genuine, []), 'Invalid proof provided'],
+        [{ ...genuine, accountProof: genuine.accountProof.slice(0, -1) }, 'Invalid proof provided'],
+      ]
+      const root = await state.getStateRoot()
+      for (const [proof, message] of cases) {
+        await assertRejected(fromMerkleStateProof(proof, safe), message)
+
+        const partial = await fromMerkleStateProof(await getMerkleStateProof(state, emptyAccount))
+        await assertRejected(addMerkleStateProofData(partial, proof, safe), message)
+        assert.deepEqual(await partial.getStateRoot(), root)
+      }
+
+      const partial = await fromMerkleStateProof(genuine, safe)
+      assert.deepEqual(await partial.getStateRoot(), root)
+      assert.deepEqual(await partial.getStorage(address, key), Uint8Array.of(5))
+    })
+  }
+
+  it('does not replace storage with data from another state root', async () => {
+    const state = await createState(5)
+    const otherState = await createState(99)
+    const other = await getMerkleStateProof(otherState, address, [key])
+
+    const partial = await fromMerkleStateProof(await getMerkleStateProof(state, address, [key]))
+    await addMerkleStateProofData(partial, other)
+    assert.deepEqual(await partial.getStorage(address, key), Uint8Array.of(5))
+
+    await partial.setStateRoot(await otherState.getStateRoot())
+    assert.deepEqual(await partial.getStorage(address, key), Uint8Array.of(99))
+  })
+
+  it('addMerkleStateStorageProof() checks the storage root of the current account', async () => {
+    const state = await createState(5)
+    const genuine = await getMerkleStateProof(state, address, [key])
+    const forged = await getMerkleStateProof(await createState(99), address, [key])
+    const partial = await fromMerkleStateProof(await getMerkleStateProof(state, address))
+
+    await assertRejected(
+      addMerkleStateStorageProof(partial, forged.storageProof, forged.storageHash, address, true),
+      'storage hash does not match',
+    )
+    await addMerkleStateStorageProof(partial, forged.storageProof, forged.storageHash, address)
+    await addMerkleStateStorageProof(
+      partial,
+      genuine.storageProof,
+      genuine.storageHash,
+      address,
+      true,
+    )
+    assert.deepEqual(await partial.getStorage(address, key), Uint8Array.of(5))
+  })
+
+  it('checks the state root in safe mode', async () => {
+    const state = await createState(5)
+    const genuine = await getMerkleStateProof(state, address, [key])
+    const other = await getMerkleStateProof(await createState(99), address, [key])
+    const message = 'proof does not have the expected trie root'
+
+    const partial = await fromMerkleStateProof(genuine)
+    await assertRejected(addMerkleStateProofData(partial, other, true), message)
+    await assertRejected(
+      addMerkleStateProofData(partial, { ...genuine, accountProof: [] }, true),
+      message,
+    )
+    // Same for a root given by the caller through `opts.trie`
+    const trie = await createMPT({ useKeyHashing: true, root: await state.getStateRoot() })
+    await assertRejected(fromMerkleStateProof(other, true, { trie }), message)
+    const fromTrie = await fromMerkleStateProof(genuine, true, { trie })
+    assert.deepEqual(await fromTrie.getStorage(address, key), Uint8Array.of(5))
+  })
+
+  it('loads proofs for empty storage and non-existent accounts', async () => {
+    const state = await createState(5)
+    const empty = await getMerkleStateProof(state, emptyAccount, [key])
+    assert.deepEqual(empty.storageProof[0].proof, [])
+    const absent: Proof = {
+      ...(await getMerkleStateProof(state, absentAccount)),
+      storageHash: bytesToHex(new Uint8Array(32)),
+      storageProof: [{ key: bytesToHex(key), value: '0x0', proof: [] }],
+    }
+
+    const wrongHash: Proof = { ...absent, storageHash: bytesToHex(new Uint8Array(32).fill(1)) }
+    for (const safe of [false, true]) {
+      await assertRejected(fromMerkleStateProof(wrongHash, safe), 'storage hash does not match')
+    }
+
+    const partial = await fromMerkleStateProof([empty, absent], true)
+    assert.strictEqual((await partial.getAccount(emptyAccount))?.balance, 100n)
+    assert.isUndefined(await partial.getAccount(absentAccount))
+    assert.deepEqual(await partial.getStorage(emptyAccount, key), new Uint8Array(0))
+
+    const emptyState = await getMerkleStateProof(new MerkleStateManager(), address, [key])
+    const emptyPartial = await fromMerkleStateProof(emptyState, true)
+    assert.isUndefined(await emptyPartial.getAccount(address))
+  })
+
+  it('loads slots with a quantity-encoded key', async () => {
+    const quantityKey = new Uint8Array(32)
+    quantityKey[31] = 1
+    const state = await createState(5)
+    await state.putStorage(address, quantityKey, Uint8Array.of(6))
+    const proof = await getMerkleStateProof(state, address, [quantityKey])
+    proof.storageProof[0].key = '0x1'
+
+    const partial = await fromMerkleStateProof(proof, true)
+    assert.deepEqual(await partial.getStorage(address, quantityKey), Uint8Array.of(6))
+  })
+
+  it('works with caches and prefixed storage trie keys', async () => {
+    const state = await createState(5)
+    const proofs = [
+      await getMerkleStateProof(state, emptyAccount),
+      await getMerkleStateProof(state, address, [key]),
+    ]
+    const partial = await fromMerkleStateProof(proofs, true, {
+      caches: new Caches(),
+      prefixStorageTrieKeys: true,
+    })
+    assert.deepEqual(await partial.getStorage(address, key), Uint8Array.of(5))
   })
 })

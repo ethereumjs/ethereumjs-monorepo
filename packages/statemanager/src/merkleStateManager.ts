@@ -268,6 +268,8 @@ export class MerkleStateManager implements StateManagerInterface {
    * @param  rootAccount (Optional) Account object whose 'storageRoot' is to be used as
    *   the root of the new storageTrie returned when there is no pre-existing trie.
    *   If left undefined, the EMPTY_TRIE_ROOT will be used as the root instead.
+   * @param register When `false`, a newly created trie is not stored in the local cache, so its
+   *   root is not used by later storage reads and writes.
    * @returns storage MerklePatriciaTrie object
    * @private
    */
@@ -275,6 +277,7 @@ export class MerkleStateManager implements StateManagerInterface {
   protected _getStorageTrie(
     addressOrHash: Address | { bytes: Uint8Array } | Uint8Array,
     rootAccount?: Account,
+    register: boolean = true,
   ): MerklePatriciaTrie {
     // use hashed key for lookup from storage cache
     const addressBytes: Uint8Array =
@@ -291,7 +294,9 @@ export class MerkleStateManager implements StateManagerInterface {
         storageTrie.root(storageTrie.EMPTY_TRIE_ROOT)
       }
       storageTrie.flushCheckpoints()
-      this._storageTries[addressHex] = storageTrie
+      if (register) {
+        this._storageTries[addressHex] = storageTrie
+      }
     }
     return storageTrie
   }
