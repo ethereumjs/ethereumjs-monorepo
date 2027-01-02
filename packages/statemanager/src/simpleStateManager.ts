@@ -237,6 +237,9 @@ export class SimpleStateManager implements StateManagerInterface {
     const key = address.toString()
     this.snapshotAccount(key)
     this.topAccountStack().set(key, undefined)
+    this.snapshotCode(key)
+    this.topCodeStack().delete(key)
+    await this.clearStorage(address)
   }
 
   async modifyAccountFields(address: Address, accountFields: AccountFields): Promise<void> {
