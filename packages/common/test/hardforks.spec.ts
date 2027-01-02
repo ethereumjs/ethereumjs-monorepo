@@ -1,5 +1,5 @@
 import { goerliChainConfig } from '@ethereumjs/testdata'
-import { hexToBytes } from '@ethereumjs/util'
+import { hexToBytes, setLengthLeft } from '@ethereumjs/util'
 import { assert, describe, it } from 'vitest'
 
 import {
@@ -317,6 +317,17 @@ describe('[Common/Hardfork]: fork hash', () => {
     }
     msg = 'should throw when called with a HF that does not exist on chain'
     assert.throws(f, /No fork hash calculation possible/, undefined, msg)
+  })
+
+  it('forkHash() keeps a leading zero byte', () => {
+    const c = createCustomCommon(
+      { chainId: 1337, hardforks: [{ name: Hardfork.Chainstart, block: 0 }] },
+      Mainnet,
+      { hardfork: Hardfork.Chainstart },
+    )
+    const genesisHash = setLengthLeft(hexToBytes('0x96'), 32)
+
+    assert.strictEqual(c.forkHash(Hardfork.Chainstart, genesisHash), '0x006663dc')
   })
 
   it('forkHash() ignores cancunTime when equal to genesis timestamp', () => {

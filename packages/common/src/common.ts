@@ -6,6 +6,7 @@ import {
   concatBytes,
   hexToBytes,
   intToBytes,
+  setLengthLeft,
   toType,
 } from '@ethereumjs/util'
 import { EventEmitter } from 'eventemitter3'
@@ -786,7 +787,7 @@ export class Common {
 
     // CRC32 delivers result as signed (negative) 32-bit integer,
     // convert to hex string
-    const forkhash = bytesToHex(intToBytes(crc32(inputBytes) >>> 0))
+    const forkhash = bytesToHex(setLengthLeft(intToBytes(crc32(inputBytes) >>> 0), 4))
     return forkhash
   }
 
