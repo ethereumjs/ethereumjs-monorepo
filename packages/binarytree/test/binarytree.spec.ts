@@ -536,8 +536,7 @@ describe('[BinaryTree/Insert]: duplicate key and delete', () => {
     )
   })
 
-  // Not sure if this test targets expect behavior (since we can't delete values?)
-  it.skip('should recover previous root when adding and then deleting a value', async () => {
+  it('should recover previous root when adding and then deleting a value', async () => {
     const tree = await createBinaryTree()
 
     const key1 = hexToBytes(`0x${'01'.repeat(32)}`)
@@ -575,6 +574,32 @@ describe('[BinaryTree/Insert]: duplicate key and delete', () => {
       equalsBytes(initialRoot, recoveredRoot),
       'Recovered root should match initial root',
     )
+  })
+
+  it('should recover previous roots when deleting nested stems', async () => {
+    const tree = await createBinaryTree()
+    const value = hexToBytes(`0x${'01'.repeat(32)}`)
+    // Stems which share 0, 1, 3 and 247 bits with an earlier one
+    const stems = ['00'.repeat(31), '80'.repeat(31), 'a0'.repeat(31), 'b0'.repeat(31)]
+      .concat('00'.repeat(30) + '01')
+      .map((stem) => hexToBytes(`0x${stem}`))
+
+    const roots = []
+    for (const stem of stems) {
+      roots.push(tree.root())
+      await tree.put(stem, [0, 1], [value, value])
+    }
+
+    for (const [i, stem] of [...stems.entries()].reverse()) {
+      await tree.del(stem, [0])
+      assert.deepEqual(await tree.get(stem, [0, 1]), [null, value])
+      await tree.del(stem, [1])
+      assert.deepEqual(tree.root(), roots[i], `root without stem ${i}`)
+      assert.deepEqual(await tree.get(stem, [0, 1]), [])
+      for (const other of stems.slice(0, i)) {
+        assert.deepEqual(await tree.get(other, [0, 1]), [value, value])
+      }
+    }
   })
 })
 

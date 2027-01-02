@@ -48,9 +48,9 @@ type MergeBinAcc = {
 
 function mergeRowTriggersEip161EmptyBin(acc: MergeBinAcc, row: CompactBinaryBALAccount): boolean {
   if (row.balance === undefined && row.nonce === undefined) return false
-  const balZero = acc.balance === undefined || acc.balance.length === 0
-  const nonceZero = acc.nonce === undefined || acc.nonce.length === 0
-  if (!balZero || !nonceZero) return false
+  // An unset field has no change in the merged blocks, so its value is not known to be zero.
+  if (acc.balance === undefined || acc.balance.length !== 0) return false
+  if (acc.nonce === undefined || acc.nonce.length !== 0) return false
   const hasCode = acc.code !== undefined && acc.code.length > 0
   return !hasCode && row.storageChanges.length === 0
 }

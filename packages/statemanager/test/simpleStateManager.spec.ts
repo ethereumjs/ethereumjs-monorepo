@@ -44,6 +44,36 @@ describe('[SimpleStateManager]: clearStorage', () => {
   })
 })
 
+describe('[SimpleStateManager]: deleteAccount', () => {
+  const address = createAddressFromString('0x' + '11'.repeat(20))
+  const slot = new Uint8Array(32)
+  const code = hexToBytes('0x6001')
+  const value = hexToBytes('0x63')
+
+  it('deletes the code and storage of the account', async () => {
+    const sm = new SimpleStateManager()
+    await sm.putCode(address, code)
+    await sm.putStorage(address, slot, value)
+    await sm.deleteAccount(address)
+    assert.isUndefined(await sm.getAccount(address))
+    assert.equal(bytesToHex(await sm.getCode(address)), '0x')
+    assert.equal(await sm.getCodeSize(address), 0)
+    assert.equal(bytesToHex(await sm.getStorage(address, slot)), '0x')
+  })
+
+  it('restores the code and storage on revert()', async () => {
+    const sm = new SimpleStateManager()
+    await sm.putCode(address, code)
+    await sm.putStorage(address, slot, value)
+    await sm.checkpoint()
+    await sm.deleteAccount(address)
+    await sm.revert()
+    assert.isDefined(await sm.getAccount(address))
+    assert.equal(bytesToHex(await sm.getCode(address)), '0x6001')
+    assert.equal(bytesToHex(await sm.getStorage(address, slot)), '0x63')
+  })
+})
+
 describe('[SimpleStateManager]: checkpointing', () => {
   it('checkpoint() / revert() restores prior storage', async () => {
     const sm = new SimpleStateManager()
