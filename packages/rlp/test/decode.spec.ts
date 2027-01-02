@@ -1,8 +1,10 @@
-import { assert, describe, it } from 'vitest'
+import { assert, describe, it, vi } from 'vitest'
 
 import { RLP, utils } from '../src/index.ts'
 
 import { bytesToUtf8 } from './utils.ts'
+
+import type { Input, NestedUint8Array } from '../src/index.ts'
 
 const { bytesToHex, hexToBytes, utf8ToBytes } = utils
 
@@ -195,5 +197,52 @@ describe('[RLP]: bad values', () => {
       'f9ffffffc260f901f9a02a3c692012a15502ba9c39f3aebb36694eed978c74b52e6c0cf210d301dbf325a01dcc4de8dec75d7aab85b567b6ccd41ad312451b948a7413f0a142fd40d49347948888f1f195afa192cfee860698584c030f4c9db1a0ef1552a40b7165c3cd773806b9e0c165b75356e0314bf0706f279c729f51e017a0b6c9fd1447d0b414a1f05957927746f58ef5a2ebde17db631d460eaf6a93b18da0bc37d79753ad738a6dac4921e57392f145d8887476de3f783dfa7edae9283e52b90100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000008302000001832fefd8825208845509814280a00451dd53d9c09f3cfb627b51d9d80632ed801f6330ee584bffc26caac9b9249f88c7bffe5ebd94cc2ff861f85f800a82c35094095e7baea6a6c7c4c2dfeb977efac326af552d870a801ba098c3a099885a281885f487fd37550de16436e8c47874cd213531b10fe751617fa044b6b81011ce57bffcaf610bf728fb8a7237ad261ea2d937423d78eb9e137076c0'
 
     assert.throws(() => RLP.decode(hexToBytes(c)))
+  })
+})
+
+describe('[RLP]: decode (nested lists)', () => {
+  const nest = (depth: number, inner: Input): Input => {
+    let item = inner
+    for (let i = 0; i < depth; i++) item = [item]
+    return item
+  }
+
+  it('copies nested data only once', () => {
+    const payload = new Uint8Array(10_000).fill(1)
+    const encoded = RLP.encode(nest(500, payload))
+
+    const slice = vi.spyOn(Uint8Array.prototype, 'slice')
+    let copied = 0
+    let decoded: Uint8Array | NestedUint8Array
+    try {
+      decoded = RLP.decode(encoded)
+      copied = slice.mock.results.reduce((sum, { value }) => sum + value.length, 0)
+    } finally {
+      slice.mockRestore()
+    }
+
+    for (let i = 0; i < 500; i++) decoded = decoded[0] as Uint8Array | NestedUint8Array
+    assert.deepEqual(decoded, payload)
+    assert.isAtLeast(copied, payload.length)
+    assert.isBelow(copied, 2 * encoded.length)
+  })
+
+  it('returns bytes that do not share memory with the input', () => {
+    const encoded = RLP.encode([Uint8Array.from([1]), [Uint8Array.from([2, 3])]])
+    const decoded = RLP.decode(encoded)
+    encoded.fill(0)
+    assert.deepEqual(decoded, [Uint8Array.from([1]), [Uint8Array.from([2, 3])]])
+  })
+
+  it('accepts 1024 nested lists and rejects more', () => {
+    assert.doesNotThrow(() => RLP.decode(RLP.encode(nest(1024, 'a'))))
+    assert.doesNotThrow(() => RLP.decode(RLP.encode(nest(1023, []))))
+    assert.throws(() => RLP.decode(RLP.encode(nest(1025, 'a'))), 'nested deeper than 1024 levels')
+    assert.throws(() => RLP.decode(RLP.encode(nest(1024, []))), 'nested deeper than 1024 levels')
+  })
+
+  it('counts depth, not the number of lists', () => {
+    const lists = Array.from({ length: 5000 }, () => [])
+    assert.deepEqual(RLP.decode(RLP.encode(lists)), lists)
   })
 })

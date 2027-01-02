@@ -44,9 +44,6 @@ function encodeLength(len: number, offset: number): Uint8Array {
 /**
  * Slices a Uint8Array, throws if the slice goes out-of-bounds of the Uint8Array.
  * E.g. `safeSlice(hexToBytes('aa'), 1, 2)` will throw.
-
-
-
  */
 function safeSlice(input: Uint8Array, start: number, end: number) {
   if (end > input.length) {
@@ -57,8 +54,25 @@ function safeSlice(input: Uint8Array, start: number, end: number) {
   return input.slice(start, end)
 }
 
-/** Decode an input with RLP */
-function _decode(input: Uint8Array): Decoded {
+/**
+ * Like {@link safeSlice}, but returns a view instead of a copy.
+ *
+ * Used for list payloads: copying them would duplicate all nested data once per nesting level.
+ */
+function safeSubarray(input: Uint8Array, start: number, end: number) {
+  if (end > input.length) {
+    throw EthereumJSErrorWithoutCode(
+      'invalid RLP (safeSlice): end slice of Uint8Array out-of-bounds',
+    )
+  }
+  return input.subarray(start, end)
+}
+
+/** Maximum list nesting accepted by {@link decode}, so crafted input cannot exhaust the call stack. */
+const MAX_DECODE_DEPTH = 1024
+
+/** Decode an input with RLP. `depth` is the number of lists the input is nested in. */
+function _decode(input: Uint8Array, depth = 0): Decoded {
   let length: number, lLength: number, data: Uint8Array, innerRemainder: Uint8Array, d: Decoded
   const decoded = []
   const firstByte = input[0]
@@ -108,12 +122,20 @@ function _decode(input: Uint8Array): Decoded {
       data,
       remainder: input.subarray(length + lLength),
     }
-  } else if (firstByte <= 0xf7) {
+  }
+
+  if (depth >= MAX_DECODE_DEPTH) {
+    throw EthereumJSErrorWithoutCode(
+      `invalid RLP: lists nested deeper than ${MAX_DECODE_DEPTH} levels`,
+    )
+  }
+
+  if (firstByte <= 0xf7) {
     // a list between 0-55 bytes long
     length = firstByte - 0xbf
-    innerRemainder = safeSlice(input, 1, length)
+    innerRemainder = safeSubarray(input, 1, length)
     while (innerRemainder.length) {
-      d = _decode(innerRemainder)
+      d = _decode(innerRemainder, depth + 1)
       decoded.push(d.data)
       innerRemainder = d.remainder
     }
@@ -134,10 +156,10 @@ function _decode(input: Uint8Array): Decoded {
       throw EthereumJSErrorWithoutCode('invalid RLP: total length is larger than the data')
     }
 
-    innerRemainder = safeSlice(input, lLength, totalLength)
+    innerRemainder = safeSubarray(input, lLength, totalLength)
 
     while (innerRemainder.length) {
-      d = _decode(innerRemainder)
+      d = _decode(innerRemainder, depth + 1)
       decoded.push(d.data)
       innerRemainder = d.remainder
     }
@@ -326,7 +348,7 @@ export function decode(input: Input, stream?: true): Decoded
  * Does not accept raw `number` or `bigint` (use encoded bytes or `decode(encode(n))`). Empty/null input yields an empty `Uint8Array`.
  *
  * @param stream When `true`, return {@link Decoded}; when `false`, require `remainder` to be empty
- * @throws On invalid RLP, numeric `input`, or non-stream mode with leftover bytes
+ * @throws On invalid RLP, lists nested deeper than 1024 levels, numeric `input`, or non-stream mode with leftover bytes
  * @see https://ethereum.org/en/developers/docs/data-structures-and-encoding/rlp/
  */
 export function decode(input: Input, stream = false): Uint8Array | NestedUint8Array | Decoded {
