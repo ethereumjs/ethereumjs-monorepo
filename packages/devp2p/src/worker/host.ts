@@ -569,18 +569,47 @@ export class Devp2pWorkerHost {
       this._discoveryMetrics.setNetworkProfile(initialProfile)
     }
 
-    await new Promise<void>((resolve) => {
-      this._dpt!.events.once('listening', () => resolve())
-      this._dpt!.bind(endpoint.udpPort ?? 0, endpoint.address ?? '0.0.0.0')
-    })
-
     let actualTcpPort = listenPort
-    if (opts.refuseInboundTcp !== true) {
-      await new Promise<void>((resolve) => {
-        this._rlpx!.events.once('listening', () => resolve())
-        this._rlpx!.listen(listenPort, endpoint.address ?? '0.0.0.0')
+    try {
+      await new Promise<void>((resolve, reject) => {
+        const dpt = this._dpt!
+        const onListening = () => {
+          dpt.events.off('error', onError)
+          resolve()
+        }
+        const onError = (err: unknown) => {
+          dpt.events.off('listening', onListening)
+          reject(err instanceof Error ? err : new Error(String(err)))
+        }
+        dpt.events.once('listening', onListening)
+        dpt.events.once('error', onError)
+        dpt.bind(endpoint.udpPort ?? 0, endpoint.address ?? '0.0.0.0')
       })
-      actualTcpPort = this._rlpx.boundTcpPort() ?? listenPort
+
+      if (opts.refuseInboundTcp !== true) {
+        await new Promise<void>((resolve, reject) => {
+          const rlpx = this._rlpx!
+          const onListening = () => {
+            rlpx.events.off('error', onError)
+            resolve()
+          }
+          const onError = (err: unknown) => {
+            rlpx.events.off('listening', onListening)
+            reject(err instanceof Error ? err : new Error(String(err)))
+          }
+          rlpx.events.once('listening', onListening)
+          rlpx.events.once('error', onError)
+          rlpx.listen(listenPort, endpoint.address ?? '0.0.0.0')
+        })
+        actualTcpPort = this._rlpx.boundTcpPort() ?? listenPort
+      }
+    } catch (err) {
+      this._dpt?.setDiscoveryMode('off')
+      this._rlpx?.destroy()
+      this._dpt?.destroy()
+      this._rlpx = null
+      this._dpt = null
+      throw err
     }
     if (actualTcpPort > 0) {
       this._rlpx.setListenPort(actualTcpPort)

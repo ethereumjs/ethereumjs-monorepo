@@ -395,7 +395,8 @@ export class Server {
         // Using deprecated bytesToUnprefixedHex for performance: used as Map keys for request lookups.
         const rKey = bytesToUnprefixedHex(info.data.hash)
         const request = this._requests.get(rKey)
-        if (request !== undefined) {
+        // Endpoint proof: only a Pong from the pinged IP answers the Ping and bonds that IP.
+        if (request !== undefined && request.peer.address === rinfo.address) {
           this._requests.delete(rKey)
           this._noteUdpBond(peerId, rinfo.address)
           const to = info.data.to as PeerInfo | undefined

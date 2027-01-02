@@ -128,4 +128,47 @@ describe('[Devp2p/Worker]: custom chain init', () => {
       client.stop()
     }
   })
+
+  it('exposes boundPorts() for listenPort 0 and rejects promptly on EADDRINUSE', async () => {
+    const first = await createThreadedNetwork({
+      inProcess: true,
+      privateKey: genPrivateKey(),
+      chain: 'hoodi',
+      hardfork: Hardfork.Prague,
+      maxPeers: 1,
+      capabilities: ['eth69'],
+      endpoint: { address: '127.0.0.1', udpPort: 0, tcpPort: 0 },
+      listenPort: 0,
+      nat: { mode: 'none' },
+      shouldFindNeighbours: false,
+    })
+    try {
+      const ports = first.boundPorts()
+      assert.isNotNull(ports)
+      assert.isAbove(ports!.tcpPort, 0)
+      assert.isAbove(ports!.udpPort, 0)
+
+      let err: Error | undefined
+      try {
+        await createThreadedNetwork({
+          inProcess: true,
+          privateKey: genPrivateKey(),
+          chain: 'hoodi',
+          hardfork: Hardfork.Prague,
+          maxPeers: 1,
+          capabilities: ['eth69'],
+          endpoint: { address: '127.0.0.1', udpPort: 0, tcpPort: ports!.tcpPort },
+          listenPort: ports!.tcpPort,
+          nat: { mode: 'none' },
+          shouldFindNeighbours: false,
+        })
+      } catch (e: unknown) {
+        err = e as Error
+      }
+      assert.isDefined(err)
+      assert.match(err!.message, /EADDRINUSE/)
+    } finally {
+      first.stop()
+    }
+  })
 })

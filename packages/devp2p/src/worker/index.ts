@@ -73,8 +73,17 @@ export async function createThreadedNetwork(
   }
 
   const ready = new Promise<void>((resolve, reject) => {
-    client.events.once('ready', () => resolve())
-    client.events.once('error', (err) => reject(err))
+    const onReady = () => {
+      client.events.off('error', onError)
+      resolve()
+    }
+    const onError = (err: Error) => {
+      client.events.off('ready', onReady)
+      client.stop()
+      reject(err)
+    }
+    client.events.once('ready', onReady)
+    client.events.once('error', onError)
   })
 
   client.init(initOptions)

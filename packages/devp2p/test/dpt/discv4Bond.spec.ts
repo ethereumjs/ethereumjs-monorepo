@@ -5,7 +5,7 @@ import { secp256k1 } from '@noble/curves/secp256k1.js'
 import { describe, expect, it } from 'vitest'
 
 import { discv4ENRList, verifyDiscv4EnrRecord } from '../../src/dpt/discv4Enr.ts'
-import { encode as encodeDiscv4 } from '../../src/dpt/message.ts'
+import { decode as decodeDiscv4, encode as encodeDiscv4 } from '../../src/dpt/message.ts'
 import { Server } from '../../src/dpt/server.ts'
 import { MAX_ETHY_RESPONSE_BYTES } from '../../src/protocol/ethy/codec.ts'
 import { ECIES } from '../../src/rlpx/ecies.ts'
@@ -126,6 +126,77 @@ describe('[Devp2p/WP-21a]: discv4 bonding, ENR, subnet, serve & ECIES hardening'
       size: enrRespMsg.length,
     })
     expect(confirmed).toBe(false)
+
+    server.destroy()
+  })
+
+  it('Server accepts a Pong only from the pinged IP and bonds only that IP', async () => {
+    const localKey = genPrivateKey()
+    const remoteKey = genPrivateKey()
+    const remoteId = pk2id(secp256k1.getPublicKey(remoteKey, false))
+    const sent: Array<{ msg: Uint8Array; port: number; address: string }> = []
+    const fakeSocket = Object.assign(new EventEmitter(), {
+      send(msg: Uint8Array, _off: number, _len: number, port: number, address: string) {
+        sent.push({ msg, port, address })
+      },
+      address: () => ({ address: '203.0.113.1', port: 30303 }),
+      close() {},
+      bind() {},
+    })
+    const fakeDpt = {
+      getClosestPeers: () => [
+        { id: new Uint8Array(64).fill(1), address: '8.8.8.8', udpPort: 30303, tcpPort: 30303 },
+      ],
+      getPeer: () => null,
+    }
+    const server = new Server(fakeDpt as never, localKey, {
+      createSocket: () => fakeSocket as never,
+      endpoint: { address: '203.0.113.1', udpPort: 30303, tcpPort: 30303 },
+    })
+    const futureExp = Math.floor(Date.now() / 1000) + 60
+    const receive = (msg: Uint8Array, address: string) =>
+      fakeSocket.emit('message', msg, { address, port: 30303, family: 'IPv4', size: msg.length })
+    const typesSentTo = (address: string) =>
+      sent.filter((s) => s.address === address).map((s) => decodeDiscv4(s.msg).typename)
+
+    const pinged = '198.51.100.10'
+    const other = '198.51.100.99'
+    let resolved = false
+    const pong = server.ping({ address: pinged, udpPort: 30303, tcpPort: 30303 }).then((peer) => {
+      resolved = true
+      return peer
+    })
+    const pingHash = sent[0]!.msg.subarray(0, 32)
+    const pongMsg = encodeDiscv4(
+      'pong',
+      {
+        to: { address: '203.0.113.1', udpPort: 30303, tcpPort: 30303 },
+        hash: pingHash,
+        timestamp: futureExp,
+      },
+      remoteKey,
+    )
+    const findMsg = encodeDiscv4(
+      'findneighbours',
+      { id: new Uint8Array(64).fill(2), timestamp: futureExp },
+      remoteKey,
+    )
+    const enrReqMsg = encodeDiscv4('enrRequest', { timestamp: futureExp }, remoteKey)
+
+    // A Pong with the right hash from another IP neither answers the Ping nor bonds that IP
+    receive(pongMsg, other)
+    receive(findMsg, other)
+    receive(enrReqMsg, other)
+    await new Promise((r) => setTimeout(r, 0))
+    expect(resolved).toBe(false)
+    expect(typesSentTo(other)).toEqual([])
+
+    // The Pong from the pinged IP still answers the Ping and bonds that IP
+    receive(pongMsg, pinged)
+    expect((await pong).id).toEqual(remoteId)
+    receive(findMsg, pinged)
+    receive(enrReqMsg, pinged)
+    expect(typesSentTo(pinged)).toEqual(['ping', 'neighbours', 'enrResponse'])
 
     server.destroy()
   })
