@@ -78,6 +78,19 @@ describe('[BinaryTree/Proof]: create and verify', async () => {
     assert.deepEqual(proofValue, undefined, 'verify proof of non-existence should return undefined')
   })
 
+  it('verifies a proof of non-existence which ends at an internal node', async () => {
+    const tree = await createBinaryTree()
+    // Both stems are on the left side of the root node, the right side is empty
+    for (const byte of [0x00, 0x40]) {
+      await tree.put(new Uint8Array(31).fill(byte), [0], [new Uint8Array(32).fill(1)])
+    }
+
+    const missingKey = new Uint8Array(32).fill(0x80)
+    const proof = await tree.createBinaryProof(missingKey)
+    assert.strictEqual(proof.length, 1)
+    assert.strictEqual(await verifyBinaryProof(tree.root(), missingKey, proof), undefined)
+  })
+
   it('verifyBinaryProof() rejects proof with wrong root', async () => {
     const proof = await tree1.createBinaryProof(keyValuePairs[0].hashedKey)
     const wrongRoot = new Uint8Array(32).fill(9)
