@@ -1,5 +1,5 @@
 import { type Input, RLP } from '@ethereumjs/rlp'
-import { bigIntToUnpaddedBytes, concatBytes, hexToBytes, utf8ToBytes } from '@ethereumjs/util'
+import { bigIntToUnpaddedBytes, hexToBytes, utf8ToBytes } from '@ethereumjs/util'
 import { secp256k1 } from '@noble/curves/secp256k1.js'
 
 import { extractDevp2pCrypto } from '../crypto.ts'
@@ -55,12 +55,12 @@ export function discv4ENRList(
   }
   const { keccak256 } = extractDevp2pCrypto(opts?.common)
   const content = RLP.encode([seq, ...pairs])
-  const sigBytes = secp256k1.sign(keccak256(content), privateKey, {
-    format: 'recovered',
+  // EIP-778 "v4" scheme: 64-byte r || s signature, recovery id omitted
+  const signature = secp256k1.sign(keccak256(content), privateKey, {
+    format: 'compact',
     prehash: false,
     lowS: true,
   })
-  const signature = concatBytes(sigBytes.subarray(1), Uint8Array.from([sigBytes[0]!]))
   return [signature, seq, ...pairs]
 }
 

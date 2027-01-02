@@ -1,6 +1,6 @@
 import { EventEmitter } from 'node:events'
 import { RLP } from '@ethereumjs/rlp'
-import { intToUnpaddedBytes, utf8ToBytes } from '@ethereumjs/util'
+import { concatBytes, intToUnpaddedBytes, utf8ToBytes } from '@ethereumjs/util'
 import { secp256k1 } from '@noble/curves/secp256k1.js'
 import { describe, expect, it } from 'vitest'
 
@@ -22,33 +22,32 @@ describe('[Devp2p/WP-21a]: discv4 bonding, ENR, subnet, serve & ECIES hardening'
   it('verifyDiscv4EnrRecord accepts 64-byte EIP-778 canonical and 65-byte signatures and rejects forged or malformed records', () => {
     const privateKey = genPrivateKey()
     const peerId = pk2id(secp256k1.getPublicKey(privateKey, false))
-    const record65 = discv4ENRList(privateKey, {
+    // Standard EIP-778 64-byte compact signature (used by Geth/Reth/Nethermind/Besu)
+    const record64 = discv4ENRList(privateKey, {
       address: '203.0.113.42',
       udpPort: 30303,
       tcpPort: 30303,
     })
-    expect(verifyDiscv4EnrRecord(record65)).toBe(true)
-    expect(verifyDiscv4EnrRecord(record65, peerId)).toBe(true)
-
-    // Standard EIP-778 64-byte compact signature (used by Geth/Reth/Nethermind/Besu)
-    const sig65 = record65[0] as Uint8Array
-    const record64 = [sig65.subarray(0, 64), ...record65.slice(1)]
+    expect(verifyDiscv4EnrRecord(record64)).toBe(true)
     expect(verifyDiscv4EnrRecord(record64, peerId)).toBe(true)
 
+    // Legacy 65-byte r || s || v signature is still accepted
+    const sig64 = record64[0] as Uint8Array
+    const record65 = [concatBytes(sig64, Uint8Array.from([0])), ...record64.slice(1)]
+    expect(verifyDiscv4EnrRecord(record65, peerId)).toBe(true)
+
     // Tampered signature byte rejected
-    const badSig = new Uint8Array(sig65.subarray(0, 64))
+    const badSig = new Uint8Array(sig64)
     badSig[0]! ^= 0xff
-    expect(verifyDiscv4EnrRecord([badSig, ...record65.slice(1)], peerId)).toBe(false)
+    expect(verifyDiscv4EnrRecord([badSig, ...record64.slice(1)], peerId)).toBe(false)
 
     // Wrong peerId rejected
     const other = genPrivateKey()
     expect(verifyDiscv4EnrRecord(record64, pk2id(secp256k1.getPublicKey(other, false)))).toBe(false)
 
     // Odd k/v pairs or invalid shapes return false without throwing
-    expect(verifyDiscv4EnrRecord([sig65.subarray(0, 64), record65[1], utf8ToBytes('ip')])).toBe(
-      false,
-    )
-    expect(verifyDiscv4EnrRecord([new Uint8Array(10), record65[1], utf8ToBytes('id')])).toBe(false)
+    expect(verifyDiscv4EnrRecord([sig64, record64[1], utf8ToBytes('ip')])).toBe(false)
+    expect(verifyDiscv4EnrRecord([new Uint8Array(10), record64[1], utf8ToBytes('id')])).toBe(false)
   })
 
   it('Server drops findneighbours and enrRequest from non-bonded public IPs and drops unsolicited enrResponse', () => {
