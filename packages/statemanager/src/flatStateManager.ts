@@ -910,8 +910,9 @@ export class FlatStateManager implements StateManagerInterface {
     key: string,
     binary: Uint8Array | undefined,
     snapIngest: boolean,
+    recordUndo = true,
   ): void {
-    const frame = this.topFrame()
+    const frame = recordUndo ? this.topFrame() : undefined
     if (frame !== undefined && !frame.accounts.has(key)) {
       const prior = this.readBinaryAccountKey(key)
       frame.accounts.set(key, prior === undefined ? undefined : new Uint8Array(prior))
@@ -1342,7 +1343,8 @@ export class FlatStateManager implements StateManagerInterface {
     if (this._deltaStack.length === 0) return
     const frame = this._deltaStack.pop()!
     for (const [k, v] of frame.accounts) {
-      this.writeBinaryAccountKey(k, v, false)
+      // Restoring is not a new write: the parent frame must not record the value being undone.
+      this.writeBinaryAccountKey(k, v, false, false)
     }
     for (const [k, v] of frame.storage) {
       if (v === undefined) {
