@@ -43,6 +43,30 @@ function isOnCurve<T>(Point: { Fp: IField<T>; CURVE(): { a: T; b: T } }, x: T, y
   return Fp.eql(Fp.sqr(y), right)
 }
 
+/**
+ * Validates that a decoded BLS12-381 point lies on the curve and, when `verifyOrder`
+ * is true (MSM and pairing per EIP-2537), in the prime-order subgroup.
+ */
+function assertValidPoint<T>(
+  Point: { Fp: IField<T>; CURVE(): { a: T; b: T } },
+  point: { assertValidity(): void },
+  x: T,
+  y: T,
+  verifyOrder: boolean,
+) {
+  if (verifyOrder) {
+    // Delegate to noble's `assertValidity()` so its internal `validityCache` stays warm
+    // for downstream `pairingBatch()` calls.
+    try {
+      point.assertValidity()
+    } catch {
+      throw new EVMError(EVMError.errorMessages.BLS_12_381_POINT_NOT_ON_CURVE)
+    }
+  } else if (!isOnCurve(Point, x, y)) {
+    throw new EVMError(EVMError.errorMessages.BLS_12_381_POINT_NOT_ON_CURVE)
+  }
+}
+
 function BLS12_381_ToFp2Point(fpXCoordinate: Uint8Array, fpYCoordinate: Uint8Array) {
   // check if the coordinates are in the field
   if (bytesToBigInt(fpXCoordinate) >= BLS_FIELD_MODULUS) {
@@ -77,10 +101,7 @@ function BLS12_381_ToG1Point(input: Uint8Array, verifyOrder = true) {
     y,
   })
 
-  // EIP-2537 checks subgroup membership only where `verifyOrder` asks for it (MSM and pairing).
-  if (!isOnCurve(bls12_381.G1.Point, x, y) || (verifyOrder && !G1.isTorsionFree())) {
-    throw new EVMError(EVMError.errorMessages.BLS_12_381_POINT_NOT_ON_CURVE)
-  }
+  assertValidPoint(bls12_381.G1.Point, G1, x, y, verifyOrder)
 
   return G1
 }
@@ -118,10 +139,7 @@ function BLS12_381_ToG2Point(input: Uint8Array, verifyOrder = true) {
     y: Fp2Y,
   })
 
-  // EIP-2537 checks subgroup membership only where `verifyOrder` asks for it (MSM and pairing).
-  if (!isOnCurve(bls12_381.G2.Point, Fp2X, Fp2Y) || (verifyOrder && !pG2.isTorsionFree())) {
-    throw new EVMError(EVMError.errorMessages.BLS_12_381_POINT_NOT_ON_CURVE)
-  }
+  assertValidPoint(bls12_381.G2.Point, pG2, Fp2X, Fp2Y, verifyOrder)
 
   return pG2
 }
