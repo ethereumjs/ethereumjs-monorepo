@@ -146,7 +146,8 @@ jobs:
     needs: [build, detect]
     if: needs.detect.outputs.binarytree == 'true'
     uses: ./.github/workflows/package-tests.yml
-    secrets: inherit
+    secrets:
+      CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
     with:
       dep-cache-key: ${{ needs.build.outputs.dep-cache-key }}
       job: binarytree
@@ -157,7 +158,8 @@ jobs:
     needs: [build, detect]
     if: needs.detect.outputs.block == 'true'
     uses: ./.github/workflows/package-tests.yml
-    secrets: inherit
+    secrets:
+      CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
     with:
       dep-cache-key: ${{ needs.build.outputs.dep-cache-key }}
       job: block
@@ -168,7 +170,8 @@ jobs:
     needs: [build, detect]
     if: needs.detect.outputs.blockchain == 'true'
     uses: ./.github/workflows/package-tests.yml
-    secrets: inherit
+    secrets:
+      CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
     with:
       dep-cache-key: ${{ needs.build.outputs.dep-cache-key }}
       job: blockchain
@@ -192,7 +195,8 @@ jobs:
     needs: [build, detect]
     if: needs.detect.outputs.common == 'true'
     uses: ./.github/workflows/package-tests.yml
-    secrets: inherit
+    secrets:
+      CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
     with:
       dep-cache-key: ${{ needs.build.outputs.dep-cache-key }}
       job: common
@@ -203,7 +207,8 @@ jobs:
     needs: [build, detect]
     if: needs.detect.outputs.devp2p == 'true'
     uses: ./.github/workflows/package-tests.yml
-    secrets: inherit
+    secrets:
+      CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
     with:
       dep-cache-key: ${{ needs.build.outputs.dep-cache-key }}
       job: devp2p
@@ -214,7 +219,8 @@ jobs:
     needs: [build, detect]
     if: needs.detect.outputs.evm == 'true'
     uses: ./.github/workflows/package-tests.yml
-    secrets: inherit
+    secrets:
+      CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
     with:
       dep-cache-key: ${{ needs.build.outputs.dep-cache-key }}
       job: evm
@@ -225,7 +231,8 @@ jobs:
     needs: [build, detect]
     if: needs.detect.outputs.ethy == 'true'
     uses: ./.github/workflows/package-tests.yml
-    secrets: inherit
+    secrets:
+      CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
     with:
       dep-cache-key: ${{ needs.build.outputs.dep-cache-key }}
       job: ethy
@@ -246,7 +253,8 @@ jobs:
     needs: [build, detect]
     if: needs.detect.outputs.mpt == 'true'
     uses: ./.github/workflows/package-tests.yml
-    secrets: inherit
+    secrets:
+      CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
     with:
       dep-cache-key: ${{ needs.build.outputs.dep-cache-key }}
       job: mpt
@@ -257,7 +265,8 @@ jobs:
     needs: [build, detect]
     if: needs.detect.outputs.static == 'true'
     uses: ./.github/workflows/package-tests.yml
-    secrets: inherit
+    secrets:
+      CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
     with:
       dep-cache-key: ${{ needs.build.outputs.dep-cache-key }}
       job: static
@@ -269,7 +278,8 @@ jobs:
     needs: [build, detect]
     if: needs.detect.outputs.statemanager == 'true'
     uses: ./.github/workflows/package-tests.yml
-    secrets: inherit
+    secrets:
+      CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
     with:
       dep-cache-key: ${{ needs.build.outputs.dep-cache-key }}
       job: statemanager
@@ -280,7 +290,8 @@ jobs:
     needs: [build, detect]
     if: needs.detect.outputs.tx == 'true'
     uses: ./.github/workflows/package-tests.yml
-    secrets: inherit
+    secrets:
+      CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
     with:
       dep-cache-key: ${{ needs.build.outputs.dep-cache-key }}
       job: tx
@@ -292,7 +303,8 @@ jobs:
     needs: [build, detect]
     if: needs.detect.outputs.util == 'true'
     uses: ./.github/workflows/package-tests.yml
-    secrets: inherit
+    secrets:
+      CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
     with:
       dep-cache-key: ${{ needs.build.outputs.dep-cache-key }}
       job: util
@@ -303,7 +315,8 @@ jobs:
     needs: [build, detect]
     if: needs.detect.outputs['vm-pr'] == 'true'
     uses: ./.github/workflows/vm-pr.yml
-    secrets: inherit
+    secrets:
+      CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
     with:
       dep-cache-key: ${{ needs.build.outputs.dep-cache-key }}
       run-coverage: ${{ needs.detect.outputs['vm-pr_coverage'] == 'true' }}
@@ -328,7 +341,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: ./.github/actions/setup-ethereumjs
+      - uses: $/.github/actions/setup-ethereumjs
         with:
           dep-cache-key: ${{ needs.build.outputs.dep-cache-key }}
 
@@ -579,7 +592,7 @@ jobs:
           persist-credentials: false
 
       # @codspeed/core 5.x prebuilds target Node 22 (Node 26 Linux hits V8 ABI errors).
-      - uses: ./.github/actions/setup-ethereumjs
+      - uses: $/.github/actions/setup-ethereumjs
         with:
           dep-cache-key: ${{ needs.build.outputs.dep-cache-key }}
           node-version: '22'

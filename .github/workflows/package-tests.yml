@@ -25,6 +25,10 @@ on:
         required: false
         type: string
         default: ''
+    secrets:
+      CODECOV_TOKEN:
+        description: Codecov upload token, the only secret this workflow reads
+        required: false
   workflow_dispatch:
     inputs:
       job:
@@ -60,12 +64,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: ./.github/actions/setup-ethereumjs
+      - uses: $/.github/actions/setup-ethereumjs
         with:
           dep-cache-key: ${{ inputs.dep-cache-key || 'none' }}
 
       - if: inputs.legacy-tests-slice != ''
-        uses: ./.github/actions/legacy-ethereum-tests
+        uses: $/.github/actions/legacy-ethereum-tests
         with:
           slice: ${{ inputs.legacy-tests-slice }}
           cache-key: legacy-tests-${{ hashFiles('config/legacy-ethereum-tests.json') }}-${{ inputs.legacy-tests-slice }}

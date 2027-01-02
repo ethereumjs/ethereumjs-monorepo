@@ -80,7 +80,7 @@ jobs:
         run: npm ci && npm run build --workspaces --if-present
         working-directory: ${{github.workspace}}
 
-      - uses: ./.github/actions/consensus-fork
+      - uses: $/.github/actions/consensus-fork
         with:
           source: tests
           manifest: fixtures.json
@@ -124,7 +124,7 @@ jobs:
         run: npm ci && npm run build --workspaces --if-present
         working-directory: ${{github.workspace}}
 
-      - uses: ./.github/actions/consensus-fork
+      - uses: $/.github/actions/consensus-fork
         with:
           source: tests
           manifest: fixtures.json
@@ -176,7 +176,7 @@ jobs:
         run: npm ci && npm run build --workspaces --if-present
         working-directory: ${{github.workspace}}
 
-      - uses: ./.github/actions/legacy-ethereum-tests
+      - uses: $/.github/actions/legacy-ethereum-tests
         with:
           slice: blockchain
           cache-key: legacy-tests-${{ hashFiles('config/legacy-ethereum-tests.json') }}-blockchain
@@ -215,7 +215,7 @@ jobs:
         run: npm ci && npm run build --workspaces --if-present
         working-directory: ${{github.workspace}}
 
-      - uses: ./.github/actions/legacy-ethereum-tests
+      - uses: $/.github/actions/legacy-ethereum-tests
         with:
           slice: blockchain
           cache-key: legacy-tests-${{ hashFiles('config/legacy-ethereum-tests.json') }}-blockchain

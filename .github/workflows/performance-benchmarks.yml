@@ -60,7 +60,7 @@ jobs:
         run: echo "Skipping — no performance benchmark paths in this push."
 
       # @codspeed/core 5.x prebuilds target Node 22 (Node 26 Linux hits V8 ABI errors).
-      - uses: ./.github/actions/setup-ethereumjs
+      - uses: $/.github/actions/setup-ethereumjs
         if: github.event_name == 'workflow_dispatch' || steps.bench-paths.outputs.bench == 'true'
         with:
           dep-cache-key: none
