@@ -165,6 +165,15 @@ describe('[Common/Hardfork]: next hardfork and activeOnBlock', () => {
     const c3 = new Common({ chain: Sepolia, hardfork: Hardfork.Chainstart })
     msg = 'should skip the merge (sepolia: chainstart -> mergeNetsplitBlock)'
     assert.strictEqual(c3.nextHardforkBlockOrTimestamp()!, BigInt(1735371), msg)
+
+    const c4 = new Common({ chain: Hoodi, hardfork: Hardfork.Chainstart })
+    msg = 'should compare block 0 and timestamp "0" numerically (hoodi: chainstart -> prague)'
+    assert.strictEqual(c4.nextHardforkBlockOrTimestamp()!, BigInt(1742999832), msg)
+    assert.strictEqual(
+      c4.nextHardforkBlockOrTimestamp(Hardfork.MergeNetsplitBlock)!,
+      BigInt(1742999832),
+      msg,
+    )
   })
 
   it('hardforkIsActiveOnBlock() / activeOnBlock()', () => {
