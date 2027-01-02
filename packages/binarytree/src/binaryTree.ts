@@ -21,7 +21,7 @@ import { type BinaryTreeOpts, ROOT_DB_KEY } from './types.ts'
 
 import type { PutBatch } from '@ethereumjs/util'
 import type { Debugger } from 'debug'
-import type { BinaryNode } from './node/types.ts'
+import type { BinaryNode, ChildBinaryNode } from './node/types.ts'
 
 interface Path {
   node: BinaryNode | null
@@ -190,6 +190,7 @@ export class BinaryTree {
 
     // If the tree is empty, initialize it.
     if (equalsBytes(this.root(), this.EMPTY_TREE_ROOT)) {
+      if (values.every((val) => val === null)) return // nothing to delete
       await this._createInitialNode(stem, suffixes, values)
       return
     }
@@ -232,14 +233,13 @@ export class BinaryTree {
     if (stemNode.values.every((val) => val === null)) {
       if (foundPath.node !== null) {
         this.DEBUG && this.debug(`Deleting stem node for stem: ${bytesToHex(stem)}`, ['put'])
-        putStack.push([this.merkelize(stemNode), null])
-      } else {
-        return // nothing to delete
+        await this._deleteStemNode(stem, foundPath.stack)
       }
-    } else {
-      // Otherwise, we add the new or updated stemNode to the putStack
-      putStack.push([this.merkelize(stemNode), stemNode])
+      return
     }
+
+    // Otherwise, we add the new or updated stemNode to the putStack
+    putStack.push([this.merkelize(stemNode), stemNode])
 
     // Get the bit representation of the stem.
     const stemBits = bytesToBits(stemNode.stem)
@@ -349,6 +349,46 @@ export class BinaryTree {
     putStack.push([this._root, rootNode])
     this.DEBUG && this.debug(`Updated root hash to ${bytesToHex(this._root)}`, ['put'])
     await this.saveStack(putStack)
+    await this.persistRoot()
+  }
+
+  /**
+   * Removes a stem node and restores the tree as it is without that stem. An internal node
+   * which is left with a single stem node below it is replaced by that stem node.
+   *
+   * @param stem - The stem of the stem node to remove.
+   * @param stack - The nodes from the root down to the parent of the stem node, with their paths.
+   */
+  protected async _deleteStemNode(
+    stem: Uint8Array,
+    stack: Array<[BinaryNode, number[]]>,
+  ): Promise<void> {
+    const stemBits = bytesToBits(stem)
+    const putStack: [Uint8Array, BinaryNode][] = []
+    // Reference which takes the place of the node below, `null` if nothing is left there
+    let child: ChildBinaryNode | null = null
+
+    for (const [node, path] of stack.reverse()) {
+      // The stem node is the root node
+      if (!isInternalBinaryNode(node)) break
+
+      node.setChild(stemBits[path.length], child)
+      const [left, right] = node.children
+      if (left === null || right === null) {
+        const remaining: ChildBinaryNode | null = left ?? right
+        // Only a stem node has a full length path
+        if (remaining === null || remaining.path.length === stemBits.length) {
+          child = remaining
+          continue
+        }
+      }
+      child = { hash: this.merkelize(node), path }
+      putStack.push([child.hash, node])
+    }
+
+    this.root(child?.hash ?? this.EMPTY_TREE_ROOT)
+    await this.saveStack(putStack)
+    await this.persistRoot()
   }
 
   /**
