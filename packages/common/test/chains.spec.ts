@@ -177,6 +177,13 @@ describe('[Common/Chains]: Initialization / Chain params', () => {
       assert.strictEqual(typeof dnsNetworks[0], 'string', 'returns the DNS ENR url as a string')
     }
   })
+
+  it('returns an empty array for dnsNetworks() when a chain omits dnsNetworks', () => {
+    const chainWithoutDns: ChainConfig = { ...Mainnet }
+    delete chainWithoutDns.dnsNetworks
+    const c = new Common({ chain: chainWithoutDns })
+    assert.deepEqual(c.dnsNetworks(), [])
+  })
 })
 
 describe('[Common]: copy() listener tests', () => {

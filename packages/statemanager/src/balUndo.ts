@@ -12,6 +12,8 @@ import { StateMissUnavailableError } from './stateMiss.ts'
 export type BalAccountUndo = {
   address: Address
   prev: Account | undefined
+  /** Bytecode before the block, set if the block changes it and code is held by address. */
+  prevCode?: Uint8Array
 }
 
 export type BalStorageUndo = {
@@ -37,13 +39,17 @@ export type BalUndoFrame = {
   unresolved?: BalUnresolvedUndo
 }
 
-/** Minimal state manager surface for BAL undo (accounts + storage only). */
+/** Minimal state manager surface for BAL undo. */
 export type BalUndoStateManager = {
   getAccount(address: Address): Promise<Account | undefined>
   putAccount(address: Address, account: Account): Promise<void>
   deleteAccount(address: Address): Promise<void>
   getStorage(address: Address, slot: Uint8Array): Promise<Uint8Array>
   putStorage(address: Address, slot: Uint8Array, value: Uint8Array): Promise<void>
+  getCode(address: Address): Promise<Uint8Array>
+  putCode(address: Address, value: Uint8Array): Promise<void>
+  /** Present on state managers that hold code by hash, where `codeHash` alone restores it. */
+  getCodeByHash?(codeHash: Uint8Array): Uint8Array | undefined
 }
 
 function cloneAccount(account: Account): Account {
@@ -58,8 +64,8 @@ function cloneAccount(account: Account): Account {
 /**
  * Snapshot pre-mutation account and storage values for every key touched by `bal`.
  *
- * Contract code is content-addressed by `codeHash`, so restoring `prev.codeHash`
- * restores prior bytecode without copying code blobs into the undo frame.
+ * The prior bytecode is kept for accounts whose code changes, unless the state manager holds
+ * code by hash. One that holds it by address would otherwise keep serving the new code.
  *
  * A failed read is never recorded as "account absent" or "slot empty", since reverting
  * such a frame would delete the account or zero the slot. A `StateMissUnavailableError`
@@ -89,10 +95,18 @@ export async function captureBalUndo(
       if (fetched === MISS) {
         unresolved.accounts.push(addr)
       } else {
-        accounts.push({
+        const undo: BalAccountUndo = {
           address: addr,
           prev: fetched !== undefined ? cloneAccount(fetched) : undefined,
-        })
+        }
+        if (
+          fetched !== undefined &&
+          row.code !== undefined &&
+          stateManager.getCodeByHash === undefined
+        ) {
+          undo.prevCode = await stateManager.getCode(addr)
+        }
+        accounts.push(undo)
       }
     }
     for (const [slotRaw] of row.storageChanges) {
@@ -139,6 +153,9 @@ export async function revertBalUndo(
 ): Promise<void> {
   for (const acc of frame.accounts) {
     if (acc.prev !== undefined) {
+      if (acc.prevCode !== undefined) {
+        await stateManager.putCode(acc.address, acc.prevCode)
+      }
       await stateManager.putAccount(acc.address, acc.prev)
     }
   }
