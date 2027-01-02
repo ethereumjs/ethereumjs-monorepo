@@ -378,6 +378,7 @@ export type PeerCoordinatorHandle = {
   handleClMismatch: (blockNumber: bigint) => void
   submitRawTransaction: (hex: string) => Promise<{ result: string } | { error: JsonRpcError }>
   sealDevBlock?: () => Promise<void>
+  boundPorts?: { udpPort: number; tcpPort: number }
   subtreeRegistry: SubtreeCustodyRegistry
   custodyResolver?: CustodyStateResolver
   txPool?: ReturnType<typeof createEthyTxPool>
@@ -4503,6 +4504,7 @@ export async function startPeerCoordinator(
       return txPool.submitRawTransactionHex(hex)
     },
     ...(devProducer !== undefined ? { sealDevBlock: () => devProducer!.sealOnce() } : {}),
+    boundPorts: client.boundPorts?.() ?? undefined,
     subtreeRegistry,
     custodyResolver,
     txPool,

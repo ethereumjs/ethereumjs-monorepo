@@ -48,6 +48,7 @@ export class Devp2pWorkerClient {
   private readonly _transport: Transport
   private _started = false
   private _stopped = false
+  private _boundPorts: { udpPort: number; tcpPort: number } | null = null
   private _verifiedEndpointsSeq = 0
   private readonly _verifiedEndpointsWaiters = new Map<
     number,
@@ -78,6 +79,7 @@ export class Devp2pWorkerClient {
   private _onEvent(event: WorkerEvent): void {
     switch (event.type) {
       case 'ready':
+        this._boundPorts = { udpPort: event.udpPort, tcpPort: event.tcpPort }
         this.events.emit('ready', { udpPort: event.udpPort, tcpPort: event.tcpPort })
         break
       case 'protocol':
@@ -102,6 +104,11 @@ export class Devp2pWorkerClient {
         this.events.emit('stopped')
         break
     }
+  }
+
+  /** Actual bound UDP and TCP ports reported once the worker is ready. */
+  boundPorts(): { udpPort: number; tcpPort: number } | null {
+    return this._boundPorts
   }
 
   /** Initialize host state (must run before {@link start}). */
