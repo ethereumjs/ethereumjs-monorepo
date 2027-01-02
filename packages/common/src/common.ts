@@ -726,14 +726,17 @@ export class Common {
     if (currentBlockOrTimestamp === null || currentBlockOrTimestamp === undefined) {
       return null
     }
+    const currentValue = BigInt(currentBlockOrTimestamp)
 
-    // Find the next hardfork that has a different block/timestamp
+    // Find the next hardfork that has a different block/timestamp,
+    // skipping the merge since it is not a fork for the fork id (EIP-2124, EIP-6122)
     const nextHf = hfs.slice(targetHfIndex + 1).find((hf) => {
       const nextBlockOrTimestamp = hf.timestamp ?? hf.block
       return (
+        hf.name !== Hardfork.Paris &&
         nextBlockOrTimestamp !== null &&
         nextBlockOrTimestamp !== undefined &&
-        nextBlockOrTimestamp !== currentBlockOrTimestamp
+        BigInt(nextBlockOrTimestamp) !== currentValue
       )
     })
     // If no next hf found with valid block or timestamp return null
