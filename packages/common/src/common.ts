@@ -885,7 +885,7 @@ export class Common {
    * Returns DNS ENR URLs for the current chain.
    */
   dnsNetworks(): string[] {
-    return this._chainParams.dnsNetworks!
+    return this._chainParams.dnsNetworks ?? []
   }
 
   /**
