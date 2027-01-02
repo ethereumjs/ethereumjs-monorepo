@@ -44,12 +44,14 @@ function encodeLength(len: number, offset: number): Uint8Array {
 /**
  * Slices a Uint8Array, throws if the slice goes out-of-bounds of the Uint8Array.
  * E.g. `safeSlice(hexToBytes('aa'), 1, 2)` will throw.
-
-
-
  */
 function safeSlice(input: Uint8Array, start: number, end: number) {
-  return safeSubarray(input, start, end).slice()
+  if (end > input.length) {
+    throw EthereumJSErrorWithoutCode(
+      'invalid RLP (safeSlice): end slice of Uint8Array out-of-bounds',
+    )
+  }
+  return input.slice(start, end)
 }
 
 /**
