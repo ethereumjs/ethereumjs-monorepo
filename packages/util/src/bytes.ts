@@ -588,12 +588,16 @@ export function writeBigIntToBytes32(value: bigint, target: Uint8Array, offset =
 }
 
 /**
- * Convert a 32-bit integer to an 8-byte Uint8Array.
+ * Convert an unsigned 32-bit integer to a 4-byte Uint8Array.
  *
- * @param value The 32-bit integer to convert
+ * @param value The unsigned 32-bit integer to convert
  * @param littleEndian True for little-endian, false for big-endian (default)
+ * @throws If `value` is not an integer in the range `0` to `2^32 - 1`
  */
 export function int32ToBytes(value: number, littleEndian: boolean = false): Uint8Array {
+  if (!Number.isInteger(value) || value < 0 || value > 0xffffffff) {
+    throw EthereumJSErrorWithoutCode(`int32ToBytes value out of range: ${value}`)
+  }
   const buffer = new ArrayBuffer(4)
   const dataView = new DataView(buffer)
   dataView.setUint32(0, value, littleEndian)
@@ -601,12 +605,16 @@ export function int32ToBytes(value: number, littleEndian: boolean = false): Uint
 }
 
 /**
- * Convert a 64-bit bigint to an 8-byte Uint8Array.
+ * Convert an unsigned 64-bit bigint to an 8-byte Uint8Array.
  *
- * @param value The 64-bit bigint to convert
+ * @param value The unsigned 64-bit bigint to convert
  * @param littleEndian True for little-endian, false for big-endian (default)
+ * @throws If `value` is outside the range `0n` to `2^64 - 1n`
  */
 export function bigInt64ToBytes(value: bigint, littleEndian: boolean = false): Uint8Array {
+  if (value < 0n || value > 0xffffffffffffffffn) {
+    throw EthereumJSErrorWithoutCode(`bigInt64ToBytes value out of range: ${value}`)
+  }
   const buffer = new ArrayBuffer(8)
   const dataView = new DataView(buffer)
   dataView.setBigUint64(0, value, littleEndian)
