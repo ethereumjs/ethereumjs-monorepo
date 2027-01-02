@@ -90,7 +90,6 @@ describe('[Ethy/WP-23a]: genesis-bal devnet loopback', () => {
     writeNodeKey(dirC, keyC)
     const idA = nodeIdHex(keyA)
     const idB = nodeIdHex(keyB)
-    const BASE = 35_300
 
     const spineA = createSpine(resolved.slug, resolved.chainId)
     spineA.clStatus = 'p2p_only'
@@ -119,7 +118,8 @@ describe('[Ethy/WP-23a]: genesis-bal devnet loopback', () => {
         inProcess: true,
         shouldFindNeighbours: false,
         goodCitizen: true,
-        listenPort: BASE,
+        listenPort: 0,
+        nat: { mode: 'none' },
         snapStore: snapA,
         snapBootstrap: false,
         custodyCount: 16,
@@ -127,6 +127,9 @@ describe('[Ethy/WP-23a]: genesis-bal devnet loopback', () => {
         devMode: true,
         devBlockTimeSec: 0,
       })
+      const portA = handleA.boundPorts!.tcpPort
+      const udpPortA = handleA.boundPorts!.udpPort
+      assert.isAbove(portA, 0)
 
       await pollUntil('A genesis pivot', () => spineA.pivotBlockNumber === 0n, spineA)
 
@@ -201,7 +204,8 @@ describe('[Ethy/WP-23a]: genesis-bal devnet loopback', () => {
         inProcess: true,
         shouldFindNeighbours: false,
         goodCitizen: true,
-        listenPort: BASE + 1,
+        listenPort: 0,
+        nat: { mode: 'none' },
         snapStore: snapB,
         snapBootstrap: false,
         custodyCount: 16,
@@ -210,10 +214,12 @@ describe('[Ethy/WP-23a]: genesis-bal devnet loopback', () => {
         dial: {
           id: peerIdToBytes(idA),
           address: '127.0.0.1',
-          udpPort: BASE,
-          tcpPort: BASE,
+          udpPort: udpPortA,
+          tcpPort: portA,
         },
       })
+      const portB = handleB.boundPorts!.tcpPort
+      assert.isAbove(portB, 0)
 
       await pollUntil('B peer head #5', () => (spineB.bestPeerHead ?? 0n) >= 5n, spineB)
       await pollUntil(
@@ -273,12 +279,13 @@ describe('[Ethy/WP-23a]: genesis-bal devnet loopback', () => {
         inProcess: true,
         shouldFindNeighbours: false,
         goodCitizen: true,
-        listenPort: BASE + 2,
+        listenPort: 0,
+        nat: { mode: 'none' },
         snapStore: snapC,
         snapBootstrap: false,
         custodyCount: 2,
         resolvedNetwork: resolved,
-        connectEnodeUrls: [`enode://${idB}@127.0.0.1:${BASE + 1}`],
+        connectEnodeUrls: [`enode://${idB}@127.0.0.1:${portB}`],
       })
 
       await pollUntil(
