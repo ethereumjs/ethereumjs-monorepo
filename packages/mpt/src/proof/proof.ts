@@ -1,4 +1,10 @@
-import { EthereumJSErrorWithoutCode, bytesToHex, concatBytes, equalsBytes } from '@ethereumjs/util'
+import {
+  EthereumJSErrorWithoutCode,
+  RLP_EMPTY_STRING,
+  bytesToHex,
+  concatBytes,
+  equalsBytes,
+} from '@ethereumjs/util'
 
 import { type MPTOpts, MerklePatriciaTrie, type Proof, createMPTFromProof } from '../index.ts'
 
@@ -20,6 +26,13 @@ export async function verifyMerkleProof(
 ): Promise<Uint8Array | null> {
   try {
     const proofTrie = await createMPTFromProof(proof, opts)
+    // The empty trie has no root node to walk: its proofs are no node or the empty-string node
+    if (opts?.root !== undefined && equalsBytes(opts.root, proofTrie.EMPTY_TRIE_ROOT)) {
+      if (proof.length === 0 || (proof.length === 1 && equalsBytes(proof[0], RLP_EMPTY_STRING))) {
+        return null
+      }
+      throw EthereumJSErrorWithoutCode('Invalid empty trie proof')
+    }
     const value = await proofTrie.get(key, true)
     return value
   } catch {

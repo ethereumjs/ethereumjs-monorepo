@@ -2,6 +2,7 @@ import { MerklePatriciaTrie, createMPT } from '@ethereumjs/mpt'
 import {
   Account,
   Address,
+  KECCAK256_RLP,
   bytesToHex,
   bytesToUnprefixedHex,
   createAddressFromPrivateKey,
@@ -354,6 +355,34 @@ describe('[StateManager/Proof]: RPC and local proofs', () => {
       assert.fail('should throw')
     } catch (e: any) {
       assert.strictEqual(e.message, 'Invalid proof provided')
+    }
+  })
+
+  it(`verifies storage proofs of an account without storage`, async () => {
+    const address = new Address(hexToBytes(`0x${'aa'.repeat(20)}`))
+    const key = new Uint8Array(32)
+
+    const stateManager = new MerkleStateManager()
+    await stateManager.putAccount(address, new Account(BigInt(0), BigInt(1)))
+    await stateManager.flush()
+
+    // The storage trie is empty, so the storage proof has no node and the value is zero
+    const proof = await getMerkleStateProof(stateManager, address, [key])
+    assert.strictEqual(proof.storageHash, bytesToHex(KECCAK256_RLP))
+    assert.deepEqual(proof.storageProof[0].proof, [])
+    assert.strictEqual(proof.storageProof[0].value, '0x0')
+    assert.isTrue(await verifyMerkleStateProof(stateManager, proof))
+
+    // A nonzero value for the same slot is rejected
+    const tamperedProof = {
+      ...proof,
+      storageProof: [{ ...proof.storageProof[0], value: '0x5' as PrefixedHexString }],
+    }
+    try {
+      await verifyMerkleStateProof(stateManager, tamperedProof)
+      assert.fail('should throw')
+    } catch (e: any) {
+      assert.include(e.message, 'Reported trie value does not match storage')
     }
   })
 })
